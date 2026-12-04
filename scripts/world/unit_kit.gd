@@ -1,0 +1,149 @@
+extends RefCounted
+## Unit models made in Blender (tools/blender/make_units_kit.py -> assets/units/units_kit.glb):
+## engine, hose_crew, hose_nozzle, rescue_crew, rescue_carry (stretcher team), civilian, civilian_wave,
+## victim_down (injured, lying), ambulance, fire_station, hospital. All face -Z (the station's bays open to +X).
+## Colours are set here per part (the Blender material name); the "accent" part is recoloured
+## per unit: agent colour on engines and hose crews, status colour on civilians' shirts.
+## The crews (hose_crew, rescue_crew, rescue_carry) are rigged: make_rigged() gives a Node3D with the
+## skinned model and an AnimationPlayer "Anim" holding looping "idle" and "walk" (one walk cycle = 1 s).
+
+const KIT_PATH := "res://assets/units/units_kit.glb"
+const PART_COLORS := {
+	"red": Color(0.8, 0.08, 0.06), "white": Color(0.95, 0.95, 0.95), "chrome": Color(0.8, 0.8, 0.82),
+	"metal": Color(0.3, 0.27, 0.24), "dark": Color(0.1, 0.1, 0.11), "tire": Color(0.06, 0.06, 0.06),
+	"glass": Color(0.15, 0.2, 0.28), "gear": Color(0.72, 0.58, 0.3), "reflect": Color(0.85, 0.9, 0.55),
+	"hivis": Color(1.0, 0.78, 0.08), "skin": Color(0.86, 0.66, 0.5), "hair": Color(0.2, 0.14, 0.1),
+	"pants": Color(0.2, 0.25, 0.38), "shoes": Color(0.12, 0.1, 0.09), "medic": Color(0.85, 0.1, 0.1),
+	"light": Color(1.0, 0.15, 0.1), "lamp": Color(1.0, 0.95, 0.8),
+	"brick": Color(0.55, 0.2, 0.15), "concrete": Color(0.62, 0.62, 0.6), "roofing": Color(0.22, 0.22, 0.24),
+	"ems": Color(0.1, 0.35, 0.85), "soot": Color(0.15, 0.13, 0.12),
+}
+const EMISSIVE := ["light", "lamp", "reflect"]
+const METALLIC := ["chrome", "metal"]
+
+static var _meshes := {}  # name -> Mesh
+static var _mats := {}    # part -> Material
+static var _rigs := {}    # rigged model name -> PackedScene of its "<name>_rig" node (Skeleton3D + skinned mesh)
+static var _anims := {}   # rigged model name -> AnimationLibrary ("idle", "walk")
+
+## Metres walked per walk cycle (two steps) at playback speed 1.
+const WALK_CYCLE_M := 1.6
+
+
+static func _load() -> void:
+	if not _meshes.is_empty():
+		return
+	var root := (load(KIT_PATH) as PackedScene).instantiate()
+	for mi in root.find_children("*", "MeshInstance3D", true, false):
+		_meshes[String(mi.name)] = (mi as MeshInstance3D).mesh
+	for c in root.get_children():
+		var cn := String(c.name)
+		if cn.ends_with("_rig"):
+			for d in c.find_children("*", "", true, false):
+				d.owner = c
+			var ps := PackedScene.new()
+			ps.pack(c)
+			_rigs[cn.trim_suffix("_rig")] = ps
+	var ap := root.get_node_or_null("AnimationPlayer") as AnimationPlayer
+	if ap:
+		for an in ap.get_animation_list():  # "<model>_idle", "<model>_walk"
+			for model in _rigs:
+				if String(an).begins_with(model + "_"):
+					if not _anims.has(model):
+						_anims[model] = AnimationLibrary.new()
+					var a := ap.get_animation(an).duplicate() as Animation
+					a.loop_mode = Animation.LOOP_LINEAR
+					# The exporter adds rest-pose tracks for the other rigs: keep only this one's.
+					for t in range(a.get_track_count() - 1, -1, -1):
+						if not String(a.track_get_path(t)).begins_with(model + "_rig/"):
+							a.remove_track(t)
+					(_anims[model] as AnimationLibrary).add_animation(String(an).trim_prefix(model + "_"), a)
+	root.free()
+
+
+static func _part_mat(part: String) -> Material:
+	if _mats.has(part):
+		return _mats[part]
+	var m := StandardMaterial3D.new()
+	var c: Color = PART_COLORS.get(part, Color(1, 0, 1))
+	m.albedo_color = c
+	m.roughness = 0.75
+	if part in METALLIC:
+		m.metallic = 0.6
+		m.roughness = 0.35
+	if part == "glass":
+		m.roughness = 0.1
+	if part in EMISSIVE:
+		m.emission_enabled = true
+		m.emission = c
+		m.emission_energy_multiplier = 0.4 if part == "reflect" else 2.0
+	_mats[part] = m
+	return m
+
+
+static func _part_of(mesh: Mesh, s: int) -> String:
+	var mat := mesh.surface_get_material(s)
+	return mat.resource_name if mat else ""
+
+
+## New MeshInstance3D of a kit model, with its accent part in the given material.
+static func make(model: String, accent: Material) -> MeshInstance3D:
+	_load()
+	var mi := MeshInstance3D.new()
+	mi.mesh = _meshes[model]
+	for s in mi.mesh.get_surface_count():
+		var part := _part_of(mi.mesh, s)
+		mi.set_surface_override_material(s, accent if part == "accent" else _part_mat(part))
+	return mi
+
+
+## A rigged crew model: Node3D holding "<name>_rig" (Skeleton3D + skinned mesh) and an
+## AnimationPlayer "Anim" (idle / walk), playing "idle".
+static func make_rigged(model: String, accent: Material) -> Node3D:
+	_load()
+	var wrap := Node3D.new()
+	wrap.name = "Model"
+	var rig: Node3D = (_rigs[model] as PackedScene).instantiate()
+	wrap.add_child(rig)
+	var mi := mesh_of(wrap)
+	for s in mi.mesh.get_surface_count():
+		var part := _part_of(mi.mesh, s)
+		mi.set_surface_override_material(s, accent if part == "accent" else _part_mat(part))
+	var ap := AnimationPlayer.new()
+	ap.name = "Anim"
+	wrap.add_child(ap)
+	ap.root_node = NodePath("..")
+	ap.add_animation_library("", _anims[model])
+	ap.play("idle")
+	return wrap
+
+
+static func is_rigged(model: String) -> bool:
+	_load()
+	return _rigs.has(model)
+
+
+## The mesh of a kit model (itself, or the skinned mesh inside a rigged one).
+static func mesh_of(model: Node3D) -> MeshInstance3D:
+	if model is MeshInstance3D:
+		return model
+	return model.find_children("*", "MeshInstance3D", true, false)[0]
+
+
+## Play "idle" or "walk" on a rigged model (no-op otherwise); speed scales the playback.
+static func play(model: Node3D, anim: String, speed := 1.0) -> void:
+	var ap := model.get_node_or_null("Anim") as AnimationPlayer
+	if ap == null:
+		return
+	if ap.current_animation != anim:
+		ap.play(anim, 0.15)
+	ap.speed_scale = speed
+
+
+## Recolour the accent part (agent change, victim status).
+static func set_accent(model: Node3D, accent: Material) -> void:
+	var mi := mesh_of(model)
+	for s in mi.mesh.get_surface_count():
+		if _part_of(mi.mesh, s) == "accent":
+			mi.set_surface_override_material(s, accent)
+

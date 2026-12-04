@@ -1,0 +1,814 @@
+"""Generate unit models for Backdraft Protocol: fire engine, hose crew, rescue crew, civilians.
+
+Run (from WSL):
+  "/mnt/c/Program Files/Blender Foundation/Blender 5.3/blender.exe" --background --factory-startup \
+      --python "$(wslpath -w tools/blender/make_units_kit.py)" -- \
+      "$(wslpath -w assets/units)\\units_kit.glb" ["$(wslpath -w preview_dir)\\units.png"]
+
+Authored in GODOT coordinates (Y up, metres), converted on the way in: Godot (x, y, z) -> Blender (x, -z, y).
+Every model faces Godot -Z (that is what Node3D.look_at points at the target), origin on the ground.
+
+Material NAMES are part ids read by scripts/world/unit_kit.gd, which assigns the in-game colours.
+"accent" is recoloured per unit at runtime: the agent colour on engines and hose crews,
+the status colour (mobile / trapped / in danger) on civilians' shirts.
+
+Models:
+  engine          fire engine, ~1.1 x 1.2 x 2.0, deck gun nozzle at about y = 1.2
+  hose_crew       three firefighters and a hose-reel cart (cart at z = +0.45, like the old layout)  [rigged]
+  hose_nozzle     hose line from the origin to z = -1 with a branch pipe (scaled to 0 when rolled up)
+  rescue_crew     two rescuers in hi-vis, one with an axe, one with a medical bag  [rigged]
+  civilian        standing civilian (mobile victim)
+  civilian_wave   civilian with both arms up, calling for help
+  victim_down     injured civilian lying on their back, head bandaged, soot on the clothes (needs rescue;
+                  also the pose on the stretcher and while waiting for the ambulance). Head at +Z.
+  rescue_carry    the rescue crew carrying a stretcher between them (victim goes on top at y = 0.47)  [rigged]
+
+Rigged models (crews) are exported as an armature "<name>_rig" with the mesh skinned to it (every vertex
+rigidly on one bone): "<name>.root", and per figure k "<name>.f<k>.body" / ".leg.L" / ".leg.R" / ".arm.L" /
+".arm.R" (L = the figure's own left, Godot -X when facing -Z). Animations (actions) "<name>_idle" and
+"<name>_walk" loop; one walk cycle (two steps) is 1 s at 24 fps.
+  ambulance       ambulance van, ~1.0 x 1.25 x 2.0, rear doors at +Z
+  crew_van        crew transport (brings hose and rescue crews out), ~1.04 x 1.2 x 2.0, red with a
+                  white stripe, sliding side door on the right (+X), light bar on the roof
+  street_lamp     lamp post, ~2.3 m, arm reaching toward -Z; the bulb is the accent part (lit at night)
+  fire_station    two-bay fire station, 4 x 4 m footprint (2 x 2 tiles), bay doors open to Godot +X
+  hospital        three-storey hospital, 4 x 4 m footprint (2 x 2 tiles), two ambulance bays open to
+                  Godot +X under an emergency canopy, red crosses, helipad on the roof
+"""
+import math
+import sys
+
+import bmesh
+import bpy
+from mathutils import Matrix, Vector
+
+PARTS = {
+    "accent": (0.25, 0.55, 1.0, 1),
+    "red": (0.8, 0.08, 0.06, 1),
+    "white": (0.95, 0.95, 0.95, 1),
+    "chrome": (0.8, 0.8, 0.82, 1),
+    "metal": (0.55, 0.57, 0.6, 1),
+    "dark": (0.1, 0.1, 0.11, 1),
+    "tire": (0.06, 0.06, 0.06, 1),
+    "glass": (0.15, 0.2, 0.28, 1),
+    "light": (1.0, 0.15, 0.1, 1),
+    "lamp": (1.0, 0.95, 0.8, 1),
+    "gear": (0.72, 0.58, 0.3, 1),
+    "reflect": (0.85, 0.9, 0.55, 1),
+    "hivis": (1.0, 0.78, 0.08, 1),
+    "skin": (0.86, 0.66, 0.5, 1),
+    "hair": (0.2, 0.14, 0.1, 1),
+    "pants": (0.2, 0.25, 0.38, 1),
+    "shoes": (0.12, 0.1, 0.09, 1),
+    "medic": (0.85, 0.1, 0.1, 1),
+    "brick": (0.55, 0.2, 0.15, 1),
+    "concrete": (0.62, 0.62, 0.6, 1),
+    "roofing": (0.22, 0.22, 0.24, 1),
+    "ems": (0.1, 0.35, 0.85, 1),
+    "soot": (0.15, 0.13, 0.12, 1),
+}
+
+argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+OUT_GLB = argv[0] if argv else None
+OUT_PNG = argv[1] if len(argv) > 1 else None
+
+
+def reset_scene():
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    for name, col in PARTS.items():
+        m = bpy.data.materials.new(name)
+        m.diffuse_color = col
+        m.use_nodes = True
+        bsdf = m.node_tree.nodes.get("Principled BSDF")
+        if bsdf:
+            bsdf.inputs["Base Color"].default_value = col
+
+
+def bl(v):
+    return Vector((v[0], -v[2], v[1]))
+
+
+class Builder:
+    """Boxes, cylinders and spheres in Godot coords, merged into one mesh with material slots."""
+
+    def __init__(self, name):
+        self.name = name
+        self.bm = bmesh.new()
+        self.slots = []
+        self.offset = Vector((0, 0, 0))  # Godot-space offset applied to everything (for figures)
+        self.spin = 0.0                  # Godot Y rotation applied around the offset
+        # Rig: vertices made while `bone` is set are skinned to it (weight 1).
+        self.bone = None
+        self.groups = []                 # vertex group names, in deform-layer index order
+        self.bones = []                  # (name, head, tail, parent, forward) in Godot coords
+        self.figures = []                # per figure: {"prefix", "pose"}
+        self.dl = self.bm.verts.layers.deform.verify()
+
+    def _xf(self, c):
+        """Godot-space local point -> Godot-space placed point (offset + spin)."""
+        x, y, z = c
+        cs, sn = math.cos(self.spin), math.sin(self.spin)
+        return (self.offset[0] + x * cs + z * sn, self.offset[1] + y, self.offset[2] - x * sn + z * cs)
+
+    def _rot(self):
+        return Matrix.Rotation(self.spin, 4, "Z")
+
+    def _tag(self, verts, part):
+        if part not in self.slots:
+            self.slots.append(part)
+        idx = self.slots.index(part)
+        vs = set(verts)
+        if self.bone is not None:
+            if self.bone not in self.groups:
+                self.groups.append(self.bone)
+            gi = self.groups.index(self.bone)
+            for v in vs:
+                v[self.dl][gi] = 1.0
+        for f in self.bm.faces:
+            if f.verts[0] in vs and all(v in vs for v in f.verts):
+                f.material_index = idx
+
+    def box(self, part, x0, x1, y0, y1, z0, z1, rx=0.0, ry=0.0, rz=0.0):
+        """Box from Godot bounds; optional rotation (degrees) about its centre: X then Y then Z (Godot axes)."""
+        c = ((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2)
+        s = (x1 - x0, y1 - y0, z1 - z0)
+        # Godot axes in Blender: X -> X, Y -> Z, Z -> -Y.
+        rot = (Matrix.Rotation(math.radians(rz), 4, Vector((0, -1, 0)))
+               @ Matrix.Rotation(math.radians(ry), 4, "Z")
+               @ Matrix.Rotation(math.radians(rx), 4, "X"))
+        mat = (Matrix.Translation(bl(self._xf(c))) @ self._rot() @ rot
+               @ Matrix.Diagonal((s[0], s[2], s[1], 1.0)))
+        res = bmesh.ops.create_cube(self.bm, size=1.0, matrix=mat)
+        self._tag(res["verts"], part)
+
+    def cyl(self, part, c, r, length, axis="y", segs=12, r2=None):
+        """Cylinder (or cone with r2) centred at c along a Godot axis."""
+        orient = {"y": Matrix(), "x": Matrix.Rotation(math.pi / 2, 4, "Y"),
+                  "z": Matrix.Rotation(math.pi / 2, 4, "X")}[axis]
+        mat = Matrix.Translation(bl(self._xf(c))) @ self._rot() @ orient
+        res = bmesh.ops.create_cone(self.bm, cap_ends=True, segments=segs, radius1=r,
+                                    radius2=r if r2 is None else r2, depth=length, matrix=mat)
+        self._tag(res["verts"], part)
+
+    def sphere(self, part, c, r, sy=1.0, segs=10, rings=6):
+        mat = (Matrix.Translation(bl(self._xf(c))) @ self._rot()
+               @ Matrix.Diagonal((r, r, r * sy, 1.0)))
+        res = bmesh.ops.create_uvsphere(self.bm, u_segments=segs, v_segments=rings, radius=1.0, matrix=mat)
+        self._tag(res["verts"], part)
+
+    def mark(self):
+        """Remember the current verts; transform_since() then moves only what was added after."""
+        return set(self.bm.verts)
+
+    def transform_since(self, before, fn):
+        """Apply fn(godot_point) -> godot_point to every vert added since mark()."""
+        for v in self.bm.verts:
+            if v not in before:
+                g = (v.co.x, v.co.z, -v.co.y)
+                v.co = bl(fn(g))
+
+    def finish(self, collection):
+        me = bpy.data.meshes.new(self.name)
+        self.bm.normal_update()
+        self.bm.to_mesh(me)
+        self.bm.free()
+        for p in self.slots:
+            me.materials.append(bpy.data.materials[p])
+        ob = bpy.data.objects.new(self.name, me)
+        collection.objects.link(ob)
+        if not self.bones:
+            return ob
+        for g in self.groups:
+            ob.vertex_groups.new(name=g)
+        return make_rig(ob, self.bones, self.figures, collection)
+
+    def add_bone(self, name, head, tail, parent, forward=(0, 0, -1)):
+        """Bone from Godot-space local points (offset + spin applied, like the geometry)."""
+        cs, sn = math.cos(self.spin), math.sin(self.spin)
+        fx, fy, fz = forward
+        fwd = (fx * cs + fz * sn, fy, -fx * sn + fz * cs)
+        self.bones.append((name, self._xf(head), self._xf(tail), parent, fwd))
+
+
+# ---------------------------------------------------------------- rig + animation
+
+FPS = 24
+WALK_FRAMES = 24   # one cycle = two steps
+IDLE_FRAMES = 48
+
+
+def make_rig(ob, bones, figures, collection):
+    """Armature for a crew model; the mesh is parented and skinned to it. Returns the armature object."""
+    name = ob.name
+    arm = bpy.data.armatures.new(name + "_rig")
+    rig = bpy.data.objects.new(name + "_rig", arm)
+    collection.objects.link(rig)
+    bpy.context.view_layer.objects.active = rig
+    bpy.ops.object.mode_set(mode="EDIT")
+    for bname, head, tail, parent, fwd in bones:
+        eb = arm.edit_bones.new(bname)
+        eb.head = bl(head)
+        eb.tail = bl(tail)
+        eb.align_roll(bl(fwd))  # bone Z axis points forward: rotating about local X swings fore/aft
+        if parent:
+            eb.parent = arm.edit_bones[parent]
+            eb.use_connect = False
+    bpy.ops.object.mode_set(mode="OBJECT")
+    ob.parent = rig
+    mod = ob.modifiers.new("Armature", "ARMATURE")
+    mod.object = rig
+    for pb in rig.pose.bones:
+        pb.rotation_mode = "XYZ"
+    _animate(rig, name, figures)
+    return rig
+
+
+def _key(rig, frame, values):
+    """values: {bone: (rot_x, rot_y, rot_z, loc_y)} (radians, metres along the bone)."""
+    for bname, (rx, ry, rz, ly) in values.items():
+        pb = rig.pose.bones[bname]
+        pb.rotation_euler = (rx, ry, rz)
+        pb.location = (0.0, ly, 0.0)
+        pb.keyframe_insert("rotation_euler", frame=frame)
+        pb.keyframe_insert("location", frame=frame)
+
+
+def _animate(rig, name, figures):
+    rig.animation_data_create()
+    ad = rig.animation_data
+    for anim, frames in (("idle", IDLE_FRAMES), ("walk", WALK_FRAMES)):
+        act = bpy.data.actions.new(name + "_" + anim)
+        ad.action = act
+        for f in range(0, frames + 1, 2):
+            vals = {}
+            for k, fig in enumerate(figures):
+                p = fig["prefix"]
+                ph = 2 * math.pi * f / frames + fig["phase"]
+                swing_arms = fig["pose"] == "stand" and not fig.get("carry")
+                if anim == "walk":
+                    leg = 0.55 * math.sin(ph)
+                    armsw = 0.45 * math.sin(ph) if swing_arms else 0.04 * math.sin(ph)
+                    bob = 0.03 * abs(math.sin(ph))      # up on each step
+                    twist = 0.07 * math.sin(ph)         # hips turn with the stride
+                    vals[p + "body"] = (0.06, twist, 0.0, bob)  # lean into the walk
+                    vals[p + "leg.L"] = (leg, 0.0, 0.0, 0.0)
+                    vals[p + "leg.R"] = (-leg, 0.0, 0.0, 0.0)
+                    vals[p + "arm.L"] = (-armsw, 0.0, 0.0, 0.0)
+                    vals[p + "arm.R"] = (armsw, 0.0, 0.0, 0.0)
+                else:
+                    breathe = 0.006 * math.sin(ph)
+                    sway = 0.025 * math.sin(ph * 0.5 + k)
+                    vals[p + "body"] = (0.0, 0.0, sway, breathe)
+                    vals[p + "leg.L"] = (0.0, 0.0, 0.0, 0.0)
+                    vals[p + "leg.R"] = (0.0, 0.0, 0.0, 0.0)
+                    a = 0.03 * math.sin(ph) if swing_arms else 0.0
+                    vals[p + "arm.L"] = (a, 0.0, 0.0, 0.0)
+                    vals[p + "arm.R"] = (a, 0.0, 0.0, 0.0)
+            _key(rig, f, vals)
+        track = ad.nla_tracks.new()
+        track.name = act.name
+        track.strips.new(act.name, 0, act)
+        ad.action = None
+    for pb in rig.pose.bones:  # back to the rest pose for the preview
+        pb.rotation_euler = (0, 0, 0)
+        pb.location = (0, 0, 0)
+
+
+# ---------------------------------------------------------------- people
+
+def figure(b, at, facing_deg=0.0, suit="gear", helmet="accent", pose="stand", tank=True, stripes="reflect",
+           rig=False, phase=0.0, carry=False):
+    """Stylised person ~1.08 m tall, chunky enough to read from the iso camera.
+    suit: jacket/trousers part. helmet: part or None (civilian: hair). pose: stand | hold | wave.
+    rig: give the figure its own bones (body, legs, arms) on the model's rig; phase offsets its stride;
+    carry: arms hold something (they don't swing)."""
+    b.offset = Vector(at)
+    b.spin = math.radians(facing_deg)
+    p = None
+    if rig:
+        p = "%s.f%d." % (b.name, len(b.figures))
+        b.figures.append({"prefix": p, "pose": pose, "phase": phase, "carry": carry})
+        root = b.name + ".root"
+        if not any(bn[0] == root for bn in b.bones):
+            sp, off = b.spin, b.offset
+            b.spin, b.offset = 0.0, Vector((0, 0, 0))
+            b.add_bone(root, (0, 0, 0), (0, 0.3, 0), None)
+            b.spin, b.offset = sp, off
+        b.add_bone(p + "body", (0, 0.44, 0), (0, 0.85, 0), root)
+        for side, sx in (("L", -1), ("R", 1)):
+            b.add_bone(p + "leg." + side, (sx * 0.075, 0.44, 0), (sx * 0.075, 0.02, 0), p + "body")
+            b.add_bone(p + "arm." + side, (sx * 0.245, 0.78, 0), (sx * 0.245, 0.44, 0), p + "body")
+
+    def on(bone):
+        b.bone = (p + bone) if p else None
+    civ = helmet is None
+    trousers = "pants" if civ else suit
+    boots = "shoes" if civ else "dark"
+    # Legs and boots.
+    for sx in (-1, 1):
+        on("leg." + ("L" if sx < 0 else "R"))
+        x = sx * 0.075
+        b.box(trousers, x - 0.06, x + 0.06, 0.06, 0.44, -0.065, 0.065)
+        b.box(boots, x - 0.065, x + 0.065, 0.0, 0.08, -0.1, 0.07)
+    # Torso (slightly wider at the shoulders).
+    on("body")
+    b.box(suit, -0.17, 0.17, 0.42, 0.66, -0.11, 0.11)
+    b.box(suit, -0.19, 0.19, 0.66, 0.8, -0.12, 0.12)
+    if stripes:
+        b.box(stripes, -0.175, 0.175, 0.47, 0.51, -0.115, 0.115)
+        b.box(stripes, -0.195, 0.195, 0.7, 0.73, -0.125, 0.125)
+        for sx in (-1, 1):  # trouser bands
+            on("leg." + ("L" if sx < 0 else "R"))
+            x = sx * 0.075
+            b.box(stripes, x - 0.065, x + 0.065, 0.15, 0.18, -0.07, 0.07)
+    # Arms.
+    hand = "skin" if civ else "dark"
+    for sx in (-1, 1):
+        on("arm." + ("L" if sx < 0 else "R"))
+        x = sx * 0.245
+        if pose == "wave":
+            b.box(suit, x - 0.055, x + 0.055, 0.74, 1.08, -0.06, 0.06, rz=-sx * 18)
+            b.sphere(hand, (x + sx * 0.06, 1.12, 0.0), 0.055)
+        elif pose == "hold":
+            # Forearms forward, gripping something in front of the chest.
+            b.box(suit, x - 0.055, x + 0.055, 0.56, 0.8, -0.06, 0.06)
+            b.box(suit, x - 0.05 - sx * 0.06, x + 0.05 - sx * 0.06, 0.55, 0.64, -0.3, -0.02)
+            b.sphere(hand, (x * 0.6, 0.6, -0.32), 0.05)
+        else:
+            b.box(suit, x - 0.055, x + 0.055, 0.44, 0.8, -0.06, 0.06)
+            b.sphere(hand, (x, 0.42, 0.0), 0.05)
+    # Head.
+    on("body")
+    b.box("skin", -0.04, 0.04, 0.79, 0.85, -0.04, 0.04)  # neck
+    b.sphere("skin", (0, 0.93, 0), 0.11, sy=1.1)
+    if civ:
+        b.sphere("hair", (0, 0.97, 0.015), 0.115, sy=0.85)
+    else:
+        b.sphere(helmet, (0, 0.99, 0.0), 0.135, sy=0.8)
+        b.cyl(helmet, (0, 0.955, 0.03), 0.16, 0.025, "y", 14)   # brim
+        b.box(helmet, -0.03, 0.03, 1.0, 1.09, -0.12, 0.1)        # crest
+        b.box("reflect", -0.1, 0.1, 0.96, 0.99, -0.135, -0.12)    # shield/front badge
+        if tank:  # breathing apparatus on the back
+            b.cyl("metal", (0, 0.62, 0.17), 0.075, 0.34, "y", 10)
+            b.box("dark", -0.09, 0.09, 0.48, 0.78, 0.11, 0.13)
+    b.offset = Vector((0, 0, 0))
+    b.spin = 0.0
+    b.bone = (b.name + ".root") if rig else None
+
+
+def civilian(coll, wave):
+    b = Builder("civilian_wave" if wave else "civilian")
+    figure(b, (0, 0, 0), suit="accent", helmet=None, pose="wave" if wave else "stand", stripes=None)
+    # A little bag on the walking civilian; makes the silhouette less robotic.
+    if not wave:
+        b.box("dark", 0.27, 0.33, 0.36, 0.52, -0.1, 0.06)
+    return b.finish(coll)
+
+
+def victim_down(coll):
+    """Injured civilian lying on their back, head toward +Z, face up. Origin on the ground, centred."""
+    b = Builder("victim_down")
+    before = b.mark()
+    figure(b, (0, 0, 0), suit="accent", helmet=None, pose="stand", stripes=None)
+    # Rotate +90 degrees about X (head ends up at +Z, front faces up), then centre it.
+    def lay(p):
+        x, y, z = p
+        return (x, -z + 0.125, y - 0.53)
+    b.transform_since(before, lay)
+    # Head bandage and soot on the clothes.
+    b.cyl("white", (0, 0.125, 0.40), 0.118, 0.06, "z", 12)
+    b.box("soot", -0.12, 0.02, 0.236, 0.245, -0.05, 0.08)
+    b.box("soot", 0.03, 0.14, 0.236, 0.245, 0.12, 0.2)
+    b.box("soot", -0.12, -0.03, 0.192, 0.2, -0.38, -0.25)
+    return b.finish(coll)
+
+
+def rescue_carry(coll):
+    """Two rescuers carrying a stretcher (walking toward -Z). The victim lies on it at y = 0.47."""
+    b = Builder("rescue_carry")
+    figure(b, (0, 0, -0.88), suit="hivis", helmet="white", pose="stand", stripes="reflect",
+           rig=True, carry=True)
+    figure(b, (0, 0, 0.88), suit="hivis", helmet="white", pose="stand", stripes="reflect",
+           rig=True, phase=math.pi, carry=True)
+    # Stretcher: two poles running into the rescuers' hands, a canvas bed, short legs, straps.
+    for sx in (-1, 1):
+        b.cyl("chrome", (sx * 0.245, 0.43, 0.0), 0.025, 1.9, "z", 8)
+        for z in (-0.5, 0.5):
+            b.box("metal", sx * 0.245 - 0.015, sx * 0.245 + 0.015, 0.3, 0.42, z - 0.015, z + 0.015)
+    b.box("medic", -0.23, 0.23, 0.42, 0.45, -0.62, 0.62)
+    b.box("white", -0.235, 0.235, 0.44, 0.455, -0.62, -0.42)  # pillow end
+    for z in (-0.2, 0.25):
+        b.box("dark", -0.25, 0.25, 0.445, 0.46, z - 0.03, z + 0.03)
+    return b.finish(coll)
+
+
+def ambulance(coll):
+    """Box ambulance facing -Z: cab at the front, white box body with red/blue livery, rear doors at +Z."""
+    b = Builder("ambulance")
+    w = 0.5
+    for z in (-0.6, 0.62):
+        for sx in (-1, 1):
+            b.cyl("tire", (sx * (w - 0.05), 0.19, z), 0.19, 0.13, "x", 14)
+            b.cyl("chrome", (sx * (w + 0.02), 0.19, z), 0.09, 0.02, "x", 10)
+    b.box("dark", -w + 0.06, w - 0.06, 0.12, 0.22, -0.95, 0.98)
+    # Cab with a sloped bonnet.
+    b.box("white", -w, w, 0.22, 0.58, -1.0, -0.42)
+    b.box("white", -w, w, 0.58, 0.98, -0.78, -0.42)
+    b.box("glass", -w + 0.05, w - 0.05, 0.6, 0.92, -0.8, -0.76, rx=-25)  # windscreen
+    for sx in (-1, 1):
+        b.box("glass", sx * w - 0.01, sx * w + 0.01, 0.6, 0.9, -0.74, -0.46)
+        b.box("chrome", sx * (w + 0.04) - 0.02, sx * (w + 0.04) + 0.02, 0.62, 0.76, -0.76, -0.72)
+        b.box("lamp", sx * 0.36 - 0.07, sx * 0.36 + 0.07, 0.4, 0.5, -1.01, -0.99)
+    b.box("dark", -0.28, 0.28, 0.28, 0.44, -1.005, -0.99)
+    b.box("chrome", -w - 0.02, w + 0.02, 0.15, 0.26, -1.05, -0.98)
+    # Patient box body, taller than the cab.
+    b.box("white", -w - 0.02, w + 0.02, 0.22, 1.22, -0.42, 1.0)
+    for sx in (-1, 1):
+        b.box("medic", sx * (w + 0.02) - 0.012, sx * (w + 0.02) + 0.012, 0.42, 0.52, -0.42, 1.0)  # red band
+        b.box("ems", sx * (w + 0.02) - 0.012, sx * (w + 0.02) + 0.012, 0.36, 0.42, -0.42, 1.0)    # blue band
+        b.box("ems", sx * w - 0.012, sx * w + 0.012, 0.36, 0.42, -1.0, -0.42)
+        # Red cross on each side.
+        b.box("medic", sx * (w + 0.02) - 0.015, sx * (w + 0.02) + 0.015, 0.66, 1.04, 0.22, 0.34)
+        b.box("medic", sx * (w + 0.02) - 0.015, sx * (w + 0.02) + 0.015, 0.79, 0.91, 0.09, 0.47)
+        b.box("glass", sx * (w + 0.02) - 0.012, sx * (w + 0.02) + 0.012, 0.75, 1.0, -0.32, -0.08)
+    # Cross on the roof (seen from the iso camera).
+    b.box("medic", -0.07, 0.07, 1.22, 1.235, 0.05, 0.65)
+    b.box("medic", -0.3, 0.3, 1.22, 1.235, 0.28, 0.42)
+    # Rear doors and step.
+    b.box("dark", -0.005, 0.005, 0.3, 1.16, 1.0, 1.012)
+    for sx in (-1, 1):
+        b.box("glass", sx * 0.25 - 0.13, sx * 0.25 + 0.13, 0.8, 1.05, 1.0, 1.012)
+        b.box("light", sx * 0.44 - 0.05, sx * 0.44 + 0.05, 0.98, 1.12, 1.0, 1.015)
+    b.box("chrome", -w, w, 0.2, 0.26, 1.0, 1.08)
+    # Light bar on the cab and lamps on the box corners.
+    b.box("dark", -0.34, 0.34, 0.98, 1.0, -0.7, -0.6)
+    b.box("light", -0.32, -0.03, 1.0, 1.06, -0.69, -0.61)
+    b.box("ems", 0.03, 0.32, 1.0, 1.06, -0.69, -0.61)
+    for sx in (-1, 1):
+        b.box("light", sx * 0.44 - 0.05, sx * 0.44 + 0.05, 1.22, 1.28, -0.4, -0.32)
+    return b.finish(coll)
+
+
+def crew_van(coll):
+    """Crew transport facing -Z: red crew-cab van with a white stripe, side windows for the crew,
+    a sliding door on the right (+X, the kerb side when parked), a roof rack and a light bar."""
+    b = Builder("crew_van")
+    w = 0.52
+    for z in (-0.62, 0.62):
+        for sx in (-1, 1):
+            b.cyl("tire", (sx * (w - 0.05), 0.19, z), 0.19, 0.13, "x", 14)
+            b.cyl("chrome", (sx * (w + 0.02), 0.19, z), 0.09, 0.02, "x", 10)
+    b.box("dark", -w + 0.06, w - 0.06, 0.12, 0.22, -0.95, 0.98)
+    # Short bonnet, then one tall body (crew cab + kit space).
+    b.box("red", -w, w, 0.22, 0.6, -1.0, -0.7)
+    b.box("red", -w, w, 0.22, 1.12, -0.7, 1.0)
+    b.box("glass", -w + 0.05, w - 0.05, 0.64, 1.0, -0.76, -0.72, rx=-20)  # windscreen
+    b.box("dark", -0.3, 0.3, 0.3, 0.48, -1.005, -0.99)                     # grille
+    b.box("chrome", -w - 0.02, w + 0.02, 0.15, 0.26, -1.05, -0.98)          # bumper
+    for sx in (-1, 1):
+        b.box("lamp", sx * 0.37 - 0.07, sx * 0.37 + 0.07, 0.4, 0.5, -1.01, -0.99)
+        b.box("chrome", sx * (w + 0.04) - 0.02, sx * (w + 0.04) + 0.02, 0.66, 0.8, -0.7, -0.66)
+        # White stripe along both sides and a row of crew windows above it.
+        b.box("white", sx * w - 0.012, sx * w + 0.012, 0.46, 0.54, -1.0, 1.0)
+        for z0 in (-0.62, -0.22, 0.18, 0.58):
+            b.box("glass", sx * w - 0.012, sx * w + 0.012, 0.66, 0.96, z0, z0 + 0.32)
+        b.box("light", sx * 0.44 - 0.05, sx * 0.44 + 0.05, 0.8, 0.94, 1.0, 1.015)  # tail lights
+    # Sliding side door outline on the right.
+    b.box("dark", w - 0.01, w + 0.016, 0.26, 1.0, -0.26, -0.24)
+    b.box("dark", w - 0.01, w + 0.016, 0.26, 1.0, 0.24, 0.26)
+    b.box("chrome", w + 0.01, w + 0.03, 0.6, 0.64, 0.12, 0.22)
+    # Rear doors and step.
+    b.box("dark", -0.005, 0.005, 0.3, 1.06, 1.0, 1.012)
+    b.box("chrome", -w, w, 0.2, 0.26, 1.0, 1.08)
+    # Roof: white top, rack with ladders, light bar over the cab.
+    b.box("white", -w, w, 1.12, 1.14, -0.7, 1.0)
+    for sx in (-1, 1):
+        b.box("metal", sx * 0.36 - 0.02, sx * 0.36 + 0.02, 1.14, 1.2, -0.3, 0.95)
+    for k in range(6):
+        z = -0.25 + k * 0.23
+        b.box("metal", -0.36, 0.36, 1.18, 1.2, z - 0.015, z + 0.015)
+    b.box("dark", -0.36, 0.36, 1.14, 1.16, -0.66, -0.54)
+    b.box("light", -0.34, -0.03, 1.16, 1.22, -0.65, -0.55)
+    b.box("light", 0.03, 0.34, 1.16, 1.22, -0.65, -0.55)
+    return b.finish(coll)
+
+
+def fire_station(coll):
+    """Two-bay fire station on a 4 x 4 m lot, centred on the origin. Bays open to +X
+    (vehicles drive out east), one bay per 2 m strip of Z. Hose tower in the back corner."""
+    b = Builder("fire_station")
+    x0, x1, z0, z1 = -2.0, 1.75, -2.0, 2.0
+    bay_h = 1.45
+    top = 2.3
+    t = 0.12  # wall thickness
+    # Apron and bay floors.
+    b.box("concrete", -2.0, 2.0, 0.0, 0.02, -2.0, 2.0)
+    for zc in (-1.0, 1.0):
+        for k in range(5):  # yellow guide line out of each bay
+            b.box("hivis", 0.6 + k * 0.28, 0.75 + k * 0.28, 0.02, 0.025, zc - 0.03, zc + 0.03)
+    # Back wall, side walls, upper floor over the bays.
+    b.box("brick", x0, x0 + t, 0.0, top, z0, z1)
+    for zz in (z0, z1 - t):
+        b.box("brick", x0, x1, 0.0, top, zz, zz + t)
+    b.box("dark", x0 + t, x1, 0.02, bay_h, -0.02, 0.02)  # thin divider between the bays (inside)
+    b.box("brick", x0, x1, bay_h, top, z0, z1)            # upper storey, solid
+    b.box("dark", x0 + t, x0 + t + 0.01, 0.02, bay_h, z0 + t, z1 - t)  # dark back of the bays
+    # Front: pillars at the corners and between the doors, a white band with the doors' tops.
+    for zc, wd in ((z0 + 0.09, 0.09), (0.0, 0.1), (z1 - 0.09, 0.09)):
+        b.box("white", x1 - 0.14, x1 + 0.02, 0.0, bay_h + 0.05, zc - wd, zc + wd)
+    b.box("white", x1 - 0.1, x1 + 0.03, bay_h, bay_h + 0.22, z0, z1)
+    for zc in (-1.0, 1.0):
+        b.box("metal", x1 - 0.12, x1 - 0.02, bay_h - 0.12, bay_h, zc - 0.82, zc + 0.82)  # rolled-up door
+        b.box("lamp", x1 + 0.03, x1 + 0.06, bay_h + 0.05, bay_h + 0.15, zc - 0.25, zc + 0.25)
+    # Upper-floor windows and the station sign.
+    for zc in (-1.3, -0.45, 0.45, 1.3):
+        b.box("glass", x1 - 0.01, x1 + 0.01, 1.8, 2.12, zc - 0.25, zc + 0.25)
+    for xc in (-1.3, -0.4, 0.5):
+        b.box("glass", xc - 0.25, xc + 0.25, 1.75, 2.1, z1 - 0.01, z1 + 0.01)    # south side windows
+        b.box("glass", xc - 0.25, xc + 0.25, 1.75, 2.1, z0 - 0.01, z0 + 0.01)
+    b.box("red", x1 - 0.02, x1 + 0.05, bay_h + 0.24, bay_h + 0.34, -0.9, 0.9)  # sign board
+    b.box("white", x1 + 0.05, x1 + 0.06, bay_h + 0.27, bay_h + 0.31, -0.75, 0.75)
+    # Side door and small windows on the ground floor of the south wall.
+    b.box("red", -1.2, -0.8, 0.0, 0.95, z1 - 0.01, z1 + 0.01)
+    b.box("glass", -0.3, 0.3, 0.55, 0.95, z1 - 0.01, z1 + 0.01)
+    # Flat roof with parapet.
+    b.box("roofing", x0, x1, top, top + 0.04, z0, z1)
+    for (a0, a1, c0, c1) in ((x0, x1, z0, z0 + 0.08), (x0, x1, z1 - 0.08, z1), (x0, x0 + 0.08, z0, z1), (x1 - 0.08, x1, z0, z1)):
+        b.box("white", a0, a1, top, top + 0.14, c0, c1)
+    b.box("metal", -0.6, -0.1, top + 0.04, top + 0.3, 0.6, 1.1)  # AC unit
+    # Hose-drying tower in the back north corner, with a siren on top.
+    tx0, tx1, tz0, tz1 = x0, x0 + 1.0, z0, z0 + 1.0
+    b.box("brick", tx0, tx1, top, 3.7, tz0, tz1)
+    b.box("white", tx0 - 0.03, tx1 + 0.03, 3.7, 3.78, tz0 - 0.03, tz1 + 0.03)
+    b.box("roofing", tx0, tx1, 3.78, 3.82, tz0, tz1)
+    for k in range(3):
+        b.box("glass", tx1 - 0.01, tx1 + 0.01, 2.6 + k * 0.38, 2.85 + k * 0.38, tz0 + 0.35, tz0 + 0.65)
+        b.box("glass", tx0 + 0.35, tx0 + 0.65, 2.6 + k * 0.38, 2.85 + k * 0.38, tz1 - 0.01, tz1 + 0.01)
+    b.cyl("metal", (tx0 + 0.5, 3.92, tz0 + 0.5), 0.05, 0.2, "y", 8)
+    b.cyl("light", (tx0 + 0.5, 4.06, tz0 + 0.5), 0.09, 0.1, "y", 10)
+    # Flag pole and bollards on the apron.
+    b.cyl("chrome", (1.95, 1.4, 1.92), 0.025, 2.8, "y", 8)
+    b.box("medic", 1.95, 1.97, 2.35, 2.75, 1.4, 1.9)
+    for zc in (z0 + 0.12, 0.0, z1 - 0.12):
+        b.cyl("hivis", (1.9, 0.18, zc), 0.05, 0.36, "y", 8)
+    return b.finish(coll)
+
+
+def hospital(coll):
+    """Hospital on a 4 x 4 m lot, centred on the origin. Two ambulance bays (one per 2 m
+    strip of Z) open to +X on the ground floor, under a canopy; wards above; helipad on the roof."""
+    b = Builder("hospital")
+    x0, x1, z0, z1 = -2.0, 1.2, -2.0, 2.0
+    bay_h = 1.35
+    top = 3.4
+    t = 0.12
+    # Apron and bay floors, blue guide lines out of each bay.
+    b.box("concrete", -2.0, 2.0, 0.0, 0.02, -2.0, 2.0)
+    for zc in (-1.0, 1.0):
+        for k in range(6):
+            b.box("ems", 0.2 + k * 0.28, 0.35 + k * 0.28, 0.02, 0.025, zc - 0.03, zc + 0.03)
+    # Shell: back and side walls, the wards above the bays.
+    b.box("white", x0, x0 + t, 0.0, top, z0, z1)
+    for zz in (z0, z1 - t):
+        b.box("white", x0, x1, 0.0, top, zz, zz + t)
+    b.box("white", x0, x1, bay_h, top, z0, z1)
+    b.box("dark", x0 + t, x1, 0.02, bay_h, -0.02, 0.02)                 # divider between the bays
+    b.box("dark", x0 + t, x0 + t + 0.01, 0.02, bay_h, z0 + t, z1 - t)  # dark back of the bays
+    for zc in (-1.0, 1.0):
+        b.box("lamp", x0 + t + 0.4, x0 + t + 1.6, bay_h - 0.03, bay_h - 0.01, zc - 0.15, zc + 0.15)  # bay ceiling light
+    # Front pillars, and a blue band between every storey all the way round.
+    for zc, wd in ((z0 + 0.08, 0.08), (0.0, 0.09), (z1 - 0.08, 0.08)):
+        b.box("concrete", x1 - 0.12, x1 + 0.02, 0.0, bay_h, zc - wd, zc + wd)
+    for yb in (bay_h, 2.35):
+        b.box("ems", x0 - 0.02, x1 + 0.03, yb, yb + 0.1, z0 - 0.02, z1 + 0.02)
+    # Ward windows: two rows on the front and on both sides.
+    for yw in (1.6, 2.6):
+        for zc in (-1.45, -0.75, 0.0, 0.75, 1.45):
+            b.box("glass", x1 - 0.01, x1 + 0.01, yw, yw + 0.5, zc - 0.22, zc + 0.22)
+        for xc in (-1.5, -0.8, -0.1, 0.6):
+            b.box("glass", xc - 0.22, xc + 0.22, yw, yw + 0.5, z1 - 0.01, z1 + 0.01)
+            b.box("glass", xc - 0.22, xc + 0.22, yw, yw + 0.5, z0 - 0.01, z0 + 0.01)
+    # Emergency canopy over the apron on slim posts (outside the bay lanes), red front fascia.
+    cx1 = 1.95
+    b.box("white", x1, cx1, bay_h + 0.05, bay_h + 0.15, z0 + 0.05, z1 - 0.05)
+    b.box("medic", cx1 - 0.02, cx1 + 0.03, bay_h + 0.05, bay_h + 0.22, z0 + 0.05, z1 - 0.05)
+    b.box("white", cx1 + 0.03, cx1 + 0.04, bay_h + 0.1, bay_h + 0.17, -0.8, 0.8)   # "EMERGENCY" lettering strip
+    for zc in (z0 + 0.12, z1 - 0.12):
+        b.cyl("chrome", (cx1 - 0.08, (bay_h + 0.05) / 2, zc), 0.04, bay_h + 0.05, "y", 8)
+    for zc in (-1.0, 1.0):
+        b.box("lamp", x1 + 0.2, x1 + 0.5, bay_h + 0.03, bay_h + 0.05, zc - 0.12, zc + 0.12)  # canopy downlights
+    # Red crosses: on the front above the canopy, and on both sides.
+    def cross_x(xf, yc, zc, s):
+        b.box("medic", xf, xf + 0.03, yc - s * 0.3, yc + s * 0.3, zc - s, zc + s)
+        b.box("medic", xf, xf + 0.03, yc - s, yc + s, zc - s * 0.3, zc + s * 0.3)
+    def cross_z(zf, yc, xc, s):
+        b.box("medic", xc - s, xc + s, yc - s * 0.3, yc + s * 0.3, zf, zf + 0.03)
+        b.box("medic", xc - s * 0.3, xc + s * 0.3, yc - s, yc + s, zf, zf + 0.03)
+    b.box("white", x1 + 0.01, x1 + 0.03, 1.55, 2.3, -0.42, 0.42)  # backing plate for the front cross
+    cross_x(x1 + 0.03, 1.92, 0.0, 0.3)
+    cross_z(z1 + 0.01, 2.95, 0.6, 0.22)
+    cross_z(z0 - 0.04, 2.95, 0.6, 0.22)
+    # Top storey band and flat roof with parapet.
+    b.box("roofing", x0, x1, top, top + 0.04, z0, z1)
+    for (a0, a1, c0, c1) in ((x0, x1, z0, z0 + 0.08), (x0, x1, z1 - 0.08, z1), (x0, x0 + 0.08, z0, z1), (x1 - 0.08, x1, z0, z1)):
+        b.box("ems", a0, a1, top, top + 0.14, c0, c1)
+    # Helipad: a dark disc with a white ring and H, landing lights round it.
+    hc = (-0.4, top + 0.06, 0.0)
+    b.cyl("dark", hc, 1.3, 0.04, "y", 32)
+    b.cyl("white", (hc[0], top + 0.07, 0.0), 1.15, 0.04, "y", 32)
+    b.cyl("dark", (hc[0], top + 0.075, 0.0), 1.05, 0.05, "y", 32)
+    hx, hy = hc[0], top + 0.1
+    for zz in (-0.35, 0.25):
+        b.box("white", hx - 0.45, hx + 0.45, hy, hy + 0.01, zz, zz + 0.1)   # the H's uprights (seen from above)
+    b.box("white", hx - 0.05, hx + 0.05, hy, hy + 0.01, -0.25, 0.25)
+    for k in range(8):
+        a = k * math.pi / 4
+        b.cyl("lamp", (hx + 1.22 * math.cos(a), top + 0.11, 1.22 * math.sin(a)), 0.04, 0.05, "y", 6)
+    # Lift housing on the roof, at the back corner.
+    b.box("concrete", x0 + 0.1, x0 + 0.7, top, top + 0.55, z1 - 0.8, z1 - 0.1)
+    # Bollards on the apron, outside the lanes.
+    for zc in (z0 + 0.12, 0.0, z1 - 0.12):
+        b.cyl("hivis", (1.95, 0.18, zc), 0.05, 0.36, "y", 8)
+    return b.finish(coll)
+
+
+def street_lamp(coll):
+    """Lamp post on the kerb, the arm reaching over the road toward -Z."""
+    b = Builder("street_lamp")
+    b.cyl("dark", (0, 0.06, 0), 0.09, 0.12, "y", 10)          # base
+    b.cyl("metal", (0, 1.15, 0), 0.035, 2.2, "y", 8)          # pole
+    b.box("metal", -0.025, 0.025, 2.2, 2.25, -0.55, 0.02)     # arm
+    b.box("metal", -0.025, 0.025, 2.05, 2.22, -0.03, 0.0, rx=0)  # bracket
+    b.box("dark", -0.12, 0.12, 2.15, 2.24, -0.72, -0.42)      # lamp head
+    b.box("accent", -0.1, 0.1, 2.11, 2.15, -0.7, -0.44)       # bulb / diffuser (lit at night)
+    return b.finish(coll)
+
+
+def rescue_crew(coll):
+    b = Builder("rescue_crew")
+    figure(b, (-0.24, 0, 0.05), suit="hivis", helmet="white", pose="stand", stripes="reflect", rig=True)
+    figure(b, (0.24, 0, -0.05), suit="hivis", helmet="white", pose="stand", stripes="reflect",
+           rig=True, phase=2.2)
+    # Axe in the left rescuer's hand, medical bag in the right one's (they swing with the arm).
+    b.bone = "rescue_crew.f0.arm.L"
+    b.box("dark", -0.505, -0.475, 0.12, 0.62, -0.02, 0.02)
+    b.box("medic", -0.52, -0.46, 0.5, 0.62, -0.02, 0.1)
+    b.bone = "rescue_crew.f1.arm.R"
+    b.box("medic", 0.42, 0.62, 0.22, 0.42, -0.1, 0.04)
+    b.box("white", 0.495, 0.545, 0.26, 0.38, 0.04, 0.045)
+    b.box("white", 0.46, 0.58, 0.295, 0.345, 0.04, 0.045)
+    return b.finish(coll)
+
+
+def hose_crew(coll):
+    b = Builder("hose_crew")
+    # Positions match the old layout: two at the sides, the nozzle operator at the front.
+    figure(b, (-0.45, 0, -0.2), facing_deg=12, pose="stand", rig=True)
+    figure(b, (0.0, 0, -0.5), pose="hold", rig=True, phase=1.9)
+    figure(b, (0.45, 0, -0.2), facing_deg=-12, pose="stand", rig=True, phase=3.8)
+    # Hose-reel cart behind them (centre z = +0.45).
+    cz = 0.45
+    for sx in (-1, 1):
+        b.cyl("tire", (sx * 0.4, 0.22, cz), 0.22, 0.07, "x", 14)
+        b.cyl("metal", (sx * 0.4, 0.22, cz), 0.09, 0.08, "x", 8)
+        b.box("red", sx * 0.36 - 0.025, sx * 0.36 + 0.025, 0.2, 0.75, cz - 0.04, cz + 0.04)  # frame sides
+    b.cyl("metal", (0, 0.22, cz), 0.025, 0.8, "x", 8)  # axle
+    b.cyl("accent", (0, 0.52, cz), 0.2, 0.62, "x", 16)  # coiled hose on the drum
+    for sx in (-1, 1):
+        b.cyl("red", (sx * 0.32, 0.52, cz), 0.25, 0.03, "x", 16)  # reel flanges
+    b.cyl("metal", (0, 0.52, cz), 0.03, 0.75, "x", 8)
+    b.box("red", -0.36, 0.36, 0.73, 0.77, cz - 0.04, cz + 0.04)  # top bar
+    b.box("metal", -0.025, 0.025, 0.55, 0.6, cz - 0.45, cz - 0.04, rx=-20)  # tow handle
+    b.box("metal", -0.15, 0.15, 0.62, 0.66, cz - 0.48, cz - 0.42)
+    return b.finish(coll)
+
+
+def hose_nozzle(coll):
+    """Hose node child: line from the origin forward to z = -1 with a branch pipe at the end."""
+    b = Builder("hose_nozzle")
+    b.cyl("accent", (0, 0, -0.42), 0.05, 0.84, "z", 8)
+    b.cyl("chrome", (0, 0, -0.88), 0.055, 0.1, "z", 10)
+    b.cyl("chrome", (0, 0, -0.97), 0.045, 0.08, "z", 10, r2=0.025)
+    b.box("dark", -0.07, 0.07, -0.05, 0.0, -0.9, -0.87)  # shut-off bale
+    return b.finish(coll)
+
+
+# ---------------------------------------------------------------- engine
+
+def engine(coll):
+    """Fire engine facing -Z: cab at the front, pump body with roll-up lockers, ladder and deck gun."""
+    b = Builder("engine")
+    w = 0.52
+    # Wheels.
+    for z in (-0.6, 0.45, 0.72):
+        for sx in (-1, 1):
+            b.cyl("tire", (sx * (w - 0.04), 0.2, z), 0.2, 0.14, "x", 14)
+            b.cyl("chrome", (sx * (w + 0.03), 0.2, z), 0.1, 0.02, "x", 10)
+    # Chassis and cab.
+    b.box("dark", -w + 0.06, w - 0.06, 0.12, 0.24, -0.92, 0.95)
+    b.box("red", -w, w, 0.24, 0.95, -0.98, -0.42)
+    b.box("white", -w, w, 0.95, 0.99, -0.98, -0.42)  # white cab roof
+    b.box("glass", -w + 0.06, w - 0.06, 0.6, 0.88, -0.99, -0.97)  # windscreen
+    for sx in (-1, 1):
+        b.box("glass", sx * w - 0.01, sx * w + 0.01, 0.58, 0.86, -0.92, -0.5)  # side windows
+        b.box("dark", sx * w - 0.012, sx * w + 0.012, 0.6, 0.62, -0.72, -0.7)  # pillar
+        b.box("chrome", sx * (w + 0.04) - 0.02, sx * (w + 0.04) + 0.02, 0.62, 0.78, -0.93, -0.9)  # mirrors
+    b.box("dark", -0.3, 0.3, 0.3, 0.48, -0.995, -0.98)    # grille
+    b.box("chrome", -w - 0.02, w + 0.02, 0.16, 0.28, -1.04, -0.97)  # bumper
+    for sx in (-1, 1):
+        b.box("lamp", sx * 0.4 - 0.07, sx * 0.4 + 0.07, 0.34, 0.44, -1.0, -0.98)
+    # Light bar on the cab roof.
+    b.box("dark", -0.36, 0.36, 0.99, 1.01, -0.85, -0.75)
+    b.box("light", -0.34, -0.04, 1.01, 1.07, -0.84, -0.76)
+    b.box("light", 0.04, 0.34, 1.01, 1.07, -0.84, -0.76)
+    b.box("accent", -0.04, 0.04, 1.01, 1.08, -0.84, -0.76)  # centre lamp shows the active agent
+    # Pump body with lockers.
+    b.box("red", -w, w, 0.24, 0.88, -0.42, 0.98)
+    for sx in (-1, 1):
+        for (z0, z1) in ((-0.36, 0.02), (0.08, 0.3), (0.6, 0.94)):
+            b.box("metal", sx * w - 0.012, sx * w + 0.012, 0.36, 0.84, z0, z1)
+            b.box("chrome", sx * w - 0.018, sx * w + 0.018, 0.5, 0.53, z1 - 0.12, z1 - 0.04)  # handle
+        # Agent stripe along the whole side.
+        b.box("accent", sx * w - 0.015, sx * w + 0.015, 0.27, 0.34, -0.97, 0.97)
+        # Pump panel between the axles.
+        b.box("chrome", sx * w - 0.015, sx * w + 0.015, 0.38, 0.8, -0.4, -0.36)
+    b.box("chrome", -w, w, 0.24, 0.3, 0.98, 1.02)  # rear step
+    for sx in (-1, 1):
+        b.box("light", sx * 0.42 - 0.05, sx * 0.42 + 0.05, 0.7, 0.8, 0.98, 1.0)  # tail lights
+    # Hose bed and ladder on top.
+    b.box("dark", -w + 0.05, w - 0.05, 0.88, 0.92, 0.1, 0.96)
+    for zz in (0.2, 0.42, 0.64, 0.86):
+        b.box("accent", -w + 0.08, w - 0.08, 0.92, 0.96, zz - 0.08, zz + 0.04)  # folded hose
+    for sx in (-1, 1):
+        b.box("metal", sx * 0.3 - 0.025, sx * 0.3 + 0.025, 0.98, 1.02, -0.4, 1.0)
+    for k in range(9):
+        z = -0.35 + k * 0.165
+        b.box("metal", -0.3, 0.3, 0.985, 1.005, z - 0.012, z + 0.012)
+    for z in (-0.3, 0.9):
+        for sx in (-1, 1):
+            b.box("metal", sx * 0.3 - 0.02, sx * 0.3 + 0.02, 0.88, 0.98, z - 0.02, z + 0.02)
+    # Deck gun (monitor) behind the cab: the stream leaves it at about y = 1.2.
+    b.cyl("chrome", (0, 0.93, -0.22), 0.1, 0.1, "y", 12)
+    b.cyl("accent", (0, 1.03, -0.22), 0.07, 0.1, "y", 10)
+    b.box("accent", -0.045, 0.045, 1.05, 1.13, -0.5, -0.2, rx=-18)
+    b.cyl("chrome", (0, 1.17, -0.56), 0.04, 0.12, "z", 10, r2=0.03)
+    return b.finish(coll)
+
+
+# ---------------------------------------------------------------- preview
+
+def render_preview(objs, path):
+    scene = bpy.context.scene
+    xs = [0.0, 2.2, 4.2, 5.8, 6.8, 7.8, 9.2, 10.8, 12.6, 16.0, 18.5, 14.2, 21.5]
+    for ob, x in zip(objs, xs):
+        ob.location = (x, 0, 0)
+        ob.rotation_euler = (0, 0, math.radians(30))
+    g = Builder("ground")
+    g.box("metal", -2, 24, -0.02, 0.0, -3, 3)
+    g.finish(scene.collection)
+    cam_data = bpy.data.cameras.new("cam")
+    cam_data.type = "ORTHO"
+    cam_data.ortho_scale = 24.0
+    cam = bpy.data.objects.new("cam", cam_data)
+    scene.collection.objects.link(cam)
+    target = Vector((10.5, 0, 0.5))
+    cam.location = target + Vector((9, -12, 9))
+    cam.rotation_euler = (target - cam.location).to_track_quat("-Z", "Y").to_euler()
+    scene.camera = cam
+    world = bpy.data.worlds.new("w")
+    world.color = (0.55, 0.6, 0.68)
+    scene.world = world
+    scene.render.engine = "BLENDER_WORKBENCH"
+    sh = scene.display.shading
+    sh.light = "STUDIO"
+    sh.color_type = "MATERIAL"
+    sh.show_shadows = True
+    sh.show_cavity = True
+    scene.render.resolution_x = 1600
+    scene.render.resolution_y = 800
+    scene.render.filepath = path
+    bpy.ops.render.render(write_still=True)
+
+
+def main():
+    reset_scene()
+    coll = bpy.data.collections.new("units")
+    bpy.context.scene.collection.children.link(coll)
+    objs = [engine(coll), hose_crew(coll), rescue_crew(coll), civilian(coll, False),
+            civilian(coll, True), hose_nozzle(coll), victim_down(coll), rescue_carry(coll),
+            ambulance(coll), fire_station(coll), street_lamp(coll), crew_van(coll), hospital(coll)]
+    if OUT_GLB:
+        bpy.ops.object.select_all(action="DESELECT")
+        for ob in objs:
+            ob.select_set(True)
+            for ch in ob.children:  # rigged models: the skinned mesh under its armature
+                ch.select_set(True)
+        bpy.ops.export_scene.gltf(filepath=OUT_GLB, export_format="GLB", use_selection=True,
+                                  export_yup=True, export_apply=False, export_materials="EXPORT")
+        print("KIT_EXPORTED", OUT_GLB, [o.name for o in objs])
+    if OUT_PNG:
+        render_preview(objs, OUT_PNG)
+        print("PREVIEW_RENDERED", OUT_PNG)
+
+
+main()

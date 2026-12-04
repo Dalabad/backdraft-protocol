@@ -1,0 +1,284 @@
+"""Generate vegetation models for Backdraft Protocol: trees, bushes, rocks, grass tufts and burnt versions.
+
+Run (from WSL):
+  "/mnt/c/Program Files/Blender Foundation/Blender 5.3/blender.exe" --background --factory-startup \
+      --python "$(wslpath -w tools/blender/make_vegetation_kit.py)" -- \
+      "$(wslpath -w assets/vegetation)\\vegetation_kit.glb" ["$(wslpath -w preview_dir)\\vegetation.png"]
+
+Authored in GODOT coordinates (Y up, metres), converted on the way in: Godot (x, y, z) -> Blender (x, -z, y).
+Origin on the ground at the plant's base. A yard tile is 2 x 2 m.
+
+Material NAMES are part ids read by scripts/world/vegetation.gd:
+  leaf / leaf_hi   foliage (recoloured per plant; leaf_hi is the sunlit top, a lighter shade)
+  trunk, bark_white, bark_mark, flower, rock, char, ember
+Models:
+  tree_round_a, tree_round_b, tree_pine, tree_birch   healthy trees (~1.4-1.9 m)
+  bush_a, bush_flower                                 low shrubs (~0.45 m)
+  rock_a, rock_b                                      decoration, does not burn
+  tree_dead, pine_dead, bush_dead                     after the tile burns out
+  tuft                                                grass tuft (one MultiMesh instance)
+"""
+import math
+import random
+import sys
+
+import bmesh
+import bpy
+from mathutils import Matrix, Vector
+
+PARTS = {
+    "leaf": (0.24, 0.5, 0.2, 1),
+    "leaf_hi": (0.36, 0.6, 0.24, 1),
+    "trunk": (0.36, 0.24, 0.15, 1),
+    "bark_white": (0.88, 0.86, 0.8, 1),
+    "bark_mark": (0.12, 0.11, 0.1, 1),
+    "flower": (0.95, 0.45, 0.6, 1),
+    "rock": (0.55, 0.54, 0.5, 1),
+    "char": (0.08, 0.07, 0.06, 1),
+    "ember": (0.9, 0.3, 0.05, 1),
+}
+
+argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+OUT_GLB = argv[0] if argv else None
+OUT_PNG = argv[1] if len(argv) > 1 else None
+
+
+def reset_scene():
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    for name, col in PARTS.items():
+        m = bpy.data.materials.new(name)
+        m.diffuse_color = col
+        m.use_nodes = True
+        bsdf = m.node_tree.nodes.get("Principled BSDF")
+        if bsdf:
+            bsdf.inputs["Base Color"].default_value = col
+
+
+def bl(v):
+    return Vector((v[0], -v[2], v[1]))
+
+
+class Builder:
+    def __init__(self, name, seed=1):
+        self.name = name
+        self.bm = bmesh.new()
+        self.slots = []
+        self.rng = random.Random(seed)
+
+    def _tag(self, verts, part):
+        if part not in self.slots:
+            self.slots.append(part)
+        idx = self.slots.index(part)
+        vs = set(verts)
+        for f in self.bm.faces:
+            if f.verts[0] in vs and all(v in vs for v in f.verts):
+                f.material_index = idx
+
+    def blob(self, part, c, r, sy=1.0, jitter=0.18, subdiv=1):
+        """Lumpy low-poly ball: an icosphere with each vertex pushed in or out a little."""
+        mat = Matrix.Translation(bl(c)) @ Matrix.Diagonal((r, r, r * sy, 1.0))
+        res = bmesh.ops.create_icosphere(self.bm, subdivisions=subdiv, radius=1.0, matrix=mat)
+        centre = bl(c)
+        for v in res["verts"]:
+            d = v.co - centre
+            v.co = centre + d * (1.0 + self.rng.uniform(-jitter, jitter))
+        self._tag(res["verts"], part)
+
+    def cone(self, part, base, r0, r1, length, tilt_x=0.0, tilt_z=0.0, segs=6, spin=0.0):
+        """Cylinder/cone standing on `base`, then tilted (degrees) about Godot X and Z around its base."""
+        # spin = yaw around the vertical axis, applied after the tilt so it turns the lean direction.
+        rot = (Matrix.Rotation(math.radians(spin), 4, "Z")
+               @ Matrix.Rotation(math.radians(tilt_z), 4, Vector((0, -1, 0)))
+               @ Matrix.Rotation(math.radians(tilt_x), 4, "X"))
+        mat = Matrix.Translation(bl(base)) @ rot @ Matrix.Translation((0, 0, length / 2))
+        res = bmesh.ops.create_cone(self.bm, cap_ends=True, segments=segs, radius1=r0, radius2=r1,
+                                    depth=length, matrix=mat)
+        self._tag(res["verts"], part)
+        # Tip position in Godot coords, so branches can continue from it.
+        tip = mat @ Vector((0, 0, length / 2))
+        return (tip.x, tip.z, -tip.y)
+
+    def blade(self, part, base, h, w, lean, yaw):
+        """Grass blade: a thin three-sided spike leaning outwards."""
+        rot = (Matrix.Rotation(math.radians(yaw), 4, "Z") @ Matrix.Rotation(math.radians(lean), 4, "X"))
+        mat = Matrix.Translation(bl(base)) @ rot @ Matrix.Translation((0, 0, h / 2))
+        res = bmesh.ops.create_cone(self.bm, cap_ends=False, segments=3, radius1=w, radius2=0.0,
+                                    depth=h, matrix=mat)
+        self._tag(res["verts"], part)
+
+    def finish(self, collection):
+        me = bpy.data.meshes.new(self.name)
+        self.bm.normal_update()
+        self.bm.to_mesh(me)
+        self.bm.free()
+        for p in self.slots:
+            me.materials.append(bpy.data.materials[p])
+        ob = bpy.data.objects.new(self.name, me)
+        collection.objects.link(ob)
+        return ob
+
+
+# ---------------------------------------------------------------- trees
+
+def branchy_trunk(b, part, height, r, branches):
+    """Trunk with a few angled limbs; returns the list of limb tips (canopy anchor points)."""
+    top = b.cone(part, (0, 0, 0), r, r * 0.7, height)
+    tips = [top]
+    for (tx, tz, frac, length) in branches:
+        start = (0, height * frac, 0)
+        tips.append(b.cone(part, start, r * 0.55, r * 0.3, length, tilt_x=tx, tilt_z=tz, segs=5))
+    return tips
+
+
+def tree_round(coll, name, seed, tall):
+    b = Builder(name, seed)
+    h = 0.85 if tall else 0.6
+    tips = branchy_trunk(b, "trunk", h, 0.1, [(35, 20, 0.6, 0.38), (-30, -35, 0.7, 0.34), (10, -50, 0.5, 0.3)])
+    # Canopy: a big core blob plus smaller blobs on each limb; lighter blobs on top catch the sun.
+    cy = h + (0.42 if tall else 0.38)
+    b.blob("leaf", (0, cy, 0), 0.5 if not tall else 0.42, sy=0.85 if not tall else 1.15)
+    for (x, y, z) in tips[1:]:
+        b.blob("leaf", (x * 1.15, y + 0.12, z * 1.15), b.rng.uniform(0.28, 0.36))
+    for k in range(3):
+        a = k * 2.1 + b.rng.uniform(-0.3, 0.3)
+        b.blob("leaf_hi", (math.cos(a) * 0.2, cy + (0.36 if tall else 0.26), math.sin(a) * 0.2),
+               b.rng.uniform(0.2, 0.27))
+    return b.finish(coll)
+
+
+def tree_pine(coll):
+    b = Builder("tree_pine", 3)
+    b.cone("trunk", (0, 0, 0), 0.09, 0.06, 0.45)
+    # Three tiers of drooping skirts, each a lumpy cone, light tip on top.
+    for (y, r, h, part) in ((0.35, 0.58, 0.7, "leaf"), (0.78, 0.45, 0.6, "leaf"), (1.15, 0.32, 0.55, "leaf_hi")):
+        b.cone(part, (0, y, 0), r, 0.04, h, segs=7, spin=b.rng.uniform(0, 60))
+    b.cone("leaf_hi", (0, 1.55, 0), 0.14, 0.0, 0.3, segs=6)
+    return b.finish(coll)
+
+
+def tree_birch(coll):
+    b = Builder("tree_birch", 4)
+    top = b.cone("bark_white", (0, 0, 0), 0.06, 0.045, 1.05, tilt_z=4, segs=6)
+    for y in (0.2, 0.42, 0.66, 0.85):  # dark bark marks
+        b.cone("bark_mark", (0.003 * y, y, 0), 0.062, 0.062, 0.03, segs=6)
+    b.cone("bark_white", (0, 0.7, 0), 0.03, 0.02, 0.35, tilt_x=40, segs=5)
+    b.cone("bark_white", (0, 0.8, 0), 0.03, 0.02, 0.3, tilt_x=-35, tilt_z=30, segs=5)
+    # Airy, tall canopy of several small blobs.
+    for k, (x, y, z, r) in enumerate(((0.05, 1.1, 0.0, 0.3), (-0.15, 0.95, 0.12, 0.24), (0.2, 0.92, -0.1, 0.23),
+                                      (0.0, 1.35, 0.05, 0.24), (0.12, 0.78, 0.2, 0.18), (-0.08, 1.5, -0.04, 0.16))):
+        b.blob("leaf_hi" if k in (3, 5) else "leaf", (x, y, z), r, sy=1.2)
+    return b.finish(coll)
+
+
+def tree_dead(coll, name, pine):
+    """What is left after a fire: a charred trunk with bare limbs and a glowing split."""
+    b = Builder(name, 9 if pine else 8)
+    if pine:
+        top = b.cone("char", (0, 0, 0), 0.09, 0.03, 1.3)
+        for (y, ang) in ((0.5, 0), (0.75, 120), (0.95, 240), (1.1, 60)):
+            b.cone("char", (0, y, 0), 0.025, 0.005, 0.3 - y * 0.12, tilt_x=75, segs=4, spin=ang)
+            b.cone("char", (0, y + 0.05, 0), 0.02, 0.005, 0.22, tilt_x=70, segs=4, spin=ang + 150)
+    else:
+        tips = branchy_trunk(b, "char", 0.7, 0.1, [(40, 25, 0.55, 0.45), (-35, -40, 0.65, 0.4), (15, -60, 0.45, 0.3)])
+        for (x, y, z) in tips[1:]:
+            b.cone("char", (x, y, z), 0.025, 0.005, 0.2, tilt_x=b.rng.uniform(-40, 40), tilt_z=b.rng.uniform(-40, 40), segs=4)
+    b.cone("ember", (0.0, 0.15, 0.085), 0.025, 0.0, 0.18, tilt_x=-8, segs=4)
+    b.blob("char", (0, 0.02, 0), 0.22, sy=0.25, jitter=0.3)  # ash at the base
+    return b.finish(coll)
+
+
+# ---------------------------------------------------------------- shrubs, rocks, grass
+
+def bush(coll, name, flowers):
+    b = Builder(name, 5 if flowers else 6)
+    pts = [(0, 0.2, 0, 0.26), (0.22, 0.15, 0.08, 0.2), (-0.18, 0.14, 0.12, 0.19), (0.05, 0.14, -0.2, 0.2)]
+    for k, (x, y, z, r) in enumerate(pts):
+        b.blob("leaf_hi" if k == 0 else "leaf", (x, y, z), r, sy=0.85)
+    if flowers:
+        for _ in range(9):
+            a = b.rng.uniform(0, math.tau)
+            rr = b.rng.uniform(0.1, 0.28)
+            b.blob("flower", (math.cos(a) * rr, b.rng.uniform(0.26, 0.4), math.sin(a) * rr), 0.045, jitter=0.0, subdiv=0)
+    return b.finish(coll)
+
+
+def bush_dead(coll):
+    b = Builder("bush_dead", 7)
+    b.blob("char", (0, 0.03, 0), 0.3, sy=0.2, jitter=0.3)
+    for k in range(6):
+        b.cone("char", (b.rng.uniform(-0.1, 0.1), 0.03, b.rng.uniform(-0.1, 0.1)), 0.018, 0.004, 0.25,
+               tilt_x=b.rng.uniform(-45, 45), tilt_z=b.rng.uniform(-45, 45), segs=4)
+    return b.finish(coll)
+
+
+def rock(coll, name, seed):
+    b = Builder(name, seed)
+    b.blob("rock", (0, 0.08, 0), 0.2, sy=0.6, jitter=0.25, subdiv=1)
+    b.blob("rock", (0.18, 0.04, 0.08), 0.11, sy=0.6, jitter=0.25, subdiv=0)
+    return b.finish(coll)
+
+
+def tuft(coll):
+    b = Builder("tuft", 11)
+    for k in range(6):
+        yaw = k * 60 + b.rng.uniform(-20, 20)
+        b.blade("leaf", (0, 0, 0), b.rng.uniform(0.22, 0.36), 0.035, b.rng.uniform(12, 30), yaw)
+    return b.finish(coll)
+
+
+# ---------------------------------------------------------------- preview
+
+def render_preview(objs, path):
+    scene = bpy.context.scene
+    for k, ob in enumerate(objs):
+        ob.location = ((k % 7) * 1.5, -(k // 7) * 1.8, 0)
+    g = Builder("ground")
+    res = bmesh.ops.create_grid(g.bm, x_segments=1, y_segments=1, size=7.0,
+                                matrix=Matrix.Translation((4.5, -0.9, 0)))
+    g._tag(res["verts"], "leaf")
+    g.finish(scene.collection)
+    cam_data = bpy.data.cameras.new("cam")
+    cam_data.type = "ORTHO"
+    cam_data.ortho_scale = 11.0
+    cam = bpy.data.objects.new("cam", cam_data)
+    scene.collection.objects.link(cam)
+    target = Vector((4.5, -0.9, 0.6))
+    cam.location = target + Vector((9, -12, 9))
+    cam.rotation_euler = (target - cam.location).to_track_quat("-Z", "Y").to_euler()
+    scene.camera = cam
+    world = bpy.data.worlds.new("w")
+    world.color = (0.55, 0.6, 0.68)
+    scene.world = world
+    scene.render.engine = "BLENDER_WORKBENCH"
+    sh = scene.display.shading
+    sh.light = "STUDIO"
+    sh.color_type = "MATERIAL"
+    sh.show_shadows = True
+    sh.show_cavity = True
+    scene.render.resolution_x = 1600
+    scene.render.resolution_y = 900
+    scene.render.filepath = path
+    bpy.ops.render.render(write_still=True)
+
+
+def main():
+    reset_scene()
+    coll = bpy.data.collections.new("veg")
+    bpy.context.scene.collection.children.link(coll)
+    objs = [tree_round(coll, "tree_round_a", 1, False), tree_round(coll, "tree_round_b", 2, True),
+            tree_pine(coll), tree_birch(coll), bush(coll, "bush_a", False), bush(coll, "bush_flower", True),
+            rock(coll, "rock_a", 12), tree_dead(coll, "tree_dead", False), tree_dead(coll, "pine_dead", True),
+            bush_dead(coll), rock(coll, "rock_b", 13), tuft(coll)]
+    if OUT_GLB:
+        bpy.ops.object.select_all(action="DESELECT")
+        for ob in objs:
+            ob.select_set(True)
+        bpy.ops.export_scene.gltf(filepath=OUT_GLB, export_format="GLB", use_selection=True,
+                                  export_yup=True, export_apply=False, export_materials="EXPORT")
+        print("KIT_EXPORTED", OUT_GLB, [o.name for o in objs])
+    if OUT_PNG:
+        render_preview(objs, OUT_PNG)
+        print("PREVIEW_RENDERED", OUT_PNG)
+
+
+main()
