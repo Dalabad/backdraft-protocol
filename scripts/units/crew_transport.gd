@@ -1,0 +1,430 @@
+extends "res://scripts/units/mobile_unit.gd"
+## Crew transport. Hose crews and rescue crews no longer walk out of the fire
+## station: a transport van drives them to the road tile nearest their job
+## (kerbside, not on a junction or hydrant), they get out and walk the rest, and
+## the van pulls over to the kerb and parks out of the traffic. It drives back to
+## the station once its crew is gone (dismissed or lost).
+## Never lost to the fire (it keeps out of it, like the ambulance). Beacons flash
+## while it drives out and while it is parked on scene.
+## The player can select a van and move it (right-click: it drives to the kerb
+## nearest the spot and parks, unloading any crew on board there), put a crew back
+## in by moving the crew onto the van, and send it home with R (with its crew, if
+## they are on board).
+
+const BeaconsScript = preload("res://scripts/fx/beacons.gd")
+const HeadlightsScript = preload("res://scripts/fx/headlights.gd")
+
+enum St { TO_DROP, UNLOADING, PARKED, RETURNING, PICKUP }
+
+var home := Vector2i.ZERO   # station bay it came out of
+var crew: Node3D = null     # the crew on board (until dropped off)
+var dropped: Node3D = null  # the crew it brought out (it goes home once they are gone)
+var target := Vector2i(-1, -1)  # where the crew wants to go
+var drop := Vector2i(-1, -1)    # road tile it unloads on
+var st: int = St.TO_DROP
+var timer := 0.0
+var waiting: Node3D = null       # crew walking over to be picked up
+var pick := Vector2i(-1, -1)    # road tile it picks the crew up on
+var park_pos := Vector3.ZERO
+var park_dir := Vector3.ZERO
+var light_bar: Node3D
+var loaded := false          # a crew is on board
+var home_after_board := false  # the crew boarding now is going back to the station
+
+
+func _init() -> void:
+	kind = Kind.TRANSPORT
+	speed = D.TRANSPORT_SPEED
+
+
+## Leave station bay `bay` carrying crew `c`, for tile `dest`.
+func dispatch(g: Node, bay: Vector2i, c: Node3D, dest: Vector2i) -> void:
+	home = bay
+	crew = c
+	dropped = c
+	loaded = true
+	target = dest
+	c.van = self
+	setup(g, bay)
+
+
+func _make_model() -> Node3D:
+	return UnitKit.make("crew_van", game.make_mat(Color(0.95, 0.95, 0.95)))
+
+
+func _setup_extra() -> void:
+	light_bar = BeaconsScript.new()
+	add_child(light_bar)
+	light_bar.setup(model as MeshInstance3D, 0.15, 0.15)
+	var hl := HeadlightsScript.new()
+	add_child(hl)
+	hl.setup(model as MeshInstance3D, game.daylight)
+	label.visible = false
+	_plan()
+
+
+func _frame() -> void:
+	light_bar.flash()
+
+
+func display_name() -> String:
+	var txt: String = ["Crew transport (en route)", "Crew transport (unloading)", "Crew transport (parked)",
+		"Crew transport (returning)", "Crew transport (picking up its crew)"][st]
+	if loaded and _crew_ok(crew):
+		txt += " - %s on board" % crew.display_name()
+	return txt
+
+
+func order_hint() -> String:
+	return "Right-click a tile to drive there and park at the nearest kerb (a crew on board gets out there). Move a crew onto the van to load it. R: back to the station."
+
+
+func drives() -> bool:
+	return true
+
+
+## Driving units take part in traffic; once it has pulled over it is out of the way.
+func in_traffic() -> bool:
+	return st == St.TO_DROP or st == St.RETURNING or st == St.UNLOADING or st == St.PICKUP
+
+
+func passable(c: Vector2i) -> bool:
+	var i: int = game.grid.idx(c)
+	return game.grid.mat[i] != D.Mat.BUILDING and game.grid.intensity[i] < D.ENGINE_MAX_HEAT
+
+
+func _crew_ok(c) -> bool:  # untyped: may be a freed node
+	return c != null and is_instance_valid(c) and not c.is_queued_for_deletion() and c.alive
+
+
+## The crew changed its order while on board: head for the new spot.
+func retarget(dest: Vector2i) -> void:
+	target = dest
+	if st == St.TO_DROP:
+		_plan()
+
+
+## Kerbside road tile nearest (on foot) to `dest`: not the station or hospital, a hydrant or a
+## junction, nothing burning there. (-1, -1) if there is none.
+func _drop_tile(dest: Vector2i) -> Vector2i:
+	var g = game.grid
+	var goals := {}
+	for i in g.mat.size():
+		var c: Vector2i = g.cell_of(i)
+		if g.mat[i] != D.Mat.ROAD or g.lot_set.has(c) or g.water_at.has(c) or g.intensity[i] >= D.ENGINE_MAX_HEAT:
+			continue
+		if _kerb_of(c) != Vector2i.ZERO:
+			goals[c] = true
+	var dest_b: int = g.bld[g.idx(dest)]
+	var walk := func(c: Vector2i) -> bool:
+		var j: int = g.idx(c)
+		if g.mat[j] == D.Mat.BUILDING and g.bld[j] != dest_b:
+			return false
+		return g.intensity[j] < D.CREW_MAX_HEAT
+	var p: Array[Vector2i] = g.bfs_path(dest, goals, walk)
+	return p[p.size() - 1] if not p.is_empty() else Vector2i(-1, -1)
+
+
+## Direction from road tile c to the verge beside it (yard or building), or ZERO.
+func _kerb_of(c: Vector2i) -> Vector2i:
+	var g = game.grid
+	for d in g.DIRS:
+		var n: Vector2i = c + d
+		if g.in_bounds(n) and g.mat[g.idx(n)] != D.Mat.ROAD:
+			return d
+	return Vector2i.ZERO
+
+
+## Parked and waiting on its crew: free to drive them somewhere else.
+func can_pick_up() -> bool:
+	return st == St.PARKED and _crew_ok(dropped)
+
+
+## Crew c wants a ride to `dest`: drive to the kerb nearest them. Returns the
+## pick-up tile, or (-1, -1) if a ride doesn't help (no road, same kerb at both ends).
+func pick_up(c: Node3D, dest: Vector2i) -> Vector2i:
+	var p := _drop_tile(c.cell)
+	var d := _drop_tile(dest)
+	if p.x < 0 or d.x < 0 or p == d:
+		return Vector2i(-1, -1)
+	var route: Array[Vector2i] = game.grid.road_path(cell, {p: true}, passable)
+	if route.is_empty() and cell != p:
+		return Vector2i(-1, -1)
+	waiting = c
+	pick = p
+	target = dest
+	st = St.PICKUP
+	light_bar.active = true
+	_plan()
+	return p
+
+
+## Crew c took another order before getting in: stay parked where it is.
+func release(c: Node3D) -> void:
+	if st == St.PICKUP and waiting == c:
+		waiting = null
+		home_after_board = false
+		st = St.PARKED
+		park_pos = position
+		path.clear()
+
+
+## Crew within a step of the van at the pick-up: they get in, off it goes.
+func _try_board() -> void:
+	var d: Vector2i = waiting.cell - cell
+	if absi(d.x) + absi(d.y) > 1:
+		return
+	# Van parked on the pick-up and the crew there or just stepping up to it,
+	# or the crew waiting on the pick-up and the van right beside it.
+	var van_there: bool = cell == pick and path.is_empty() \
+		and (waiting.cell == pick or waiting.path.is_empty() or waiting.path[0] == pick)
+	if not van_there and waiting.cell != pick:
+		return
+	var c := waiting
+	waiting = null
+	c.board(self)
+	c.position = position
+	c.cell = cell
+	crew = c
+	dropped = c
+	loaded = true
+	c.van = self
+	if home_after_board:
+		home_after_board = false
+		_go_home(true)  # crew rides back to the station
+	elif target.x < 0:
+		st = St.PARKED  # loaded by the player: wait here for orders
+		park_pos = position
+		path.clear()
+	else:
+		st = St.TO_DROP
+		_plan()
+
+
+func _cancel_pickup() -> void:
+	var c := waiting
+	waiting = null
+	home_after_board = false
+	if _crew_ok(c):
+		st = St.PARKED
+		park_pos = position
+		path.clear()
+		c.ride_cancelled()
+	else:
+		_go_home()
+
+
+func _plan() -> void:
+	var goals := {home: true}
+	if st == St.PICKUP:
+		var pp: Array[Vector2i] = _route({pick: true})
+		path.clear()
+		if pp.is_empty():
+			if cell != pick:
+				_cancel_pickup()
+			return
+		goal = pp[pp.size() - 1]
+		pp.remove_at(0)
+		path = pp
+		return
+	if st == St.TO_DROP:
+		drop = _drop_tile(target)
+		if drop.x < 0:
+			_unload()  # no road near the job: the crew walks from here
+			return
+		goals = {drop: true}
+	var p: Array[Vector2i] = _route(goals)
+	path.clear()
+	if p.is_empty():
+		if st == St.TO_DROP:
+			_unload()
+		else:
+			goal = Vector2i(-1, -1)  # no way home yet: retried every sim tick
+		return
+	goal = p[p.size() - 1]
+	p.remove_at(0)
+	path = p
+	if path.is_empty():
+		_arrived()
+
+
+## Back to the station bay; with_crew: the crew on board rides along and is
+## taken off the map there too (game.on_unit_returned).
+func _go_home(with_crew := false) -> void:
+	if not with_crew:
+		crew = null
+		loaded = false
+	st = St.RETURNING
+	light_bar.active = false
+	_plan()
+
+
+## Player crew (or a crew going home) wants in: wait right here for them.
+## Only a parked van with nobody on board and nobody else coming.
+func call_to_board(c: Node3D, going_home := false) -> bool:
+	if st != St.PARKED or loaded or waiting != null:
+		return false
+	waiting = c
+	pick = cell
+	target = Vector2i(-1, -1)
+	home_after_board = going_home
+	st = St.PICKUP
+	path.clear()
+	return true
+
+
+## Player order: drive to the kerb nearest tile c and park (unloading a crew on board).
+func order_move(c: Vector2i) -> bool:
+	if game.grid.station_set.has(c):
+		return order_return()  # into the fire station: removed there, full refund
+	if st == St.RETURNING or st == St.UNLOADING:
+		return false
+	if waiting != null:
+		game.callout("Crew transport: a crew is getting in. Wait for them.")
+		return false
+	if _drop_tile(c).x < 0:
+		game.callout("Crew transport: no kerb to park at near there.")
+		return false
+	target = c
+	if loaded and _crew_ok(crew):
+		crew.ride_to(c)
+	st = St.TO_DROP
+	light_bar.active = true
+	_plan()
+	return true
+
+
+## Player order (R): drive back to the station, with the crew if they are on board.
+func order_return() -> bool:
+	if st == St.RETURNING:
+		return false
+	if waiting != null:
+		var w := waiting
+		release(w)
+		if _crew_ok(w):
+			w.ride_cancelled()
+	game.callout("Crew transport heading back to the station%s." % (" with its crew" if loaded else ""))
+	_go_home(loaded and _crew_ok(crew))
+	return true
+
+
+func on_sim_tick() -> void:
+	if st == St.RETURNING:
+		if path.is_empty() and cell != home:
+			_plan()
+		elif _route_blocked():
+			_plan()
+		return
+	if st == St.PARKED:
+		if loaded:
+			if not _crew_ok(crew):
+				_go_home()
+		elif not _crew_ok(dropped):
+			_go_home()
+		return
+	if st == St.PICKUP:
+		if not _crew_ok(waiting):
+			waiting = null
+			_go_home()
+		elif _route_blocked() or (path.is_empty() and cell != pick):
+			_plan()
+		if st == St.PICKUP:
+			_try_board()
+		return
+	if (loaded and not _crew_ok(crew)) or (not loaded and not _crew_ok(dropped)):
+		_go_home()  # crew dismissed or lost
+		return
+	if st == St.TO_DROP and (_route_blocked() or (path.is_empty() and cell != drop)):
+		_plan()
+
+
+func _route_blocked() -> bool:
+	for c in path:
+		if c != goal and not passable(c):
+			return true
+	return false
+
+
+func _after_step() -> void:
+	if crew != null and is_instance_valid(crew) and crew.riding == self:
+		crew.position = position
+		crew.cell = cell
+
+
+func _arrived() -> void:
+	if st == St.RETURNING:
+		if cell == home:
+			if loaded and _crew_ok(crew):
+				game.on_unit_returned(crew)
+			crew = null
+			loaded = false
+			game.on_transport_home(self)
+		return
+	if st == St.TO_DROP:
+		st = St.UNLOADING
+		timer = D.TRANSPORT_UNLOAD_TIME
+
+
+func _idle(delta: float) -> void:
+	match st:
+		St.PICKUP:
+			if _crew_ok(waiting):
+				_try_board()
+		St.UNLOADING:
+			timer -= delta
+			if timer <= 0.0:
+				_unload()
+		St.PARKED:
+			# Pull over to the kerb, along the road.
+			position = position.move_toward(park_pos, delta * 1.5)
+			if park_dir != Vector3.ZERO:
+				var want := position + park_dir
+				var cur := position - basis.z
+				_face(cur.lerp(want, minf(1.0, delta * 4.0)))
+
+
+## The crew gets out on the kerb side and goes about its job; the van pulls over.
+func _unload() -> void:
+	if not loaded:
+		_park()  # moved empty by the player
+		return
+	if not _crew_ok(crew):
+		_go_home()
+		return
+	var c := crew
+	crew = null
+	loaded = false
+	var out := _step_out_tile(c)
+	c.dismount(out, game.cell_to_world(out))
+	_park()
+
+
+## Tile next to the van where crew c gets out: the kerb side first, then any free
+## neighbour they can stand on. The van's own tile only if boxed in.
+func _step_out_tile(c: Node3D) -> Vector2i:
+	var g = game.grid
+	var kerb := _kerb_of(cell)
+	var dirs: Array = [kerb] if kerb != Vector2i.ZERO else []
+	for d in g.DIRS:
+		if d != kerb:
+			dirs.append(d)
+	for d in dirs:
+		var n: Vector2i = cell + d
+		if g.in_bounds(n) and not g.lot_set.has(n) and c.passable(n) and not game.tile_taken(n, c):
+			return n
+	return cell
+
+
+## Pull over to the kerb, along the road; beacons keep flashing while parked on scene.
+func _park() -> void:
+	var kerb := _kerb_of(cell)
+	var side := Vector3(kerb.x, 0, kerb.y)
+	st = St.PARKED
+	light_bar.active = true
+	path.clear()
+	park_pos = game.cell_to_world(cell) + side * (game.TILE * 0.22)
+	# Face along the road, keeping the way it came in (or any way along the kerb).
+	park_dir = Vector3.ZERO
+	if kerb != Vector2i.ZERO:
+		var along := Vector3(kerb.y, 0, -kerb.x)
+		park_dir = along if along.dot(-basis.z) >= 0.0 else -along
