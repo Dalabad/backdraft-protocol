@@ -1,0 +1,216 @@
+extends Node3D
+## Static water source on the map: a hydrant on a road tile or a pond in a yard.
+## Always charged; feeds a limited number of supply lines (outlets).
+
+const D = preload("res://scripts/core/game_data.gd")
+
+var game: Node
+var cell := Vector2i.ZERO
+var kind: int = D.Src.HYDRANT
+var wet := true
+## Hydrants stand on the kerb: offset from the tile centre toward the verge.
+var kerb_offset := Vector3.ZERO
+## Lake tiles: direction toward the nearest shore (hose lines dip in from there).
+var shore_dir := Vector3.ZERO
+
+
+func setup(g: Node, c: Vector2i, k: int) -> void:
+	game = g
+	cell = c
+	kind = k
+	position = game.cell_to_world(c)
+	if kind == D.Src.HYDRANT:
+		kerb_offset = _kerb_side() * (game.TILE * 0.4)
+		_build_hydrant()
+	elif kind == D.Src.LAKE:
+		_build_lake()
+	else:
+		_build_pond()
+
+
+func display_name() -> String:
+	return D.SRC_NAMES[kind]
+
+
+func max_outlets() -> int:
+	match kind:
+		D.Src.HYDRANT: return D.OUTLETS_HYDRANT
+		D.Src.LAKE: return D.OUTLETS_LAKE
+	return D.OUTLETS_POND
+
+
+## Unit vector from the tile centre toward the neighbouring verge (yard/building),
+## or toward the map edge when the road runs along it.
+func _kerb_side() -> Vector3:
+	var g = game.grid
+	for d in [Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 0), Vector2i(-1, 0)]:
+		var n: Vector2i = cell + d
+		if g.in_bounds(n) and g.mat[g.idx(n)] != D.Mat.ROAD:
+			return Vector3(d.x, 0, d.y)
+	for d in [Vector2i(0, -1), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(1, 0)]:
+		if not g.in_bounds(cell + d):
+			return Vector3(d.x, 0, d.y)
+	return Vector3(0.55, 0, 0.55) / 0.8
+
+
+## World point where supply lines attach.
+func hose_anchor() -> Vector3:
+	if kind == D.Src.LAKE:
+		return global_position + shore_dir * (game.TILE * 0.35) + Vector3(0, 0.05, 0)
+	return global_position + (kerb_offset + Vector3(0, 0.25, 0) if kind == D.Src.HYDRANT else Vector3(0, 0.05, 0))
+
+
+func _build_hydrant() -> void:
+	# Stands on the kerb at the road side, not in the lane.
+	var root := Node3D.new()
+	root.position = kerb_offset
+	add_child(root)
+	var red: StandardMaterial3D = game.make_mat(Color(0.85, 0.12, 0.1))
+	var body := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.14
+	cm.bottom_radius = 0.17
+	cm.height = 0.55
+	cm.radial_segments = 8
+	body.mesh = cm
+	body.position.y = 0.275
+	body.material_override = red
+	root.add_child(body)
+	var cap := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.16
+	sm.height = 0.22
+	sm.radial_segments = 8
+	sm.rings = 3
+	cap.mesh = sm
+	cap.position.y = 0.56
+	cap.material_override = red
+	root.add_child(cap)
+	for sx in [-1.0, 1.0]:
+		var n := MeshInstance3D.new()
+		var nm := CylinderMesh.new()
+		nm.top_radius = 0.06
+		nm.bottom_radius = 0.06
+		nm.height = 0.16
+		nm.radial_segments = 6
+		n.mesh = nm
+		n.rotation_degrees.z = 90
+		n.position = Vector3(sx * 0.18, 0.36, 0)
+		n.material_override = game.make_mat(Color(0.85, 0.8, 0.75))
+		root.add_child(n)
+
+
+func _build_pond() -> void:
+	var water := MeshInstance3D.new()
+	var wm := CylinderMesh.new()
+	wm.top_radius = 0.85
+	wm.bottom_radius = 0.85
+	wm.height = 0.04
+	wm.radial_segments = 16
+	water.mesh = wm
+	water.position.y = 0.03
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.12, 0.35, 0.6)
+	m.metallic = 0.3
+	m.roughness = 0.08
+	m.emission_enabled = true
+	m.emission = Color(0.05, 0.15, 0.3)
+	water.material_override = m
+	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(water)
+	var rim := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.82
+	tm.outer_radius = 0.98
+	tm.rings = 16
+	tm.ring_segments = 5
+	rim.mesh = tm
+	rim.position.y = 0.04
+	rim.material_override = game.make_mat(Color(0.55, 0.55, 0.52))
+	add_child(rim)
+
+
+static var _water_mat: StandardMaterial3D
+
+
+static func _get_water_mat() -> StandardMaterial3D:
+	if _water_mat == null:
+		_water_mat = StandardMaterial3D.new()
+		_water_mat.albedo_color = Color(0.12, 0.35, 0.6)
+		_water_mat.metallic = 0.3
+		_water_mat.roughness = 0.08
+		_water_mat.emission_enabled = true
+		_water_mat.emission = Color(0.05, 0.15, 0.3)
+	return _water_mat
+
+
+## One tile of a lake: open water that joins its lake neighbours seamlessly,
+## a sandy bank with stones along the shore sides, reeds here and there.
+func _build_lake() -> void:
+	var g = game.grid
+	var half: float = game.TILE * 0.5
+	var bank := 0.22
+	var shore: Array[Vector2i] = []
+	for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+		if not g.lake_set.has(cell + d):
+			shore.append(d)
+			shore_dir += Vector3(d.x, 0, d.y)
+	if shore_dir.length() > 0.01:
+		shore_dir = shore_dir.normalized()
+	# Water: the tile minus a bank strip on each shore side.
+	var x0 := -half + (bank if shore.has(Vector2i(-1, 0)) else 0.0)
+	var x1 := half - (bank if shore.has(Vector2i(1, 0)) else 0.0)
+	var z0 := -half + (bank if shore.has(Vector2i(0, -1)) else 0.0)
+	var z1 := half - (bank if shore.has(Vector2i(0, 1)) else 0.0)
+	var water := MeshInstance3D.new()
+	var wm := BoxMesh.new()
+	wm.size = Vector3(x1 - x0, 0.04, z1 - z0)
+	water.mesh = wm
+	water.position = Vector3((x0 + x1) * 0.5, 0.02, (z0 + z1) * 0.5)
+	water.material_override = _get_water_mat()
+	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(water)
+	var sand: StandardMaterial3D = game.make_mat(Color(0.78, 0.7, 0.52))
+	var stone: StandardMaterial3D = game.make_mat(Color(0.55, 0.55, 0.52))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = cell.x * 7919 + cell.y * 104729
+	for d in shore:
+		var strip := MeshInstance3D.new()
+		var sm := BoxMesh.new()
+		var along_x := d.y != 0
+		sm.size = Vector3(game.TILE if along_x else bank, 0.05, bank if along_x else game.TILE)
+		strip.mesh = sm
+		strip.position = Vector3(d.x, 0, d.y) * (half - bank * 0.5) + Vector3(0, 0.025, 0)
+		strip.material_override = sand
+		add_child(strip)
+		# A few stones along the bank.
+		for k in rng.randi_range(1, 3):
+			var st := MeshInstance3D.new()
+			var sp := SphereMesh.new()
+			sp.radius = rng.randf_range(0.07, 0.13)
+			sp.height = sp.radius * 1.2
+			sp.radial_segments = 6
+			sp.rings = 3
+			st.mesh = sp
+			var t := rng.randf_range(-0.85, 0.85) * half
+			st.position = strip.position + (Vector3(t, 0.03, 0) if along_x else Vector3(0, 0.03, t))
+			st.material_override = stone
+			add_child(st)
+		# Reeds on some banks.
+		if rng.randf() < 0.5:
+			var reed_mat: StandardMaterial3D = game.make_mat(Color(0.35, 0.5, 0.2))
+			var t0 := rng.randf_range(-0.6, 0.6) * half
+			for k in 5:
+				var r := MeshInstance3D.new()
+				var cm := CylinderMesh.new()
+				cm.top_radius = 0.0
+				cm.bottom_radius = 0.025
+				cm.height = rng.randf_range(0.35, 0.6)
+				cm.radial_segments = 4
+				r.mesh = cm
+				var t := t0 + rng.randf_range(-0.2, 0.2)
+				var inward := half - bank - rng.randf_range(0.0, 0.12)
+				r.position = Vector3(d.x, 0, d.y) * inward + (Vector3(t, 0, 0) if along_x else Vector3(0, 0, t)) + Vector3(0, cm.height * 0.5, 0)
+				r.rotation = Vector3(rng.randf_range(-0.15, 0.15), 0, rng.randf_range(-0.15, 0.15))
+				r.material_override = reed_mat
+				add_child(r)
