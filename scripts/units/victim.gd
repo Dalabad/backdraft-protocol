@@ -1,0 +1,268 @@
+extends Node3D
+## A civilian. Mobile victims walk to the nearest exit and can be cut off.
+## Trapped victims lie injured and wait for a rescue crew. Crews carry victims
+## out on a stretcher and put them down at the kerb, where they wait for the
+## ambulance (WAITING), get loaded (LOADING), and count as saved.
+
+const D = preload("res://scripts/core/game_data.gd")
+const UnitKit = preload("res://scripts/world/unit_kit.gd")
+
+enum Kind { MOBILE, TRAPPED }
+enum St { ALIVE, CARRIED, WAITING, LOADING, SAVED, LOST }
+const STRETCHER_HEIGHT := 0.47  # lying on the rescue crew's stretcher
+
+var game: Node
+var kind: int = Kind.MOBILE
+var st: int = St.ALIVE
+var cell := Vector2i.ZERO
+var path: Array[Vector2i] = []
+var danger := 0.0
+var carried_by: Node3D = null
+var cut_off := false
+var speed := 1.2  # tiles per second
+var label: Label3D
+var beam: MeshInstance3D          # pulsing column marking a victim who needs saving
+var beam_mat: StandardMaterial3D
+var marker: MeshInstance3D        # pulsing ring on the roof / ground above the victim
+var body: MeshInstance3D  # Blender kit model; the shirt (accent) shows the status colour
+var body_model := ""
+var status_col := Color.WHITE
+var shirt := Color.WHITE   # body accent colour
+var shirt_glow := true     # only trapped victims wear the glowing status shirt
+var scorched := false      # shirt shows the red heat warning right now
+const RESCUED_SHIRT := Color(0.36, 0.5, 0.72)  # plain (not glowing) once a crew has them
+## Everyday clothes for civilians walking out on their own (not glowing).
+const CIVILIAN_SHIRTS := [Color(0.36, 0.5, 0.72), Color(0.55, 0.35, 0.3), Color(0.3, 0.45, 0.32),
+	Color(0.62, 0.58, 0.48), Color(0.4, 0.4, 0.45), Color(0.6, 0.5, 0.25)]
+
+
+func setup(g: Node, k: int, c: Vector2i) -> void:
+	game = g
+	kind = k
+	cell = c
+	position = game.cell_to_world(c) + Vector3(randf_range(-0.4, 0.4), 0, randf_range(-0.4, 0.4))
+	var col := Color(0.2, 0.9, 0.4) if kind == Kind.MOBILE else Color(1.0, 0.3, 0.9)
+	status_col = col
+	shirt = col
+	if kind == Kind.MOBILE:
+		shirt = CIVILIAN_SHIRTS[randi() % CIVILIAN_SHIRTS.size()]
+		shirt_glow = false
+	# Trapped victims lie injured on the floor; mobile ones are on their way out.
+	_set_body("civilian" if kind == Kind.MOBILE else "victim_down")
+	body.rotation.y = randf_range(-PI, PI)
+	label = Label3D.new()
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.no_depth_test = true
+	label.pixel_size = 0.01
+	label.font_size = 48
+	label.outline_size = 12
+	label.position.y = 1.7
+	label.modulate = col
+	add_child(label)
+	# Victims who need saving get a beacon that shows above roofs and through walls.
+	beam_mat = StandardMaterial3D.new()
+	beam_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	beam_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	beam_mat.albedo_color = Color(col.r, col.g, col.b, 0.35)
+	beam_mat.no_depth_test = true
+	beam_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	beam = MeshInstance3D.new()
+	var bm := CylinderMesh.new()
+	bm.top_radius = 0.05
+	bm.bottom_radius = 0.18
+	bm.height = 1.0
+	bm.radial_segments = 8
+	bm.cap_top = false
+	bm.cap_bottom = false
+	beam.mesh = bm
+	beam.material_override = beam_mat
+	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	beam.top_level = true
+	add_child(beam)
+	marker = MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.55
+	tm.outer_radius = 0.75
+	marker.mesh = tm
+	marker.material_override = beam_mat
+	marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	marker.top_level = true
+	add_child(marker)
+	_update_label()
+
+
+## Rescued: the glowing status shirt (pink = trapped, green = walking out) has done
+## its job; a plain shirt from here on, so the patient doesn't glow on the stretcher.
+func _set_rescued_look() -> void:
+	shirt = RESCUED_SHIRT
+	shirt_glow = false
+	scorched = false
+	UnitKit.set_accent(body, game.make_mat(shirt))
+
+
+func _set_body(model: String) -> void:
+	if body_model == model:
+		return
+	if body:
+		body.queue_free()
+	body_model = model
+	body = UnitKit.make(model, game.make_mat(shirt, shirt_glow))
+	add_child(body)
+
+
+func is_active() -> bool:
+	return st == St.ALIVE
+
+
+## Out of the building and alive: no longer at risk of the fire spreading to them inside.
+func is_out() -> bool:
+	return st == St.WAITING or st == St.LOADING
+
+
+func pick_up(by: Node3D) -> void:
+	st = St.CARRIED
+	carried_by = by
+	label.text = ""
+	_update_label()
+	# Onto the stretcher, lying along the carry direction.
+	_set_body("victim_down")
+	_set_rescued_look()
+	body.rotation = Vector3.ZERO
+	body.position = Vector3.ZERO
+	advance(0.0)
+
+
+## The ambulance has them: no longer at risk, label off.
+func begin_loading() -> void:
+	st = St.LOADING
+	_update_label()
+
+
+## The crew put the victim down outside, on tile c: wait there for the ambulance.
+func put_down(c: Vector2i) -> void:
+	st = St.WAITING
+	carried_by = null
+	cell = c
+	danger = 0.0
+	position = game.cell_to_world(c) + Vector3(randf_range(-0.35, 0.35), 0, randf_range(-0.35, 0.35))
+	rotation.y = randf_range(-PI, PI)
+	_update_label()
+
+
+func passable(c: Vector2i) -> bool:
+	return game.grid.heat(c) < D.VICTIM_MAX_HEAT
+
+
+func on_sim_tick() -> void:
+	if st != St.ALIVE:
+		return
+	var b: int = game.grid.bld[game.grid.idx(cell)]
+	if b >= 0 and game.grid.building_destroyed[b]:
+		game.on_victim_lost(self, "was caught in the collapse of Building %s" % game.grid.building_names[b])
+		return
+	if kind == Kind.MOBILE:
+		if game.grid.exit_set.has(cell):
+			game.on_victim_saved(self, false)
+			return
+		path = game.grid.bfs_path(cell, game.grid.exit_set, passable)
+		cut_off = path.is_empty()
+		if not path.is_empty():
+			path.remove_at(0)
+	_update_label()
+
+
+func needs_rescue() -> bool:
+	return st == St.ALIVE and (kind == Kind.TRAPPED or cut_off)
+
+
+func _update_label() -> void:
+	if st == St.WAITING:
+		label.text = "waiting for\nambulance"
+		label.modulate = Color(1, 1, 1, 0.85)
+	elif st != St.ALIVE:
+		label.text = ""
+	elif kind == Kind.TRAPPED:
+		label.text = "HELP!"
+	elif cut_off:
+		label.text = "CUT OFF!"
+	else:
+		label.text = ""
+	_place_marker()
+
+
+## Label, beam and ring sit above the roof when the victim is inside a building,
+## so they can be seen and right-clicked from the isometric camera.
+func _place_marker() -> void:
+	if beam == null or not is_inside_tree():
+		return
+	var show := needs_rescue()
+	beam.visible = show
+	marker.visible = show
+	var top := 0.0
+	if game.grid.bld[game.grid.idx(cell)] >= 0:
+		top = game._tile_top(game.grid.idx(cell))
+	# Waiting victims are safe: small quiet label that units and vehicles can cover.
+	# Alerts (HELP!, CUT OFF!) stay big and show through roofs.
+	var waiting := st == St.WAITING
+	label.pixel_size = 0.0045 if waiting else 0.01
+	label.outline_size = 8 if waiting else 12
+	label.no_depth_test = not waiting
+	label.position.y = top + (1.3 if waiting else 1.7)
+	if not show:
+		return
+	var h := top + 2.4
+	beam.scale = Vector3(1, h, 1)
+	beam.global_position = Vector3(global_position.x, h * 0.5, global_position.z)
+	marker.global_position = Vector3(global_position.x, top + 0.08, global_position.z)
+
+
+func _pulse() -> void:
+	if beam == null or not beam.visible:
+		return
+	var p := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 1000.0 * 5.0)
+	beam_mat.albedo_color.a = 0.2 + 0.35 * p
+	marker.scale = Vector3.ONE * (0.85 + 0.35 * p)
+	label.scale = Vector3.ONE * (1.0 + 0.15 * p)
+
+
+func _process(delta: float) -> void:
+	if not game.manual_step:
+		advance(delta)
+		_place_marker()
+		_pulse()
+
+
+## One simulation step. Called per frame, or directly by the test runner.
+func advance(delta: float) -> void:
+	if st == St.CARRIED and is_instance_valid(carried_by):
+		position = carried_by.position + Vector3(0, STRETCHER_HEIGHT, 0)
+		rotation.y = carried_by.rotation.y
+		return
+	if (st != St.ALIVE and st != St.WAITING) or not game.is_playing():
+		return
+	if game.grid.heat(cell) > D.VICTIM_HARM_HEAT:
+		danger += delta
+		if not scorched:
+			scorched = true
+			UnitKit.set_accent(body, game.make_mat(Color(1, 0.2, 0.1), true))
+	else:
+		danger = maxf(0.0, danger - delta * 0.5)
+		if scorched:
+			scorched = false
+			UnitKit.set_accent(body, game.make_mat(shirt, shirt_glow))
+	if danger > D.VICTIM_DEATH_TIME:
+		game.on_victim_lost(self, "was overcome by the fire")
+		return
+	if st != St.ALIVE or kind != Kind.MOBILE or path.is_empty():
+		return
+	var next: Vector2i = path[0]
+	var target: Vector3 = game.cell_to_world(next)
+	var step := target - position
+	if Vector2(step.x, step.z).length() > 0.01:
+		body.rotation.y = atan2(-step.x, -step.z)  # models face -Z
+	position = position.move_toward(target, speed * game.tile_size * delta)
+	if position.distance_to(target) < 0.05:
+		cell = next
+		path.remove_at(0)
+		if game.grid.exit_set.has(cell):
+			game.on_victim_saved(self, false)

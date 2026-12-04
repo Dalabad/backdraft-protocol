@@ -1,0 +1,165 @@
+extends "res://scripts/units/mobile_unit.gd"
+## Ambulance. Leaves the hospital when a rescue crew has put a victim down
+## outside, drives up next to them (rear doors facing the patient), loads them
+## (the victim counts as saved), then drives back into its hospital bay and parks.
+## Not player-controlled: the hospital dispatches one per waiting victim.
+## Ambulances keep out of the fire, so unlike other units they are never lost to it.
+
+const BeaconsScript = preload("res://scripts/fx/beacons.gd")
+const HeadlightsScript = preload("res://scripts/fx/headlights.gd")
+
+enum St { TO_VICTIM, LOADING, RETURNING }
+
+var home := Vector2i.ZERO  # hospital bay it came out of
+var victim: Node3D = null
+var st: int = St.TO_VICTIM
+var timer := 0.0
+var load_from := Vector3.ZERO
+var light_bar: Node3D
+
+
+func _init() -> void:
+	kind = Kind.AMBULANCE
+	speed = D.AMBULANCE_SPEED
+
+
+## Leave hospital bay `bay` for victim v.
+func dispatch(g: Node, bay: Vector2i, v: Node3D) -> void:
+	home = bay
+	victim = v
+	setup(g, bay)
+
+
+func _make_model() -> Node3D:
+	return UnitKit.make("ambulance", game.make_mat(Color(0.95, 0.95, 0.95)))
+
+
+func _setup_extra() -> void:
+	light_bar = BeaconsScript.new()
+	add_child(light_bar)
+	light_bar.setup(model as MeshInstance3D, 0.15, 0.15)
+	# Headlights, on as it gets dark.
+	var hl := HeadlightsScript.new()
+	add_child(hl)
+	hl.setup(model as MeshInstance3D, game.daylight)
+	label.font_size = 40
+	label.position.y = 2.0
+	label.text = "EMS"
+	_plan()
+
+
+func _frame() -> void:
+	light_bar.flash()
+
+
+func display_name() -> String:
+	return ["Ambulance (responding)", "Ambulance (loading patient)", "Ambulance (to hospital)"][st]
+
+
+func drives() -> bool:
+	return true
+
+
+func passable(c: Vector2i) -> bool:
+	var i: int = game.grid.idx(c)
+	return game.grid.mat[i] != D.Mat.BUILDING and game.grid.intensity[i] < D.ENGINE_MAX_HEAT
+
+
+func _victim_ok() -> bool:
+	return victim != null and is_instance_valid(victim) and not victim.is_queued_for_deletion() and victim.is_out()
+
+
+## Park next to the patient (or on their tile if nothing next to it is free).
+func _pickup_goals() -> Dictionary:
+	var goals := {victim.cell: true}
+	for d in game.grid.DIRS:
+		var n: Vector2i = victim.cell + d
+		if game.grid.in_bounds(n) and passable(n):
+			goals[n] = true
+	return goals
+
+
+func _plan() -> void:
+	var goals := {home: true}
+	if st == St.TO_VICTIM:
+		if not _victim_ok():
+			_go_home()
+			return
+		goals = _pickup_goals()
+	var p: Array[Vector2i] = _route(goals)
+	path.clear()
+	if p.is_empty():
+		goal = Vector2i(-1, -1)  # no safe route yet: retried every sim tick
+		return
+	goal = p[p.size() - 1]
+	p.remove_at(0)
+	path = p
+	if path.is_empty():
+		_arrived()
+
+
+func _go_home() -> void:
+	victim = null
+	st = St.RETURNING
+	_plan()
+
+
+## No super(): ambulances route around the fire and are never lost to it.
+func on_sim_tick() -> void:
+	if st == St.LOADING:
+		return
+	if st == St.TO_VICTIM and not _victim_ok():
+		_go_home()
+		return
+	if path.is_empty():
+		if goal.x < 0 or cell != goal:
+			_plan()  # stalled (no route earlier): try again
+		return
+	for c in path:
+		if c != goal and not passable(c):
+			_plan()  # the road ahead caught fire
+			return
+
+
+func _idle(delta: float) -> void:
+	if st == St.LOADING:
+		_load(delta)
+
+
+func _arrived() -> void:
+	if st == St.RETURNING:
+		if cell == home:
+			game.on_ambulance_home(self)
+		return
+	if not _victim_ok():
+		_go_home()
+		return
+	# Back up to the patient: rear doors (+Z) toward them.
+	var away := position - victim.position
+	away.y = 0
+	if away.length() > 0.05:
+		_face(position + away)
+	st = St.LOADING
+	timer = D.AMBULANCE_LOAD_TIME
+	load_from = victim.position
+	victim.begin_loading()
+	light_bar.active = false
+	game.callout("Ambulance on scene, loading the patient.")
+
+
+## The patient is carried to the rear doors and in; then they count as saved.
+func _load(delta: float) -> void:
+	timer -= delta
+	if victim != null and is_instance_valid(victim):
+		var rear := position + basis.z * 1.05 + Vector3(0, 0.3, 0)
+		var k := clampf((1.0 - timer / D.AMBULANCE_LOAD_TIME) * 1.3, 0.0, 1.0)
+		victim.position = load_from.lerp(rear, k)
+	if timer > 0.0:
+		return
+	if victim != null and is_instance_valid(victim):
+		game.on_victim_saved(victim, true)
+	victim = null
+	st = St.RETURNING
+	light_bar.active = true
+	_plan()
+

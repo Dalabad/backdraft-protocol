@@ -1,0 +1,213 @@
+extends "res://scripts/units/mobile_unit.gd"
+## Rescue crew: two rescuers on foot. They only enter the building their victim
+## is in, pick up trapped or cut-off victims, carry them out on a stretcher to
+## the nearest safe kerb, and put them down there for the ambulance from the
+## fire station to pick up.
+
+var target_victim: Node3D = null
+var carrying: Node3D = null
+var model_name := ""
+var ride_dest := Vector2i(-1, -1)  # where to go once the transport drops them off  # rescue_crew, or rescue_carry while carrying the stretcher
+
+
+func _init() -> void:
+	kind = Kind.CREW
+	speed = 2.0
+
+
+func _make_model() -> Node3D:
+	model_name = "rescue_crew"
+	return UnitKit.make_rigged(model_name, game.make_mat(Color(0.95, 0.95, 0.95)))
+
+
+func _setup_extra() -> void:
+	label.text = "Crew"
+
+
+## The stretcher team while carrying a victim, the plain crew otherwise.
+func _set_crew_model(carry: bool) -> void:
+	var want := "rescue_carry" if carry else "rescue_crew"
+	if model_name == want:
+		return
+	model_name = want
+	if model:
+		model.queue_free()
+	model = UnitKit.make_rigged(want, game.make_mat(Color(0.95, 0.95, 0.95)))
+	add_child(model)
+
+
+func display_name() -> String:
+	return "Rescue Crew" + (" (carrying victim out to the ambulance)" if carrying else "")
+
+
+func order_hint() -> String:
+	return "Right-click a victim to rescue, or a tile to move. Only enters a building to reach a victim. Right-click their van to get in. R: back to the station (full refund)."
+
+
+func passable(c: Vector2i) -> bool:
+	var i: int = game.grid.idx(c)
+	if game.grid.mat[i] == D.Mat.BUILDING and not _may_enter(game.grid.bld[i]):
+		return false
+	return game.grid.intensity[i] < D.CREW_MAX_HEAT
+
+
+## Rescue crews stay out of buildings unless their victim is inside
+## (or they are already inside, carrying the victim out).
+func _may_enter(b: int) -> bool:
+	if b < 0:
+		return true
+	if game.grid.bld[game.grid.idx(cell)] == b:
+		return true
+	if target_victim and is_instance_valid(target_victim):
+		return game.grid.bld[game.grid.idx(target_victim.cell)] == b
+	return false
+
+
+func can_stand(c: Vector2i) -> bool:
+	return game.grid.in_bounds(c) and game.grid.heat(c) < D.CREW_MAX_HEAT
+
+
+func order_move(c: Vector2i) -> bool:
+	if game.grid.station_set.has(c):
+		return order_return()  # into the fire station: removed there, full refund
+	returning = false
+	target_victim = null
+	if not _may_enter(game.grid.bld[game.grid.idx(c)]):
+		game.callout("Rescue crews only enter a building to reach a victim. Right-click the victim.")
+		return false
+	if riding != null:
+		ride_dest = c
+		riding.retarget(c)
+		return true
+	_stop_boarding()
+	if not carrying and _ride_if_far(c):
+		ride_dest = c
+		return true
+	return _path_to({c: true})
+
+
+func order_rescue(v: Node3D) -> bool:
+	if carrying:
+		return false
+	returning = false
+	target_victim = v
+	if riding != null:
+		riding.retarget(v.cell)
+		return true
+	_stop_boarding()
+	if _ride_if_far(v.cell):
+		return true
+	var ok := _path_to({v.cell: true})
+	if ok and path.is_empty():
+		_arrived()
+	return ok
+
+
+## Get in parked van v (the player moved the crew onto it).
+func order_board(v: Node3D) -> bool:
+	if riding != null or carrying:
+		return false
+	returning = false
+	_stop_boarding()
+	if not v.call_to_board(self):
+		return false
+	target_victim = null
+	ride_dest = Vector2i(-1, -1)
+	boarding = v
+	if not _path_to({v.cell: true}, true):
+		path.clear()
+	return true
+
+
+## R: back to the station, by van if it is parked and free, else on foot.
+func order_return() -> bool:
+	if carrying:
+		game.callout("Rescue Crew: get the victim out first.")
+		return false
+	if riding != null:
+		return riding.order_return()
+	_stop_boarding()
+	target_victim = null
+	ride_dest = Vector2i(-1, -1)
+	if van != null and is_instance_valid(van) and van.call_to_board(self, true):
+		returning = true
+		boarding = van
+		if not _path_to({van.cell: true}, true):
+			path.clear()
+		game.callout("Rescue Crew heading back to the station by van.")
+		return true
+	if _go_to_station():
+		game.callout("Rescue Crew walking back to the station.")
+		return true
+	return false
+
+
+## In a van the player drives to c: head there once out.
+func ride_to(c: Vector2i) -> void:
+	target_victim = null
+	ride_dest = c
+
+
+func _route_goals() -> Dictionary:
+	if carrying:
+		return game.drop_tiles()
+	if target_victim:
+		return {target_victim.cell: true}
+	return {goal: true}
+
+
+## Out of the transport: carry on to the victim, or the tile they were sent to.
+func _on_dismount() -> void:
+	if target_victim and is_instance_valid(target_victim) and target_victim.is_active():
+		order_rescue(target_victim)
+	elif ride_dest.x >= 0:
+		order_move(ride_dest)
+
+
+func on_sim_tick() -> void:
+	super()
+	if not alive or is_queued_for_deletion() or riding != null or boarding != null:
+		return
+	if target_victim and (not is_instance_valid(target_victim) or not target_victim.is_active()):
+		target_victim = null
+		if not carrying:
+			path.clear()
+	# Retry stalled jobs, follow moving victims.
+	if carrying and path.is_empty() and not game.is_drop_tile(cell):
+		_path_to(game.drop_tiles(), true)
+	elif target_victim and target_victim.cell == cell and path.is_empty():
+		_arrived()
+	elif target_victim and target_victim.cell != goal:
+		_path_to({target_victim.cell: true}, true)
+	_check_route_ahead()
+
+
+func _arrived() -> void:
+	if _check_home():
+		return
+	if carrying and not game.is_drop_tile(cell):
+		_path_to(game.drop_tiles(), true)  # a vehicle pulled in here meanwhile: find another kerb
+		return
+	if carrying:
+		var v := carrying
+		carrying = null
+		label.text = "Crew"
+		_set_crew_model(false)
+		game.on_victim_out(v)
+		return
+	if target_victim and is_instance_valid(target_victim) and target_victim.is_active() and target_victim.cell == cell:
+		carrying = target_victim
+		target_victim = null
+		_set_crew_model(true)
+		carrying.pick_up(self)
+		label.text = "Carrying"
+		game.callout("Crew has the victim on a stretcher. Carrying them out to the kerb.")
+		if not _path_to(game.drop_tiles()):
+			game.callout("Crew is boxed in! Clear a route.")
+
+
+func die() -> void:
+	if carrying and is_instance_valid(carrying):
+		game.on_victim_lost(carrying, "was lost with the crew")
+	carrying = null
+	super()
