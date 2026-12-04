@@ -1,0 +1,170 @@
+extends RefCounted
+## Shared enums and balance tables. Everything tunable lives here.
+
+enum Mat { ROAD, YARD, BUILDING }
+enum Fire { NORMAL, OIL, ELECTRIC }
+enum Agent { WATER, FOAM, CO2 }
+enum Tool { NONE, TOWER_WATER, TOWER_FOAM, TOWER_CO2, ENGINE, CREW, SCOUT }
+
+const FIRE_NAMES := ["Normal", "Oil / grease", "Electrical"]
+const FIRE_TAGS := ["", "OIL", "ELEC"]
+const AGENT_NAMES := ["Water", "Foam", "CO2"]
+const AGENT_COLORS := [Color(0.25, 0.55, 1.0), Color(0.95, 0.95, 0.85), Color(0.6, 0.65, 0.7)]
+const FIRE_COLORS := [Color(1.0, 0.5, 0.1), Color(0.95, 0.85, 0.15), Color(0.35, 0.75, 1.0)]
+const UNKNOWN_FIRE_COLOR := Color(0.9, 0.25, 0.2)
+
+## EFFECT[agent][fire] multiplies agent strength.
+## Negative = knocks the fire down. Positive = makes it worse.
+const EFFECT := [
+	[-1.0, 0.6, 0.6],     # Water: good on normal, worse on oil and electrical
+	[-0.7, -1.0, 0.35],   # Foam: best on oil, ok on normal, bad on electrical
+	[-0.45, -0.35, -1.0], # CO2: best on electrical, weak elsewhere
+]
+## Chance of burning oil splashing per unit of water power applied
+## (amount-based, so continuous streams splash at the same rate at any framerate).
+const WATER_OIL_SPLASH_PER_POWER := 1.6
+
+## Indexed by Mat.
+const FLAMMABILITY := [0.0, 0.3, 1.0]
+const START_FUEL := [0.3, 0.35, 1.0]
+const OIL_ROAD_SPREAD := 0.25
+## Indexed by Fire.
+const TYPE_SPREAD := [1.0, 1.35, 0.7]
+const TYPE_GROWTH := [1.0, 1.3, 0.8]
+
+const SPREAD_BASE := 0.03  # a burning tile sets its neighbour alight after ~25s (Normal)
+const GROWTH := 0.02
+const BURN_RATE := 0.003
+## Per tick, unburnt tiles cool down a little (so brief exposure fades).
+const EXPOSURE_DECAY := 0.999
+const EMBER_CHANCE := 0.0015
+
+## Passability thresholds (fire intensity a walker will enter).
+const VICTIM_MAX_HEAT := 0.25
+const ENGINE_MAX_HEAT := 0.3
+const CREW_MAX_HEAT := 0.5
+const CREW_DEATH_HEAT := 0.85
+## Vehicles route by cost: a yard (grass) tile costs this many road tiles,
+## so they only cut across grass when the road detour is much longer.
+const YARD_DRIVE_COST := 8
+## Extra cost per tile driven against the lane (keep right; oncoming lane only to get round).
+const WRONG_LANE_COST := 4
+## Hitboxes: a unit waiting on another unit in its way re-routes around it after
+## BLOCK_REPLAN_TIME seconds; after BLOCK_SQUEEZE_TIME it squeezes past (no gridlock).
+const BLOCK_REPLAN_TIME := 0.5
+const BLOCK_SQUEEZE_TIME := 3.0
+const VICTIM_HARM_HEAT := 0.5
+const VICTIM_DEATH_TIME := 3.0
+
+## Rescue: crews carry victims out to a safe kerbside road tile (no fire within
+## DROP_CLEAR_RADIUS tiles); the fire station then sends an ambulance to pick them up.
+const DROP_CLEAR_RADIUS := 1
+const AMBULANCE_SPEED := 3.0      # tiles per second
+const AMBULANCE_LOAD_TIME := 2.0  # seconds to load the patient
+## Crew transport: hose and rescue crews ride out of the station in a van, which
+## drops them at the kerb nearest their job and parks there.
+const TRANSPORT_SPEED := 3.0        # tiles per second
+const TRANSPORT_UNLOAD_TIME := 0.8  # seconds for the crew to get out
+const CREW_RIDE_MIN_TILES := 12    # crews walk shorter moves; longer ones they ride their van
+
+const TOOL_INFO := {
+	Tool.TOWER_WATER: {"name": "Water Crew", "cost": 100, "key": "1"},
+	Tool.TOWER_FOAM: {"name": "Foam Crew", "cost": 150, "key": "2"},
+	Tool.TOWER_CO2: {"name": "CO2 Crew", "cost": 150, "key": "3"},
+	Tool.ENGINE: {"name": "Fire Engine", "cost": 250, "key": "4"},
+	Tool.CREW: {"name": "Rescue Crew", "cost": 120, "key": "5"},
+}
+
+## Hose crews and engines spray a continuous stream: power is applied per second.
+const TOWER_RANGE := 3.5
+const TOWER_FLOW := 0.2   # heat knocked down per second (a fully burning tile takes ~5s)
+const ENGINE_RANGE := 5.5  # deck gun: reaches further than a hand line
+const ENGINE_FLOW := 0.25
+## Onboard tank, in seconds of deck-gun spray. Refills at a source / while hooked up.
+const ENGINE_TANK := 20.0
+const ENGINE_REFILL_RATE := 4.0  # tank seconds gained per second at a source (empty to full in 5s)
+## Seconds between target re-checks while a stream is locked on a tile.
+const RETARGET_TIME := 0.25
+
+## Water supply. Every hose crew and engine needs a supply line before it can spray.
+## Sources: hydrants, ponds, lakes, a hooked-up engine, or an already charged hose line.
+enum Src { HYDRANT, POND, LAKE }
+const SRC_NAMES := ["Hydrant", "Pond", "Lake"]
+const HOSE_REACH := 8            # max supply-line length in tiles (walked around buildings)
+const HOSE_LAY_SPEED := 1.2      # tiles per second while walking back paying out hose
+const HOSE_CHARGE_TIME := 1.5    # seconds to charge a freshly laid line
+## Lines a source can feed at once.
+const OUTLETS_HYDRANT := 2
+const OUTLETS_POND := 2
+const OUTLETS_LAKE := 2           # per lake tile: a whole lake feeds many lines
+const OUTLETS_ENGINE := 3
+const OUTLETS_LINE := 2          # wye taps on a charged crew line
+
+const TOWER_PACK_TIME := 1.0
+const TOWER_DEPLOY_TIME := 1.0
+const TOWER_MOVE_SPEED := 1.8  # tiles per second
+## Minimum gap between alarms, so a deferred backlog doesn't land all at once.
+const MIN_EVENT_GAP := 20.0
+
+const MONEY_TRICKLE := 4.0
+const MONEY_EXTINGUISH := 15
+const MONEY_ESCAPE := 50
+const MONEY_RESCUE := 120
+const SELL_REFUND := 0.5
+
+## Time of day, picked in the main menu. t: daylight time (see daylight.gd KEYS);
+## fixed: stays there all mission, otherwise the light moves on with mission time.
+const TIME_OF_DAY := [
+	{"name": "Day", "t": 0.0, "fixed": true},
+	{"name": "Sunset", "t": 205.0, "fixed": true},
+	{"name": "Night", "t": 300.0, "fixed": true},
+	{"name": "Day to night", "t": 0.0, "fixed": false},
+]
+
+const DIFFICULTY := [
+	# max_sites: buildings allowed to burn at once (new alarms wait until one is out).
+	# max_tiles: hard cap on burning tiles; spread stalls at the cap.
+	{"name": "Easy", "spread": 0.6, "money": 700, "max_victims_lost": 5, "max_buildings_lost": 3, "max_sites": 1, "max_tiles": 10},
+	{"name": "Normal", "spread": 0.85, "money": 550, "max_victims_lost": 3, "max_buildings_lost": 2, "max_sites": 2, "max_tiles": 14},
+	{"name": "Hard", "spread": 1.0, "money": 400, "max_victims_lost": 2, "max_buildings_lost": 2, "max_sites": 3, "max_tiles": 18},
+]
+
+## Mission timeline (game seconds). Finite, so "all fires out" can end the mission.
+const SCHEDULE := [
+	{"t": 0.0, "kind": "outbreak", "mobile": 2, "trapped": 0},
+	{"t": 45.0, "kind": "outbreak", "mobile": 1, "trapped": 1},
+	{"t": 100.0, "kind": "flareup"},
+	{"t": 130.0, "kind": "outbreak", "mobile": 0, "trapped": 1},
+	{"t": 175.0, "kind": "flareup"},
+	{"t": 200.0, "kind": "outbreak", "mobile": 1, "trapped": 1},
+	{"t": 250.0, "kind": "flareup"},
+]
+
+## Endless mode: after SCHEDULE, alarms keep coming. Every ENDLESS_FLAREUP_EVERY-th
+## is a flare-up, the rest outbreaks; the gap between alarms shrinks by
+## ENDLESS_GAP_STEP per alarm down to ENDLESS_MIN_GAP, and outbreaks bring more
+## victims as the shift goes on. Only losses (or ending the shift) stop it.
+const ENDLESS_START_GAP := 55.0
+const ENDLESS_GAP_STEP := 1.5
+const ENDLESS_MIN_GAP := 28.0
+const ENDLESS_FLAREUP_EVERY := 3
+const ENDLESS_MAX_MOBILE := 3
+const ENDLESS_MAX_TRAPPED := 2
+## Endless score: per minute survived and per alarm answered (no victory bonus).
+const SCORE_PER_MINUTE := 60
+const SCORE_PER_ALARM := 100
+
+## Vefects Free Fire VFX scenes (res://Vefects). Size buckets by intensity.
+const FX_DIR := "res://Vefects/Free Fire VFX/Particles/"
+const FX_BUILDING := ["VFX_Fire_01_Small_Simple", "VFX_Fire_01_Medium_Simple", "VFX_Fire_01_Big_Simple"]
+const FX_BUILDING_SMOKE := ["VFX_Fire_01_Small_Smoke", "VFX_Fire_01_Medium_Smoke", "VFX_Fire_01_Big_Smoke"]
+const FX_GROUND := ["VFX_Fire_Floor_01_Simple", "VFX_Fire_Floor_01_Simple", "VFX_Fire_Floor_02_Simple"]
+const FX_GROUND_SMOKE := ["VFX_Fire_Floor_01_Smoke", "VFX_Fire_Floor_01_Smoke", "VFX_Fire_Floor_02_Smoke"]
+const FX_VOLUME_DB := -14.0
+## Flames out of exterior walls of burning buildings.
+const FX_SIDE := ["VFX_Fire_01_Small_Simple", "VFX_Fire_01_Medium_Simple"]
+const SIDE_FIRE_MIN_HEAT := 0.4
+## Electrical fires knock out the power around them: street lamps and building
+## windows within this many tiles go dark until no electrical fire is left nearby.
+const POWER_OUTAGE_RADIUS := 4.0
+const POWER_FLICKER_TIME := 0.8  # lamps flicker this long when the power drops or returns

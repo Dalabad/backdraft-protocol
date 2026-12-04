@@ -1,0 +1,9 @@
+# Godot cache
+.godot/
+
+# Vefects Free Fire VFX: license forbids uploading to public repositories.
+# Download it separately and place it at res://Vefects/
+Vefects/
+
+# Local Claude Code settings
+.claude/

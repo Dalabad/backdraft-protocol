@@ -1,0 +1,2195 @@
+extends Node3D
+## Backdraft Protocol prototype: mission controller, world view and input.
+
+const D = preload("res://scripts/core/game_data.gd")
+const FireGrid = preload("res://scripts/core/fire_grid.gd")
+const HoseCrewScript = preload("res://scripts/units/hose_crew.gd")
+const MobileUnitScript = preload("res://scripts/units/mobile_unit.gd")
+const FireEngineScript = preload("res://scripts/units/fire_engine.gd")
+const RescueCrewScript = preload("res://scripts/units/rescue_crew.gd")
+const VictimScript = preload("res://scripts/units/victim.gd")
+const HudScript = preload("res://scripts/ui/hud.gd")
+const SprayFxScript = preload("res://scripts/fx/spray_fx.gd")
+const VegetationScript = preload("res://scripts/world/vegetation.gd")
+const WaterPointScript = preload("res://scripts/world/water_point.gd")
+const HoseLineScript = preload("res://scripts/fx/hose_line.gd")
+const BuildingKit = preload("res://scripts/world/building_kit.gd")
+const AmbulanceScript = preload("res://scripts/units/ambulance.gd")
+const CrewTransportScript = preload("res://scripts/units/crew_transport.gd")
+const UnitKit = preload("res://scripts/world/unit_kit.gd")
+const DaylightScript = preload("res://scripts/world/daylight.gd")
+const OutskirtsScript = preload("res://scripts/world/outskirts.gd")
+
+const TILE := 2.0
+const SIM_TICK := 0.5
+const SLOW_SCALE := 0.3
+const FAST_SCALE := 4.0
+## Building heights are whole storeys so the window rows always fit.
+const FLOOR_HEIGHT := 0.9
+const SAVE_PATH := "user://save.cfg"
+
+enum State { MENU, PLAYING, ENDED }
+
+var tile_size := TILE
+var state: int = State.MENU
+var grid: FireGrid
+var difficulty := 1
+var money := 0.0
+var mission_time := 0.0
+var sim_accum := 0.0
+var tool: int = D.Tool.NONE
+var manual_slow := false
+var fast_forward := false  # speeds up the quiet time between alarms; drops back on a new alarm
+var paused := false
+var speed_mult := 1.0
+## Test runner mode: no per-frame updates, the runner calls step(dt) itself.
+var manual_step := false
+var verbose_callouts := false
+var fx_enabled := true  # particle effects; off in tests
+var selected: Node3D = null
+var towers: Array = []
+var units: Array = []
+var victims: Array = []
+var ambulances: Array = []
+var transports: Array = []  # crew transport vans (CrewTransportScript)
+var next_bay := 0  # fire station bays take turns sending units out
+var next_ambulance_bay := 0  # hospital bays take turns sending ambulances out
+var water_points: Array = []  # hydrants and ponds (WaterPointScript)
+var schedule: Array = []
+## Endless mode (picked in the main menu, remembered in the save file): alarms
+## never run out; the shift ends only on losses or when the player ends it.
+var endless := false
+var alarms_run := 0      # alarms that have gone off this mission
+var endless_wave := 0    # alarms generated beyond D.SCHEDULE
+var victims_saved := 0
+var victims_lost := 0
+var buildings_lost := 0
+var tiles_extinguished := 0
+var won := false
+var last_score := -1
+var score_lines: Array[String] = []
+var hover := Vector2i(-1, -1)
+var alarm_waiting := false  # next alarm is held back because the fire cap is reached
+var rng := RandomNumberGenerator.new()
+var warn_cooldown := {}
+
+var camera: Camera3D
+var cam_target := Vector3.ZERO
+var cam_orbiting := false  # middle mouse held: horizontal drag turns the camera
+const CAM_TURN_SPEED := 0.005  # radians per pixel dragged
+## View angle below the horizon, in degrees. -35.264 is true isometric; steeper
+## (towards -90) looks more top-down, so buildings hide less of the streets behind them.
+const CAM_PITCH := -35.264
+const CAM_SIZE := 30.0       # starting zoom: metres of map visible top to bottom
+const CAM_ZOOM_MIN := 12.0
+const CAM_ZOOM_MAX := 80.0
+const CAM_ZOOM_STEP := 3.0
+## Zoom is metres visible per this many pixels of window height: a bigger window
+## shows more of the map at the same scale (the HUD keeps its size too).
+const CAM_BASE_HEIGHT := 900.0
+const WINDOW_MIN_SIZE := Vector2i(1280, 720)
+var cam_zoom := CAM_SIZE
+var cam_distance := 80.0  # camera stands this far back from the view centre (see _apply_zoom)
+var world: Node3D
+var hud: CanvasLayer
+var ground_meshes: Array = []
+var block_meshes: Array = []
+var block_intact: Array = []  # intact kit mesh per building tile (swapped for rubble on collapse)
+var block_rubble := PackedByteArray()  # 1 once a building tile has collapsed to rubble
+var fire_meshes: Array = []   # flat ring under each tile, coloured once the type is known
+var fire_lights: Array = []   # OmniLight3D per tile: flickering glow while it burns
+var fire_fx: Array = []       # Vefects particle scene instance per burning tile (or null)
+var fire_fx_keys: Array[String] = []
+var side_fx: Array = []       # flames on exterior walls: 4 slots per tile (one per DIRS face)
+var side_fx_keys: Array[String] = []
+var _fx_scenes := {}
+var fire_labels: Array = []
+var building_labels: Array = []
+var building_heights: Array[float] = []  # highest point of each building (labels)
+var tile_storeys := PackedInt32Array()   # storeys per building tile (garages: 1)
+var tile_tops := PackedFloat32Array()    # roof height at the centre of each intact building tile
+var pick_heights: Array[float] = []      # distinct roof heights, highest first (mouse picking)
+var house_roofs := {}    # Vector2i -> pitched roof of a house tile {ridge_x, a0, a1, half}
+var house_tiles := {}    # Vector2i -> true: house tile under a pitched roof (not its garage)
+var garage_doors := {}   # Vector2i garage tile -> direction its door faces
+var building_mats: Array = []  # per-building base colour (fed to the building shader)
+var ground_mats: Array = []    # ShaderMaterial per Mat (road, yard, lot)
+var building_mat: ShaderMaterial
+var puddle_mat: StandardMaterial3D
+var vegetation: Node3D
+var doors := {}  # building id -> [tile, face]
+var hover_mesh: MeshInstance3D
+var range_mesh: MeshInstance3D
+var hose_preview: MeshInstance3D  # planned supply line while placing a hose crew
+var preview_supply := ""          # info-panel text for the planned supply line
+var visuals_dirty := true
+var _mat_cache := {}
+var _last_real_ms := 0
+
+
+func _ready() -> void:
+	_setup_input()
+	_setup_scene()
+	hud = HudScript.new()
+	add_child(hud)
+	hud.setup(self)
+	if not manual_step:
+		hud.show_menu()
+	_last_real_ms = Time.get_ticks_msec()
+
+
+# ---------------------------------------------------------------- setup
+
+func _setup_input() -> void:
+	var binds := {
+		"cam_left": [KEY_A, KEY_LEFT], "cam_right": [KEY_D, KEY_RIGHT],
+		"cam_up": [KEY_W, KEY_UP], "cam_down": [KEY_S, KEY_DOWN],
+		"zoom_in": [KEY_EQUAL, KEY_KP_ADD], "zoom_out": [KEY_MINUS, KEY_KP_SUBTRACT],
+		"tool_1": [KEY_1], "tool_2": [KEY_2], "tool_3": [KEY_3],
+		"tool_4": [KEY_4], "tool_5": [KEY_5], "tool_6": [KEY_6],
+		"slowmo": [KEY_SPACE], "fast_forward": [KEY_F], "pause": [KEY_P], "cancel": [KEY_ESCAPE],
+		"sell": [KEY_V], "help": [KEY_F1], "log": [KEY_L], "return_unit": [KEY_R],
+	}
+	for action in binds:
+		if InputMap.has_action(action):
+			continue  # respect bindings defined in Project Settings
+		InputMap.add_action(action)
+		for k in binds[action]:
+			var ev := InputEventKey.new()
+			ev.physical_keycode = k
+			InputMap.action_add_event(action, ev)
+
+
+var daylight: Node3D  # sun, moon, sky and night lights (late afternoon -> night)
+
+
+func _setup_scene() -> void:
+	daylight = DaylightScript.new()
+	add_child(daylight)
+	daylight.setup()
+	daylight.update(light_time())
+	camera = Camera3D.new()
+	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	cam_zoom = CAM_SIZE
+	_apply_zoom()
+	get_viewport().size_changed.connect(_apply_zoom)
+	if DisplayServer.get_name() != "headless":
+		DisplayServer.window_set_min_size(WINDOW_MIN_SIZE)
+	camera.far = 300.0
+	camera.rotation = Vector3(deg_to_rad(CAM_PITCH), deg_to_rad(45.0), 0)
+	add_child(camera)
+	camera.current = true
+	cam_target = Vector3(FireGrid.MAP[0].length() * TILE * 0.5, 0, FireGrid.MAP.size() * TILE * 0.5)
+	_update_camera()
+
+
+## Centre the view on a world position (fire indicator clicks).
+func focus_camera(p: Vector3) -> void:
+	cam_target = Vector3(p.x, 0.0, p.z)
+	_update_camera()
+
+
+func _zoom(step_size: float) -> void:
+	cam_zoom = clampf(cam_zoom + step_size, CAM_ZOOM_MIN, CAM_ZOOM_MAX)
+	_apply_zoom()
+
+
+## Orthographic size follows the window height, so resizing shows more (or less) map.
+## The camera backs off as the view grows, so the near edge of the view is never
+## clipped, and the shadows reach across everything in view.
+func _apply_zoom() -> void:
+	var h := get_viewport().get_visible_rect().size.y
+	camera.size = cam_zoom * maxf(h, 1.0) / CAM_BASE_HEIGHT
+	cam_distance = 60.0 + camera.size
+	camera.far = cam_distance * 2.0 + 200.0
+	if daylight:
+		daylight.set_shadow_distance(cam_distance + camera.size)
+	_update_camera()
+
+
+func make_mat(c: Color, emissive := false, alpha := 1.0) -> StandardMaterial3D:
+	var key := "%s|%s|%s" % [c.to_html(), emissive, alpha]
+	if _mat_cache.has(key):
+		return _mat_cache[key]
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(c.r, c.g, c.b, alpha)
+	if emissive:
+		m.emission_enabled = true
+		m.emission = c
+		m.emission_energy_multiplier = 1.5
+	if alpha < 1.0:
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_mat_cache[key] = m
+	return m
+
+
+func cell_to_world(c: Vector2i) -> Vector3:
+	return Vector3((c.x + 0.5) * TILE, 0.0, (c.y + 0.5) * TILE)
+
+
+func world_to_cell(p: Vector3) -> Vector2i:
+	return Vector2i(int(floor(p.x / TILE)), int(floor(p.z / TILE)))
+
+
+func is_in_menu() -> bool:
+	return state == State.MENU
+
+
+func set_menu_state() -> void:
+	_clear_mission()
+	grid = null
+	state = State.MENU
+
+
+func is_playing() -> bool:
+	return state == State.PLAYING
+
+
+# ---------------------------------------------------------------- mission
+
+## Index into D.TIME_OF_DAY, chosen in the main menu and remembered in the save file.
+var time_of_day := 0
+
+
+## Daylight time for the current mission moment.
+func light_time() -> float:
+	var tod: Dictionary = D.TIME_OF_DAY[time_of_day]
+	return float(tod.t) + (0.0 if tod.fixed else mission_time)
+
+
+func set_time_of_day(k: int) -> void:
+	time_of_day = clampi(k, 0, D.TIME_OF_DAY.size() - 1)
+	var cfg := ConfigFile.new()
+	cfg.load(SAVE_PATH)
+	cfg.set_value("settings", "time_of_day", time_of_day)
+	cfg.save(SAVE_PATH)
+	daylight.update(light_time())
+
+
+func load_time_of_day() -> int:
+	var cfg := ConfigFile.new()
+	cfg.load(SAVE_PATH)
+	return clampi(int(cfg.get_value("settings", "time_of_day", 0)), 0, D.TIME_OF_DAY.size() - 1)
+
+
+func start_mission(diff: int, seed_value := -1) -> void:
+	_clear_mission()
+	difficulty = diff
+	var cfg: Dictionary = D.DIFFICULTY[diff]
+	if seed_value < 0:
+		seed_value = randi()
+	rng.seed = seed_value
+	grid = FireGrid.new()
+	grid.setup(seed_value, cfg.spread)
+	grid.max_burning = int(cfg.max_tiles)
+	money = cfg.money
+	mission_time = 0.0
+	sim_accum = 0.0
+	victims_saved = 0
+	victims_lost = 0
+	buildings_lost = 0
+	tiles_extinguished = 0
+	won = false
+	last_score = -1
+	tool = D.Tool.NONE
+	manual_slow = false
+	fast_forward = false
+	paused = false
+	schedule = D.SCHEDULE.duplicate(true)
+	alarms_run = 0
+	endless_wave = 0
+	_extend_endless()
+	alarm_waiting = false
+	daylight.update(light_time())
+	_build_world()
+	state = State.PLAYING
+	hud.show_game()
+	hud.clear_callouts()
+	callout("Dispatch: Fire reported on the block. Read the fire: blue sparks = electrical, heavy black smoke = oil, clean flames = normal.")
+	_run_schedule()
+	visuals_dirty = true
+
+
+func _clear_mission() -> void:
+	for n in towers + units + victims + ambulances + transports:
+		if is_instance_valid(n):
+			n.queue_free()
+	transports.clear()
+	towers.clear()
+	units.clear()
+	victims.clear()
+	ambulances.clear()
+	next_bay = 0
+	next_ambulance_bay = 0
+	water_points.clear()
+	selected = null
+	if daylight:
+		daylight.forget_materials()
+	if world:
+		world.queue_free()
+		world = null
+
+
+func set_endless(v: bool) -> void:
+	endless = v
+	var cfg := ConfigFile.new()
+	cfg.load(SAVE_PATH)
+	cfg.set_value("settings", "endless", endless)
+	cfg.save(SAVE_PATH)
+
+
+func load_endless() -> bool:
+	var cfg := ConfigFile.new()
+	cfg.load(SAVE_PATH)
+	return bool(cfg.get_value("settings", "endless", false))
+
+
+## Endless mode: keep at least two alarms queued, each a little sooner and
+## (outbreaks) with a few more people inside than the last.
+func _extend_endless() -> void:
+	if not endless:
+		return
+	while schedule.size() < 2:
+		endless_wave += 1
+		var last_t: float = float(schedule.back().t) if not schedule.is_empty() else mission_time
+		var gap := maxf(D.ENDLESS_MIN_GAP, D.ENDLESS_START_GAP - endless_wave * D.ENDLESS_GAP_STEP)
+		var ev := {"t": last_t + gap}
+		if endless_wave % D.ENDLESS_FLAREUP_EVERY == 0:
+			ev.kind = "flareup"
+		else:
+			ev.kind = "outbreak"
+			ev.mobile = mini(D.ENDLESS_MAX_MOBILE, rng.randi_range(0, 1) + endless_wave / 6)
+			ev.trapped = mini(D.ENDLESS_MAX_TRAPPED, (endless_wave % 2) + endless_wave / 10)
+		schedule.append(ev)
+
+
+## Endless mode: the player calls it a day; scored like a finished shift.
+func end_shift() -> void:
+	if state == State.PLAYING and endless:
+		_end_mission(true, "Shift ended. %d alarms answered." % alarms_run)
+
+
+## Runs due alarms, but never more fire sites at once than the difficulty allows:
+## a due alarm waits until a site is put out. Keeps the fire load affordable.
+func _run_schedule() -> void:
+	alarm_waiting = false
+	if schedule.is_empty() or mission_time < float(schedule[0].t):
+		return
+	var cfg: Dictionary = D.DIFFICULTY[difficulty]
+	if grid.fire_sites() >= int(cfg.max_sites) or grid.burning_count() >= grid.max_burning:
+		alarm_waiting = true
+		return
+	var ev: Dictionary = schedule.pop_front()
+	if fast_forward:
+		fast_forward = false
+		callout("New alarm: back to normal speed.")
+	alarms_run += 1
+	if ev.kind == "outbreak":
+		_outbreak(int(ev.mobile), int(ev.trapped))
+	else:
+		_flareup()
+	_extend_endless()
+	if not schedule.is_empty():
+		schedule[0].t = maxf(float(schedule[0].t), mission_time + D.MIN_EVENT_GAP)
+
+
+func _outbreak(mobile: int, trapped: int) -> void:
+	var candidates: Array[int] = []
+	var fallback: Array[int] = []
+	for b in grid.building_names.size():
+		if grid.building_destroyed[b]:
+			continue
+		fallback.append(b)
+		var burning := false
+		for c in grid.building_tiles[b]:
+			if grid.is_burning(c):
+				burning = true
+		if not burning:
+			candidates.append(b)
+	if candidates.is_empty():
+		candidates = fallback
+	if candidates.is_empty():
+		return
+	var b := candidates[rng.randi_range(0, candidates.size() - 1)]
+	var tiles: Array = grid.building_tiles[b]
+	var origin: Vector2i = tiles[rng.randi_range(0, tiles.size() - 1)]
+	grid.ignite(origin, -1, 0.35, false, false, true)
+	var extra := ""
+	for k in mobile:
+		spawn_victim(VictimScript.Kind.MOBILE, tiles[rng.randi_range(0, tiles.size() - 1)])
+	if trapped > 0:
+		# Trapped victims sit in the tile farthest from the fire's origin.
+		var far: Vector2i = tiles[0]
+		for c in tiles:
+			if Vector2(c - origin).length() > Vector2(far - origin).length():
+				far = c
+		for k in trapped:
+			spawn_victim(VictimScript.Kind.TRAPPED, far)
+		extra = " %d trapped inside. Send a rescue crew." % trapped
+	callout("Dispatch: New outbreak at Building %s.%s" % [grid.building_names[b], extra])
+	visuals_dirty = true
+
+
+func _flareup() -> void:
+	var cand: Array[Vector2i] = []
+	for i in grid.intensity.size():
+		if grid.ever_burned[i] == 1 and grid.intensity[i] <= 0.0 and grid.fuel[i] > 0.2:
+			cand.append(grid.cell_of(i))
+	var c: Vector2i
+	if cand.is_empty():
+		var tiles: Array[Vector2i] = []
+		for b in grid.building_names.size():
+			if not grid.building_destroyed[b]:
+				for t in grid.building_tiles[b]:
+					if not grid.is_burning(t):
+						tiles.append(t)
+		if tiles.is_empty():
+			return
+		c = tiles[rng.randi_range(0, tiles.size() - 1)]
+	else:
+		c = cand[rng.randi_range(0, cand.size() - 1)]
+	grid.ignite(c, grid.ftype[grid.idx(c)], 0.4, false, false, true)
+	var b := grid.bld[grid.idx(c)]
+	var where := ("Building %s" % grid.building_names[b]) if b >= 0 else "tile %s" % c
+	callout("Radio: Flare-up at %s! Hot spot re-ignited." % where)
+	visuals_dirty = true
+
+
+func spawn_victim(kind: int, c: Vector2i) -> Node3D:
+	var v := VictimScript.new()
+	world.add_child(v)
+	v.setup(self, kind, c)
+	victims.append(v)
+	return v
+
+
+func on_victim_saved(v: Node3D, rescued: bool) -> void:
+	if v.st == VictimScript.St.SAVED or v.st == VictimScript.St.LOST:
+		return
+	v.st = VictimScript.St.SAVED
+	victims_saved += 1
+	var reward := D.MONEY_RESCUE if rescued else D.MONEY_ESCAPE
+	money += reward
+	callout("%s Victim safe. +$%d" % ["Crew:" if rescued else "Civilian reached an exit.", reward])
+	victims.erase(v)
+	v.queue_free()
+
+
+## A rescue crew put victim v down at the kerb: the hospital sends an ambulance.
+func on_victim_out(v: Node3D) -> void:
+	v.put_down(world_to_cell(v.position))
+	var a := AmbulanceScript.new()
+	world.add_child(a)
+	a.dispatch(self, hospital_bay(), v)
+	ambulances.append(a)
+	callout("Crew: victim is out. Ambulance dispatched from the hospital.")
+
+
+## Hitboxes: every crew, engine and ambulance takes up its tile and the tile it is
+## stepping into; no other unit moves in there. The station and hospital lots are exempt (garages).
+func tile_taken(c: Vector2i, who: Node) -> bool:
+	if grid.lot_set.has(c):
+		return false
+	for n in towers + units + ambulances + transports:
+		if n == who or not is_instance_valid(n) or n.is_queued_for_deletion() or not n.in_traffic():
+			continue
+		if n.cell == c or (n.stepping_to == c and not n.path.is_empty()):
+			return true
+	return false
+
+
+## May `who` step into `next` this frame? Blocked units wait, re-route around the
+## unit in the way after BLOCK_REPLAN_TIME, and squeeze past after BLOCK_SQUEEZE_TIME.
+func traffic_gate(who: Node, next: Vector2i, delta: float) -> bool:
+	if who.stepping_to == next:
+		return true
+	if not tile_taken(next, who) or who.blocked_for >= D.BLOCK_SQUEEZE_TIME:
+		who.stepping_to = next
+		who.blocked_for = 0.0
+		return true
+	var before: float = who.blocked_for
+	who.blocked_for += delta
+	if before < D.BLOCK_REPLAN_TIME and who.blocked_for >= D.BLOCK_REPLAN_TIME:
+		_route_around(who)
+	return false
+
+
+## New route to the same destination that avoids tiles other units hold.
+## Keeps the old route (and keeps waiting) when there is no way around.
+func _route_around(who: Node) -> void:
+	var dest: Vector2i = who.path[who.path.size() - 1]
+	var ok := func(c: Vector2i) -> bool: return who.passable(c) and not tile_taken(c, who)
+	var p: Array[Vector2i]
+	if who.drives():
+		p = grid.road_path(who.cell, {dest: true}, ok)
+	else:
+		p = grid.bfs_path(who.cell, {dest: true}, ok)
+	if p.size() > 1 and p[1] != who.path[0]:
+		p.remove_at(0)
+		who.path = p
+
+
+## A crew transport is back in its bay.
+func on_transport_home(t: Node3D) -> void:
+	if selected == t:
+		_set_selected(null)
+	transports.erase(t)
+	t.queue_free()
+
+
+## Hose and rescue crews ride out in a transport van; `crew.riding` must be set
+## before the crew's own setup (see make_transport), then this sends the van off.
+func make_transport() -> Node3D:
+	var van := CrewTransportScript.new()
+	world.add_child(van)
+	transports.append(van)
+	return van
+
+
+func on_ambulance_home(a: Node3D) -> void:
+	ambulances.erase(a)
+	a.queue_free()
+
+
+func on_victim_lost(v: Node3D, why: String) -> void:
+	if v.st == VictimScript.St.SAVED or v.st == VictimScript.St.LOST:
+		return
+	v.st = VictimScript.St.LOST
+	victims_lost += 1
+	callout("Radio: Victim lost. They %s." % why)
+	victims.erase(v)
+	v.queue_free()
+
+
+func on_unit_lost(u: Node3D) -> void:
+	callout("Radio: %s caught in the flames and lost!" % u.display_name())
+	units.erase(u)
+	if selected == u:
+		selected = null
+	u.die()
+
+
+# ---------------------------------------------------------------- fire station
+
+## Bay a newly bought unit (or an ambulance) drives out of.
+func station_bay() -> Vector2i:
+	var bays: Array[Vector2i] = grid.station_bays
+	var b := bays[next_bay % bays.size()]
+	next_bay += 1
+	return b
+
+
+## Hospital bay the next ambulance drives out of (the station's if the map has no hospital).
+func hospital_bay() -> Vector2i:
+	var bays: Array[Vector2i] = grid.hospital_bays
+	if bays.is_empty():
+		return station_bay()
+	var b := bays[next_ambulance_bay % bays.size()]
+	next_ambulance_bay += 1
+	return b
+
+
+## Tiles walked/driven from the station to c, avoiding buildings and fire (-1: no route).
+func station_distance(c: Vector2i) -> int:
+	var p := grid.bfs_path(grid.station_bays[0], {c: true}, _street_passable)
+	return p.size() - 1
+
+
+func _street_passable(c: Vector2i) -> bool:
+	var i := grid.idx(c)
+	return grid.mat[i] != D.Mat.BUILDING and grid.intensity[i] < D.ENGINE_MAX_HEAT
+
+
+## Safe kerbside drop-off for rescued victims: a road tile (not the station or hospital),
+## nothing burning on it or within DROP_CLEAR_RADIUS tiles.
+func is_drop_tile(c: Vector2i) -> bool:
+	if not grid.in_bounds(c) or grid.lot_set.has(c) or grid.mat[grid.idx(c)] != D.Mat.ROAD:
+		return false
+	if vehicle_on(c):
+		return false
+	var r := D.DROP_CLEAR_RADIUS
+	for y in range(c.y - r, c.y + r + 1):
+		for x in range(c.x - r, c.x + r + 1):
+			if grid.is_burning(Vector2i(x, y)):
+				return false
+	return true
+
+
+## An engine, crew van or ambulance stands on tile c (parked ones included).
+func vehicle_on(c: Vector2i) -> bool:
+	for n in units + ambulances + transports:
+		if is_instance_valid(n) and not n.is_queued_for_deletion() and n.alive and n.drives() and n.cell == c:
+			return true
+	return false
+
+
+func drop_tiles() -> Dictionary:
+	var out := {}
+	for i in grid.mat.size():
+		var c := grid.cell_of(i)
+		if is_drop_tile(c):
+			out[c] = true
+	return out
+
+
+func callout(text: String) -> void:
+	var stamp := "%02d:%02d" % [int(mission_time) / 60, int(mission_time) % 60]
+	if hud:
+		hud.add_callout("[%s] %s" % [stamp, text])
+	if manual_step and verbose_callouts:
+		print("  callout [%s] %s" % [stamp, text])
+
+
+## Called by towers and engines.
+func spray(from: Vector3, target: Vector2i, agent: int, power: float) -> void:
+	var r := grid.apply_agent(target, agent, power)
+	if not r.hit:
+		return
+	if r.extinguished:
+		tiles_extinguished += 1
+		money += D.MONEY_EXTINGUISH
+		visuals_dirty = true
+	if (r.spread as Array).size() > 0:
+		visuals_dirty = true
+	if r.worse:
+		var key := "%d" % agent
+		if mission_time >= float(warn_cooldown.get(key, -100.0)):
+			warn_cooldown[key] = mission_time + 8.0
+			var b := grid.bld[grid.idx(target)]
+			var where := ("Building %s" % grid.building_names[b]) if b >= 0 else "the yard"
+			var msg := "Radio: %s is making the fire at %s WORSE!" % [D.AGENT_NAMES[agent], where]
+			if (r.spread as Array).size() > 0:
+				msg += " Burning liquid is splashing."
+			callout(msg)
+
+
+## Where a stream aimed at tile c lands. For a building tile seen from outside,
+## the stream hits the facing wall (where the window flames are), else the roof.
+func impact_point(c: Vector2i, from := Vector2i(-1, -1)) -> Vector3:
+	var i := grid.idx(c)
+	var top := _tile_top(i)
+	if grid.bld[i] >= 0 and grid.fuel[i] > 0.0 and from.x >= 0:
+		var d := from - c
+		var face := Vector2i(signi(d.x), 0) if absi(d.x) >= absi(d.y) else Vector2i(0, signi(d.y))
+		var n := c + face
+		if face != Vector2i.ZERO and (not grid.in_bounds(n) or grid.bld[grid.idx(n)] != grid.bld[i]):
+			return cell_to_world(c) + Vector3(face.x, 0, face.y) * (TILE * 0.5) + Vector3(0, top * 0.55, 0)
+	return cell_to_world(c) + Vector3(0, top + 0.3, 0)
+
+
+# ---------------------------------------------------------------- water supply
+
+## Every engine and hose crew needs a charged supply line before it can spray.
+## Sources: hydrants and ponds, a hooked-up engine, or a tap (wye) on a charged
+## crew's line. Lines are walked around buildings and burning tiles.
+
+func hose_passable(c: Vector2i) -> bool:
+	var i := grid.idx(c)
+	return grid.mat[i] != D.Mat.BUILDING and grid.intensity[i] <= 0.0 and not grid.lot_set.has(c)
+
+
+func outlets_used(src) -> int:
+	var n := 0
+	for x in towers + units:  # rescue crews have no supply line
+		if is_instance_valid(x) and x.get("supply") == src:
+			n += 1
+	return n
+
+
+## True if `node` draws its water through `root` (directly or down a chain).
+func depends_on(node, root) -> bool:  # untyped: either may be freed
+	if root == null or not is_instance_valid(root):
+		return false
+	var cur = node
+	for k in 64:
+		if cur == null or not is_instance_valid(cur):
+			return false
+		if cur == root:
+			return true
+		cur = cur.get("supply")
+	return false
+
+
+## A supply's line is still physically there: hydrant/pond, a parked engine,
+## or a crew that is still set up (it may itself be waiting for water).
+func supply_alive(src) -> bool:  # untyped: may be a freed node
+	if src == null or not is_instance_valid(src) or src.is_queued_for_deletion():
+		return false
+	if src is WaterPointScript:
+		return true
+	if src is HoseCrewScript:
+		return src.is_deployed()
+	return src.alive and src.path.is_empty()
+
+
+## Nearest source a supply line from tile c can reach: {"src", "path"} or {}.
+## path runs from c to the source tile. Sources: hydrants and ponds, a hooked-up
+## engine (relay), or a tap on a charged crew's line. for_engine: an engine is
+## asking, so no line taps (it relays from hydrants, ponds or other engines only).
+func find_supply(c: Vector2i, requester = null, for_engine := false) -> Dictionary:
+	if grid == null or not grid.in_bounds(c):
+		return {}
+	var goals := {}
+	for wp in water_points:
+		if outlets_used(wp) < wp.max_outlets():
+			goals[wp.cell] = wp
+	for u in units:
+		if u != requester and u.kind == MobileUnitScript.Kind.ENGINE and u.wet and u.is_supply_ready() \
+				and outlets_used(u) < D.OUTLETS_ENGINE and not depends_on(u, requester) and not goals.has(u.cell):
+			goals[u.cell] = u
+	if not for_engine:
+		for t in towers:
+			if t != requester and t.wet and t.is_supply_ready() and outlets_used(t) < D.OUTLETS_LINE \
+					and not depends_on(t, requester):
+				for hc in t.hose_path:
+					if not goals.has(hc):
+						goals[hc] = t
+	if goals.is_empty():
+		return {}
+	var path := grid.bfs_path(c, goals, hose_passable)
+	if for_engine and not path.is_empty():
+		# Engines drive their line back, so prefer a road route when it is in reach.
+		var drive := grid.road_path(c, goals, hose_passable)
+		if not drive.is_empty() and drive.size() - 1 <= D.HOSE_REACH:
+			path = drive
+	if path.is_empty() or path.size() - 1 > D.HOSE_REACH:
+		return {}
+	return {"src": goals[path[path.size() - 1]], "path": path}
+
+
+## Tile to couple up at for supply r (from find_supply): the source tile, or the
+## tile next to it when the source is an engine (stand beside it, not under it).
+func couple_tile(r: Dictionary) -> Vector2i:
+	var p: Array = r.path
+	if r.src is FireEngineScript and p.size() >= 2:
+		return p[p.size() - 2]
+	return p[p.size() - 1]
+
+
+## A line laid back from beside an engine: finish it at the engine's own tile.
+func close_line(hose_path: Array, src) -> void:
+	if src is FireEngineScript and is_instance_valid(src) and not hose_path.is_empty() \
+			and hose_path[hose_path.size() - 1] != src.cell:
+		hose_path.append(src.cell)
+
+
+## World points of a supply line from `start` along `path` to `src`, laid from the source end.
+func hose_points(start: Vector3, path: Array, src, offset: float) -> PackedVector3Array:
+	var pts := PackedVector3Array([start])
+	if src != null and not is_instance_valid(src):
+		return pts
+	var off := Vector3(offset, 0, offset)
+	for k in range(1, path.size() - 1):
+		pts.append(cell_to_world(path[k]) + off)
+	if src is WaterPointScript and path.size() > 0 and path[path.size() - 1] == src.cell:
+		pts.append(src.hose_anchor())
+	elif src != null and is_instance_valid(src) and not (src is HoseCrewScript):
+		pts.append(src.position)
+	elif path.size() > 0:
+		pts.append(cell_to_world(path[path.size() - 1]))
+	pts.reverse()
+	return pts
+
+
+## Recompute which lines carry water, from the sources outwards.
+func update_water() -> void:
+	var nodes: Array = []
+	var was := {}
+	for u in units:
+		if u.kind == MobileUnitScript.Kind.ENGINE:
+			nodes.append(u)
+	nodes.append_array(towers)
+	for n in nodes:
+		was[n] = n.wet
+		n.wet = false
+	var changed := true
+	var guard := 0
+	while changed and guard < 64:
+		changed = false
+		guard += 1
+		for n in nodes:
+			if n.wet or not n.is_supply_ready() or not supply_alive(n.supply):
+				continue
+			if n.supply.wet:
+				n.wet = true
+				changed = true
+	for n in nodes:
+		if was[n] and not n.wet and n is HoseCrewScript and n.is_deployed():
+			if mission_time >= float(warn_cooldown.get("dry", -100.0)):
+				warn_cooldown["dry"] = mission_time + 6.0
+				callout("Radio: %s lost water. Reconnecting to the nearest source." % n.display_name())
+
+
+## Hose stream for a crew or engine (null in tests, where effects are off).
+func make_spray_fx(owner_node: Node3D, agent: int) -> Node3D:
+	if not fx_enabled:
+		return null
+	var fx: Node3D = SprayFxScript.new()
+	owner_node.add_child(fx)
+	fx.setup(agent)
+	return fx
+
+
+
+
+# ---------------------------------------------------------------- player actions
+
+func toggle_fast_forward() -> void:
+	if state != State.PLAYING:
+		return
+	fast_forward = not fast_forward
+	if fast_forward:
+		manual_slow = false
+
+
+func select_tool(t: int) -> void:
+	if state != State.PLAYING:
+		return
+	if not D.TOOL_INFO.has(t):
+		return
+	tool = D.Tool.NONE if tool == t else t
+	if tool != D.Tool.NONE:
+		_set_selected(null)
+
+
+func tool_cost(t: int) -> int:
+	return int(D.TOOL_INFO[t].cost) if D.TOOL_INFO.has(t) else 0
+
+
+func tower_at(c: Vector2i) -> Node3D:
+	for t in towers:
+		if t.occupies(c):
+			return t
+	return null
+
+
+func can_place_tower(c: Vector2i, ignore: Node3D = null) -> bool:
+	if not grid.in_bounds(c) or grid.mat[grid.idx(c)] == D.Mat.BUILDING or grid.is_burning(c):
+		return false
+	if grid.water_at.has(c) or grid.lot_set.has(c):
+		return false
+	var t := tower_at(c)
+	return t == null or t == ignore
+
+
+func try_place_tower(c: Vector2i, t: int) -> bool:
+	var cost := tool_cost(t)
+	if not can_place_tower(c):
+		return false
+	if find_supply(c).is_empty():
+		callout("No free water source within %d tiles of hose. Set up nearer a hydrant, pond, engine or charged line." % D.HOSE_REACH)
+		return false
+	if money < cost:
+		callout("Not enough money for %s ($%d)." % [D.TOOL_INFO[t].name, cost])
+		return false
+	if station_distance(c) < 0:
+		callout("No safe route from the fire station to there.")
+		return false
+	money -= cost
+	var tw := HoseCrewScript.new()
+	world.add_child(tw)
+	var van := make_transport()
+	var bay := station_bay()
+	tw.riding = van
+	tw.visible = false
+	tw.dispatch(self, bay, c, t - D.Tool.TOWER_WATER)
+	towers.append(tw)
+	van.dispatch(self, bay, tw, c)
+	return true
+
+
+func try_spawn_unit(t: int, c: Vector2i) -> Node3D:
+	var cost := tool_cost(t)
+	if not grid.in_bounds(c):
+		return null
+	var m := grid.mat[grid.idx(c)]
+	if m == D.Mat.BUILDING or grid.is_burning(c) or grid.lot_set.has(c):
+		callout("Units deploy on a road or yard tile that isn't burning.")
+		return null
+	if money < cost:
+		callout("Not enough money for %s ($%d)." % [D.TOOL_INFO[t].name, cost])
+		return null
+	# Every unit rolls out of the fire station and heads for the chosen tile.
+	var u: Node3D = FireEngineScript.new() if t == D.Tool.ENGINE else RescueCrewScript.new()
+	world.add_child(u)
+	var bay := station_bay()
+	u.setup(self, bay)
+	if not u.order_move(c):
+		u.free()
+		return null
+	money -= cost
+	units.append(u)
+	if t == D.Tool.CREW:
+		# Rescue crews ride out in a transport, which drops them at the kerb nearest the spot.
+		u.path.clear()
+		u.ride_dest = c
+		u.visible = false
+		var van := make_transport()
+		u.riding = van
+		van.dispatch(self, bay, u, c)
+	callout("%s dispatched from the station." % D.TOOL_INFO[t].name)
+	return u
+
+
+
+
+
+func sell_tower(c: Vector2i) -> void:
+	var t := tower_at(c)
+	if t == null:
+		return
+	if selected == t:
+		_set_selected(null)
+	var refund := int(tool_cost(D.Tool.TOWER_WATER + t.agent) * D.SELL_REFUND)
+	money += refund
+	towers.erase(t)
+	t.queue_free()
+	callout("Hose crew dismissed. +$%d" % refund)
+
+
+func _set_selected(u: Node3D) -> void:
+	if selected and is_instance_valid(selected):
+		selected.set_selected(false)
+	selected = u
+	if u:
+		u.set_selected(true)
+
+
+## Parked or driving crew van at world point p (not one heading home).
+func van_near(p: Vector3) -> Node3D:
+	var best: Node3D = null
+	var best_d := TILE * 0.8
+	for v in transports:
+		if not is_instance_valid(v) or v.st == CrewTransportScript.St.RETURNING:
+			continue
+		var d := Vector2(v.position.x - p.x, v.position.z - p.z).length()
+		if d < best_d:
+			best_d = d
+			best = v
+	return best
+
+
+## A unit sent back with R reached the station: off the map, its full cost back.
+func on_unit_returned(u: Node3D) -> void:
+	if not is_instance_valid(u) or u.is_queued_for_deletion():
+		return
+	var t: int = D.Tool.ENGINE
+	if u is HoseCrewScript:
+		t = D.Tool.TOWER_WATER + u.agent
+	elif u.kind == MobileUnitScript.Kind.CREW:
+		t = D.Tool.CREW
+	var refund := int(tool_cost(t))
+	money += refund
+	towers.erase(u)
+	units.erase(u)
+	if selected == u:
+		_set_selected(null)
+	u.alive = false
+	u.queue_free()
+	callout("%s back at the station. +$%d" % [D.TOOL_INFO[t].name, refund])
+
+
+func unit_near(p: Vector3) -> Node3D:
+	var best: Node3D = null
+	var best_d := TILE * 0.8
+	for u in units:
+		if not u.visible:
+			continue  # riding in a van
+		var d := Vector2(u.position.x - p.x, u.position.z - p.z).length()
+		if d < best_d:
+			best_d = d
+			best = u
+	return best
+
+
+func tower_near(p: Vector3) -> Node3D:
+	var best: Node3D = null
+	var best_d := TILE * 0.8
+	for t in towers:
+		if not t.visible:
+			continue  # riding in a van
+		var d := Vector2(t.position.x - p.x, t.position.z - p.z).length()
+		if d < best_d:
+			best_d = d
+			best = t
+	return best
+
+
+## Victim for a rescue click on tile c: on that tile, else anywhere in the same
+## building (closest to the click), else on a neighbouring tile.
+func victim_near(c: Vector2i) -> Node3D:
+	var v := victim_at(c)
+	if v or not grid.in_bounds(c):
+		return v
+	var b := grid.bld[grid.idx(c)]
+	var best: Node3D = null
+	var best_d := 1.5
+	if b >= 0:
+		best_d = 999.0
+	for cand in victims:
+		if not cand.is_active():
+			continue
+		var same: bool = b >= 0 and grid.bld[grid.idx(cand.cell)] == b
+		var d := Vector2(cand.cell - c).length()
+		if (same or b < 0) and d <= best_d:
+			best_d = d
+			best = cand
+	return best
+
+
+func victim_at(c: Vector2i) -> Node3D:
+	for v in victims:
+		if v.is_active() and v.cell == c:
+			return v
+	return null
+
+
+# ---------------------------------------------------------------- input
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("help"):
+		hud.toggle_help()
+	if state != State.PLAYING:
+		cam_orbiting = false
+		return
+	# Hold the middle mouse button and drag sideways to turn around the view centre.
+	if event is InputEventMouseButton and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_MIDDLE:
+		cam_orbiting = event.pressed
+		return
+	if event is InputEventMouseMotion and cam_orbiting:
+		camera.rotation.y = wrapf(camera.rotation.y - (event as InputEventMouseMotion).relative.x * CAM_TURN_SPEED, -PI, PI)
+		_update_camera()
+		return
+	if event is InputEventMouseButton and event.pressed:
+		var mb := event as InputEventMouseButton
+		match mb.button_index:
+			MOUSE_BUTTON_WHEEL_UP:
+				_zoom(-CAM_ZOOM_STEP)
+			MOUSE_BUTTON_WHEEL_DOWN:
+				_zoom(CAM_ZOOM_STEP)
+			MOUSE_BUTTON_LEFT:
+				_left_click(mb.position)
+			MOUSE_BUTTON_RIGHT:
+				_right_click(mb.position)
+		return
+	for k in range(1, 7):
+		if event.is_action_pressed("tool_%d" % k):
+			select_tool(k)
+	if event.is_action_pressed("log"):
+		hud.toggle_log()
+	if event.is_action_pressed("fast_forward"):
+		toggle_fast_forward()
+	elif event.is_action_pressed("slowmo"):
+		manual_slow = not manual_slow
+		if manual_slow:
+			fast_forward = false
+	elif event.is_action_pressed("pause"):
+		paused = not paused
+	elif event.is_action_pressed("cancel"):
+		tool = D.Tool.NONE
+		_set_selected(null)
+	elif event.is_action_pressed("sell"):
+		sell_tower(hover)
+	elif event.is_action_pressed("return_unit"):
+		if selected and is_instance_valid(selected):
+			selected.order_return()
+	elif event.is_action_pressed("zoom_in"):
+		_zoom(-CAM_ZOOM_STEP)
+	elif event.is_action_pressed("zoom_out"):
+		_zoom(CAM_ZOOM_STEP)
+
+
+func _left_click(screen: Vector2) -> void:
+	var c := pick_cell(screen)
+	match tool:
+		D.Tool.TOWER_WATER, D.Tool.TOWER_FOAM, D.Tool.TOWER_CO2:
+			try_place_tower(c, tool)
+		D.Tool.ENGINE, D.Tool.CREW:
+			var u := try_spawn_unit(tool, c)
+			if u:
+				tool = D.Tool.NONE
+				_set_selected(u)
+		_:
+			var gp := _ground_point(screen)
+			var pick := unit_near(gp)
+			if pick == null:
+				pick = tower_near(gp)
+			if pick == null:
+				pick = tower_at(c)
+			if pick == null:
+				pick = van_near(gp)
+			_set_selected(pick)
+
+
+func _right_click(screen: Vector2) -> void:
+	if tool != D.Tool.NONE:
+		tool = D.Tool.NONE
+		return
+	if selected == null or not is_instance_valid(selected):
+		return
+	var c := pick_cell(screen)
+	if not grid.in_bounds(c):
+		return
+	# A crew moved onto a parked van gets in.
+	if selected is HoseCrewScript or selected.kind == MobileUnitScript.Kind.CREW:
+		var v := van_near(_ground_point(screen))
+		if v == null:
+			for t in transports:
+				if t.cell == c:
+					v = t
+		if v and v.st == CrewTransportScript.St.PARKED:
+			if selected.order_board(v):
+				callout("%s walking over to get in the van." % selected.display_name())
+			else:
+				callout("That van can't take them now (someone is on board or getting in).")
+			return
+	if grid.hospital_set.has(c):
+		callout("The hospital lot is for ambulances only.")
+		return
+	if selected is HoseCrewScript:
+		if selected.order_move(c):
+			callout("%s crew relocating." % D.AGENT_NAMES[selected.agent])
+		return
+	var v := victim_near(c) if selected.kind == MobileUnitScript.Kind.CREW else null
+	if v:
+		if selected.order_rescue(v):
+			callout("Crew moving to rescue the victim.")
+	else:
+		selected.order_move(c)
+
+
+func _ground_point(screen: Vector2) -> Vector3:
+	var o := camera.project_ray_origin(screen)
+	var n := camera.project_ray_normal(screen)
+	var hit = Plane(Vector3.UP, 0.0).intersects_ray(o, n)
+	return hit if hit != null else Vector3(-999, 0, -999)
+
+
+## Picks the tile under the mouse, checking building roofs before the ground.
+func pick_cell(screen: Vector2) -> Vector2i:
+	if grid == null:
+		return Vector2i(-1, -1)
+	var o := camera.project_ray_origin(screen)
+	var n := camera.project_ray_normal(screen)
+	for hgt in pick_heights:
+		var hit = Plane(Vector3.UP, hgt).intersects_ray(o, n)
+		if hit == null:
+			continue
+		var c := world_to_cell(hit)
+		if grid.in_bounds(c):
+			var i := grid.idx(c)
+			if grid.bld[i] >= 0 and absf(_tile_top(i) - hgt) < 0.01:
+				return c
+	return world_to_cell(_ground_point(screen))
+
+
+# ---------------------------------------------------------------- frame
+
+## Advance the whole simulation by dt without rendering (test runner).
+func step(dt: float) -> void:
+	if state != State.PLAYING:
+		return
+	_tick_mission(dt)
+	for n in towers + units + victims + ambulances + transports:
+		if is_instance_valid(n) and not n.is_queued_for_deletion():
+			n.advance(dt)
+
+
+func _process(delta: float) -> void:
+	if manual_step:
+		return
+	var now := Time.get_ticks_msec()
+	var real_dt := minf((now - _last_real_ms) / 1000.0, 0.1)
+	_last_real_ms = now
+	_update_camera_input(real_dt)
+	var slow := manual_slow or tool != D.Tool.NONE
+	if state != State.PLAYING:
+		Engine.time_scale = 1.0
+	else:
+		var scale := SLOW_SCALE if slow else (FAST_SCALE if fast_forward else 1.0)
+		Engine.time_scale = 0.0 if paused else scale * speed_mult
+	if state == State.PLAYING:
+		_tick_mission(delta)
+	_update_hover()
+	_flicker_sparks()
+	if visuals_dirty and grid:
+		_refresh_tiles()
+		visuals_dirty = false
+	hud.refresh()
+
+
+func _tick_mission(delta: float) -> void:
+	mission_time += delta
+	_tick_power(delta)
+	daylight.update(light_time())
+	money += D.MONEY_TRICKLE * delta
+	_run_schedule()
+	sim_accum += delta
+	while sim_accum >= SIM_TICK:
+		sim_accum -= SIM_TICK
+		var r := grid.tick()
+		for b in r.destroyed:
+			buildings_lost += 1
+			callout("Radio: Building %s has collapsed!" % grid.building_names[b])
+		for v in victims.duplicate():
+			if is_instance_valid(v):
+				v.on_sim_tick()
+		_update_power()
+		for u in units.duplicate():
+			if is_instance_valid(u):
+				u.on_sim_tick()
+		for a in ambulances.duplicate() + transports.duplicate():
+			if is_instance_valid(a):
+				a.on_sim_tick()
+		for t in towers.duplicate():
+			t.on_sim_tick()
+			if t.is_stationary() and grid.heat(t.cell) > D.CREW_DEATH_HEAT:
+				if selected == t:
+					_set_selected(null)
+				towers.erase(t)
+				t.queue_free()
+				callout("Radio: A hose crew was overrun by fire!")
+		update_water()
+		visuals_dirty = true
+	_check_end()
+
+
+func _check_end() -> void:
+	var cfg: Dictionary = D.DIFFICULTY[difficulty]
+	if victims_lost >= int(cfg.max_victims_lost):
+		_end_mission(false, "Too many victims lost.")
+	elif buildings_lost >= int(cfg.max_buildings_lost):
+		_end_mission(false, "Too many buildings destroyed.")
+	elif not endless and schedule.is_empty() and grid.burning_count() == 0:
+		# All clear: anyone still inside walks out, anyone outside gets to hospital.
+		for v in victims.duplicate():
+			if v.st != VictimScript.St.SAVED and v.st != VictimScript.St.LOST:
+				victims_saved += 1
+				victims.erase(v)
+				v.queue_free()
+		_end_mission(true, "All fires out. Block secured.")
+
+
+func _end_mission(victory: bool, reason: String) -> void:
+	state = State.ENDED
+	won = victory
+	var intact := grid.building_names.size() - buildings_lost
+	score_lines.clear()
+	var score := 0
+	var parts := [
+		["Victims saved", victims_saved, 250],
+		["Victims lost", victims_lost, -300],
+		["Buildings intact", intact, 300],
+		["Tiles extinguished", tiles_extinguished, 5],
+	]
+	for p in parts:
+		score += int(p[1]) * int(p[2])
+		score_lines.append("%s: %d x %d = %d" % [p[0], p[1], p[2], int(p[1]) * int(p[2])])
+	var bank := int(money) / 2
+	score += bank
+	score_lines.append("Money left / 2: %d" % bank)
+	if endless:
+		var mins := int(mission_time / 60.0)
+		score += mins * D.SCORE_PER_MINUTE + alarms_run * D.SCORE_PER_ALARM
+		score_lines.append("Minutes on shift: %d x %d = %d" % [mins, D.SCORE_PER_MINUTE, mins * D.SCORE_PER_MINUTE])
+		score_lines.append("Alarms answered: %d x %d = %d" % [alarms_run, D.SCORE_PER_ALARM, alarms_run * D.SCORE_PER_ALARM])
+	elif victory:
+		var bonus := 1000 + maxi(0, int((480.0 - mission_time) * 2.0))
+		score += bonus
+		score_lines.append("Victory + time bonus: %d" % bonus)
+	last_score = maxi(0, score)
+	var best := _save_best(last_score)
+	Engine.time_scale = 1.0
+	callout(reason)
+	hud.show_end(victory, reason, last_score, best, score_lines)
+
+
+func _save_best(score: int) -> int:
+	var cfg := ConfigFile.new()
+	cfg.load(SAVE_PATH)
+	if manual_step:  # test runs never touch the player's best scores
+		return int(cfg.get_value("best", _best_key(difficulty, endless), 0))
+	var key := _best_key(difficulty, endless)
+	var best := int(cfg.get_value("best", key, 0))
+	if score > best:
+		best = score
+		cfg.set_value("best", key, best)
+		cfg.save(SAVE_PATH)
+	return best
+
+
+func best_score(diff: int, endless_mode := false) -> int:
+	var cfg := ConfigFile.new()
+	cfg.load(SAVE_PATH)
+	return int(cfg.get_value("best", _best_key(diff, endless_mode), 0))
+
+
+## Endless runs keep their own best scores, apart from the standard missions.
+func _best_key(diff: int, endless_mode: bool) -> String:
+	return str(D.DIFFICULTY[diff].name) + (" Endless" if endless_mode else "")
+
+
+# ---------------------------------------------------------------- view
+
+func _update_camera_input(dt: float) -> void:
+	var v := Vector2.ZERO
+	if Input.is_action_pressed("cam_left"): v.x -= 1
+	if Input.is_action_pressed("cam_right"): v.x += 1
+	if Input.is_action_pressed("cam_up"): v.y -= 1
+	if Input.is_action_pressed("cam_down"): v.y += 1
+	if v == Vector2.ZERO:
+		return
+	var right := camera.global_basis.x
+	var fwd := -camera.global_basis.z
+	right.y = 0
+	fwd.y = 0
+	var move := (right.normalized() * v.x - fwd.normalized() * v.y) * camera.size * 0.8 * dt
+	cam_target += move
+	var gw := FireGrid.MAP[0].length() * TILE
+	var gh := FireGrid.MAP.size() * TILE
+	cam_target.x = clampf(cam_target.x, 0, gw)
+	cam_target.z = clampf(cam_target.z, 0, gh)
+	_update_camera()
+
+
+func _update_camera() -> void:
+	camera.position = cam_target + camera.basis.z * cam_distance
+
+
+func _build_world() -> void:
+	world = Node3D.new()
+	add_child(world)
+	ground_meshes.clear()
+	block_meshes.clear()
+	fire_meshes.clear()
+	fire_fx.clear()
+	fire_lights.clear()
+	fire_fx_keys.clear()
+	side_fx.clear()
+	side_fx_keys.clear()
+	fire_labels.clear()
+	building_labels.clear()
+	building_heights.clear()
+	building_mats.clear()
+	var palette := [Color(0.84, 0.76, 0.62), Color(0.7, 0.77, 0.84), Color(0.86, 0.64, 0.52),
+		Color(0.74, 0.82, 0.7), Color(0.9, 0.86, 0.74), Color(0.78, 0.7, 0.82),
+		Color(0.93, 0.92, 0.88), Color(0.8, 0.84, 0.88), Color(0.88, 0.8, 0.66)]
+	palette.shuffle()
+	for b in grid.building_names.size():
+		var col: Color = palette[b % palette.size()]
+		building_mats.append(col.lightened(rng.randf_range(-0.06, 0.06)))
+	_plan_building_heights()
+	_make_world_materials()
+	var ground_box := BoxMesh.new()
+	ground_box.size = Vector3(TILE, 0.2, TILE)  # full size: the shaders join tiles seamlessly
+	# Oil puddle under oil fires: flat, black and glossy.
+	var marker := CylinderMesh.new()
+	marker.top_radius = 0.9
+	marker.bottom_radius = 0.9
+	marker.height = 0.02
+	for i in grid.mat.size():
+		var c := grid.cell_of(i)
+		var pos := cell_to_world(c)
+		var g := MeshInstance3D.new()
+		g.mesh = ground_box
+		g.material_override = ground_mats[grid.mat[i]]
+		g.position = pos + Vector3(0, -0.1, 0)
+		world.add_child(g)
+		ground_meshes.append(g)
+		_paint_road(g, c)
+		var blk: MeshInstance3D = null
+		var b := grid.bld[i]
+		if b >= 0:
+			blk = MeshInstance3D.new()  # mesh assigned in _build_building_meshes (needs doors)
+			blk.material_override = building_mat
+			blk.set_instance_shader_parameter("base_color", building_mats[b])
+			blk.position = pos
+			world.add_child(blk)
+		block_meshes.append(blk)
+		var f := MeshInstance3D.new()
+		f.mesh = marker
+		f.material_override = puddle_mat
+		f.visible = false
+		f.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		world.add_child(f)
+		fire_meshes.append(f)
+		fire_fx.append(null)
+		var fl := OmniLight3D.new()
+		fl.light_color = Color(1.0, 0.55, 0.22)
+		fl.visible = false
+		world.add_child(fl)
+		fire_lights.append(fl)
+		fire_fx_keys.append("")
+		for k in 4:
+			side_fx.append(null)
+			side_fx_keys.append("")
+		var l := Label3D.new()
+		l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		l.no_depth_test = true
+		l.pixel_size = 0.01
+		l.font_size = 56
+		l.outline_size = 14
+		l.visible = false
+		world.add_child(l)
+		fire_labels.append(l)
+	for b in grid.building_names.size():
+		var center := Vector3.ZERO
+		for c in grid.building_tiles[b]:
+			center += cell_to_world(c)
+		center /= float((grid.building_tiles[b] as Array).size())
+		var l := Label3D.new()
+		l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		l.no_depth_test = true
+		l.pixel_size = 0.012
+		l.font_size = 64
+		l.outline_size = 16
+		l.position = center + Vector3(0, building_heights[b] + (1.6 if grid.building_is_house[b] else 2.6), 0)
+		world.add_child(l)
+		building_labels.append(l)
+	var avoid := _place_doors()
+	_build_building_meshes()
+	_build_station()
+	_build_hospital()
+	_build_street_lamps()
+	for wp_info in grid.water_points:
+		var wp := WaterPointScript.new()
+		world.add_child(wp)
+		wp.setup(self, wp_info.cell, wp_info.kind)
+		water_points.append(wp)
+		avoid[wp_info.cell] = true
+	vegetation = VegetationScript.new()
+	world.add_child(vegetation)
+	vegetation.setup(self, avoid)
+	if not manual_step:  # scenery only: tests skip it
+		var outskirts := OutskirtsScript.new()
+		world.add_child(outskirts)
+		outskirts.setup(self)
+	hover_mesh = MeshInstance3D.new()
+	var hb := BoxMesh.new()
+	hb.size = Vector3(TILE, 0.15, TILE)
+	hover_mesh.mesh = hb
+	world.add_child(hover_mesh)
+	range_mesh = MeshInstance3D.new()
+	var rc := CylinderMesh.new()
+	rc.height = 0.05
+	range_mesh.mesh = rc
+	range_mesh.material_override = make_mat(Color(1, 1, 1), false, 0.12)
+	world.add_child(range_mesh)
+	hose_preview = HoseLineScript.new()
+	world.add_child(hose_preview)
+	_refresh_tiles()
+
+
+## The fire station model on its lot (bays open east), with a sign.
+func _build_station() -> void:
+	if grid.station_tiles.is_empty():
+		return
+	var center := Vector3.ZERO
+	for c in grid.station_tiles:
+		center += cell_to_world(c)
+	center /= float(grid.station_tiles.size())
+	var st := UnitKit.make("fire_station", make_mat(Color(0.8, 0.08, 0.06)))
+	st.position = center
+	world.add_child(st)
+	# At night: a warm light inside each bay and a flood over the apron (bays face +X).
+	for bay in grid.station_bays:
+		var inside := OmniLight3D.new()
+		inside.light_color = Color(1.0, 0.9, 0.7)
+		inside.omni_range = 3.0
+		inside.position = Vector3(center.x, 1.2, cell_to_world(bay).z)
+		world.add_child(inside)
+		daylight.add_night_light(inside, 1.6)
+	var flood := SpotLight3D.new()
+	flood.light_color = Color(1.0, 0.92, 0.75)
+	flood.spot_range = 8.0
+	flood.spot_angle = 50.0
+	flood.position = center + Vector3(TILE + 0.1, 2.0, 0)
+	flood.rotation_degrees = Vector3(-60, -90, 0)  # out over the apron (+X), tilted down
+	world.add_child(flood)
+	daylight.add_night_light(flood, 3.0)
+	var l := Label3D.new()
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.no_depth_test = true
+	l.pixel_size = 0.012
+	l.font_size = 56
+	l.outline_size = 14
+	l.text = "FIRE STATION"
+	l.modulate = Color(1, 0.55, 0.45)
+	l.position = center + Vector3(0, 4.8, 0)
+	world.add_child(l)
+
+
+## The hospital model on its lot (ambulance bays open east), with a sign and
+## lights in the bays at night.
+func _build_hospital() -> void:
+	if grid.hospital_tiles.is_empty():
+		return
+	var center := Vector3.ZERO
+	for c in grid.hospital_tiles:
+		center += cell_to_world(c)
+	center /= float(grid.hospital_tiles.size())
+	var hs := UnitKit.make("hospital", make_mat(Color(0.93, 0.93, 0.92)))
+	hs.position = center
+	world.add_child(hs)
+	for bay in grid.hospital_bays:
+		var inside := OmniLight3D.new()
+		inside.light_color = Color(0.85, 0.92, 1.0)
+		inside.omni_range = 3.0
+		inside.position = Vector3(center.x, 1.2, cell_to_world(bay).z)
+		world.add_child(inside)
+		daylight.add_night_light(inside, 1.6)
+	var l := Label3D.new()
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.no_depth_test = true
+	l.pixel_size = 0.012
+	l.font_size = 56
+	l.outline_size = 14
+	l.text = "HOSPITAL"
+	l.modulate = Color(0.6, 0.8, 1.0)
+	l.position = center + Vector3(0, 4.8, 0)
+	world.add_child(l)
+
+
+## Lamp posts on the kerb, spread along the roads (at least LAMP_SPACING tiles apart),
+## the arm reaching over the road. They come on at dusk.
+const LAMP_SPACING := 4
+var street_lamps: Array = []
+## Power cuts from electrical fires.
+var power_out := {}         # Vector2i -> true: tile without power
+var lamp_flicker := {}      # OmniLight3D -> seconds of flicker left
+var outage_buildings := {}  # building id -> true while its electrical fire cuts the power
+
+
+func _build_street_lamps() -> void:
+	street_lamps.clear()
+	power_out.clear()
+	lamp_flicker.clear()
+	outage_buildings.clear()
+	var picked: Array[Vector2i] = []
+	for i in grid.mat.size():
+		var c := grid.cell_of(i)
+		if grid.mat[i] != D.Mat.ROAD or grid.lot_set.has(c) or grid.water_at.has(c):
+			continue
+		# Kerb side: a yard or building next to it (prefer the side facing the camera's view).
+		var kerb := Vector2i.ZERO
+		for d in [Vector2i(0, 1), Vector2i(1, 0), Vector2i(0, -1), Vector2i(-1, 0)]:
+			var n: Vector2i = c + d
+			if grid.in_bounds(n) and grid.mat[grid.idx(n)] != D.Mat.ROAD:
+				kerb = d
+				break
+		if kerb == Vector2i.ZERO:
+			continue
+		var near := false
+		for p in picked:
+			if maxi(absi(p.x - c.x), absi(p.y - c.y)) < LAMP_SPACING:
+				near = true
+				break
+		if near:
+			continue
+		picked.append(c)
+		var bulb := StandardMaterial3D.new()
+		bulb.albedo_color = Color(1.0, 0.92, 0.7)
+		bulb.emission = Color(1.0, 0.85, 0.55)
+		var lamp := UnitKit.make("street_lamp", bulb)
+		# Stand at the kerb edge; the arm (-Z) points back over the road.
+		lamp.position = cell_to_world(c) + Vector3(kerb.x, 0, kerb.y) * (TILE * 0.42)
+		lamp.rotation.y = atan2(float(kerb.x), float(kerb.y))
+		world.add_child(lamp)
+		daylight.add_night_material(bulb, 4.0)
+		var l := OmniLight3D.new()
+		l.light_color = Color(1.0, 0.85, 0.6)
+		l.omni_range = 5.5
+		l.omni_attenuation = 1.2
+		l.position = lamp.position - Vector3(kerb.x, 0, kerb.y) * 0.55 + Vector3(0, 2.0, 0)
+		world.add_child(l)
+		l.set_meta("cell", c)
+		l.set_meta("power", 1.0)
+		l.set_meta("power_target", 1.0)
+		l.set_meta("bulb", bulb)
+		daylight.add_night_light(l, 1.8)
+		street_lamps.append(l)
+
+
+## Electrical fires cut the power within POWER_OUTAGE_RADIUS tiles: street lamps
+## there flicker and go dark, building windows go dark. When no electrical fire
+## is left nearby, the power comes back (lamps flicker on again). Every sim tick.
+func _update_power() -> void:
+	var out := {}
+	var hit := {}
+	var r := D.POWER_OUTAGE_RADIUS
+	var ri := int(ceil(r))
+	for i in grid.intensity.size():
+		if grid.intensity[i] <= 0.0 or grid.ftype[i] != D.Fire.ELECTRIC:
+			continue
+		var c := grid.cell_of(i)
+		if grid.bld[i] >= 0:
+			hit[grid.bld[i]] = true
+		for y in range(c.y - ri, c.y + ri + 1):
+			for x in range(c.x - ri, c.x + ri + 1):
+				var n := Vector2i(x, y)
+				if grid.in_bounds(n) and Vector2(n - c).length() <= r:
+					out[n] = true
+	for b in hit:
+		if not outage_buildings.has(b):
+			callout("Radio: Electrical fire at Building %s has knocked out the power nearby." % grid.building_names[b])
+	for b in outage_buildings:
+		if not hit.has(b):
+			callout("Radio: Power is back around Building %s." % grid.building_names[b])
+	outage_buildings = hit
+	# Windows: only touch tiles whose state changed.
+	for i in block_meshes.size():
+		var blk: MeshInstance3D = block_meshes[i]
+		if blk == null:
+			continue
+		var c := grid.cell_of(i)
+		if out.has(c) != power_out.has(c):
+			blk.set_instance_shader_parameter("power", 0.0 if out.has(c) else 1.0)
+	power_out = out
+	# Lamps: flicker into the new state.
+	for l in street_lamps:
+		var want := 0.0 if out.has(l.get_meta("cell")) else 1.0
+		if want != float(l.get_meta("power_target")):
+			l.set_meta("power_target", want)
+			lamp_flicker[l] = D.POWER_FLICKER_TIME
+
+
+## Lamp flicker while the power drops or returns (sim time, so tests see it too).
+func _tick_power(delta: float) -> void:
+	for l in lamp_flicker.keys():
+		var left: float = lamp_flicker[l] - delta
+		var pw: float
+		if left <= 0.0:
+			lamp_flicker.erase(l)
+			pw = l.get_meta("power_target")
+		else:
+			lamp_flicker[l] = left
+			pw = 1.0 if randf() < 0.5 else 0.0
+		l.set_meta("power", pw)
+		(l.get_meta("bulb") as Material).set_meta("power", pw)
+
+
+## Is tile c without power right now?
+func has_power(c: Vector2i) -> bool:
+	return not power_out.has(c)
+
+
+## Storeys and roof shapes. Apartment blocks: 2-3 storeys (big ones 3-4), flat roofs.
+## Houses: 1-2 storeys under a pitched roof, ridge along the longer side; garages: 1 storey.
+func _plan_building_heights() -> void:
+	tile_storeys = PackedInt32Array()
+	tile_storeys.resize(grid.mat.size())
+	tile_tops = PackedFloat32Array()
+	tile_tops.resize(grid.mat.size())
+	house_roofs.clear()
+	house_tiles.clear()
+	for b in grid.building_names.size():
+		var tiles: Array = grid.building_tiles[b]
+		var storeys: int
+		if grid.building_is_house[b]:
+			storeys = rng.randi_range(1, 2)
+		elif tiles.size() >= 12:
+			storeys = rng.randi_range(3, 4)
+		else:
+			storeys = rng.randi_range(2, 3)
+		var top := FLOOR_HEIGHT * storeys
+		var highest := top
+		var body: Array[Vector2i] = []
+		for c in tiles:
+			if grid.garage_set.has(c):
+				tile_storeys[grid.idx(c)] = 1
+				tile_tops[grid.idx(c)] = FLOOR_HEIGHT
+			else:
+				tile_storeys[grid.idx(c)] = storeys
+				tile_tops[grid.idx(c)] = top
+				body.append(c)
+		if grid.building_is_house[b]:
+			var lo := body[0]
+			var hi := body[0]
+			for c in body:
+				lo = Vector2i(mini(lo.x, c.x), mini(lo.y, c.y))
+				hi = Vector2i(maxi(hi.x, c.x), maxi(hi.y, c.y))
+			var size := hi - lo + Vector2i.ONE
+			var ridge_x := size.x > size.y or (size.x == size.y and BuildingKit._h(lo, 31) % 2 == 0)
+			var across := size.y if ridge_x else size.x
+			var half := across * TILE * 0.5
+			var mid := (Vector2(lo + hi) * 0.5)
+			for c in body:
+				var a := ((c.y - mid.y) if ridge_x else (c.x - mid.x)) * TILE
+				house_roofs[c] = {"ridge_x": ridge_x, "a0": a - TILE * 0.5, "a1": a + TILE * 0.5, "half": half}
+				house_tiles[c] = true
+				tile_tops[grid.idx(c)] = BuildingKit.roof_height(top, half, a)
+			highest = BuildingKit.roof_height(top, half, 0.0)
+		building_heights.append(highest)
+	var seen := {}
+	pick_heights.clear()
+	for i in grid.mat.size():
+		if grid.bld[i] >= 0 and not seen.has(tile_tops[i]):
+			seen[tile_tops[i]] = true
+			pick_heights.append(tile_tops[i])
+	pick_heights.append(0.3)  # rubble
+	pick_heights.sort()
+	pick_heights.reverse()
+
+
+## One door per building, on the outside face whose yard tile is closest to a road
+## (never on a garage). Garages get their door on the face nearest a road.
+## Returns the tiles in front of doors and garage doors (kept free of trees).
+func _place_doors() -> Dictionary:
+	doors.clear()
+	garage_doors.clear()
+	var avoid := {}
+	var face_of := {Vector2i(1, 0): 0, Vector2i(-1, 0): 1, Vector2i(0, 1): 2, Vector2i(0, -1): 3}
+	# Distance of every tile to the nearest road (steps, ignoring obstacles).
+	var road_dist := PackedInt32Array()
+	road_dist.resize(grid.mat.size())
+	road_dist.fill(-1)
+	var queue: Array[Vector2i] = []
+	for i in grid.mat.size():
+		if grid.mat[i] == D.Mat.ROAD:
+			road_dist[i] = 0
+			queue.append(grid.cell_of(i))
+	var head := 0
+	while head < queue.size():
+		var c := queue[head]
+		head += 1
+		for d in FireGrid.DIRS:
+			var n: Vector2i = c + d
+			if grid.in_bounds(n) and road_dist[grid.idx(n)] < 0:
+				road_dist[grid.idx(n)] = road_dist[grid.idx(c)] + 1
+				queue.append(n)
+	for b in grid.building_names.size():
+		var best_d := 9999
+		var best: Array = []
+		for c in grid.building_tiles[b]:
+			var garage: bool = grid.garage_set.has(c)
+			var g_best := 9999
+			for d in FireGrid.DIRS:
+				var n: Vector2i = c + d
+				if not grid.in_bounds(n) or grid.mat[grid.idx(n)] == D.Mat.BUILDING:
+					continue
+				var dist := road_dist[grid.idx(n)]
+				if garage:
+					if dist < g_best:
+						g_best = dist
+						garage_doors[c] = d
+				elif dist < best_d:
+					best_d = dist
+					best = [c, face_of[d], n]
+			if garage and garage_doors.has(c):
+				avoid[c + garage_doors[c]] = true
+		if best.is_empty():
+			continue
+		doors[b] = [best[0], best[1]]
+		avoid[best[2]] = true
+	return avoid
+
+
+## Assemble each building tile from the Blender kit: facades on exposed faces, roof, parapets.
+func _build_building_meshes() -> void:
+	block_intact.clear()
+	block_rubble = PackedByteArray()
+	block_rubble.resize(grid.mat.size())
+	for i in grid.mat.size():
+		var blk: MeshInstance3D = block_meshes[i]
+		block_intact.append(_kit_mesh(i) if blk else null)
+		if blk:
+			blk.mesh = block_intact[i]
+
+
+## Intact mesh for building tile i. A face is exposed if the neighbour is not part of the
+## same building, or has burnt out (so the wall behind a collapsed tile is closed).
+func _kit_mesh(i: int) -> Mesh:
+	var dir_of_face := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
+	var b := grid.bld[i]
+	var c := grid.cell_of(i)
+	var storeys := tile_storeys[i]
+	var exposed: Array = []
+	var upper := {}  # faces onto a lower intact part of the same building (a garage)
+	for d in FireGrid.DIRS:
+		var n: Vector2i = c + d
+		if not grid.in_bounds(n) or grid.bld[grid.idx(n)] != b or grid.fuel[grid.idx(n)] <= 0.0:
+			exposed.append(d)
+		elif tile_storeys[grid.idx(n)] < storeys:
+			upper[d] = tile_storeys[grid.idx(n)]
+	var door_dir := Vector2i.ZERO
+	if doors.has(b) and doors[b][0] == c:
+		door_dir = dir_of_face[doors[b][1]]
+	var opts := {}
+	if not upper.is_empty():
+		opts.upper = upper
+	if grid.garage_set.has(c):
+		opts.garage = garage_doors.get(c, Vector2i.ZERO)
+	elif house_roofs.has(c):
+		# Gable ends where the house stops along the ridge (or a tile there has collapsed).
+		var roof: Dictionary = house_roofs[c].duplicate()
+		var along := Vector2i(1, 0) if roof.ridge_x else Vector2i(0, 1)
+		roof.ends = []
+		for d in [along, -along]:
+			var n: Vector2i = c + d
+			if not house_tiles.has(n) or grid.fuel[grid.idx(n)] <= 0.0:
+				roof.ends.append(d)
+		opts.roof = roof
+	return BuildingKit.tile_mesh(c, exposed, storeys, FLOOR_HEIGHT, door_dir, opts)
+
+
+## A building tile just collapsed: close the walls of its intact neighbours.
+func _on_tile_collapsed(i: int) -> void:
+	var c := grid.cell_of(i)
+	for d in FireGrid.DIRS:
+		var n: Vector2i = c + d
+		if not grid.in_bounds(n):
+			continue
+		var j := grid.idx(n)
+		if block_meshes[j] != null and grid.bld[j] == grid.bld[i] and grid.fuel[j] > 0.0:
+			block_intact[j] = _kit_mesh(j)
+			(block_meshes[j] as MeshInstance3D).mesh = block_intact[j]
+
+
+func _tile_top(i: int) -> float:
+	var b := grid.bld[i]
+	if b < 0:
+		return 0.0
+	if grid.fuel[i] <= 0.0:
+		return 0.3
+	return tile_tops[i]
+
+
+func _refresh_tiles() -> void:
+	if world == null:
+		return
+	for i in grid.mat.size():
+		var m := grid.mat[i]
+		var burnt := grid.fuel[i] <= 0.0
+		var charv := 1.0 - clampf(grid.fuel[i] / maxf(0.01, D.START_FUEL[m]), 0.0, 1.0)
+		if not grid.ever_burned[i]:
+			charv = 0.0
+		var g: MeshInstance3D = ground_meshes[i]
+		g.set_instance_shader_parameter("char_amount", charv)
+		g.set_instance_shader_parameter("heat", grid.intensity[i])
+		var top := _tile_top(i)
+		var blk: MeshInstance3D = block_meshes[i]
+		if blk:
+			if burnt and block_rubble[i] == 0:
+				block_rubble[i] = 1
+				_on_tile_collapsed(i)
+			var want: Mesh = BuildingKit.rubble_mesh() if burnt else block_intact[i]
+			if blk.mesh != want:
+				blk.mesh = want
+			blk.set_instance_shader_parameter("char_amount", charv)
+			blk.set_instance_shader_parameter("heat", grid.intensity[i])
+		var f: MeshInstance3D = fire_meshes[i]
+		var l: Label3D = fire_labels[i]
+		var heat := grid.intensity[i]
+		if heat <= 0.0:
+			f.visible = false
+			l.visible = false
+			_set_fire_fx(i, "", Vector3.ZERO)
+			(fire_lights[i] as OmniLight3D).visible = false
+			for k in 4:
+				_set_fx_slot(side_fx, side_fx_keys, i * 4 + k, "", Vector3.ZERO)
+			continue
+		var t := grid.ftype[i]
+		var base_pos := cell_to_world(grid.cell_of(i)) + Vector3(0, top, 0)
+		# The fire type is read from the effect itself, no labels:
+		#   normal = clean flames, oil = heavy black smoke, electrical = blue sparks.
+		var bucket := 0 if heat < 0.4 else (1 if heat < 0.75 else 2)
+		var on_roof := grid.bld[i] >= 0 and not burnt
+		var names: Array = D.FX_BUILDING if on_roof else D.FX_GROUND
+		var key: String = names[bucket]
+		if t == D.Fire.ELECTRIC:
+			key += "|sparks"
+		elif t == D.Fire.OIL:
+			key += "|blacksmoke%d" % bucket
+		_set_fire_fx(i, key, base_pos)
+		_set_fire_light(i, heat, base_pos, t)
+		_refresh_side_fire(i, heat, top, on_roof)
+		f.visible = t == D.Fire.OIL
+		f.position = base_pos + Vector3(0, 0.03, 0)
+		l.visible = false
+	if vegetation:
+		vegetation.refresh()
+	for b in grid.building_names.size():
+		var l: Label3D = building_labels[b]
+		var txt: String = grid.building_names[b]
+		if grid.building_destroyed[b]:
+			txt += " (collapsed)"
+			l.modulate = Color(0.6, 0.6, 0.6)
+		else:
+			l.modulate = Color(1, 1, 1)
+		l.text = txt
+
+
+## Road markings for tile c (drawn by ground.gdshader): a dashed centre line
+## between the two lanes, solid edge lines along the kerb, and zebra crossings
+## on the road tiles that lead into a junction. Junctions stay plain.
+func _paint_road(g: MeshInstance3D, c: Vector2i) -> void:
+	if grid.mat[grid.idx(c)] != D.Mat.ROAD or grid.lot_set.has(c):
+		return
+	var dirs := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
+	var edges := [0.0, 0.0, 0.0, 0.0]
+	var lx: int = grid.lane_x[c.y]
+	var ly: int = grid.lane_y[c.x]
+	var junction := lx != 0 and ly != 0
+	var zebra := 0.0
+	if lx != 0 and not junction:
+		for d in [Vector2i(1, 0), Vector2i(-1, 0)]:
+			var n: Vector2i = c + d
+			if grid.in_bounds(n) and grid.lane_y[n.x] != 0:
+				zebra = 1.0
+	elif ly != 0 and not junction:
+		for d in [Vector2i(0, 1), Vector2i(0, -1)]:
+			var n: Vector2i = c + d
+			if grid.in_bounds(n) and grid.lane_x[n.y] != 0:
+				zebra = 2.0
+	if zebra == 0.0 and not junction:
+		if lx != 0:
+			edges[2 if lx < 0 else 3] = 1.0  # westbound (upper) row: centre line on its south edge
+		elif ly != 0:
+			edges[0 if ly > 0 else 1] = 1.0  # southbound (left) column: centre line on its east edge
+	for k in 4:
+		var n: Vector2i = c + dirs[k]
+		if grid.in_bounds(n) and grid.mat[grid.idx(n)] != D.Mat.ROAD:
+			edges[k] = 2.0
+	g.set_instance_shader_parameter("road_edges", Vector4(edges[0], edges[1], edges[2], edges[3]))
+	g.set_instance_shader_parameter("zebra", zebra)
+
+
+func _make_world_materials() -> void:
+	if building_mat:
+		return
+	var noise: Texture2D = load("res://Vefects/Free Fire VFX/Textures/T_VFX_Noise_01.tga")
+	var gsh: Shader = load("res://shaders/ground.gdshader")
+	ground_mats.clear()
+	for k in 3:  # Mat.ROAD, Mat.YARD, Mat.BUILDING (lot)
+		var m := ShaderMaterial.new()
+		m.shader = gsh
+		m.set_shader_parameter("kind", [0, 1, 2][k])
+		m.set_shader_parameter("noise_texture", noise)
+		m.set_shader_parameter("tile_size", TILE)
+		ground_mats.append(m)
+	building_mat = ShaderMaterial.new()
+	building_mat.shader = load("res://shaders/building.gdshader")
+	building_mat.set_shader_parameter("floor_height", FLOOR_HEIGHT)
+	building_mat.set_shader_parameter("tile_size", TILE)
+	daylight.add_night_shader(building_mat)  # more windows lit, and brighter, at night
+	puddle_mat = StandardMaterial3D.new()
+	puddle_mat.albedo_color = Color(0.02, 0.02, 0.02)
+	puddle_mat.metallic = 0.6
+	puddle_mat.roughness = 0.05
+
+
+## Oil fire marker: a thick column of heavy black smoke, taller for bigger fires.
+## Uses the same eroding-noise shader as the hose streams, in near-black.
+func _make_black_smoke(bucket: int) -> Node3D:
+	var root := Node3D.new()
+	root.name = "BlackSmoke"
+	var mat := ShaderMaterial.new()
+	mat.shader = SprayFxScript.SHADER
+	mat.set_shader_parameter("noise_texture", SprayFxScript.NOISE)
+	mat.set_shader_parameter("color_core", Color(0.09, 0.08, 0.08))
+	mat.set_shader_parameter("color_edge", Color(0.02, 0.02, 0.02))
+	mat.set_shader_parameter("emission_intensity", 1.0)
+	mat.set_shader_parameter("noise_speed", Vector2(0.05, -0.25))
+	mat.set_shader_parameter("erosion_softness", 0.45)
+	mat.set_shader_parameter("erosion_start", 0.45)
+	mat.set_shader_parameter("opacity", 0.95)
+	var p := GPUParticles3D.new()
+	p.amount = 18 + bucket * 10
+	p.lifetime = 3.5 + bucket
+	p.local_coords = false
+	p.visibility_aabb = AABB(Vector3(-8, -1, -8), Vector3(16, 20, 16))
+	var q := QuadMesh.new()
+	q.size = Vector2(1.4, 1.4)
+	q.material = mat
+	p.draw_pass_1 = q
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	pm.emission_sphere_radius = 0.5
+	pm.direction = Vector3(0.15, 1, 0)
+	pm.spread = 12.0
+	pm.initial_velocity_min = 1.8
+	pm.initial_velocity_max = 2.6
+	pm.gravity = Vector3(0.25, 0.4, 0)  # rises and drifts
+	pm.damping_min = 0.3
+	pm.damping_max = 0.6
+	pm.angle_min = -180.0
+	pm.angle_max = 180.0
+	pm.scale_curve = SprayFxScript._grow_curve(3.5 + bucket * 1.5)
+	p.process_material = pm
+	p.position.y = 0.8
+	root.add_child(p)
+	return root
+
+
+## Electrical fire marker: bursts of blue-white sparks plus a flickering blue light.
+func _make_sparks() -> Node3D:
+	var root := Node3D.new()
+	root.name = "ElectricSparks"
+	root.position.y = 0.6
+	var p := GPUParticles3D.new()
+	p.amount = 48
+	p.lifetime = 0.6
+	p.explosiveness = 0.85
+	p.randomness = 0.5
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	pm.emission_sphere_radius = 0.6
+	pm.direction = Vector3(0, 1, 0)
+	pm.spread = 180.0
+	pm.initial_velocity_min = 2.5
+	pm.initial_velocity_max = 6.0
+	pm.gravity = Vector3(0, -12, 0)
+	pm.scale_min = 0.6
+	pm.scale_max = 1.4
+	p.process_material = pm
+	var q := QuadMesh.new()
+	q.size = Vector2(0.09, 0.09)
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	m.albedo_color = Color(0.75, 0.9, 1.0)
+	m.emission_enabled = true
+	m.emission = Color(0.4, 0.7, 1.0)
+	m.emission_energy_multiplier = 8.0
+	q.material = m
+	p.draw_pass_1 = q
+	root.add_child(p)
+	var light := OmniLight3D.new()
+	light.light_color = Color(0.45, 0.65, 1.0)
+	light.omni_range = 5.0
+	light.light_energy = 2.0
+	light.add_to_group("spark_lights")
+	root.add_child(light)
+	return root
+
+
+func _flicker_sparks() -> void:
+	for l in get_tree().get_nodes_in_group("spark_lights"):
+		(l as OmniLight3D).light_energy = 0.3 if randf() < 0.5 else randf_range(2.0, 5.0)
+	# Fire glow flickers around its base energy.
+	var now := Time.get_ticks_msec() / 1000.0
+	for k in fire_lights.size():
+		var fl: OmniLight3D = fire_lights[k]
+		if fl.visible:
+			var base: float = fl.get_meta("base", 1.0)
+			fl.light_energy = base * (0.8 + 0.12 * sin(now * 13.0 + k) + 0.08 * sin(now * 31.0 + k * 2.3))
+
+
+## Glow of a burning tile: bigger and brighter the hotter it is, lighting the walls,
+## the street and units around it. Electrical fires glow blue-white.
+func _set_fire_light(i: int, heat: float, base_pos: Vector3, type: int) -> void:
+	var fl: OmniLight3D = fire_lights[i]
+	fl.visible = true
+	fl.position = base_pos + Vector3(0, 0.9, 0)
+	fl.omni_range = 3.5 + heat * 3.5
+	fl.light_color = Color(0.6, 0.75, 1.0) if type == D.Fire.ELECTRIC else Color(1.0, 0.55, 0.22)
+	var base := 0.8 + heat * 2.4
+	fl.set_meta("base", base)
+	fl.light_energy = base
+
+
+## A burning building tile also burns out through its exterior walls: flames at
+## window height on each face that borders the outside (not on interior faces).
+## Small fires stay on the roof; walls light up once the tile is well alight.
+func _refresh_side_fire(i: int, heat: float, top: float, on_roof: bool) -> void:
+	var c := grid.cell_of(i)
+	for k in 4:
+		var key := ""
+		var pos := Vector3.ZERO
+		if on_roof and heat >= D.SIDE_FIRE_MIN_HEAT:
+			var d: Vector2i = FireGrid.DIRS[k]
+			var n := c + d
+			if not grid.in_bounds(n) or grid.bld[grid.idx(n)] != grid.bld[i]:
+				key = D.FX_SIDE[0 if heat < 0.75 else 1] + "|side"
+				pos = cell_to_world(c) + Vector3(d.x, 0, d.y) * (TILE * 0.5 + 0.2) + Vector3(0, maxf(0.2, top * 0.35), 0)
+		_set_fx_slot(side_fx, side_fx_keys, i * 4 + k, key, pos)
+
+
+## Swap the particle effect on tile i when its size bucket or variant changes.
+func _set_fire_fx(i: int, key: String, pos: Vector3) -> void:
+	_set_fx_slot(fire_fx, fire_fx_keys, i, key, pos)
+
+
+func _set_fx_slot(fx_list: Array, keys: Array[String], i: int, key: String, pos: Vector3) -> void:
+	if not fx_enabled:
+		key = ""
+	if keys[i] == key:
+		if key != "":
+			(fx_list[i] as Node3D).position = pos
+		return
+	if fx_list[i] != null and is_instance_valid(fx_list[i]):
+		(fx_list[i] as Node).queue_free()
+	fx_list[i] = null
+	keys[i] = key
+	if key == "":
+		return
+	var scene_name := key.get_slice("|", 0)
+	if not _fx_scenes.has(scene_name):
+		_fx_scenes[scene_name] = load(D.FX_DIR + scene_name + ".tscn")
+	var fx: Node3D = (_fx_scenes[scene_name] as PackedScene).instantiate()
+	if key.ends_with("|sparks"):
+		fx.add_child(_make_sparks())
+	elif key.contains("|blacksmoke"):
+		fx.add_child(_make_black_smoke(int(key.right(1))))
+	var audio := fx.get_node_or_null("Audio") as AudioStreamPlayer3D
+	if audio:
+		if key.ends_with("|side"):
+			audio.queue_free()  # the roof fire already carries the sound
+		else:
+			audio.volume_db += D.FX_VOLUME_DB  # many fires at once get loud
+	world.add_child(fx)
+	fx.position = pos
+	if key.ends_with("|side"):
+		fx.scale = Vector3.ONE * 0.75
+	fx_list[i] = fx
+
+
+func _update_hover() -> void:
+	if world == null or grid == null:
+		return
+	hover = pick_cell(get_viewport().get_mouse_position())
+	var valid := grid.in_bounds(hover)
+	hover_mesh.visible = valid and state == State.PLAYING
+	range_mesh.visible = false
+	preview_supply = ""
+	var is_tower_tool := tool == D.Tool.TOWER_WATER or tool == D.Tool.TOWER_FOAM or tool == D.Tool.TOWER_CO2
+	if not valid or not is_tower_tool:
+		hose_preview.clear_line()
+	if not valid:
+		return
+	var i := grid.idx(hover)
+	hover_mesh.position = cell_to_world(hover) + Vector3(0, _tile_top(i) + 0.08, 0)
+	var ok := true
+	match tool:
+		D.Tool.TOWER_WATER, D.Tool.TOWER_FOAM, D.Tool.TOWER_CO2:
+			ok = can_place_tower(hover) and money >= tool_cost(tool)
+			var sup := find_supply(hover) if can_place_tower(hover) else {}
+			if sup.is_empty():
+				ok = false
+				hose_preview.clear_line()
+				if can_place_tower(hover):
+					preview_supply = "NO WATER: no free source within %d tiles of hose" % D.HOSE_REACH
+			else:
+				var path: Array = sup.path
+				hose_preview.set_line(hose_points(cell_to_world(hover), path, sup.src, 0.0), 1.0, false)
+				var what: String = sup.src.display_name() if sup.src is WaterPointScript else ("Engine" if sup.src is FireEngineScript else "tap on %s line" % sup.src.display_name())
+				var n := path.size() - 1
+				var walk := maxi(0, station_distance(path[path.size() - 1]))
+				preview_supply = "Supply: crew walks %d tiles from the station to the %s, lays %d tiles of hose back (~%ds before water)" % [walk, what, n,
+					int(ceil(walk / D.TOWER_MOVE_SPEED + n / D.HOSE_LAY_SPEED + D.TOWER_DEPLOY_TIME + D.HOSE_CHARGE_TIME))]
+			var cyl := range_mesh.mesh as CylinderMesh
+			cyl.top_radius = (D.TOWER_RANGE + 0.5) * TILE
+			cyl.bottom_radius = cyl.top_radius
+			range_mesh.position = cell_to_world(hover) + Vector3(0, 0.05, 0)
+			range_mesh.visible = true
+		D.Tool.ENGINE, D.Tool.CREW:
+			ok = grid.mat[i] != D.Mat.BUILDING and not grid.is_burning(hover) and money >= tool_cost(tool) \
+				and not grid.lot_set.has(hover)
+			if tool == D.Tool.ENGINE:
+				var ecyl := range_mesh.mesh as CylinderMesh
+				ecyl.top_radius = (D.ENGINE_RANGE + 0.5) * TILE
+				ecyl.bottom_radius = ecyl.top_radius
+				range_mesh.position = cell_to_world(hover) + Vector3(0, 0.05, 0)
+				range_mesh.visible = true
+	hover_mesh.material_override = make_mat(Color(0.3, 1.0, 0.4) if ok else Color(1.0, 0.25, 0.2), true, 0.35)
