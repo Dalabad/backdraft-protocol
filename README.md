@@ -1,0 +1,42 @@
+# Backdraft Protocol
+
+A real-time isometric tower defense game where the enemies are fires. Each fire type follows its own rules, and the wrong tool makes it worse. Dispatch fire engines, hose crews and ambulances across a city to put out fires, connect to water sources and get victims to safety.
+
+See [PROJECT.MD](PROJECT.MD) for the full design document.
+
+## Requirements
+
+- [Godot 4.7](https://godotengine.org/) (Forward+ renderer)
+- **Vefects Free Fire VFX** (free, not included in this repo, see below)
+
+## Setup
+
+1. Clone the repo.
+2. Download the free **Free Fire VFX** pack from [Vefects](https://vefects.com/).
+3. Copy it into the project so this path exists: `Vefects/Free Fire VFX/`
+   (for example `Vefects/Free Fire VFX/Particles/`).
+4. Open `project.godot` in Godot and press **F5**.
+
+> **Why is Vefects missing?** Its license does not allow uploading the assets to public repositories, so the folder is in `.gitignore`. Without it, the fire particle effects and noise textures will not load.
+
+## Tests
+
+```bash
+./run_tests.sh                 # all suites: grid, mission, balance
+./run_tests.sh grid,mission    # only some suites
+./run_tests.sh --import        # re-import assets first
+```
+
+Set `GODOT` to your Godot executable if it is not at the default path in `run_tests.sh`.
+
+## Project layout
+
+| Path | Contents |
+|---|---|
+| `scripts/core/` | Fire grid simulation, main game loop, game data |
+| `scripts/units/` | Fire engines, hose and rescue crews, ambulances, victims |
+| `scripts/world/` | Buildings, vegetation, water points, daylight, outskirts |
+| `scripts/fx/`, `shaders/` | Spray, hoses, beacons, headlights, materials |
+| `assets/` | Building, unit and vegetation kits (`.glb`) |
+| `tools/blender/` | Blender scripts that generate the `.glb` kits |
+| `tests/` | Headless test runner |
