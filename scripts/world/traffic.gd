@@ -1,8 +1,11 @@
 extends Node3D
-## Ambient traffic: private cars making trips between front doors (kerbs) and the edges
-## of the map. How many are on the road follows the clock (D.TRAFFIC_CURVE): heavy at
-## rush hour, a handful at night. Cars take part in the traffic hitboxes, so they slow
-## the fire service down a little, but they pull over for beacons (see car.gd).
+## Ambient traffic: private cars making trips between garages, kerbside parking spots
+## and the edges of the map. How many are on the move follows the clock
+## (D.TRAFFIC_CURVE): heavy at rush hour, a handful at night; the rest stand parked at
+## the kerb or sit in their garages. Cars never pop in or out of view: they back out
+## of a garage, pull away from the kerb or drive in over the map edge, and end a trip
+## the same ways. They take part in the traffic hitboxes and pull over for beacons
+## (see car.gd).
 
 const D = preload("res://scripts/core/game_data.gd")
 const CarScript = preload("res://scripts/units/car.gd")
@@ -15,6 +18,8 @@ var game: Node
 var grid
 var cars: Array = []
 var kerbs: Array = []    # [{road: Vector2i, side: Vector2i (toward the sidewalk), point: int}]
+var kerb_at := {}        # road tile -> its kerbs entry
+var garages: Array = []  # [{road: Vector2i, pts: [world points from the road into the garage]}]
 var entries: Array[Vector2i] = []  # map edge tiles where a lane comes in
 var exits := {}                    # map edge tiles where a lane goes out
 var rng := RandomNumberGenerator.new()
@@ -27,13 +32,34 @@ func setup(g: Node) -> void:
 	grid = g.grid
 	rng.seed = int(grid.rng.seed) ^ 0xca75
 	var ped = g.pedestrians
+	var hydrants := {}
+	for wp in g.water_points:
+		hydrants[wp.cell] = true
 	for nid in ped.homes:
 		var t: Vector2i = ped.node_cell[nid]
 		var d: Vector2i = grid.DIRS[ped.node_side[nid]]
 		var r: Vector2i = t + d
 		if grid.is_street(r) and grid.crossing(r) == 0 and not grid.water_at.has(r) \
-				and grid.lane_x[r.y] * grid.lane_y[r.x] == 0:
-			kerbs.append({"road": r, "side": -d, "point": nid})
+				and grid.lane_x[r.y] * grid.lane_y[r.x] == 0 and not kerb_at.has(r) \
+				and not g.lamp_roads.has(r) and not hydrants.has(t):  # no parking at a lamp or hydrant
+			var k := {"road": r, "side": -d, "point": nid}
+			kerbs.append(k)
+			kerb_at[r] = k
+	for gt in g.garage_doors:
+		var front: Vector2i = gt + g.garage_doors[gt]
+		if not grid.in_bounds(front):
+			continue
+		if grid.is_street(front):
+			if grid.crossing(front) == 0:
+				garages.append({"road": front, "pts": [g.cell_to_world(gt)]})
+			continue
+		if grid.bld[grid.idx(front)] >= 0:
+			continue
+		for dd in grid.DIRS:  # a driveway across the yard / sidewalk tile in front
+			var r: Vector2i = front + dd
+			if grid.in_bounds(r) and grid.is_street(r) and grid.crossing(r) == 0:
+				garages.append({"road": r, "pts": [g.cell_to_world(front), g.cell_to_world(gt)]})
+				break
 	for y in grid.h:
 		for x in grid.w:
 			var c := Vector2i(x, y)
@@ -51,15 +77,29 @@ func target_count() -> int:
 	return int(round(game.busy(D.TRAFFIC_CURVE) * D.MAX_CARS))
 
 
+func moving_count() -> int:
+	var n := 0
+	for c in cars:
+		if c.moving():
+			n += 1
+	return n
+
+
+func parked_count() -> int:
+	return cars.size() - moving_count()
+
+
 func advance(dt: float) -> void:
 	if not _populated:
 		_populated = true
+		for n in int(D.MAX_PARKED * 0.6):
+			_spawn_parked()
 		for n in target_count():
-			_spawn(true)
+			_spawn_mid_trip()
 	_spawn_left -= dt
-	if _spawn_left <= 0.0 and cars.size() < target_count():
+	if _spawn_left <= 0.0 and moving_count() < target_count():
 		_spawn_left = D.CAR_SPAWN_GAP
-		_spawn(false)
+		_start_a_trip()
 	for c in cars.duplicate():
 		c.advance(dt)
 		if c.done:
@@ -79,8 +119,8 @@ func _process(delta: float) -> void:
 		update_lights()
 
 
-## Headlight beams only where they can be seen: at night, on cars in (or just outside)
-## the view, at most D.MAX_LIT_CARS of them (nearest the middle of the screen first).
+## Headlight beams only where they can be seen: at night, on cars on the move in (or
+## just outside) the view, at most D.MAX_LIT_CARS of them (nearest the middle first).
 ## The rest keep just their glowing lamps.
 func update_lights() -> void:
 	var night: float = game.daylight.night if game.daylight else 0.0
@@ -92,7 +132,7 @@ func update_lights() -> void:
 		var view := rect.grow(rect.size.x * D.CAR_LIGHT_MARGIN)
 		var near: Array = []
 		for car in cars:
-			if car.leaving or car.headlights == null:
+			if not car.moving() or car.headlights == null:
 				continue
 			var p := cam.unproject_position(car.global_position)
 			if view.has_point(p):
@@ -129,10 +169,10 @@ func emergency_near(car: Node3D) -> bool:
 	return false
 
 
-## A car stands on (or is driving into) road tile c.
+## A car on the move stands on (or is driving into) road tile c.
 func car_on(c: Vector2i) -> bool:
 	for car in cars:
-		if not car.leaving and (car.cell == c or car.stepping_to == c):
+		if car.moving() and (car.cell == c or car.stepping_to == c):
 			return true
 	return false
 
@@ -145,50 +185,193 @@ func car_blocks(c: Vector2i) -> bool:
 	return false
 
 
+## A parked car on `car`'s tile or the next one on its route: swing out a little to pass.
+func parked_ahead(car: Node3D) -> bool:
+	var nxt: Vector2i = car.path[0] if not car.path.is_empty() else car.cell
+	for o in cars:
+		if o != car and o.st == o.St.PARKED and (o.cell == car.cell or o.cell == nxt):
+			return true
+	return false
+
+
+func _parked_at(c: Vector2i) -> bool:
+	for car in cars:
+		if car.st == car.St.PARKED and car.cell == c:
+			return true
+	return false
+
+
+## `car` may park at the kerb of road tile c.
+func can_park(car: Node3D, c: Vector2i) -> bool:
+	if not kerb_at.has(c) or fire_near(c):
+		return false
+	for o in cars:
+		if o != car and o.st == o.St.PARKED and o.cell == c:
+			return false
+	return true
+
+
 ## Parked at the kerb: the driver gets out and walks to a door.
 func driver_gets_out(car: Node3D) -> void:
-	for k in kerbs:
-		if k.road == car.cell:
-			game.pedestrians.spawn_from(k.point)
-			return
+	if kerb_at.has(car.cell):
+		game.pedestrians.spawn_from(kerb_at[car.cell].point)
 
 
-func _kerb_goal() -> Dictionary:
-	var k: Dictionary = kerbs[rng.randi() % kerbs.size()]
-	return k
+## The way the lane on road tile c runs.
+func lane_dir(c: Vector2i) -> Vector2i:
+	if grid.lane_x[c.y] != 0:
+		return Vector2i(grid.lane_x[c.y], 0)
+	return Vector2i(0, grid.lane_y[c.x])
 
 
-func _spawn(mid_trip: bool) -> void:
-	if kerbs.is_empty():
-		return
-	var start: Vector2i
-	if mid_trip:
-		var k: Dictionary = kerbs[rng.randi() % kerbs.size()]
-		start = k.road
-	elif rng.randf() < 0.5 or entries.is_empty():
-		start = (kerbs[rng.randi() % kerbs.size()] as Dictionary).road  # pulls out from a house
-	else:
-		start = entries[rng.randi() % entries.size()]
-	if game.tile_taken(start, null) or car_on(start) or fire_near(start):
-		return
-	var to_kerb := rng.randf() < 0.6
+## Outward direction at map edge tile c.
+func _out_dir(c: Vector2i) -> Vector2i:
+	if c.x == 0:
+		return Vector2i(-1, 0)
+	if c.x == grid.w - 1:
+		return Vector2i(1, 0)
+	if c.y == 0:
+		return Vector2i(0, -1)
+	return Vector2i(0, 1)
+
+
+## A point just past the map edge beyond edge tile c (cars drive off to there).
+func off_map_point(c: Vector2i) -> Vector3:
+	var d := _out_dir(c)
+	return game.cell_to_world(c) + Vector3(d.x, 0, d.y) * D.TILE_M * 1.5
+
+
+## Plan the rest of `car`'s trip from its tile to a kerb, a garage or the map edge.
+func plan_trip(car: Node3D, allow_kerb := true) -> bool:
+	var start: Vector2i = car.cell
+	var roll := rng.randf()
+	var how := "exit"
 	var goals := {}
-	if to_kerb:
+	var by_road := {}
+	if roll < 0.45 and allow_kerb and parked_count() < D.MAX_PARKED and not kerbs.is_empty():
+		how = "kerb"
+		for t in 5:
+			var k: Dictionary = kerbs[rng.randi() % kerbs.size()]
+			if not _parked_at(k.road):
+				goals[k.road] = true
+	elif roll < 0.8 and not garages.is_empty():
+		how = "garage"
 		for t in 4:
-			goals[(kerbs[rng.randi() % kerbs.size()] as Dictionary).road] = true
-	else:
-		goals = exits
+			var gg: Dictionary = garages[rng.randi() % garages.size()]
+			goals[gg.road] = true
+			by_road[gg.road] = gg
 	goals.erase(start)
-	var p: Array[Vector2i] = grid.road_path(start, goals, func(c: Vector2i) -> bool:
-		return grid.is_street(c) and not fire_near(c))
-	if p.size() < 6:
-		return
+	if goals.is_empty():
+		how = "exit"
+	if how == "exit":
+		goals = exits.duplicate()
+		goals.erase(start)
+	var ok := func(c: Vector2i) -> bool: return grid.is_street(c) and not fire_near(c)
+	var p: Array[Vector2i] = grid.road_path(start, goals, ok)
+	if p.size() < 4 and how != "exit":
+		how = "exit"
+		goals = exits.duplicate()
+		goals.erase(start)
+		p = grid.road_path(start, goals, ok)
+	if p.size() < 2:
+		return false
 	p.remove_at(0)
+	car.start_trip(p, how, by_road.get(p[p.size() - 1], {}))
+	return true
+
+
+## Re-plan after the planned end fell through (kerb taken): anywhere but a kerb.
+func new_goal(car: Node3D) -> void:
+	if not plan_trip(car, false):
+		stuck(car)
+
+
+## Stuck in traffic (or cut off by fire): park up here if there is a kerb, else try
+## another way; failing both it keeps waiting.
+func stuck(car: Node3D) -> void:
+	if can_park(car, car.cell):
+		car.path.clear()
+		car.st = car.St.PARKED
+		car.stepping_to = Vector2i(-1, -1)
+		return
+	car.blocked_for = 0.0
+	plan_trip(car, false)
+
+
+func _new_car(at: Vector2i) -> Node3D:
 	var car := CarScript.new()
 	car.mgr = self
 	car.model_name = "car_hatch" if rng.randf() < 0.4 else "car_sedan"
 	car.body_mat = game.make_mat(COLORS[rng.randi() % COLORS.size()])
 	add_child(car)
-	car.setup(game, start)
-	car.start_trip(p, to_kerb, mid_trip)
+	car.setup(game, at)
 	cars.append(car)
+	return car
+
+
+func _free_road(c: Vector2i) -> bool:
+	return not game.tile_taken(c, null) and not car_on(c) and not fire_near(c)
+
+
+## Start of the shift: a car already parked at a free kerb.
+func _spawn_parked() -> void:
+	if kerbs.is_empty():
+		return
+	var k: Dictionary = kerbs[rng.randi() % kerbs.size()]
+	if _parked_at(k.road) or fire_near(k.road):
+		return
+	var car := _new_car(k.road)
+	car.park_now(k.road, lane_dir(k.road))
+
+
+## Start of the shift: a car already out on the road.
+func _spawn_mid_trip() -> void:
+	if kerbs.is_empty():
+		return
+	var c: Vector2i = (kerbs[rng.randi() % kerbs.size()] as Dictionary).road
+	if not _free_road(c) or _parked_at(c):
+		return
+	var car := _new_car(c)
+	if not plan_trip(car):
+		cars.erase(car)
+		car.free()
+
+
+## One more car sets off: pulls away from the kerb, backs out of a garage or drives
+## in over the map edge.
+func _start_a_trip() -> void:
+	var roll := rng.randf()
+	if roll < 0.35:
+		var parked: Array = cars.filter(func(c): return c.st == c.St.PARKED and not fire_near(c.cell))
+		if not parked.is_empty():
+			var car: Node3D = parked[rng.randi() % parked.size()]
+			if _free_road(car.cell):
+				plan_trip(car, false)
+			return
+	if roll < 0.75 and not garages.is_empty():
+		var gg: Dictionary = garages[rng.randi() % garages.size()]
+		if not _free_road(gg.road):
+			return
+		var car := _new_car(gg.road)
+		var pts: Array = gg.pts.duplicate()
+		pts.reverse()
+		car.position = pts[0]  # inside the garage, out of sight
+		pts.remove_at(0)
+		pts.append(game.cell_to_world(gg.road))
+		car.start_glide(pts, true, "drive")
+		if not plan_trip(car):
+			car.path.clear()
+			car.end_kind = "garage"
+			car.garage = gg  # nowhere to go after all: back in again
+		return
+	if entries.is_empty():
+		return
+	var e: Vector2i = entries[rng.randi() % entries.size()]
+	if not _free_road(e):
+		return
+	var car := _new_car(e)
+	car.position = off_map_point(e)
+	car._face(game.cell_to_world(e))
+	car.start_glide([game.cell_to_world(e)], false, "drive")
+	if not plan_trip(car):
+		car.path.clear()

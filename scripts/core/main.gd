@@ -1900,6 +1900,7 @@ func _build_hospital() -> void:
 ## the arm reaching over the road. They come on at dusk.
 const LAMP_SPACING := 4
 var street_lamps: Array = []
+var lamp_roads := {}        # Vector2i road tile -> true: a street lamp stands at its kerb
 ## Power cuts from electrical fires.
 var power_out := {}         # Vector2i -> true: tile without power
 var lamp_flicker := {}      # OmniLight3D -> seconds of flicker left
@@ -1908,6 +1909,7 @@ var outage_buildings := {}  # building id -> true while its electrical fire cuts
 
 func _build_street_lamps() -> void:
 	street_lamps.clear()
+	lamp_roads.clear()
 	power_out.clear()
 	lamp_flicker.clear()
 	outage_buildings.clear()
@@ -1933,6 +1935,7 @@ func _build_street_lamps() -> void:
 		if near:
 			continue
 		picked.append(c)
+		lamp_roads[c] = true
 		var bulb := StandardMaterial3D.new()
 		bulb.albedo_color = Color(1.0, 0.92, 0.7)
 		bulb.emission = Color(1.0, 0.85, 0.55)

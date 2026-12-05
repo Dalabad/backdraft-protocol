@@ -1203,30 +1203,49 @@ func _city_tests() -> void:
 	var tr = game.traffic
 	check("traffic has kerbs to park at and map edges to come and go", tr.kerbs.size() > 50
 		and tr.entries.size() >= 4 and tr.exits.size() >= 4, "%d kerbs" % tr.kerbs.size())
+	check("houses have garages for cars to use", tr.garages.size() >= 5, "%d" % tr.garages.size())
 	var off_road := [0]
 	var shared := [0]
 	var parked := [false]
+	var was_moving := {}
+	var shrunk := [0]
+	var into_garage := [false]
+	var out_of_garage := [false]
 	run_until(func():
 		var seen := {}
 		for c in tr.cars:
+			if not c.scale.is_equal_approx(Vector3.ONE):
+				shrunk[0] += 1
+			if c.st == c.St.GLIDE and c.glide_then == "gone" and c.end_kind == "garage":
+				into_garage[0] = true
+			if c.st == c.St.GLIDE and c.glide_then == "drive" and c.glide_back:
+				out_of_garage[0] = true
+			if c.st == c.St.GLIDE:
+				continue
 			if not g.is_street(c.cell):
 				off_road[0] += 1
 			if c.in_traffic():
 				if seen.has(c.cell):
 					shared[0] += 1
 				seen[c.cell] = true
-			if c.st == c.St.PARKED:
+			if c.st == c.St.DRIVING:
+				was_moving[c] = true
+			if c.st == c.St.PARKED and was_moving.has(c):
 				parked[0] = true
 		return false, 40.0)
-	var day_cars: int = tr.cars.size()
+	var day_cars: int = tr.moving_count()
 	check("afternoon traffic: %d cars (target %d)" % [day_cars, tr.target_count()], day_cars >= int(tr.target_count() * 0.6))
 	check("cars stay on the road", off_road[0] == 0, "%d" % off_road[0])
 	check("cars never drive through each other", shared[0] == 0, "%d" % shared[0])
 	check("cars park at the kerb at the end of a trip", parked[0])
+	check("cars never shrink in or out of view", shrunk[0] == 0, "%d" % shrunk[0])
+	check("cars back out of garages and drive into them", out_of_garage[0] and into_garage[0])
+	check("parked cars stay at the kerb (%d)" % tr.parked_count(), tr.parked_count() > 0
+		and tr.parked_count() <= D.MAX_PARKED)
 	# Zebra: a car waits while someone is on it.
 	var car: Node3D = null
 	for c in tr.cars:
-		if c.st == c.St.DRIVING and not c.leaving and c.path.size() > 2:
+		if c.st == c.St.DRIVING and c.path.size() > 2:
 			car = c
 			break
 	check("a car on the move to test with", car != null)
@@ -1249,7 +1268,7 @@ func _city_tests() -> void:
 	var eng2: Node3D = game.bay_vehicle(0)
 	var yc: Node3D = null
 	for c in tr.cars:
-		if c.st == c.St.DRIVING and not c.leaving:
+		if c.st == c.St.DRIVING:
 			yc = c
 			break
 	if yc != null:
@@ -1292,7 +1311,8 @@ func _city_tests() -> void:
 	var o := cam.project_ray_origin(mid)
 	var nrm := cam.project_ray_normal(mid)
 	var ground := o + nrm * (-o.y / nrm.y)
-	cam.global_position += tr.cars[0].global_position - ground  # one car in the middle of the view
+	var mover: Node3D = tr.cars.filter(func(c): return c.moving())[0]
+	cam.global_position += mover.global_position - ground  # one car in the middle of the view
 	tr.update_lights()
 	var lit: Array = tr.cars.filter(func(c): return c.headlights.visible)
 	var rect := game.get_viewport().get_visible_rect().grow(game.get_viewport().get_visible_rect().size.x * D.CAR_LIGHT_MARGIN)
@@ -1309,7 +1329,7 @@ func _city_tests() -> void:
 	run_until(func(): return false, 30.0)
 	var night_count: int = game.pedestrians.walkers.size()
 	check("night: hardly anyone out (%d vs %d by day)" % [night_count, day_count], night_count <= 3 and night_count < day_count)
-	var night_cars: int = game.traffic.cars.size()
+	var night_cars: int = game.traffic.moving_count()
 	check("night: few cars (%d vs %d by day)" % [night_cars, day_cars], night_cars <= 3 and night_cars < day_cars)
 	game.time_of_day = 0
 

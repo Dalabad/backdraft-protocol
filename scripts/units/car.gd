@@ -1,26 +1,30 @@
 extends "res://scripts/units/mobile_unit.gd"
 ## Ambient car (see traffic.gd). Drives a trip on the roads keeping its lane, stops for
 ## people on a zebra, pulls onto the kerb for emergency vehicles with their beacons on,
-## and never squeezes through other traffic (it re-routes, and gives up after a while).
-## At the end it parks at the kerb (the driver walks off) or drives off the map.
+## and never squeezes through other traffic (it re-routes, and parks up if stuck).
+## Cars never pop in or out: a trip starts by backing out of a garage, pulling away
+## from the kerb or driving in over the map edge, and ends by driving into a garage,
+## parking at the kerb (the car stays there; the driver walks off) or driving off the map.
 ## Not selectable and not part of any mission count.
 
 const HeadlightsScript = preload("res://scripts/fx/headlights.gd")
 
-enum St { DRIVING, YIELDING, PARKED }
+## GLIDE: scripted move off the tile grid (in/out of a garage, over the map edge).
+enum St { DRIVING, YIELDING, PARKED, GLIDE }
 
 var mgr: Node
 var st: int = St.DRIVING
 var model_name := "car_sedan"
 var body_mat: Material
 var headlights: Node3D       # beams: switched by traffic.gd for cars on screen at night
-var park_at_end := false     # trip ends at a kerb (else off the map edge)
-var leaving := false         # fading out
-var done := false
-var _fade := 0.0
+var end_kind := "exit"       # how the trip ends: "kerb", "garage" or "exit"
+var garage: Dictionary = {}  # traffic.gd garage entry when end_kind == "garage"
+var done := false            # gone (inside a garage / off the map): traffic.gd frees it
+var glide: Array = []        # world points still to pass in St.GLIDE
+var glide_back := false      # reversing (nose points away from the way it moves)
+var glide_then := ""         # after the glide: "drive" on along `path`, or "gone"
 var _side := 0.0             # sideways shift toward the kerb (m), on the model
 var _yield_left := 0.0
-var _park_left := 0.0
 
 
 func _init() -> void:
@@ -34,7 +38,6 @@ func _make_model() -> Node3D:
 
 func _setup_extra() -> void:
 	label.visible = false
-	scale = Vector3.ONE * 0.01
 	headlights = HeadlightsScript.new()
 	model.add_child(headlights)  # on the model: shifts with it onto the kerb
 	headlights.setup(model as MeshInstance3D, null)
@@ -49,8 +52,14 @@ func can_squeeze() -> bool:
 	return false
 
 
+## Holds its road tile while driving, and while gliding out onto it (cell = that tile).
 func in_traffic() -> bool:
-	return st == St.DRIVING and not leaving
+	return st == St.DRIVING or (st == St.GLIDE and glide_then == "drive")
+
+
+## On the move (not parked at the kerb).
+func moving() -> bool:
+	return st != St.PARKED and not done
 
 
 func passable(c: Vector2i) -> bool:
@@ -61,16 +70,35 @@ func display_name() -> String:
 	return "Car"
 
 
-## Start a trip at tile c along `p` (tiles after c), facing along the lane.
-func start_trip(p: Array[Vector2i], kerb_end: bool, instant := false) -> void:
+## Drive `p` (tiles after the current one), ending as end_kind says.
+func start_trip(p: Array[Vector2i], how: String, g := {}) -> void:
 	path = p
 	goal = p[p.size() - 1] if not p.is_empty() else cell
-	park_at_end = kerb_end
-	if not p.is_empty():
-		_face(game.cell_to_world(p[0]))
-	if instant:
-		_fade = 1.0
-		scale = Vector3.ONE
+	end_kind = how
+	garage = g
+	blocked_for = 0.0
+	if st != St.GLIDE:
+		st = St.DRIVING
+		if not p.is_empty() and _side < 0.05:
+			_face(game.cell_to_world(p[0]))
+
+
+## Parked at the kerb of road tile c, facing along its lane (no driver: spawned so).
+func park_now(c: Vector2i, lane_dir: Vector2i) -> void:
+	cell = c
+	position = game.cell_to_world(c)
+	_face(position + Vector3(lane_dir.x, 0, lane_dir.y))
+	st = St.PARKED
+	_side = D.CAR_PARK_SHIFT
+	model.position.x = _side
+
+
+## Move through world points `pts` off the grid, then "drive" on or be "gone".
+func start_glide(pts: Array, backwards: bool, then: String) -> void:
+	st = St.GLIDE
+	glide = pts
+	glide_back = backwards
+	glide_then = then
 
 
 func _process(_delta: float) -> void:
@@ -78,20 +106,22 @@ func _process(_delta: float) -> void:
 
 
 func advance(dt: float) -> void:
-	_fade = move_toward(_fade, 0.0 if leaving else 1.0, dt / 0.6)
-	scale = Vector3.ONE * maxf(_fade, 0.01)
-	if leaving:
-		if _fade <= 0.0:
-			done = true
+	if done:
 		return
-	var want_side: float = D.CAR_KERB_SHIFT if st != St.DRIVING else 0.0
+	var want_side := 0.0
+	if st == St.YIELDING:
+		want_side = D.CAR_KERB_SHIFT
+	elif st == St.PARKED:
+		want_side = D.CAR_PARK_SHIFT
+	elif st == St.DRIVING and mgr.parked_ahead(self):
+		want_side = -D.CAR_PASS_SHIFT  # toward the centre line, round a parked car
 	_side = move_toward(_side, want_side, dt * 2.0)
 	model.position.x = _side  # local +X: the kerb side of the lane (keep right)
 	match st:
 		St.PARKED:
-			_park_left -= dt
-			if _park_left <= 0.0:
-				leaving = true
+			return
+		St.GLIDE:
+			_glide_step(dt)
 			return
 		St.YIELDING:
 			_yield_left -= dt
@@ -117,20 +147,47 @@ func advance(dt: float) -> void:
 		_arrive()
 		return
 	if blocked_for > D.CAR_GIVE_UP:
-		leaving = true
+		mgr.stuck(self)
+
+
+func _glide_step(dt: float) -> void:
+	if glide.is_empty():
+		if glide_then == "gone":
+			done = true
+		else:
+			st = St.DRIVING
+			if not path.is_empty():
+				_face(game.cell_to_world(path[0]))
+		return
+	var target: Vector3 = glide[0]
+	if glide_back:
+		_face(position - (target - position))
+	else:
+		_face(target)
+	position = position.move_toward(target, D.CAR_SPEED * D.CAR_GLIDE_PACE * game.tile_size * dt)
+	if position.distance_to(target) < 0.03:
+		glide.remove_at(0)
 
 
 func _arrive() -> void:
-	if park_at_end:
-		st = St.PARKED
-		_park_left = mgr.rng.randf_range(2.0, 5.0)
-		mgr.driver_gets_out(self)
-	else:
-		leaving = true
+	match end_kind:
+		"kerb":
+			if mgr.can_park(self, cell):
+				st = St.PARKED
+				stepping_to = Vector2i(-1, -1)
+				mgr.driver_gets_out(self)
+			else:
+				mgr.new_goal(self)
+		"garage":
+			start_glide(garage.pts.duplicate(), false, "gone")
+			stepping_to = Vector2i(-1, -1)
+		_:
+			start_glide([mgr.off_map_point(cell)], false, "gone")
+			stepping_to = Vector2i(-1, -1)
 
 
 func on_sim_tick() -> void:
-	if st == St.DRIVING and not leaving:
+	if st == St.DRIVING:
 		_check_route_ahead()
 		if not path.is_empty() and not passable(path[0]) and path[0] != stepping_to:
-			leaving = true  # nowhere to go: turns off out of view
+			mgr.stuck(self)  # fire ahead and no way round

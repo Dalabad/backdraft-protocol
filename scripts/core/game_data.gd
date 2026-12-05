@@ -156,10 +156,14 @@ const TILE_M := 2.0  # tile size in metres (main.TILE)
 const MAX_CARS := 22
 const CAR_SPEED := 2.0          # tiles per second
 const CAR_SPAWN_GAP := 0.7      # seconds between new cars while below the target
-const CAR_GIVE_UP := 12.0       # stuck this long: the car turns off out of view
+const CAR_GIVE_UP := 12.0       # stuck this long: the car parks up (or tries another way)
 const CAR_YIELD_DIST := 3       # pull over for beacons this many tiles away
 const CAR_YIELD_HOLD := 1.2     # wait this long after they have passed
 const CAR_KERB_SHIFT := 0.9     # metres onto the kerb when pulled over or parked
+const CAR_PARK_SHIFT := 0.7     # metres toward the kerb when parked (two wheels on the kerb)
+const CAR_PASS_SHIFT := 0.3     # metres toward the centre line when passing a parked car
+const MAX_PARKED := 16         # cars standing at the kerb at most (more go into garages)
+const CAR_GLIDE_PACE := 0.45    # speed factor easing in / out of garages and over the map edge
 const MAX_LIT_CARS := 10        # cars with headlight beams at once (2 spot lights each)
 const CAR_LIGHT_MARGIN := 0.15  # beams on this far (fraction of screen width) outside the view
 ## Sidewalks: a 1 m paved strip along every road, on the block side.
