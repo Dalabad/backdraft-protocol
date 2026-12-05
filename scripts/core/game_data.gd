@@ -92,6 +92,8 @@ const DOOR_HOLD := 1.5
 const BACK_IN_TURN_TIME := 0.6
 
 ## Hose crews and engines spray a continuous stream: power is applied per second.
+## Fire engine crews: the attack crew's hand line runs this many tiles from the engine.
+const ATTACK_HOSE_REACH := 5
 const HANDLINE_RANGE := 3.5
 const HANDLINE_FLOW := 0.2   # heat knocked down per second (a fully burning tile takes ~5s)
 const ENGINE_RANGE := 5.5  # deck gun: reaches further than a hand line

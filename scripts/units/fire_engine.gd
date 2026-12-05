@@ -7,14 +7,18 @@ extends "res://scripts/units/mobile_unit.gd"
 ## it drives to the nearest source to refill, then comes back. Parked with water in
 ## the tank, it keeps spraying and sends a crew member on foot to lay the line from
 ## the source instead; they climb back aboard once it is coupled. It carries Water, Foam
-## and CO2 and matches the fire. A hooked-up engine also feeds nearby hose crews.
+## and CO2; the player picks which (cycle_agent). The deck gun holds fire on fire types the
+## agent would make worse. A hooked-up engine also feeds nearby hose crews.
+## Crews: the hose crew (`layer`) lays the supply line and rolls it up again; the attack
+## crew (attack_crew.gd) works a hand line off the engine. The engine never drives off
+## without them: any move first packs up (Run.PACKING), then carries on (`pending`).
 
 const HoseLineScript = preload("res://scripts/fx/hose_line.gd")
 const BeaconsScript = preload("res://scripts/fx/beacons.gd")
 const HeadlightsScript = preload("res://scripts/fx/headlights.gd")
 
-enum Run { NONE, TO_SOURCE, LAYING, TO_REFILL, FILLING, CREW_LAYING }
-enum Lay { OUT, BACK }
+enum Run { NONE, TO_SOURCE, LAYING, TO_REFILL, FILLING, CREW_LAYING, PACKING }
+enum Lay { OUT, BACK, ROLL_OUT, ROLL_BACK }
 
 var agent: int = D.Agent.WATER
 var retarget := 0.0
@@ -40,6 +44,14 @@ var layer: Node3D = null
 var lay_phase: int = Lay.OUT
 var lay_pos := 0.0                # position along hose_path in tiles (0 = engine)
 var lay_end := 0                  # hose_path index where they couple up
+var rolling := false              # hose crew out rolling up the line (packing)
+## Attack crew on the hand line (rides on the engine), and whether the player sent them
+## back aboard here (then they stay aboard until the engine moves on).
+var attack: Node3D = null
+var attack_held := false
+## What to do once both crews are back aboard (set while packing up).
+var pending: Callable = Callable()
+var _hold_said := -100.0
 
 
 func _init() -> void:
@@ -78,7 +90,9 @@ func drives() -> bool:
 
 func display_name() -> String:
 	var water := ""
-	if run == Run.TO_SOURCE:
+	if run == Run.PACKING:
+		water = ", crews packing up before it can leave"
+	elif run == Run.TO_SOURCE:
 		water = ", driving to the %s to hook up" % _supply_name()
 	elif run == Run.LAYING:
 		water = ", laying supply line back"
@@ -115,7 +129,7 @@ func tank_frac() -> float:
 
 
 func order_hint() -> String:
-	return "Carries Water, Foam and CO2: picks the right one. Sprays from its tank (%ds), refills at a hydrant/pond. Hooks up to a hydrant/pond, or relays from another hooked-up engine, in reach and feeds up to %d hose crews or engines. Right-click to move. R: back to its bay." % [roundi(D.ENGINE_TANK), D.OUTLETS_ENGINE]
+	return "C: switch agent (Water / Foam / CO2). Two crews: one lays the supply line, one attacks on a hand line. Sprays from its tank (%ds), refills at a hydrant/pond. Hooks up to a hydrant/pond, or relays from another hooked-up engine, in reach and feeds up to %d hose crews or engines. Right-click to move. R: back to its bay." % [roundi(D.ENGINE_TANK), D.OUTLETS_ENGINE]
 
 
 func set_agent(a: int) -> void:
@@ -126,13 +140,111 @@ func set_agent(a: int) -> void:
 			spray_fx.queue_free()
 		spray_fx = game.make_spray_fx(self, a)
 	UnitKit.set_accent(model, game.make_mat(D.AGENT_COLORS[a]))
+	target = Vector2i(-1, -1)
+	if _attack_ok():
+		attack.agent_changed()
 	_update_label()
+
+
+## Player: next agent (Water -> Foam -> CO2).
+func cycle_agent() -> void:
+	set_agent((agent + 1) % D.AGENT_NAMES.size())
+	game.callout("Engine switched to %s." % D.AGENT_NAMES[agent])
+
+
+func is_packing() -> bool:
+	return run == Run.PACKING
+
+
+func _attack_ok() -> bool:
+	return attack != null and is_instance_valid(attack) and not attack.is_queued_for_deletion() and attack.alive
+
+
+## A crew is off the engine, or a supply line is down that has to be rolled up.
+func crews_out() -> bool:
+	if _attack_ok() and attack.is_out():
+		return true
+	if run == Run.CREW_LAYING or run == Run.PACKING:
+		return true
+	return run == Run.NONE and supply != null and not hose_path.is_empty() and path.is_empty()
+
+
+## Leaving: with crews out, pack up first and do `then` once everyone is aboard.
+## True if it has to wait.
+func _wait_for_crews(then: Callable) -> bool:
+	if not crews_out():
+		return false
+	pending = then
+	if run != Run.PACKING:
+		_start_packing()
+		game.callout("Engine: crews packing up before it moves.")
+	return true
+
+
+## Attack crew back to the engine; hose crew walks out along the line rolling it up and back.
+func _start_packing() -> void:
+	if _attack_ok():
+		attack.recall()
+	wet = false
+	line_done = false
+	target = Vector2i(-1, -1)
+	rolling = false
+	if run == Run.CREW_LAYING:
+		rolling = true
+		# Still walking out: nothing on the ground yet. Laying back: collect what is down.
+		lay_phase = Lay.ROLL_BACK if lay_phase == Lay.OUT else Lay.ROLL_OUT
+	elif supply != null and hose_path.size() > 1 and layer_ready():
+		rolling = true
+		lay_phase = Lay.ROLL_OUT
+		lay_pos = 0.0
+		lay_end = hose_path.size() - 1
+		layer.global_position = global_position
+		layer.visible = true
+	run = Run.PACKING
+	_update_label()
+
+
+func layer_ready() -> bool:
+	if layer == null:
+		layer = UnitKit.make_rigged("hose_crew", game.make_mat(D.AGENT_COLORS[D.Agent.WATER]))
+		layer.top_level = true
+		add_child(layer)
+	return true
+
+
+## Packing: roll the line up; once both crews are aboard, carry on.
+func _pack_step(delta: float) -> void:
+	if rolling:
+		var prev := layer.global_position
+		if lay_phase == Lay.ROLL_OUT:
+			lay_pos = minf(lay_pos + D.CREW_WALK_SPEED * delta, float(lay_end))
+			if lay_pos >= float(lay_end):
+				lay_phase = Lay.ROLL_BACK  # uncoupled: walk back with the rolled-up hose
+		else:
+			lay_pos = maxf(lay_pos - D.CREW_WALK_SPEED * delta, 0.0)
+			if lay_pos <= 0.0:
+				rolling = false
+				layer.visible = false
+		if rolling:
+			_walk_layer(prev, _lay_point(lay_pos), delta)
+	_draw_line()
+	if rolling or (_attack_ok() and attack.is_out()):
+		return
+	_unhook()
+	run = Run.NONE
+	var then := pending
+	pending = Callable()
+	_update_label()
+	if then.is_valid():
+		then.call()
 
 
 func _update_label() -> void:
 	var txt: String = D.AGENT_NAMES[agent]
 	if at_home:
 		txt += "\nin bay"
+	elif run == Run.PACKING:
+		txt += "\npacking up"
 	elif returning or backing > 0:
 		txt += "\nreturning"
 	elif run == Run.TO_SOURCE:
@@ -180,13 +292,16 @@ func order_move(c: Vector2i) -> bool:
 		return order_return()  # back into its bay
 	if backing > 0:
 		return false  # finish parking first
-	returning = false
 	if game.grid.bld[game.grid.idx(c)] >= 0:
 		game.callout("Engine can't drive into buildings. Park it next to the fire.")
 		return false
 	if game.grid.bfs_path(cell, {c: true}, passable).is_empty():
 		game.callout("%s: no safe route there." % display_name())
 		return false
+	if _wait_for_crews(order_move.bind(c)):
+		return true
+	returning = false
+	attack_held = false
 	_unhook()
 	_leave_home()
 	light_bar.active = true
@@ -197,8 +312,11 @@ func order_move(c: Vector2i) -> bool:
 
 func on_sim_tick() -> void:
 	super()
-	if not alive or is_queued_for_deletion() or at_home or backing > 0:
+	if not alive or is_queued_for_deletion() or at_home or backing > 0 or run == Run.PACKING:
 		return
+	if path.is_empty() and not returning and (run == Run.NONE or run == Run.CREW_LAYING) \
+			and _attack_ok() and not attack.is_out() and not attack_held:
+		attack.deploy()  # parked on scene: attack crew out onto the fire
 	if path.is_empty():
 		if not hose_path.is_empty() and not game.supply_alive(supply):
 			_unhook()
@@ -228,6 +346,9 @@ func _after_step() -> void:
 func _idle(delta: float) -> void:
 	if at_home:
 		tank = minf(tank + D.ENGINE_REFILL_RATE * delta, D.ENGINE_TANK)  # topped up in the bay
+		return
+	if run == Run.PACKING:
+		_pack_step(delta)
 		return
 	if run == Run.FILLING:
 		_refill(delta)
@@ -272,6 +393,8 @@ func _refill(delta: float) -> void:
 
 ## Tank empty, no hookup: drive to the nearest hydrant or pond (any distance), fill up, come back.
 func _plan_refill() -> void:
+	if _wait_for_crews(_plan_refill):
+		return
 	var goals := {}
 	for wp in game.water_points:
 		goals[wp.cell] = true
@@ -290,6 +413,9 @@ func _plan_refill() -> void:
 ## hose reach, then back laying the line. No source in reach: just drive there dry.
 func _plan_run() -> void:
 	var r: Dictionary = game.find_supply(park, self, true)
+	var stays: bool = cell == park and (tank > 0.0 or r.is_empty())
+	if not stays and _wait_for_crews(_plan_run):
+		return
 	if not r.is_empty() and tank > 0.0:
 		# Water aboard: go straight to the spot and spray; a crew member lays the line.
 		if cell == park:
@@ -363,6 +489,10 @@ func _crew_step(delta: float) -> void:
 		hook_timer = D.HOSE_CHARGE_TIME
 		_update_label()
 		return
+	_walk_layer(prev, at, delta)
+
+
+func _walk_layer(prev: Vector3, at: Vector3, delta: float) -> void:
 	layer.global_position = at
 	var dir := at - prev
 	dir.y = 0.0
@@ -374,7 +504,7 @@ func _crew_step(delta: float) -> void:
 
 
 func _unhook() -> void:
-	if layer:
+	if layer and not rolling:
 		layer.visible = false
 	supply = null
 	run = Run.NONE
@@ -389,6 +519,13 @@ func _unhook() -> void:
 
 
 func _draw_line() -> void:
+	if run == Run.PACKING:
+		if rolling and lay_phase == Lay.ROLL_OUT and not hose_path.is_empty():
+			var rest: Array = hose_path.slice(int(floor(lay_pos)))
+			supply_line.set_line(game.hose_points(layer.global_position, rest, supply, 0.3), 1.0, false)
+		else:
+			supply_line.clear_line()
+		return
 	if supply == null or hose_path.is_empty() or run == Run.TO_SOURCE:
 		supply_line.clear_line()
 		return
@@ -408,23 +545,26 @@ func _draw_line() -> void:
 	supply_line.set_line(game.hose_points(global_position, hose_path, supply, 0.3), 1.0, wet)
 
 
-## Continuous stream; the engine carries all three agents and matches the fire it targets.
-## True if it sprayed this frame.
+## Continuous stream from the deck gun with the agent the player picked. Fire it would
+## make worse is left alone (and the player told so). True if it sprayed this frame.
 func _fire(delta: float) -> bool:
 	retarget -= delta
 	var locked: bool = target.x >= 0 and game.grid.is_burning(target) \
-		and Vector2(target - cell).length() <= D.ENGINE_RANGE
+		and Vector2(target - cell).length() <= D.ENGINE_RANGE and game.grid.agent_helps(target, agent)
 	if not locked:
 		target = Vector2i(-1, -1)
 		if retarget > 0.0:
 			return false
 		retarget = D.RETARGET_TIME
-		target = game.grid.find_target(cell, D.ENGINE_RANGE)
+		target = game.grid.find_target(cell, D.ENGINE_RANGE, agent)
 		if target.x < 0:
+			var any: Vector2i = game.grid.find_target(cell, D.ENGINE_RANGE)
+			if any.x >= 0 and game.mission_time - _hold_said > 15.0:
+				_hold_said = game.mission_time
+				var ft: int = game.grid.ftype[game.grid.idx(any)]
+				game.callout("Engine holding: %s would make the %s fire worse. Switch to %s (C)." % [
+					D.AGENT_NAMES[agent], D.FIRE_NAMES[ft].to_lower(), D.AGENT_NAMES[ft]])
 			return false
-	var right: int = game.grid.ftype[game.grid.idx(target)]
-	if right != agent:
-		set_agent(right)
 	var dir: Vector3 = game.cell_to_world(target) - position
 	dir.y = 0
 	if dir.length() > 0.05:
@@ -440,6 +580,9 @@ func _fire(delta: float) -> bool:
 func order_return() -> bool:
 	if at_home or backing > 0:
 		return false
+	if _wait_for_crews(order_return):
+		game.callout("Engine: crews packing up, then back to the station.")
+		return true
 	_unhook()
 	if not _go_to_station():
 		return false
@@ -475,3 +618,10 @@ func _arrived() -> void:
 		run = Run.NONE
 		hook_timer = D.HOSE_CHARGE_TIME
 	_update_label()
+
+
+func die() -> void:
+	if _attack_ok() and not attack.is_out():
+		game.units.erase(attack)
+		attack.die()  # aboard: lost with the engine
+	super()

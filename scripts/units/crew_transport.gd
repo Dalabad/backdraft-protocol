@@ -33,6 +33,7 @@ var park_dir := Vector3.ZERO
 var light_bar: Node3D
 var loaded := false          # a crew is on board
 var home_after_board := false  # the crew boarding now is going back to the station
+var pending_dest := Vector2i(-1, -1)  # player move waiting for the crew to get back in
 
 
 func _init() -> void:
@@ -185,6 +186,7 @@ func release(c: Node3D) -> void:
 	if st == St.PICKUP and waiting == c:
 		waiting = null
 		home_after_board = false
+		pending_dest = Vector2i(-1, -1)
 		st = St.PARKED
 		park_pos = position
 		path.clear()
@@ -213,6 +215,11 @@ func _try_board() -> void:
 	if home_after_board:
 		home_after_board = false
 		_go_home(true)  # crew rides back to the station
+	elif pending_dest.x >= 0:
+		var next_dest := pending_dest
+		pending_dest = Vector2i(-1, -1)
+		st = St.PARKED
+		order_move(next_dest)
 	elif target.x < 0:
 		st = St.PARKED  # loaded by the player: wait here for orders
 		park_pos = position
@@ -303,11 +310,22 @@ func order_move(c: Vector2i) -> bool:
 		return order_return()  # back into its bay
 	if st == St.RETURNING or st == St.UNLOADING or backing > 0:
 		return false
-	if waiting != null:
-		game.callout("Crew transport: a crew is getting in. Wait for them.")
-		return false
 	if _drop_tile(c).x < 0:
 		game.callout("Crew transport: no kerb to park at near there.")
+		return false
+	# Never drive off without its own crew: they get back in first, then it goes.
+	if not loaded and _crew_ok(dropped) and bay >= 0:
+		if waiting == dropped:
+			pending_dest = c
+			return true
+		if st == St.PARKED and dropped.order_board(self):
+			pending_dest = c
+			game.callout("Troop carrier: crew getting back in before it moves.")
+			return true
+		game.callout("Troop carrier: the crew can't get back in now.")
+		return false
+	if waiting != null:
+		game.callout("Crew transport: a crew is getting in. Wait for them.")
 		return false
 	target = c
 	if loaded and _crew_ok(crew):
@@ -323,6 +341,7 @@ func order_move(c: Vector2i) -> bool:
 func order_return() -> bool:
 	if st == St.RETURNING or st == St.HOME:
 		return false
+	pending_dest = Vector2i(-1, -1)
 	# A carrier never leaves its own crew behind: they walk over and get in first.
 	if bay >= 0 and not loaded and _crew_ok(dropped) and waiting == null:
 		if st == St.PARKED and dropped.order_return():

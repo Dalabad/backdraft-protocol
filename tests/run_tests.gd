@@ -697,7 +697,7 @@ func _mission_tests() -> void:
 	check("standing crew goes back to idle", wap.current_animation == "idle")
 
 	check("engine reaches further than a hose crew", D.ENGINE_RANGE > D.HANDLINE_RANGE)
-	# Fire engine always picks the right agent.
+	# The player picks the engine's agent; the wrong one holds fire instead of feeding it.
 	game.start_mission(1, 7)
 	game.money = 5000.0
 	for ft in [D.Fire.OIL, D.Fire.ELECTRIC, D.Fire.NORMAL]:
@@ -706,8 +706,19 @@ func _mission_tests() -> void:
 		var ec: Vector2i = etiles[0]
 		game.grid.ignite(ec, -1, 0.6, false, false, true)
 		var eng: Node3D = _engine_to(_yard_next_to(eb))
+		if ft != D.Fire.NORMAL:
+			# Water on oil / electrical: the engine and its attack crew hold fire.
+			run_until(func(): return eng.path.is_empty() and eng.attack.is_out() and eng.attack.path.is_empty(), 30.0)
+			var burning0: int = game.grid.burning_count()
+			for k in 30:
+				eng.advance(0.1)
+				eng.attack.advance(0.1)
+			check("engine on Water holds fire on %s (no splash, no spread)" % D.FIRE_NAMES[ft], eng.target.x < 0
+				and eng.attack.holding and game.grid.burning_count() == burning0, "target %s holding %s" % [eng.target, eng.attack.holding])
+		eng.set_agent(ft)
+		check("engine's attack crew follows its agent", eng.attack._agent() == ft)
 		var put_out := run_until(func(): return not game.grid.is_burning(ec), 30.0)
-		check("engine uses %s on %s fire and puts it out" % [D.AGENT_NAMES[ft], D.FIRE_NAMES[ft]], eng != null and eng.agent == ft and put_out)
+		check("engine set to %s puts out the %s fire" % [D.AGENT_NAMES[ft], D.FIRE_NAMES[ft]], eng != null and eng.agent == ft and put_out)
 
 	# Tank: an engine parked out of hose reach sprays from its tank, runs dry, refills at a source, comes back.
 	game.start_mission(1, 7)
@@ -725,6 +736,7 @@ func _mission_tests() -> void:
 		var tank_tile: Vector2i = game.grid.building_tiles[dry_b][0]
 		game.grid.ignite(tank_tile, -1, 1.0, false, false, true)
 		var teng: Node3D = _engine_to(dry)
+		teng.set_agent(game.grid.ftype[game.grid.idx(tank_tile)])
 		check("dry engine starts with a full tank", teng.tank == D.ENGINE_TANK)
 		check("dry engine sprays from its tank", run_until(func(): return teng.cell == dry and teng.tank < D.ENGINE_TANK, 60.0),
 			"at %s tank %.1f" % [teng.cell, teng.tank])
@@ -1165,6 +1177,93 @@ func _station_tests() -> void:
 	game.reset_station()
 	check("start over: two bays again", game.bays_built() == 2 and game.bank == D.START_BANK)
 
+	_crew_tests()
+
+
+## Crews belong to vehicles: two on an engine, one flexible crew on a troop carrier.
+## No vehicle leaves its crews behind.
+func _crew_tests() -> void:
+	game.reset_station()
+	_quiet_start()
+	var g: FireGrid = game.grid
+	var eng: Node3D = game.bay_vehicle(0)
+	var car: Node3D = game.bay_vehicle(1)
+	check("engine carries an attack crew", eng.attack != null and eng.attack.riding == eng and not eng.attack.visible
+		and game.units.has(eng.attack))
+	check("engines start on Water", eng.agent == D.Agent.WATER)
+	game.select_bay(0)
+	game.cycle_agent()
+	check("C switches the selected engine's agent", eng.agent == D.Agent.FOAM)
+	game.cycle_agent()
+	game.cycle_agent()
+	check("... round to Water again", eng.agent == D.Agent.WATER)
+	# A normal fire next to a spot with a hydrant in hose reach.
+	var spot := Vector2i(11, 7)
+	var fire_c := Vector2i(-1, -1)
+	for bt in g.building_tiles[g.bld[g.idx(Vector2i(11, 4))]]:
+		if fire_c.x < 0 or Vector2(bt - spot).length() < Vector2(fire_c - spot).length():
+			fire_c = bt
+	g.ignite(fire_c, D.Fire.NORMAL, 0.8, false, true, true)
+	check("engine sent to the fire", eng.order_move(spot))
+	check("parked on scene, the attack crew gets out onto the fire", run_until(func():
+		return eng.cell == spot and eng.attack.is_out() and eng.attack.path.is_empty(), 60.0)
+		and eng.attack.visible and eng.attack.cell != eng.cell
+		and g.find_target(eng.attack.cell, D.HANDLINE_RANGE).x >= 0, "attack at %s" % eng.attack.cell)
+	check("hose crew lays the supply line from the hydrant", run_until(func(): return eng.run == FireEngineScript.Run.CREW_LAYING, 5.0)
+		or eng.wet)
+	check("hooked up: water flows", run_until(func(): return eng.wet, 60.0))
+	check("deck gun and hand line put the fire out", run_until(func(): return not g.is_burning(fire_c), 40.0))
+	game.select_bay(0)
+	var a: Node3D = eng.attack
+	check("attack crew can be moved within hose reach of the engine", a.order_move(spot + Vector2i(0, -1)) or a.cell == spot + Vector2i(0, -1))
+	check("... but not out of it", not a.order_move(Vector2i(40, 40)))
+	run_until(func(): return a.path.is_empty(), 10.0)
+
+	# Leaving the scene: both crews pack up first.
+	var dest := Vector2i(30, 21)
+	var start: Vector2i = eng.cell
+	check("moving the engine packs up first", eng.order_move(dest) and eng.run == FireEngineScript.Run.PACKING)
+	var left_early := [false]
+	var rolled := [false]
+	check("engine waits for both crews, then drives off", run_until(func():
+		if eng.cell != start and (a.is_out() or eng.rolling):
+			left_early[0] = true
+		rolled[0] = rolled[0] or eng.rolling
+		return eng.cell == dest and eng.path.is_empty(), 90.0) and not left_early[0], "at %s" % eng.cell)
+	check("the hose crew rolled up the supply line", rolled[0] and eng.supply == null and eng.hose_path.is_empty())
+	check("attack crew rode along and got out again at the new spot", a.alive and (a.riding == eng or a.is_out()))
+	check("R from the scene: crews aboard, engine backs into its bay", eng.order_return()
+		and run_until(func(): return eng.at_home, 120.0) and a.riding == eng and not a.visible)
+
+	# Troop carrier: the crew switches between rescue and attack.
+	game.select_bay(1)
+	game.toggle_role()
+	var hc: Node3D = car.dropped
+	check("T: carrier crew switches to attack (hand line)", hc is HoseCrewScript and game.crews.has(hc)
+		and hc.riding == car and game.carrier_role(car) == "attack")
+	game.cycle_agent()
+	check("C: carrier attack crew changes agent", hc.agent == D.Agent.FOAM)
+	hc.set_agent(D.Agent.WATER)
+	var fire2: Vector2i = g.building_tiles[g.bld[g.idx(Vector2i(11, 4))]][0]
+	g.ignite(fire2, D.Fire.NORMAL, 0.6, false, true, true)
+	check("carrier drives its attack crew out; they set up with water", car.order_move(Vector2i(11, 5))
+		and run_until(func(): return hc.riding == null and hc.wet, 120.0), "st %d wet %s" % [hc.st, hc.wet])
+	var van_at: Vector2i = car.cell
+	var left := [false]
+	check("moving the carrier: crew packs up and gets in first", car.order_move(Vector2i(42, 46))
+		and run_until(func():
+			if car.cell != van_at and hc.riding != car:
+				left[0] = true
+			return hc.riding == car and car.cell != van_at, 60.0) and not left[0])
+	check("then it drives on with them", run_until(func(): return hc.riding == null and car.st == car.St.PARKED, 120.0))
+	check("switch back to rescue where they stand", (func():
+		run_until(func(): return hc.is_deployed(), 30.0)
+		game._set_selected(car)
+		game.toggle_role()
+		return game.carrier_role(car) == "rescue" and car.dropped.kind == MobileUnitScript.Kind.CREW and car.dropped.visible).call())
+	check("R: crew gets in, carrier backs into its bay", car.order_return()
+		and run_until(func(): return car.at_home and car.loaded, 150.0))
+
 
 # ------------------------------------------------------------------ balance
 
@@ -1223,7 +1322,11 @@ func _bot_step() -> void:
 		if e.returning or e.backing > 0:
 			continue
 		var at: Vector2i = e.park if e.park.x >= 0 else e.cell
-		var busy: bool = not e.at_home and g.find_target(at, D.ENGINE_RANGE).x >= 0
+		# On scene: match the agent to the fire in reach (like a player reading the smoke).
+		var near: Vector2i = g.find_target(at, D.ENGINE_RANGE)
+		if not e.at_home and near.x >= 0 and g.ftype[g.idx(near)] != e.agent and e.path.is_empty():
+			e.set_agent(g.ftype[g.idx(near)])
+		var busy: bool = not e.at_home and near.x >= 0
 		if busy or (not e.at_home and not e.path.is_empty()):
 			continue
 		var best_key = null
@@ -1241,6 +1344,7 @@ func _bot_step() -> void:
 				e.order_return()
 			continue
 		var spot := _engine_spot(sites[best_key])
+		e.set_agent(_site_agent(sites[best_key]))
 		if spot.x >= 0 and e.order_move(spot):
 			covered[best_key] = int(covered.get(best_key, 0)) + 1
 	for v in game.victims:
@@ -1268,6 +1372,18 @@ func _bot_step() -> void:
 	var cost: int = game.next_bay_cost()
 	if cost >= 0 and game.money >= cost + D.VEHICLE_INFO["engine"].cost:
 		game.build_bay()
+
+
+## The agent for most of a fire site's tiles.
+func _site_agent(tiles: Array) -> int:
+	var counts := [0, 0, 0]
+	for c in tiles:
+		counts[game.grid.ftype[game.grid.idx(c)]] += 1
+	var best := 0
+	for k in 3:
+		if counts[k] > counts[best]:
+			best = k
+	return best
 
 
 ## Road or yard tile in deck-gun range of most of the site's tiles, near enough to hit

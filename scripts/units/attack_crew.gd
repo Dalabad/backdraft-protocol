@@ -1,0 +1,321 @@
+extends "res://scripts/units/mobile_unit.gd"
+## Attack crew: two firefighters on a hand line fed by their fire engine (they ride on it).
+## When the engine parks they get out, walk the line to a spot near the fire within
+## D.ATTACK_HOSE_REACH tiles of hose from the engine and spray with the engine's agent,
+## drawing on its tank (or its supply once hooked up). They hold fire on fire types the
+## agent would make worse. The player can move them (within hose reach of the engine) or
+## send them back aboard (R). When the engine has to leave, they walk back and get in first.
+
+const HoseLineScript = preload("res://scripts/fx/hose_line.gd")
+
+enum St { ABOARD, OUT, TO_ENGINE }
+
+var engine: Node3D = null
+var st: int = St.ABOARD
+var target := Vector2i(-1, -1)
+var retarget := 0.0
+var holding := false
+var spray_fx: Node3D
+var supply_line: MeshInstance3D
+var hose_offset := 0.0
+var _holding_said := -100.0
+
+
+func _init() -> void:
+	kind = Kind.ATTACK
+	speed = D.CREW_WALK_SPEED
+
+
+## On board engine e (hidden), ready to go.
+func ride_with(g: Node, e: Node3D) -> void:
+	engine = e
+	riding = e
+	visible = false
+	setup(g, e.cell)
+
+
+func _make_model() -> Node3D:
+	return UnitKit.make_rigged("rescue_crew", game.make_mat(D.AGENT_COLORS[_agent()]))
+
+
+func _setup_extra() -> void:
+	label.font_size = 40
+	label.position.y = 1.9
+	supply_line = HoseLineScript.new()
+	add_child(supply_line)
+	hose_offset = randf_range(-0.2, 0.2)
+	spray_fx = game.make_spray_fx(self, _agent())
+	_update_label()
+
+
+func _engine_ok() -> bool:
+	return engine != null and is_instance_valid(engine) and not engine.is_queued_for_deletion() and engine.alive
+
+
+func _agent() -> int:
+	return engine.agent if _engine_ok() else D.Agent.WATER
+
+
+## The engine's agent changed: new nozzle colour and stream.
+func agent_changed() -> void:
+	if spray_fx:
+		spray_fx.queue_free()
+	spray_fx = game.make_spray_fx(self, _agent())
+	UnitKit.set_accent(model, game.make_mat(D.AGENT_COLORS[_agent()]))
+	target = Vector2i(-1, -1)
+	holding = false
+	_update_label()
+
+
+func display_name() -> String:
+	var where := ""
+	match st:
+		St.ABOARD: where = " (on the engine)"
+		St.TO_ENGINE: where = " (walking back to the engine)"
+		_:
+			if not path.is_empty():
+				where = " (moving the hand line)"
+			elif not _has_water():
+				where = " (no water: engine tank empty)"
+			elif holding:
+				where = " (holding: wrong agent for the fire in range)"
+	return "Attack Crew, %s%s" % [D.AGENT_NAMES[_agent()], where]
+
+
+func order_hint() -> String:
+	return "Hand line off their engine (%d tiles of hose). Right-click a tile to move them. C: switch the engine's agent. R: back on the engine." % D.ATTACK_HOSE_REACH
+
+
+func passable(c: Vector2i) -> bool:
+	var i: int = game.grid.idx(c)
+	return game.grid.mat[i] != D.Mat.BUILDING and game.grid.intensity[i] < D.CREW_MAX_HEAT \
+		and not game.grid.lake_set.has(c) and not game.grid.lot_set.has(c)
+
+
+func is_out() -> bool:
+	return st != St.ABOARD
+
+
+func _has_water() -> bool:
+	return _engine_ok() and (engine.wet or engine.tank > 0.0)
+
+
+## Tiles in hose reach of the engine (walked round buildings and fire): tile -> hose length.
+func _reach() -> Dictionary:
+	var out := {engine.cell: 0}
+	var frontier: Array[Vector2i] = [engine.cell]
+	var g = game.grid
+	while not frontier.is_empty():
+		var c: Vector2i = frontier.pop_front()
+		var d: int = out[c]
+		if d >= D.ATTACK_HOSE_REACH:
+			continue
+		for dir in g.DIRS:
+			var n: Vector2i = c + dir
+			if g.in_bounds(n) and not out.has(n) and passable(n):
+				out[n] = d + 1
+				frontier.append(n)
+	return out
+
+
+## Best spot for the hand line: in reach of the engine, as close as is safe to the fire
+## the agent knocks down (not on it), the shortest hose to get there.
+func _pick_spot() -> Vector2i:
+	var reach := _reach()
+	var best := Vector2i(-1, -1)
+	var best_score := INF
+	var g = game.grid
+	for c in reach:
+		if c == engine.cell or g.is_burning(c) or game.vehicle_on(c):
+			continue
+		var t: Vector2i = g.find_target(c, D.HANDLINE_RANGE - 0.5, _agent())
+		if t.x < 0:
+			continue
+		var score := Vector2(t - c).length() * 2.0 + float(reach[c]) * 0.5
+		if score < best_score:
+			best_score = score
+			best = c
+	if best.x < 0:
+		# Nothing to hit from here: stand by beside the engine.
+		for dir in g.DIRS:
+			var n: Vector2i = engine.cell + dir
+			if reach.has(n) and not game.vehicle_on(n):
+				return n
+	return best
+
+
+## The engine has parked: out and onto the fire.
+func deploy() -> void:
+	if not _engine_ok() or st != St.ABOARD:
+		return
+	var spot := _pick_spot()
+	if spot.x < 0:
+		return
+	_get_out()
+	_path_to({spot: true}, true)
+
+
+func _get_out() -> void:
+	riding = null
+	visible = true
+	cell = engine.cell
+	position = engine.position
+	stepping_to = Vector2i(-1, -1)
+	st = St.OUT
+	_update_label()
+
+
+## Player move: anywhere within hose reach of the engine.
+func order_move(c: Vector2i) -> bool:
+	if not _engine_ok():
+		return _path_to({c: true})
+	if engine.is_packing() or engine.path.size() > 0:
+		game.callout("Attack crew: the engine is on the move.")
+		return false
+	var reach := _reach()
+	if not reach.has(c):
+		game.callout("Attack crew: their hose reaches %d tiles from the engine. Move the engine closer." % D.ATTACK_HOSE_REACH)
+		return false
+	if st == St.ABOARD:
+		_get_out()
+	st = St.OUT
+	engine.attack_held = false
+	return _path_to({c: true}, true) or c == cell
+
+
+## R: back on the engine (it stays where it is).
+func order_return() -> bool:
+	if not _engine_ok():
+		return _go_to_station()
+	if st == St.ABOARD:
+		return false
+	engine.attack_held = true
+	recall()
+	return true
+
+
+## Walk the hand line back to the engine and get in.
+func recall() -> void:
+	if st == St.ABOARD:
+		return
+	st = St.TO_ENGINE
+	target = Vector2i(-1, -1)
+	if _next_to_engine():
+		_board_engine()
+		return
+	if not _path_to({engine.cell: true}, true):
+		_board_engine()  # can't walk back (boxed in): they climb aboard anyway
+	_update_label()
+
+
+func _next_to_engine() -> bool:
+	var d: Vector2i = cell - engine.cell
+	return absi(d.x) + absi(d.y) <= 1
+
+
+func _board_engine() -> void:
+	st = St.ABOARD
+	riding = engine
+	visible = false
+	path.clear()
+	supply_line.clear_line()
+	if selected:
+		game._set_selected(engine)
+	_update_label()
+
+
+func _entered_cell() -> void:
+	if st == St.TO_ENGINE and _engine_ok() and _next_to_engine():
+		_board_engine()
+
+
+func _arrived() -> void:
+	if _check_home():
+		return
+	if st == St.TO_ENGINE and _engine_ok():
+		_board_engine()
+
+
+func on_sim_tick() -> void:
+	super()
+	if not alive or is_queued_for_deletion() or riding != null:
+		return
+	if not _engine_ok():
+		return
+	_check_route_ahead()
+	_update_label()
+
+
+func _after_step() -> void:
+	_draw_line()
+
+
+func _idle(delta: float) -> void:
+	if st != St.OUT or not _engine_ok():
+		return
+	_draw_line()
+	if _has_water():
+		_fire(delta)
+
+
+func _draw_line() -> void:
+	if not _engine_ok() or st == St.ABOARD:
+		supply_line.clear_line()
+		return
+	var p: Array[Vector2i] = game.grid.bfs_path(cell, {engine.cell: true}, func(c: Vector2i) -> bool:
+		return c == engine.cell or passable(c))
+	if p.is_empty():
+		p = [cell, engine.cell]
+	supply_line.set_line(game.hose_points(global_position, p, engine, hose_offset), 1.0, _has_water())
+
+
+## Continuous stream on the hottest tile in range that the engine's agent knocks down.
+func _fire(delta: float) -> void:
+	retarget -= delta
+	var a := _agent()
+	var locked: bool = target.x >= 0 and game.grid.is_burning(target) \
+		and Vector2(target - cell).length() <= D.HANDLINE_RANGE and game.grid.agent_helps(target, a)
+	if not locked:
+		target = Vector2i(-1, -1)
+		if retarget > 0.0:
+			return
+		retarget = D.RETARGET_TIME
+		target = game.grid.find_target(cell, D.HANDLINE_RANGE, a)
+		if target.x < 0:
+			_set_holding(game.grid.find_target(cell, D.HANDLINE_RANGE).x >= 0)
+			return
+	_set_holding(false)
+	_face(game.cell_to_world(target))
+	var nozzle := position + Vector3(0, 0.8, 0) - basis.z * 0.5
+	if spray_fx:
+		spray_fx.aim(nozzle, game.impact_point(target, cell))
+	game.spray(nozzle, target, a, D.HANDLINE_FLOW * delta)
+	if not engine.wet:
+		engine.tank = maxf(engine.tank - delta, 0.0)
+
+
+func _set_holding(v: bool) -> void:
+	if v == holding:
+		return
+	holding = v
+	_update_label()
+
+
+func _update_label() -> void:
+	var txt := "Attack"
+	if st == St.TO_ENGINE:
+		txt += "\nback to engine"
+	elif st == St.OUT and not path.is_empty():
+		txt += "\nmoving"
+	elif st == St.OUT and not _has_water():
+		txt += "\nNO WATER"
+	elif holding:
+		txt += "\nwrong agent"
+	label.text = txt
+	label.modulate = Color(1, 0.85, 0.3) if (holding or (st == St.OUT and not _has_water())) else Color(1, 1, 1)
+
+
+func die() -> void:
+	if supply_line:
+		supply_line.clear_line()
+	super()

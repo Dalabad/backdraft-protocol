@@ -55,6 +55,9 @@ func _process(_delta: float) -> void:
 	var rect := get_viewport_rect()
 	var inner := Rect2(Vector2(INSET_SIDE, INSET_TOP),
 		rect.size - Vector2(INSET_SIDE * 2.0, INSET_TOP + INSET_BOTTOM))
+	if inner.size.x <= 0.0 or inner.size.y <= 0.0:
+		queue_redraw()  # window too small (or headless): no room for arrows
+		return
 	var centre := inner.get_center()
 	var cam: Camera3D = game.camera
 	for gr in groups:

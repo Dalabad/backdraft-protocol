@@ -10,7 +10,7 @@ extends Node3D
 const D = preload("res://scripts/core/game_data.gd")
 const UnitKit = preload("res://scripts/world/unit_kit.gd")
 
-enum Kind { ENGINE, CREW, HOSE_CREW, AMBULANCE, TRANSPORT }
+enum Kind { ENGINE, CREW, HOSE_CREW, AMBULANCE, TRANSPORT, ATTACK }
 
 var game: Node
 var kind: int = Kind.ENGINE

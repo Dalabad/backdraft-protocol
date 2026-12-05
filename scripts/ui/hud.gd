@@ -11,9 +11,12 @@ const HELP_TEXT := """CONTROLS
   1-5 / bay cards   select the vehicle in that FIRE STATION bay
   Left-click a vehicle or crew to select it, right-click a tile to send it there
   R   send the selected vehicle back to its bay (it backs in, ready to roll out again)
-  Fire Engines carry all three agents and always use the right one
+  C   switch the selected engine's agent: Water / Foam / CO2 (deck gun and attack crew)
+  T   switch the selected troop carrier's crew between Rescue and Attack (hand line)
+  Fire Engines have two crews: one lays the supply line, one attacks on a hand line
   Troop Carriers bring their crew to the kerb nearest the job: right-click a victim with the
   carrier (or the crew) selected; the crew carries them out on a stretcher, an ambulance does the rest
+  Vehicles never leave their crews behind: moving or sending one home packs up first
   The station grows: build bays and buy vehicles with what you earn (bay cards, or the
   station panel in the main menu). Money carries over from mission to mission.
 
@@ -36,8 +39,8 @@ READ THE FIRE BEFORE YOU COMMIT
   Clean flames            Normal (wood, paper) -> Water. Anything helps.
   Heavy black smoke       Oil / grease         -> Foam.  WATER SPREADS IT.
   Blue electric sparks    Electrical           -> CO2.   Water and foam make it worse.
-Hose crews spray the hottest fire in range that their agent knocks down, and
-hold fire on types their agent would make worse. Engines always match the fire.
+Engines and crews spray the hottest fire in range that their agent knocks down, and
+hold fire on types their agent would make worse: switch the agent to match the fire.
 Only a limited number of fires burn at once: new alarms wait until you clear one.
 
 Win: survive the outbreaks and put every fire out.
@@ -433,7 +436,7 @@ func _info_text() -> String:
 func _refresh_bays() -> void:
 	var sig := "%d|%d" % [int(game.money) / 10, game.selected.get_instance_id() if game.selected and is_instance_valid(game.selected) else 0]
 	for k in D.MAX_BAYS:
-		sig += "|" + game.bay_status(k)
+		sig += "|" + game.bay_status(k) + game.bay_setting(k)
 	if sig == _bay_sig:
 		return
 	_bay_sig = sig
@@ -451,7 +454,9 @@ func _refresh_bays() -> void:
 					bb.pressed.connect(func(): game.buy_vehicle(k, vk))
 				continue
 			var v: Node3D = game.bay_vehicle(k)
-			var b := _bay_button("[%d] %s\n%s" % [k + 1, D.VEHICLE_INFO[kind].name, game.bay_status(k)], 170)
+			var setting: String = game.bay_setting(k)
+			var b := _bay_button("[%d] %s%s\n%s" % [k + 1, D.VEHICLE_INFO[kind].name,
+				(" (%s)" % setting) if setting != "" else "", game.bay_status(k)], 210)
 			b.disabled = v == null
 			if v != null and v == game.selected:
 				b.modulate = Color(0.5, 1.0, 0.6)

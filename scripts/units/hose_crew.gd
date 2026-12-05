@@ -83,6 +83,21 @@ func _on_dismount() -> void:
 	_plan_route()
 
 
+## Switch the hand line to agent a (a troop carrier crew on attack).
+func set_agent(a: int) -> void:
+	agent = a
+	var m: Material = game.make_mat(D.AGENT_COLORS[a])
+	UnitKit.set_accent(model, m)
+	if hose and hose.get_child_count() > 0:
+		UnitKit.set_accent(hose.get_child(0), m)
+	if spray_fx:
+		spray_fx.queue_free()
+	spray_fx = game.make_spray_fx(self, a)
+	target = Vector2i(-1, -1)
+	holding = false
+	_update_label()
+
+
 func display_name() -> String:
 	var state_txt: String = STATE_TXT[st]
 	if dragging:
@@ -384,7 +399,7 @@ func _update_label() -> void:
 
 ## No super(): a crew overrun by fire is handled by the game (it drops the crew).
 func on_sim_tick() -> void:
-	if riding != null or boarding != null:
+	if riding != null or boarding != null or at_home:
 		return
 	if is_deployed():
 		# Upstream line gone (engine drove off, relay crew moved or was lost): drop it.
@@ -418,7 +433,7 @@ func on_sim_tick() -> void:
 ## One simulation step: the crew's own state machine (packing, walking, laying hose,
 ## setting up, charging, spraying). Called per frame, or directly by the test runner.
 func advance(delta: float) -> void:
-	if not game.is_playing() or riding != null:
+	if not game.is_playing() or riding != null or at_home:
 		return
 	match st:
 		St.PACKING:

@@ -20,6 +20,7 @@ const UnitKit = preload("res://scripts/world/unit_kit.gd")
 const DaylightScript = preload("res://scripts/world/daylight.gd")
 const OutskirtsScript = preload("res://scripts/world/outskirts.gd")
 const FireStationScript = preload("res://scripts/world/fire_station.gd")
+const AttackCrewScript = preload("res://scripts/units/attack_crew.gd")
 
 const TILE := 2.0
 const SIM_TICK := 0.5
@@ -152,7 +153,7 @@ func _setup_input() -> void:
 		"zoom_in": [KEY_EQUAL, KEY_KP_ADD], "zoom_out": [KEY_MINUS, KEY_KP_SUBTRACT],
 		"bay_1": [KEY_1], "bay_2": [KEY_2], "bay_3": [KEY_3], "bay_4": [KEY_4], "bay_5": [KEY_5],
 		"slowmo": [KEY_SPACE], "fast_forward": [KEY_F], "pause": [KEY_P], "cancel": [KEY_ESCAPE],
-		"help": [KEY_F1], "log": [KEY_L], "return_unit": [KEY_R],
+		"help": [KEY_F1], "agent": [KEY_C], "role": [KEY_T], "log": [KEY_L], "return_unit": [KEY_R],
 	}
 	for action in binds:
 		if InputMap.has_action(action):
@@ -1034,6 +1035,12 @@ func spawn_vehicle(kind: String, k := -1) -> Node3D:
 		e.light_bar.active = false
 		e._update_label()
 		units.append(e)
+		var a: Node3D = AttackCrewScript.new()
+		a.bay = k
+		world.add_child(a)
+		a.ride_with(self, e)
+		e.attack = a
+		units.append(a)
 		return e
 	var crew: Node3D = RescueCrewScript.new()
 	crew.bay = k
@@ -1055,6 +1062,18 @@ func bay_vehicle(k: int) -> Node3D:
 		if is_instance_valid(n) and n.bay == k and n.drives():
 			return n
 	return null
+
+
+## What bay k's vehicle is set to: the engine's agent, the carrier crew's job.
+func bay_setting(k: int) -> String:
+	var v := bay_vehicle(k)
+	if v == null:
+		return ""
+	if v.kind == MobileUnitScript.Kind.ENGINE:
+		return D.AGENT_NAMES[v.agent]
+	if carrier_role(v) == "attack":
+		return "Attack, " + D.AGENT_NAMES[v.dropped.agent]
+	return "Rescue"
 
 
 ## Short status of bay k for the HUD.
@@ -1080,6 +1099,104 @@ func select_bay(k: int) -> void:
 	var v := bay_vehicle(k)
 	if v:
 		_set_selected(v)
+
+
+## C: next agent for the selected engine (or its attack crew), or the selected carrier's
+## crew when it is on attack.
+func cycle_agent() -> void:
+	var s := selected
+	if s == null or not is_instance_valid(s):
+		return
+	if s.kind == MobileUnitScript.Kind.ATTACK and s._engine_ok():
+		s = s.engine
+	if s.kind == MobileUnitScript.Kind.ENGINE:
+		s.cycle_agent()
+		return
+	var crew := _carrier_crew(s)
+	if crew is HoseCrewScript:
+		crew.set_agent((crew.agent + 1) % D.AGENT_NAMES.size())
+		callout("Carrier crew switched to %s." % D.AGENT_NAMES[crew.agent])
+
+
+## The crew of a troop carrier, from the carrier or the crew itself (null otherwise).
+func _carrier_crew(s: Node3D) -> Node3D:
+	if s.kind == MobileUnitScript.Kind.TRANSPORT:
+		var c = s.dropped
+		return c if c != null and is_instance_valid(c) and c.alive else null
+	if (s.kind == MobileUnitScript.Kind.CREW or s is HoseCrewScript) and s.van != null and is_instance_valid(s.van):
+		return s
+	return null
+
+
+## T: the selected carrier's crew switches between rescue and attack (hand line).
+func toggle_role() -> void:
+	if selected == null or not is_instance_valid(selected):
+		return
+	var crew := _carrier_crew(selected)
+	if crew == null:
+		return
+	set_carrier_role(crew.van, "rescue" if crew is HoseCrewScript else "attack")
+
+
+## "rescue" or "attack" for a carrier's crew.
+func carrier_role(van: Node3D) -> String:
+	var c = van.dropped
+	if c != null and is_instance_valid(c) and c is HoseCrewScript:
+		return "attack"
+	return "rescue"
+
+
+## Switch carrier `van`'s crew to `role` ("rescue" or "attack" with agent a). They change
+## kit on board, in the bay, or where they stand (not while carrying a victim).
+func set_carrier_role(van: Node3D, role: String, a := D.Agent.WATER) -> bool:
+	var old: Node3D = van.dropped
+	if old == null or not is_instance_valid(old) or not old.alive or carrier_role(van) == role:
+		return false
+	if old.get("carrying") != null:
+		callout("Carrier crew: get the victim out first.")
+		return false
+	if old.boarding != null or (old.riding == null and not old.path.is_empty()):
+		callout("Carrier crew: wait until they stand still.")
+		return false
+	var aboard: bool = old.riding == van
+	var home_wait: bool = old.at_home
+	var c: Vector2i = old.cell
+	var n: Node3D
+	if role == "attack":
+		n = HoseCrewScript.new()
+		n.bay = old.bay
+		n.van = van
+		if aboard or home_wait:
+			n.riding = van
+			n.visible = false
+		world.add_child(n)
+		n.dispatch(self, c, Vector2i(-1, -1) if (aboard or home_wait) else c, a)
+		crews.append(n)
+	else:
+		n = RescueCrewScript.new()
+		n.bay = old.bay
+		n.van = van
+		if aboard or home_wait:
+			n.riding = van
+			n.visible = false
+		world.add_child(n)
+		n.setup(self, c)
+		units.append(n)
+	n.position = old.position
+	if van.crew == old:
+		van.crew = n
+	van.dropped = n
+	if home_wait and not van.at_home:
+		n.riding = null
+		n.at_home = true
+	units.erase(old)
+	crews.erase(old)
+	if selected == old:
+		_set_selected(n)
+	old.alive = false
+	old.queue_free()
+	callout("Carrier crew: %s." % ("on the hand line with %s" % D.AGENT_NAMES[a] if role == "attack" else "on rescue"))
+	return true
 
 
 ## Tick construction and doors.
@@ -1261,6 +1378,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		paused = not paused
 	elif event.is_action_pressed("cancel"):
 		_set_selected(null)
+	elif event.is_action_pressed("agent"):
+		cycle_agent()
+	elif event.is_action_pressed("role"):
+		toggle_role()
 	elif event.is_action_pressed("return_unit"):
 		if selected and is_instance_valid(selected):
 			selected.order_return()
