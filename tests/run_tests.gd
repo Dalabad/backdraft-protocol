@@ -827,6 +827,7 @@ func _water_tests() -> void:
 	_water_hose_crew()
 	_water_tap()
 	_water_engine()
+	_water_refill_on_source()
 	_water_head_on()
 	_water_rides()
 	_water_vans()
@@ -956,6 +957,32 @@ func _water_tap() -> void:
 	game.step(0.05)
 	check("dismissing the relay crew cuts the tapped crew's water at once", not b.wet, "st=%d supply=%s line=%s" % [b.st, b.supply, b.line_done])
 	check("tapped crew reconnects elsewhere", run_until(func(): return b.wet, 40.0), "src %s" % b.supply)
+
+
+## Driven straight onto a hydrant (no fire there): the engine fills its tank on the spot.
+func _water_refill_on_source() -> void:
+	_scenario("engine parked on a hydrant refills")
+	var hyd = null
+	var best := 1.0e9
+	for wp in game.water_points:  # nearest hydrant to the station
+		if wp.kind == D.Src.HYDRANT:
+			var d: float = Vector2(wp.cell - Vector2i(24, 26)).length()
+			if d < best:
+				best = d
+				hyd = wp
+	check("map has a hydrant", hyd != null)
+	if hyd == null:
+		return
+	var eng: Node3D = _engine_to(hyd.cell)
+	check("engine can be sent onto the hydrant", eng != null)
+	if eng == null:
+		return
+	eng.tank = D.ENGINE_TANK * 0.3
+	check("engine stops on the hydrant and fills up there", run_until(func(): return eng.cell == hyd.cell and eng.run == FireEngineScript.Run.FILLING, 60.0),
+		"at %s run %d (hydrant %s)" % [eng.cell, eng.run, hyd.cell])
+	check("tank full, filling done", run_until(func(): return eng.tank >= D.ENGINE_TANK and eng.run == FireEngineScript.Run.NONE, 60.0),
+		"tank %.1f" % eng.tank)
+	check("it stays where it was parked", eng.cell == hyd.cell and eng.path.is_empty())
 
 
 func _water_engine() -> void:

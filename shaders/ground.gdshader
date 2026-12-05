@@ -118,8 +118,10 @@ void fragment() {
 		col = mix(lot_a, lot_b, blot) * (1.0 - seam * 0.25);
 	}
 	// Sidewalk: square paving slabs, a pale kerb stone at the road and a soft edge to the yard.
+	float on_walk = 0.0;
 	if (kind != 0 && dot(walk_edges, vec4(1.0)) > 0.5) {
 		float wd = walk_dist(p - tile_centre);
+		on_walk = 1.0 - smoothstep(sidewalk_w, sidewalk_w + 0.08, wd);  // kerb up: oil stays off it
 		if (wd < sidewalk_w) {
 			vec2 slab = abs(fract(p * 1.0) - 0.5);
 			float joint = smoothstep(0.46, 0.5, max(slab.x, slab.y));
@@ -149,7 +151,7 @@ void fragment() {
 		vec2 d = (p - tile_centre) / (tile_size * 0.5);
 		float lobes = n(p * 0.45 + 7.3) * 0.7 + n(p * 1.4 + 2.1) * 0.3;
 		float edge = mix(0.25, 1.05, lobes);
-		float pool = smoothstep(edge, edge - 0.06, length(d)) * oil;
+		float pool = smoothstep(edge, edge - 0.06, length(d)) * oil * (1.0 - on_walk);
 		col = mix(col, vec3(0.012, 0.011, 0.012), pool * 0.96);
 		rough = mix(rough, 0.06, pool);
 		metal = 0.35 * pool;

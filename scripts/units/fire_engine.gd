@@ -321,6 +321,13 @@ func on_sim_tick() -> void:
 	super()
 	if not alive or is_queued_for_deletion() or at_home or backing > 0 or run == Run.PACKING:
 		return
+	if path.is_empty() and not returning and run == Run.NONE and supply == null \
+			and tank < D.ENGINE_TANK and _source_here() and not game.incident_near(cell):
+		park = cell  # driven right onto a hydrant or pond: fill up on the spot
+		run = Run.FILLING  # (at a fire it hooks up instead, which tops up the tank too)
+		game.callout("Engine: filling the tank here.")
+		_update_label()
+		return
 	if path.is_empty() and not returning and not game.incident_near(cell):
 		_stand_down()
 		_check_route_ahead()
@@ -414,6 +421,14 @@ func _idle(delta: float) -> void:
 				_plan_refill()
 			elif int(tank + delta) != int(tank):
 				_update_label()
+
+
+## Standing on a working hydrant or pond (its own tile).
+func _source_here() -> bool:
+	for wp in game.water_points:
+		if wp.cell == cell and wp.wet:
+			return true
+	return false
 
 
 ## Top up the tank at the source. A refill stop ends when the tank is full: back to the parking spot.
