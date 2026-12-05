@@ -1268,6 +1268,40 @@ func _city_tests() -> void:
 		check("... and drives on once it has passed", yc.st == yc.St.DRIVING)
 	check("units still squeeze past, cars don't", game.bay_vehicle(0).can_squeeze() and not tr.cars.is_empty()
 		and not tr.cars[0].can_squeeze())
+	var qc: Node3D = null
+	for c in tr.cars:
+		if c.in_traffic():
+			qc = c
+			break
+	if qc != null:
+		var eng3: Node3D = game.bay_vehicle(0)
+		eng3.light_bar.active = false
+		check("engine without beacons queues behind a car", not game.may_squeeze(eng3, qc.cell))
+		eng3.light_bar.active = true
+		check("... with beacons on it may push past", game.may_squeeze(eng3, qc.cell))
+		eng3.light_bar.active = false
+	# Headlight beams: only at night, only on cars in view, capped.
+	tr.update_lights()
+	var beams_day: int = tr.cars.filter(func(c): return c.headlights.visible).size()
+	check("no headlight beams by day", beams_day == 0, "%d" % beams_day)
+	var keep_night: float = game.daylight.night
+	game.daylight.night = 1.0
+	var cam: Camera3D = game.camera
+	var keep_cam := cam.global_position
+	var mid := game.get_viewport().get_visible_rect().get_center()
+	var o := cam.project_ray_origin(mid)
+	var nrm := cam.project_ray_normal(mid)
+	var ground := o + nrm * (-o.y / nrm.y)
+	cam.global_position += tr.cars[0].global_position - ground  # one car in the middle of the view
+	tr.update_lights()
+	var lit: Array = tr.cars.filter(func(c): return c.headlights.visible)
+	var rect := game.get_viewport().get_visible_rect().grow(game.get_viewport().get_visible_rect().size.x * D.CAR_LIGHT_MARGIN)
+	var off_screen_lit := lit.filter(func(c): return not rect.has_point(game.camera.unproject_position(c.global_position)))
+	check("night: beams on cars in view (%d lit of %d)" % [lit.size(), tr.cars.size()], lit.size() > 0
+		and lit.size() <= D.MAX_LIT_CARS and off_screen_lit.is_empty())
+	game.daylight.night = keep_night
+	cam.global_position = keep_cam
+	tr.update_lights()
 	# Night: the streets empty out.
 	game.time_of_day = 2
 	_quiet_start()

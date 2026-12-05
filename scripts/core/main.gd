@@ -552,7 +552,7 @@ func tile_taken(c: Vector2i, who: Node) -> bool:
 func traffic_gate(who: Node, next: Vector2i, delta: float) -> bool:
 	if who.stepping_to == next:
 		return true
-	if not tile_taken(next, who) or (who.blocked_for >= D.BLOCK_SQUEEZE_TIME and who.can_squeeze()):
+	if not tile_taken(next, who) or (who.blocked_for >= D.BLOCK_SQUEEZE_TIME and may_squeeze(who, next)):
 		who.stepping_to = next
 		who.blocked_for = 0.0
 		return true
@@ -561,6 +561,17 @@ func traffic_gate(who: Node, next: Vector2i, delta: float) -> bool:
 	if before < D.BLOCK_REPLAN_TIME and who.blocked_for >= D.BLOCK_REPLAN_TIME:
 		_route_around(who)
 	return false
+
+
+## After waiting, `who` may push past whatever holds `next`. Ambient cars never do, and
+## a fire service vehicle with its beacons off queues behind cars like everyone else.
+func may_squeeze(who: Node, next: Vector2i) -> bool:
+	if not who.can_squeeze():
+		return false
+	var lb = who.get("light_bar")
+	if lb != null and not lb.active and traffic and traffic.car_blocks(next):
+		return false
+	return true
 
 
 ## New route to the same destination that avoids tiles other units hold.

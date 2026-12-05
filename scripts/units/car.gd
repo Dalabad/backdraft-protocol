@@ -5,12 +5,15 @@ extends "res://scripts/units/mobile_unit.gd"
 ## At the end it parks at the kerb (the driver walks off) or drives off the map.
 ## Not selectable and not part of any mission count.
 
+const HeadlightsScript = preload("res://scripts/fx/headlights.gd")
+
 enum St { DRIVING, YIELDING, PARKED }
 
 var mgr: Node
 var st: int = St.DRIVING
 var model_name := "car_sedan"
 var body_mat: Material
+var headlights: Node3D       # beams: switched by traffic.gd for cars on screen at night
 var park_at_end := false     # trip ends at a kerb (else off the map edge)
 var leaving := false         # fading out
 var done := false
@@ -32,6 +35,10 @@ func _make_model() -> Node3D:
 func _setup_extra() -> void:
 	label.visible = false
 	scale = Vector3.ONE * 0.01
+	headlights = HeadlightsScript.new()
+	model.add_child(headlights)  # on the model: shifts with it onto the kerb
+	headlights.setup(model as MeshInstance3D, null)
+	headlights.visible = false
 
 
 func drives() -> bool:

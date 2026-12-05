@@ -160,6 +160,8 @@ const CAR_GIVE_UP := 12.0       # stuck this long: the car turns off out of view
 const CAR_YIELD_DIST := 3       # pull over for beacons this many tiles away
 const CAR_YIELD_HOLD := 1.2     # wait this long after they have passed
 const CAR_KERB_SHIFT := 0.9     # metres onto the kerb when pulled over or parked
+const MAX_LIT_CARS := 10        # cars with headlight beams at once (2 spot lights each)
+const CAR_LIGHT_MARGIN := 0.15  # beams on this far (fraction of screen width) outside the view
 ## Sidewalks: a 1 m paved strip along every road, on the block side.
 const SIDEWALK_W := 1.0
 ## Pedestrians: at most this many at the busiest hour; walking speed (tiles per second).

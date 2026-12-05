@@ -1,6 +1,7 @@
 extends Node3D
 ## Two headlight beams at the front (-Z) of a vehicle model, slightly dipped.
 ## They are night lights: the daylight controller turns them up as it gets dark.
+## Without a daylight controller (ambient cars) the owner switches them with set_on().
 
 const ENERGY := 2.5
 
@@ -20,3 +21,13 @@ func setup(model: MeshInstance3D, daylight: Node) -> void:
 		add_child(l)
 		if daylight:
 			daylight.add_night_light(l, ENERGY)
+		else:
+			l.light_energy = ENERGY
+
+
+## Beams on at `level` (0..1 of full), or off (hidden: costs nothing to render).
+func set_on(on: bool, level := 1.0) -> void:
+	visible = on
+	if on:
+		for l in get_children():
+			(l as Light3D).light_energy = ENERGY * level

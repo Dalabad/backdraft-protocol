@@ -75,6 +75,34 @@ func on_sim_tick() -> void:
 func _process(delta: float) -> void:
 	if game != null and not game.manual_step and game.is_playing():
 		advance(delta)
+	if game != null:
+		update_lights()
+
+
+## Headlight beams only where they can be seen: at night, on cars in (or just outside)
+## the view, at most D.MAX_LIT_CARS of them (nearest the middle of the screen first).
+## The rest keep just their glowing lamps.
+func update_lights() -> void:
+	var night: float = game.daylight.night if game.daylight else 0.0
+	var cam: Camera3D = game.camera
+	var lit := {}
+	if night > 0.01 and cam != null and cam.is_inside_tree():
+		var rect := get_viewport().get_visible_rect()
+		var mid := rect.get_center()
+		var view := rect.grow(rect.size.x * D.CAR_LIGHT_MARGIN)
+		var near: Array = []
+		for car in cars:
+			if car.leaving or car.headlights == null:
+				continue
+			var p := cam.unproject_position(car.global_position)
+			if view.has_point(p):
+				near.append([p.distance_squared_to(mid), car])
+		near.sort_custom(func(a, b): return a[0] < b[0])
+		for i in mini(near.size(), D.MAX_LIT_CARS):
+			lit[near[i][1]] = true
+	for car in cars:
+		if car.headlights != null:
+			car.headlights.set_on(lit.has(car), night)
 
 
 ## Fire on or next to road tile c: cars keep away.
@@ -105,6 +133,14 @@ func emergency_near(car: Node3D) -> bool:
 func car_on(c: Vector2i) -> bool:
 	for car in cars:
 		if not car.leaving and (car.cell == c or car.stepping_to == c):
+			return true
+	return false
+
+
+## A car in traffic holds road tile c (stands on it or is stepping into it).
+func car_blocks(c: Vector2i) -> bool:
+	for car in cars:
+		if car.in_traffic() and (car.cell == c or (car.stepping_to == c and not car.path.is_empty())):
 			return true
 	return false
 
