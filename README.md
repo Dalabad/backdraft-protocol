@@ -22,7 +22,8 @@ See [PROJECT.MD](PROJECT.MD) for the full design document.
 ## Tests
 
 ```bash
-./run_tests.sh                 # all suites: grid, station, mission, balance
+./run_tests.sh                 # fast suites: grid, station, city, mission (~35 s)
+./run_tests.sh all             # + the balance bot (~2.5 min)
 ./run_tests.sh grid,mission    # only some suites
 ./run_tests.sh --import        # re-import assets first
 ```

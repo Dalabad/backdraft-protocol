@@ -2,7 +2,8 @@ extends SceneTree
 ## Fast headless tests. No main scene, no rendering, no frame waiting:
 ## the simulation is stepped directly in a loop, so a 5-minute mission runs in milliseconds.
 ##
-## Run:   ./run_tests.sh                 (grid + mission + balance)
+## Run:   ./run_tests.sh                 (fast suites: grid, station, city, mission)
+##        ./run_tests.sh all             (+ the slow balance bot)
 ##        ./run_tests.sh grid,mission    (pick suites)
 ## Exit code 0 = all pass, 1 = failures.
 
@@ -43,7 +44,7 @@ func _process(_delta: float) -> bool:
 
 
 func _run_all() -> void:
-	var suites: PackedStringArray = ["grid", "station", "city", "mission", "balance"]
+	var suites: PackedStringArray = ["grid", "station", "city", "mission"]
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--suite="):
 			suites = a.trim_prefix("--suite=").split(",")
@@ -809,14 +810,36 @@ func _mission_tests() -> void:
 	game.endless = false
 
 
+## Water supply, hose crews, engines and transports: one self-contained scenario each,
+## on a fresh map with no fire, so one scenario's crews never meddle with the next.
 func _water_tests() -> void:
-	game.start_mission(1, 5)
-	game.money = 9000.0
-	game.schedule = [{"t": 99999.0, "kind": "flareup"}]  # keeps the mission running with no fire
-	for i in game.grid.intensity.size():
-		game.grid.intensity[i] = 0.0
-	var g: FireGrid = game.grid
+	_water_reach()
+	_water_hose_crew()
+	_water_tap()
+	_water_engine()
+	_water_head_on()
+	_water_rides()
+	_water_vans()
 
+
+## Fresh map, no fire, money to spare; prints the scenario name so failures are easy to place.
+func _scenario(name: String) -> FireGrid:
+	print("  --- %s" % name)
+	_quiet_start()
+	game.money = 9000.0
+	return game.grid
+
+
+## A hose crew deployed at tile c, dropped off and charged (wet).
+func _wet_crew_at(c: Vector2i) -> Node3D:
+	game.deploy_hose_crew(c, D.Agent.WATER)
+	var a: Node3D = game.crews[game.crews.size() - 1]
+	run_until(func(): return a.wet and a.cell == c, 150.0)
+	return a
+
+
+func _water_reach() -> void:
+	var g := _scenario("every building can be fought")
 	# Every building can be fought: a placeable tile within crew range and hose reach.
 	var bad: Array[String] = []
 	for b in g.building_names.size():
@@ -841,6 +864,9 @@ func _water_tests() -> void:
 	check("no source in reach = can't place a hose crew", game.deploy_hose_crew(Vector2i(5, 3), D.Agent.WATER) == null)
 	game.water_points = saved_points
 
+
+func _water_hose_crew() -> void:
+	var g := _scenario("hose crew lays its line and sprays")
 	# Crew A lays a line to the nearest source (the pond); it doesn't spray until charged.
 	game.deploy_hose_crew(Vector2i(11, 5), D.Agent.WATER)
 	var a: Node3D = game.crews[game.crews.size() - 1]
@@ -894,9 +920,13 @@ func _water_tests() -> void:
 		"st %d wet %s fetched %s" % [a.st, a.wet, fetched[0]])
 	check("moving out of hose reach fetches water again", a.order_move(Vector2i(2, 13)) and not a.dragging)
 	run_until(func(): return a.st == HoseCrewScript.St.TO_SOURCE, 5.0)
-	a.order_move(Vector2i(11, 5))
-	run_until(func(): return a.wet and a.cell == Vector2i(11, 5), 60.0)
 
+
+
+func _water_tap() -> void:
+	var g := _scenario("second crew taps a charged line")
+	var a: Node3D = _wet_crew_at(Vector2i(11, 5))
+	check("first crew charged at its spot", a.wet and a.cell == Vector2i(11, 5))
 	# Crew B taps into A's charged line (wye) instead of running back to the hydrant.
 	var tap_tile := Vector2i(-1, -1)
 	for i in g.mat.size():
@@ -917,6 +947,9 @@ func _water_tests() -> void:
 	check("dismissing the relay crew cuts the tapped crew's water at once", not b.wet, "st=%d supply=%s line=%s" % [b.st, b.supply, b.line_done])
 	check("tapped crew reconnects elsewhere", run_until(func(): return b.wet, 40.0), "src %s" % b.supply)
 
+
+func _water_engine() -> void:
+	var g := _scenario("engine lays a line, feeds crews, relays")
 	# Engine with water aboard parks at its spot; a crew member lays the line from the hydrant.
 	# An incident nearby (just out of deck gun reach) keeps it on scene working.
 	for i in g.mat.size():
@@ -973,6 +1006,9 @@ func _water_tests() -> void:
 	eng.order_move(Vector2i(24, 7))
 	check("engine that drives off loses its hookup", not eng.wet and not eng.is_supply_ready())
 
+
+func _water_head_on() -> void:
+	_scenario("engines meeting head-on")
 	# Hitboxes: two engines meeting head-on along a road never share a tile.
 	game.money = 5000.0
 	var e1: Node3D = _engine_to(Vector2i(3, 8))
@@ -993,12 +1029,11 @@ func _water_tests() -> void:
 	check("head-on engines get past each other", e1.cell == Vector2i(21, 8) and e2.cell == Vector2i(4, 7),
 		"e1 %s  e2 %s after %.0fs" % [e1.cell, e2.cell, t])
 
+
+
+func _water_rides() -> void:
+	_scenario("crews ride out, relocate and go home")
 	# Transport goes back to the station once its crew is dismissed.
-	game.start_mission(1, 5)
-	game.money = 9000.0
-	game.schedule = [{"t": 99999.0, "kind": "flareup"}]
-	for i in game.grid.intensity.size():
-		game.grid.intensity[i] = 0.0
 	game.deploy_hose_crew(Vector2i(11, 5), D.Agent.WATER)
 	var dc: Node3D = game.crews[game.crews.size() - 1]
 	var dvan: Node3D = dc.riding
@@ -1036,12 +1071,11 @@ func _water_tests() -> void:
 	check("hose crew sets up at the far spot", run_until(func(): return hcr.is_deployed() and hcr.cell == hfar, 150.0),
 		"at %s st %d" % [hcr.cell, hcr.st])
 
+
+
+func _water_vans() -> void:
+	_scenario("vans: move, load, send home")
 	# Vans: beacons on while parked; the player moves them, loads a crew, sends units home.
-	game.start_mission(1, 5)
-	game.money = 9000.0
-	game.schedule = [{"t": 99999.0, "kind": "flareup"}]
-	for i in game.grid.intensity.size():
-		game.grid.intensity[i] = 0.0
 	game.deploy_hose_crew(Vector2i(11, 5), D.Agent.WATER)
 	var mc: Node3D = game.crews[game.crews.size() - 1]
 	var mv: Node3D = mc.riding
