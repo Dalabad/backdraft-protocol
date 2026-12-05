@@ -83,7 +83,7 @@ func display_name() -> String:
 
 
 func order_hint() -> String:
-	return "Hand line off their engine (%d tiles of hose). Right-click a tile to move them. C: switch the engine's agent. R: back on the engine." % D.ATTACK_HOSE_REACH
+	return "Hand line off their engine (%d tiles of hose). Tap (right-click) a tile to move them. C: switch the engine's agent. R: back on the engine." % D.ATTACK_HOSE_REACH
 
 
 func passable(c: Vector2i) -> bool:

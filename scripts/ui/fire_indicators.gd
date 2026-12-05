@@ -10,6 +10,7 @@ const D = preload("res://scripts/core/game_data.gd")
 const INSET_TOP := 72.0
 const INSET_BOTTOM := 96.0
 const INSET_SIDE := 46.0
+const INSET_LEFT := 136.0  # clear of the control button column on the left
 const ARROW_SIZE := 28.0
 const HIT_RADIUS := 30.0
 ## Burning tiles within this many tiles of a site's centre join that site.
@@ -53,8 +54,8 @@ func _process(_delta: float) -> void:
 		if grp.b < 0 and b >= 0:
 			grp.b = b
 	var rect := get_viewport_rect()
-	var inner := Rect2(Vector2(INSET_SIDE, INSET_TOP),
-		rect.size - Vector2(INSET_SIDE * 2.0, INSET_TOP + INSET_BOTTOM))
+	var inner := Rect2(Vector2(INSET_LEFT, INSET_TOP),
+		rect.size - Vector2(INSET_LEFT + INSET_SIDE, INSET_TOP + INSET_BOTTOM))
 	if inner.size.x <= 0.0 or inner.size.y <= 0.0:
 		queue_redraw()  # window too small (or headless): no room for arrows
 		return

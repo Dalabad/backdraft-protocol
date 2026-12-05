@@ -4,17 +4,21 @@ extends CanvasLayer
 
 const D = preload("res://scripts/core/game_data.gd")
 
-const HELP_TEXT := """CONTROLS
+const HELP_TEXT := """CONTROLS (TOUCH: every key also has a button on screen)
+  Tap a vehicle or crew to select it, then tap where it should go (a tile, a victim, a fire,
+  its bay to send it home). Tap another unit to select that one; tap the selected one again
+  (or X) to let go. A crew tapping its parked van gets in. Drag one finger to pan,
+  pinch to zoom; the buttons on the left turn the view and zoom too.
   WASD / arrows   pan camera        Mouse wheel / + -   zoom
   Hold middle mouse + drag sideways   turn the camera to see other sides
   Arrows on the screen edge point to fires out of view: click one to jump there
   1-5 / bay cards   select the vehicle in that FIRE STATION bay
-  Left-click a vehicle or crew to select it, right-click a tile to send it there
+  Mouse: left-click a vehicle or crew to select it, right-click a tile to send it there
   R   send the selected vehicle back to its bay (it backs in, ready to roll out again)
   C   switch the selected engine's agent: Water / Foam / CO2 (deck gun and attack crew)
   T   switch the selected troop carrier's crew between Rescue and Attack (hand line)
   Fire Engines have two crews: one lays the supply line, one attacks on a hand line
-  Troop Carriers bring their crew to the kerb nearest the job: right-click a victim with the
+  Troop Carriers bring their crew to the kerb nearest the job: tap (right-click) a victim with the
   carrier (or the crew) selected; the crew carries them out on a stretcher, an ambulance does the rest
   Vehicles never leave their crews behind: moving or sending one home packs up first
   The city lives by the clock (top bar): busy streets at rush hour, quiet at night.
@@ -74,6 +78,20 @@ var _bay_sig := ""                # rebuild the cards only when something change
 var station_box: VBoxContainer    # station panel in the main menu
 var _station_sig := ""
 var ff_button: Button
+var controls: PanelContainer      # left column: pause, speed, log, help, zoom, turn
+var pause_button: Button
+var slow_button: Button
+var action_panel: PanelContainer  # bottom right: buttons for the selected unit
+var action_title: Label
+var agent_buttons: Array[Button] = []
+var role_buttons: Array[Button] = []   # [rescue, attack]
+var _action_sig := ""
+## Buying needs a second tap within CONFIRM_MS (a stray tap never spends money).
+var _confirm_key := ""
+var _confirm_ms := 0
+const CONFIRM_MS := 4000
+## Touch targets: no button smaller than this (px at the 1600x900 base size).
+const TOUCH_MIN := 52.0
 var end_shift_button: Button  # endless mode only
 var callouts: Array[String] = []
 var callout_ms: Array[int] = []  # real time each callout arrived
@@ -101,7 +119,7 @@ func setup(g: Node) -> void:
 	top_label = _label(top, 20)
 
 	toolbar = _panel(root)
-	_place(toolbar, 0, 1, 1, 1, 8, -66, -8, -6)
+	_place(toolbar, 0, 1, 1, 1, 8, -80, -8, -6)
 	var hb := HBoxContainer.new()
 	hb.alignment = BoxContainer.ALIGNMENT_CENTER
 	hb.add_theme_constant_override("separation", 8)
@@ -109,16 +127,10 @@ func setup(g: Node) -> void:
 	bay_box = HBoxContainer.new()
 	bay_box.add_theme_constant_override("separation", 6)
 	hb.add_child(bay_box)
-	ff_button = Button.new()
-	ff_button.text = "[F] Fast-forward"
-	ff_button.focus_mode = Control.FOCUS_NONE
-	ff_button.custom_minimum_size = Vector2(200, 44)
-	ff_button.pressed.connect(Callable(game, "toggle_fast_forward"))
-	hb.add_child(ff_button)
 	end_shift_button = Button.new()
 	end_shift_button.text = "End shift"
 	end_shift_button.focus_mode = Control.FOCUS_NONE
-	end_shift_button.custom_minimum_size = Vector2(140, 44)
+	end_shift_button.custom_minimum_size = Vector2(140, TOUCH_MIN)
 	end_shift_button.pressed.connect(Callable(game, "end_shift"))
 	hb.add_child(end_shift_button)
 
@@ -128,9 +140,12 @@ func setup(g: Node) -> void:
 	info_label.custom_minimum_size = Vector2(340, 0)
 	info_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
+	_build_controls()
+	_build_action_panel()
+
 	log_panel = _panel(root)
 	# Anchored to the bottom-left above the toolbar, grows upward only as far as its text.
-	_place(log_panel, 0, 1, 0, 1, 8, -76, 500, -76)
+	_place(log_panel, 0, 1, 0, 1, 96, -90, 588, -90)
 	log_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	log_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE  # clicks go through to the map
 	var lsb := log_panel.get_theme_stylebox("panel") as StyleBoxFlat
@@ -177,7 +192,7 @@ func setup(g: Node) -> void:
 		tb.toggle_mode = true
 		tb.button_group = group
 		tb.button_pressed = k == game.time_of_day
-		tb.custom_minimum_size = Vector2(120, 36)
+		tb.custom_minimum_size = Vector2(120, TOUCH_MIN)
 		tb.focus_mode = Control.FOCUS_NONE
 		tb.pressed.connect(Callable(game, "set_time_of_day").bind(k))
 		th.add_child(tb)
@@ -198,7 +213,7 @@ func setup(g: Node) -> void:
 		mb.toggle_mode = true
 		mb.button_group = mgroup
 		mb.button_pressed = (k == 1) == game.endless
-		mb.custom_minimum_size = Vector2(120, 36)
+		mb.custom_minimum_size = Vector2(120, TOUCH_MIN)
 		mb.focus_mode = Control.FOCUS_NONE
 		mb.pressed.connect(func():
 			game.set_endless(k == 1)
@@ -211,13 +226,18 @@ func setup(g: Node) -> void:
 	for k in D.DIFFICULTY.size():
 		var b := Button.new()
 		b.text = "Start: %s" % D.DIFFICULTY[k].name
-		b.custom_minimum_size = Vector2(170, 48)
+		b.custom_minimum_size = Vector2(170, TOUCH_MIN + 4)
 		b.focus_mode = Control.FOCUS_NONE
 		b.pressed.connect(Callable(game, "start_mission").bind(k, -1))
 		dh.add_child(b)
 	menu_best = _label(mv, 14)
 	menu_best.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var mh := _label(mv, 14)
+	# Help text scrolls (drag it with a finger on a tablet).
+	var hs := ScrollContainer.new()
+	hs.custom_minimum_size = Vector2(0, 300)
+	hs.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	mv.add_child(hs)
+	var mh := _label(hs, 14)
 	mh.text = HELP_TEXT
 
 	end_panel = _panel(root)
@@ -234,19 +254,31 @@ func setup(g: Node) -> void:
 	ev.add_child(eh)
 	var retry := Button.new()
 	retry.text = "Play again"
-	retry.custom_minimum_size = Vector2(160, 44)
+	retry.custom_minimum_size = Vector2(160, TOUCH_MIN)
 	retry.pressed.connect(func(): game.start_mission(game.difficulty, -1))
 	eh.add_child(retry)
 	var menu := Button.new()
 	menu.text = "Main menu"
-	menu.custom_minimum_size = Vector2(160, 44)
+	menu.custom_minimum_size = Vector2(160, TOUCH_MIN)
 	menu.pressed.connect(show_menu)
 	eh.add_child(menu)
 
 	help_panel = _panel(root)
-	_place(help_panel, 0.5, 0.5, 0.5, 0.5, -360, -240, 360, 240)
-	var hl := _label(help_panel, 15)
+	_place(help_panel, 0.5, 0.5, 0.5, 0.5, -420, -320, 420, 320)
+	var hv := VBoxContainer.new()
+	help_panel.add_child(hv)
+	var hsc := ScrollContainer.new()
+	hsc.custom_minimum_size = Vector2(820, 560)
+	hsc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	hv.add_child(hsc)
+	var hl := _label(hsc, 15)
 	hl.text = HELP_TEXT
+	var close := Button.new()
+	close.text = "Close [F1]"
+	close.focus_mode = Control.FOCUS_NONE
+	close.custom_minimum_size = Vector2(0, TOUCH_MIN)
+	close.pressed.connect(toggle_help)
+	hv.add_child(close)
 	help_panel.visible = false
 	show_menu()
 
@@ -284,6 +316,138 @@ func _set_game_ui(v: bool) -> void:
 	toolbar.visible = v
 	info_panel.visible = v
 	log_panel.visible = v
+	controls.visible = v
+	action_panel.visible = false
+	_action_sig = ""
+
+
+## Left column: every global key as a button (pause, slow-mo, fast-forward, log, help,
+## zoom, turn the view), so a tablet needs no keyboard.
+func _build_controls() -> void:
+	controls = _panel(root)
+	_place(controls, 0, 0, 0, 0, 8, 54, 88, 54)
+	var sb := controls.get_theme_stylebox("panel") as StyleBoxFlat
+	sb.set_content_margin_all(6)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 6)
+	controls.add_child(col)
+	pause_button = _control_button(col, "Pause\n[P]", "toggle_pause")
+	slow_button = _control_button(col, "Slow\n[Space]", "toggle_slowmo")
+	ff_button = _control_button(col, "Fast\n[F]", "toggle_fast_forward")
+	_control_button(col, "Log\n[L]", "", toggle_log)
+	_control_button(col, "Help\n[F1]", "", toggle_help)
+	_control_button(col, "Zoom +", "zoom_step", Callable(), [-1])
+	_control_button(col, "Zoom -", "zoom_step", Callable(), [1])
+	_control_button(col, "Turn <", "turn_camera", Callable(), [-1.0])
+	_control_button(col, "Turn >", "turn_camera", Callable(), [1.0])
+
+
+func _control_button(parent: Control, text: String, method: String, cb := Callable(), args := []) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(76, TOUCH_MIN)
+	b.add_theme_font_size_override("font_size", 13)
+	if method != "":
+		cb = Callable(game, method)
+	if not args.is_empty():
+		cb = cb.bindv(args)
+	b.pressed.connect(cb)
+	parent.add_child(b)
+	return b
+
+
+## Bottom right, above the bay bar: what the selected unit can do (agent, crew type,
+## back to the station, let go), the same as keys C, T, R and Esc.
+func _build_action_panel() -> void:
+	action_panel = _panel(root)
+	_place(action_panel, 1, 1, 1, 1, -8, -90, -8, -90)
+	action_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	action_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 6)
+	action_panel.add_child(v)
+	action_title = _label(v, 15)
+	var agents := HBoxContainer.new()
+	agents.add_theme_constant_override("separation", 6)
+	v.add_child(agents)
+	for a in D.AGENT_NAMES.size():
+		var b := _action_button(agents, "%s" % D.AGENT_NAMES[a], 96)
+		b.toggle_mode = true
+		b.add_theme_color_override("font_pressed_color", D.AGENT_COLORS[a].lightened(0.4))
+		b.pressed.connect(Callable(game, "set_selected_agent").bind(a))
+		agent_buttons.append(b)
+	var roles := HBoxContainer.new()
+	roles.add_theme_constant_override("separation", 6)
+	v.add_child(roles)
+	for r in ["rescue", "attack"]:
+		var b := _action_button(roles, r.capitalize() + " [T]", 146)
+		b.toggle_mode = true
+		b.pressed.connect(Callable(game, "set_selected_role").bind(r))
+		role_buttons.append(b)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	v.add_child(row)
+	_action_button(row, "To station [R]", 196).pressed.connect(Callable(game, "return_selected"))
+	_action_button(row, "X  Let go [Esc]", 96).pressed.connect(Callable(game, "deselect"))
+	action_panel.visible = false
+
+
+func _action_button(parent: Control, text: String, width: float) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(width, TOUCH_MIN)
+	b.add_theme_font_size_override("font_size", 14)
+	parent.add_child(b)
+	return b
+
+
+## Show the action panel for the current selection (rebuilt only when it changes).
+func _refresh_actions() -> void:
+	var act: Dictionary = game.selection_actions()
+	var sel = game.selected if game.selected and is_instance_valid(game.selected) else null
+	var sig := "%s|%d|%s|%d" % [act.kind, act.agent, act.role, sel.get_instance_id() if sel else 0]
+	if sig == _action_sig:
+		return
+	_action_sig = sig
+	action_panel.visible = sel != null
+	if sel == null:
+		return
+	action_title.text = sel.display_name()
+	var show_agents: bool = act.kind == "engine" or act.kind == "carrier"
+	for a in agent_buttons.size():
+		agent_buttons[a].get_parent().visible = show_agents
+		agent_buttons[a].set_pressed_no_signal(a == int(act.agent))
+		agent_buttons[a].text = D.AGENT_NAMES[a] + (" [C]" if a == (int(act.agent) + 1) % agent_buttons.size() and int(act.agent) >= 0 else "")
+	role_buttons[0].get_parent().visible = act.kind == "carrier"
+	role_buttons[0].set_pressed_no_signal(act.role == "rescue")
+	role_buttons[1].set_pressed_no_signal(act.role == "attack")
+
+
+## A buy / build / sell button that needs a second tap: the first turns it into
+## "Tap to confirm" for a few seconds.
+func _confirm_button(b: Button, key: String, action: Callable) -> void:
+	if _confirm_pending(key):
+		b.text = "Tap again to confirm\n" + b.text.get_slice("\n", 0)
+		b.modulate = Color(1.0, 0.85, 0.4)
+	b.pressed.connect(func():
+		if _confirm_pending(key):
+			_confirm_key = ""
+			action.call()
+		else:
+			_confirm_key = key
+			_confirm_ms = Time.get_ticks_msec()
+		_bay_sig = ""
+		_station_sig = "")
+
+
+func _confirm_pending(key: String) -> bool:
+	return _confirm_key == key and Time.get_ticks_msec() - _confirm_ms < CONFIRM_MS
+
+
+func _confirm_sig() -> String:
+	return _confirm_key if _confirm_key != "" and Time.get_ticks_msec() - _confirm_ms < CONFIRM_MS else ""
 
 
 func show_menu() -> void:
@@ -390,11 +554,14 @@ func refresh() -> void:
 	var speed := "PAUSED" if game.paused else ("SLOW-MO" if game.manual_slow else ("FAST x4" if game.fast_forward else "1x"))
 	var t := int(game.mission_time)
 	var alarms := ("ENDLESS: alarm %d" % game.alarms_run) if game.endless else ("Alarms left %d" % game.schedule.size())
-	top_label.text = "$%d   |   %s  (%02d:%02d)   |   Saved %d   |   Lost %d/%d   |   Buildings lost %d/%d   |   Fires %d   |   %s%s   |   %s   |   F1 help" % [
+	top_label.text = "$%d   |   %s  (%02d:%02d)   |   Saved %d   |   Lost %d/%d   |   Buildings lost %d/%d   |   Fires %d   |   %s%s   |   %s" % [
 		int(game.money), game.clock_text(), t / 60, t % 60, game.victims_saved, game.victims_lost, cfg.max_victims_lost,
 		game.buildings_lost, cfg.max_buildings_lost, game.grid.burning_count(), alarms, " (holding: clear a fire)" if game.alarm_waiting else "", speed]
 	_refresh_bays()
+	_refresh_actions()
 	ff_button.modulate = Color(0.5, 1.0, 0.6) if game.fast_forward else Color(1, 1, 1)
+	pause_button.modulate = Color(1.0, 0.8, 0.4) if game.paused else Color(1, 1, 1)
+	slow_button.modulate = Color(0.5, 0.8, 1.0) if game.manual_slow else Color(1, 1, 1)
 	_refresh_log()
 	info_label.text = _info_text()
 
@@ -422,7 +589,7 @@ func _info_text() -> String:
 			lines.append("  %s" % tw.display_name())
 		var v = game.victim_near(c)
 		if v:
-			var vtxt: String = "TRAPPED - select a Rescue Crew, right-click this building" if v.kind == 1 \
+			var vtxt: String = "TRAPPED - select a Rescue Crew, then tap (right-click) this building" if v.kind == 1 \
 				else ("CUT OFF - send a Rescue Crew" if v.cut_off else "walking to exit")
 			lines.append("  Victim%s: %s" % ["" if v.cell == c else " inside", vtxt])
 		for wp in game.water_points:
@@ -440,7 +607,7 @@ func _info_text() -> String:
 ## Bay cards along the bottom: each built bay shows its vehicle and status (click to
 ## select it), an empty bay offers the vehicles, the next plot offers a new bay.
 func _refresh_bays() -> void:
-	var sig := "%d|%d" % [int(game.money) / 10, game.selected.get_instance_id() if game.selected and is_instance_valid(game.selected) else 0]
+	var sig := "%d|%d|%s" % [int(game.money) / 10, game.selected.get_instance_id() if game.selected and is_instance_valid(game.selected) else 0, _confirm_sig()]
 	for k in D.MAX_BAYS:
 		sig += "|" + game.bay_status(k) + game.bay_setting(k)
 	if sig == _bay_sig:
@@ -457,7 +624,7 @@ func _refresh_bays() -> void:
 					var info: Dictionary = D.VEHICLE_INFO[vk]
 					var bb := _bay_button("Bay %d: buy %s\n$%d" % [k + 1, info.name, info.cost], 150)
 					bb.disabled = game.money < int(info.cost)
-					bb.pressed.connect(func(): game.buy_vehicle(k, vk))
+					_confirm_button(bb, "buy%d%s" % [k, vk], func(): game.buy_vehicle(k, vk))
 				continue
 			var v: Node3D = game.bay_vehicle(k)
 			var setting: String = game.bay_setting(k)
@@ -475,7 +642,7 @@ func _refresh_bays() -> void:
 			if cost >= 0:
 				var nb := _bay_button("+ Build bay %d\n$%d (%ds)" % [k + 1, cost, int(D.BAY_BUILD_TIME)], 150)
 				nb.disabled = game.money < cost
-				nb.pressed.connect(func(): game.build_bay())
+				_confirm_button(nb, "bay", func(): game.build_bay())
 			break
 
 
@@ -483,7 +650,7 @@ func _bay_button(text: String, width: float) -> Button:
 	var b := Button.new()
 	b.text = text
 	b.focus_mode = Control.FOCUS_NONE
-	b.custom_minimum_size = Vector2(width, 44)
+	b.custom_minimum_size = Vector2(width, TOUCH_MIN + 4)
 	b.add_theme_font_size_override("font_size", 14)
 	bay_box.add_child(b)
 	return b
@@ -493,7 +660,7 @@ func _bay_button(text: String, width: float) -> Button:
 func _refresh_station_panel() -> void:
 	if not menu_panel.visible:
 		return
-	var sig := "%d|%s" % [game.bank, ",".join(game.station_vehicles)]
+	var sig := "%d|%s|%s" % [game.bank, ",".join(game.station_vehicles), _confirm_sig()]
 	if sig == _station_sig:
 		return
 	_station_sig = sig
@@ -515,33 +682,30 @@ func _refresh_station_panel() -> void:
 		if kind == "":
 			for vk in D.VEHICLE_INFO:
 				var info: Dictionary = D.VEHICLE_INFO[vk]
-				var b := Button.new()
-				b.text = "%s $%d" % [info.name, info.cost]
-				b.focus_mode = Control.FOCUS_NONE
+				var b := _station_button(row, "%s $%d" % [info.name, info.cost])
 				b.disabled = game.bank < int(info.cost)
-				b.pressed.connect(func(): game.buy_vehicle(k, vk))
-				row.add_child(b)
+				_confirm_button(b, "sbuy%d%s" % [k, vk], func(): game.buy_vehicle(k, vk))
 		else:
-			var sb := Button.new()
-			sb.text = "Sell +$%d" % int(int(D.VEHICLE_INFO[kind].cost) * D.VEHICLE_RESALE)
-			sb.focus_mode = Control.FOCUS_NONE
-			sb.pressed.connect(func(): game.sell_vehicle(k))
-			row.add_child(sb)
+			var sb := _station_button(row, "Sell +$%d" % int(int(D.VEHICLE_INFO[kind].cost) * D.VEHICLE_RESALE))
+			_confirm_button(sb, "sell%d" % k, func(): game.sell_vehicle(k))
 	var cost: int = game.next_bay_cost()
 	if cost >= 0:
-		var nb := Button.new()
-		nb.text = "Build bay %d  $%d" % [built + 1, cost]
-		nb.focus_mode = Control.FOCUS_NONE
+		var nb := _station_button(station_box, "Build bay %d  $%d" % [built + 1, cost])
 		nb.disabled = game.bank < cost
-		nb.pressed.connect(func(): game.build_bay())
-		station_box.add_child(nb)
+		_confirm_button(nb, "sbay", func(): game.build_bay())
 	else:
 		_label(station_box, 14).text = "All %d bays built." % D.MAX_BAYS
 	var hint := _label(station_box, 13)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.text = "Every vehicle lives in its own bay. Earn money on missions (put out fires, rescue victims) to grow the station. During a mission, bays take %ds to build." % int(D.BAY_BUILD_TIME)
-	var rs := Button.new()
-	rs.text = "Start over (new station)"
-	rs.focus_mode = Control.FOCUS_NONE
-	rs.pressed.connect(func(): game.reset_station())
-	station_box.add_child(rs)
+	var rs := _station_button(station_box, "Start over (new station)")
+	_confirm_button(rs, "reset", func(): game.reset_station())
+
+
+func _station_button(parent: Control, text: String) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(0, TOUCH_MIN)
+	parent.add_child(b)
+	return b

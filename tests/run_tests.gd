@@ -44,7 +44,7 @@ func _process(_delta: float) -> bool:
 
 
 func _run_all() -> void:
-	var suites: PackedStringArray = ["grid", "station", "city", "accident", "mission"]
+	var suites: PackedStringArray = ["grid", "station", "touch", "city", "accident", "mission"]
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--suite="):
 			suites = a.trim_prefix("--suite=").split(",")
@@ -55,6 +55,8 @@ func _run_all() -> void:
 		_suite("grid rules", _grid_tests)
 	if "station" in suites:
 		_suite("fire station", _station_tests)
+	if "touch" in suites:
+		_suite("touch and on-screen buttons", _touch_tests)
 	if "city" in suites:
 		_suite("city life", _city_tests)
 	if "accident" in suites:
@@ -1601,6 +1603,117 @@ func _quiet_start(seed_value := 5) -> void:
 	game.schedule = [{"t": 99999.0, "kind": "flareup"}]  # keeps the mission running with no fire
 	for i in game.grid.intensity.size():
 		game.grid.intensity[i] = 0.0
+
+
+## One finger down and up at screen point p (a tap), or dragged by `drag` pixels first.
+func _touch(p: Vector2, drag := Vector2.ZERO) -> void:
+	var down := InputEventScreenTouch.new()
+	down.index = 0
+	down.position = p
+	down.pressed = true
+	game._unhandled_input(down)
+	var at := p
+	if drag != Vector2.ZERO:
+		for k in 6:
+			var mv := InputEventScreenDrag.new()
+			mv.index = 0
+			mv.relative = drag / 6.0
+			at += drag / 6.0
+			mv.position = at
+			game._unhandled_input(mv)
+	var up := InputEventScreenTouch.new()
+	up.index = 0
+	up.position = at
+	up.pressed = false
+	game._unhandled_input(up)
+
+
+func _screen_of(p: Vector3) -> Vector2:
+	return game.camera.unproject_position(p)
+
+
+## Tablets: every action works by touch (taps, drags, on-screen buttons), no keys or right-click.
+func _touch_tests() -> void:
+	game.reset_station()
+	_quiet_start()
+	game.money = 9000.0
+	var g: FireGrid = game.grid
+	var hud = game.hud
+	var eng: Node3D = game.bay_vehicle(0)
+	var car: Node3D = game.bay_vehicle(1)
+	game.focus_camera(eng.position)
+	game._set_selected(null)
+	_touch(_screen_of(eng.position))
+	check("tap on an engine selects it", game.selected == eng, "selected %s" % game.selected)
+	hud.refresh()
+	check("action panel shows for the selection", hud.action_panel.visible)
+	var dest := Vector2i(30, 21)  # a street near the station (as in the station tests)
+	game.focus_camera(game.cell_to_world(dest))
+	var before_cam: Vector3 = game.cam_target
+	_touch(_screen_of(game.cell_to_world(dest)), Vector2(60, 30))
+	check("a drag pans the view and gives no order", game.cam_target.distance_to(before_cam) > 0.5
+		and eng.at_home and game.selected == eng, "cam moved %.2f" % game.cam_target.distance_to(before_cam))
+	_touch(_screen_of(game.cell_to_world(dest)))
+	check("with a unit selected, a tap on a tile sends it there", run_until(func(): return not eng.at_home, 15.0),
+		"dest %s at_home %s" % [dest, eng.at_home])
+	# Action bar: agents, pause, slow-mo, back to the station.
+	hud.refresh()
+	hud.agent_buttons[D.Agent.FOAM].pressed.emit()
+	check("action bar Foam button switches the engine's agent", eng.agent == D.Agent.FOAM)
+	hud.agent_buttons[D.Agent.CO2].pressed.emit()
+	check("action bar CO2 button", eng.agent == D.Agent.CO2)
+	hud.pause_button.pressed.emit()
+	check("Pause button pauses", game.paused)
+	hud.pause_button.pressed.emit()
+	check("Pause button resumes", not game.paused)
+	hud.slow_button.pressed.emit()
+	check("Slow-mo button", game.manual_slow)
+	hud.slow_button.pressed.emit()
+	game._set_selected(eng)
+	var zoom_before: float = game.cam_zoom
+	game._zoom_by(1.5)
+	check("pinch zooms in", game.cam_zoom < zoom_before)
+	# Carrier: crew type by button.
+	game._set_selected(car)
+	hud.refresh()
+	check("carrier: crew type buttons show", hud.role_buttons[0].get_parent().visible)
+	hud.role_buttons[1].pressed.emit()
+	check("Attack button switches the carrier crew to a hand line", game.carrier_role(car) == "attack")
+	hud.refresh()
+	hud.agent_buttons[D.Agent.FOAM].pressed.emit()
+	check("carrier attack crew takes the agent from the buttons", car.dropped.agent == D.Agent.FOAM)
+	hud.role_buttons[0].pressed.emit()
+	check("Rescue button switches back", game.carrier_role(car) == "rescue")
+	# Tap the selected unit again: let go.
+	game.focus_camera(car.position)
+	_touch(_screen_of(car.position))
+	check("tap on the selected unit lets it go", game.selected == null, "selected %s" % game.selected)
+	# Buying needs a second tap.
+	hud._bay_sig = ""
+	hud.refresh()
+	var build_btn: Button = null
+	for b in hud.bay_box.get_children():
+		if b is Button and (b as Button).text.begins_with("+ Build bay"):
+			build_btn = b
+	check("bay bar offers a new bay", build_btn != null)
+	if build_btn:
+		build_btn.pressed.emit()
+		check("first tap on Build only asks to confirm", not game.bay_building(2))
+		hud.refresh()
+		var again: Button = null
+		for b in hud.bay_box.get_children():
+			if b is Button and (b as Button).text.begins_with("Tap again"):
+				again = b
+		check("button now says tap again to confirm", again != null)
+		if again:
+			again.pressed.emit()
+		check("second tap builds the bay", game.bay_building(2))
+	# Touch-sized buttons everywhere.
+	var small: Array[String] = []
+	for b in hud.find_children("*", "Button", true, false):
+		if (b as Button).custom_minimum_size.y < 48.0:
+			small.append((b as Button).text.replace("\n", " "))
+	check("every HUD button is at least 48 px tall", small.is_empty(), ", ".join(small))
 
 
 func _station_tests() -> void:

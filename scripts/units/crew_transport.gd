@@ -98,7 +98,7 @@ func display_name() -> String:
 
 
 func order_hint() -> String:
-	return "Right-click a tile to drive there and park at the nearest kerb (a crew on board gets out there); right-click a victim to send the crew in. Move a crew onto the van to load it. R: back to the station."
+	return "Tap (right-click) a tile to drive there and park at the nearest kerb (a crew on board gets out there); tap a victim to send the crew in. Move a crew onto the van to load it. R: back to the station."
 
 
 func drives() -> bool:

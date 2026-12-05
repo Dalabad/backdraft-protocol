@@ -89,6 +89,13 @@ var warn_cooldown := {}
 var camera: Camera3D
 var cam_target := Vector3.ZERO
 var cam_orbiting := false  # middle mouse held: horizontal drag turns the camera
+## Touch (tablets): finger index -> screen position. One finger taps or drags the
+## view; two fingers pinch to zoom and drag to pan.
+var touches := {}
+var _touch_start := Vector2.ZERO
+var _touch_dragged := false
+const TOUCH_DRAG_PX := 14.0     # a finger moving further than this pans instead of tapping
+const CAM_TURN_STEP := PI / 6.0  # rotate buttons turn the view this much
 const CAM_TURN_SPEED := 0.005  # radians per pixel dragged
 ## View angle below the horizon, in degrees. -35.264 is true isometric; steeper
 ## (towards -90) looks more top-down, so buildings hide less of the streets behind them.
@@ -1276,6 +1283,62 @@ func cycle_agent() -> void:
 		callout("Carrier crew switched to %s." % D.AGENT_NAMES[crew.agent])
 
 
+## What the action bar offers for the selection: {kind: "engine" | "carrier" | "crew" | "",
+## agent: current agent (-1 none), role: "rescue" / "attack" (carriers)}.
+func selection_actions() -> Dictionary:
+	var out := {"kind": "", "agent": -1, "role": ""}
+	var s := selected
+	if s == null or not is_instance_valid(s):
+		return out
+	if s.kind == MobileUnitScript.Kind.ATTACK and s._engine_ok():
+		s = s.engine
+	if s.kind == MobileUnitScript.Kind.ENGINE:
+		out.kind = "engine"
+		out.agent = s.agent
+		return out
+	var crew := _carrier_crew(s)
+	if crew != null:
+		out.kind = "carrier"
+		out.role = carrier_role(crew.van)
+		out.agent = crew.agent if crew is HoseCrewScript else -1
+		return out
+	out.kind = "crew"
+	return out
+
+
+## Action bar: pick agent a for the selected engine (or the carrier crew's hand line;
+## a carrier on rescue switches to attack with that agent).
+func set_selected_agent(a: int) -> void:
+	var s := selected
+	if s == null or not is_instance_valid(s):
+		return
+	if s.kind == MobileUnitScript.Kind.ATTACK and s._engine_ok():
+		s = s.engine
+	if s.kind == MobileUnitScript.Kind.ENGINE:
+		if s.agent != a:
+			s.set_agent(a)
+			callout("Engine switched to %s." % D.AGENT_NAMES[a])
+		return
+	var crew := _carrier_crew(s)
+	if crew == null:
+		return
+	if crew is HoseCrewScript:
+		if crew.agent != a:
+			crew.set_agent(a)
+			callout("Carrier crew switched to %s." % D.AGENT_NAMES[a])
+	else:
+		set_carrier_role(crew.van, "attack", a)
+
+
+## Action bar: "rescue" or "attack" for the selected carrier's crew.
+func set_selected_role(role: String) -> void:
+	if selected == null or not is_instance_valid(selected):
+		return
+	var crew := _carrier_crew(selected)
+	if crew != null:
+		set_carrier_role(crew.van, role)
+
+
 ## The crew of a troop carrier, from the carrier or the crew itself (null otherwise).
 func _carrier_crew(s: Node3D) -> Node3D:
 	if s.kind == MobileUnitScript.Kind.TRANSPORT:
@@ -1540,7 +1603,19 @@ func _unhandled_input(event: InputEvent) -> void:
 		hud.toggle_help()
 	if state != State.PLAYING:
 		cam_orbiting = false
+		touches.clear()
 		return
+	if event is InputEventScreenTouch or event is InputEventScreenDrag:
+		_touch_input(event)
+		return
+	if event is InputEventMagnifyGesture:  # trackpad / touch pinch
+		_zoom_by((event as InputEventMagnifyGesture).factor)
+		return
+	if event is InputEventPanGesture:
+		pan_screen((event as InputEventPanGesture).delta * 8.0)
+		return
+	if event is InputEventMouse and event.device == InputEvent.DEVICE_ID_EMULATION:
+		return  # a mouse event made from a touch: the touch itself was handled
 	# Hold the middle mouse button and drag sideways to turn around the view centre.
 	if event is InputEventMouseButton and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_MIDDLE:
 		cam_orbiting = event.pressed
@@ -1569,11 +1644,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("fast_forward"):
 		toggle_fast_forward()
 	elif event.is_action_pressed("slowmo"):
-		manual_slow = not manual_slow
-		if manual_slow:
-			fast_forward = false
+		toggle_slowmo()
 	elif event.is_action_pressed("pause"):
-		paused = not paused
+		toggle_pause()
 	elif event.is_action_pressed("cancel"):
 		_set_selected(null)
 	elif event.is_action_pressed("agent"):
@@ -1581,8 +1654,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("role"):
 		toggle_role()
 	elif event.is_action_pressed("return_unit"):
-		if selected and is_instance_valid(selected):
-			selected.order_return()
+		return_selected()
 	elif event.is_action_pressed("zoom_in"):
 		_zoom(-CAM_ZOOM_STEP)
 	elif event.is_action_pressed("zoom_out"):
@@ -1590,6 +1662,14 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _left_click(screen: Vector2) -> void:
+	var pick := _unit_under(screen)
+	if pick == null:
+		pick = _bay_vehicle_under(screen)  # click a bay: its vehicle
+	_set_selected(pick)
+
+
+## A vehicle or crew of ours at screen point (null if none).
+func _unit_under(screen: Vector2) -> Node3D:
 	var c := pick_cell(screen)
 	var gp := _ground_point(screen)
 	var pick := unit_near(gp)
@@ -1599,11 +1679,131 @@ func _left_click(screen: Vector2) -> void:
 		pick = crew_at(c)
 	if pick == null:
 		pick = van_near(gp)
-	if pick == null and station and grid.in_bounds(c) and grid.station_set.has(c):
+	return pick
+
+
+## The vehicle of the station bay at screen point (null if none).
+func _bay_vehicle_under(screen: Vector2) -> Node3D:
+	var c := pick_cell(screen)
+	if station and grid.in_bounds(c) and grid.station_set.has(c):
 		var k: int = station.bay_at(c)
 		if k >= 0:
-			pick = bay_vehicle(k)  # click a bay: its vehicle
-	_set_selected(pick)
+			return bay_vehicle(k)
+	return null
+
+
+## Touch: one tap does what a left- or right-click does. Nothing selected: select what
+## is under the finger. Something selected: tapping another unit selects it (a crew
+## tapping a parked van gets in), tapping the selected unit again deselects it, and
+## tapping anything else (a tile, a victim, a fire, the station) gives the order a
+## right-click would give.
+func tap(screen: Vector2) -> void:
+	if grid == null:
+		return
+	hover = pick_cell(screen)  # no hover on touch: the tapped tile fills the info panel
+	var sel := selected if selected != null and is_instance_valid(selected) else null
+	var pick := _unit_under(screen)
+	if sel == null:
+		_set_selected(pick if pick != null else _bay_vehicle_under(screen))
+		return
+	if pick == sel:
+		_set_selected(null)
+		return
+	if pick != null:
+		var crew_on_foot: bool = sel is HoseCrewScript or sel.kind == MobileUnitScript.Kind.CREW
+		if crew_on_foot and pick.kind == MobileUnitScript.Kind.TRANSPORT and pick.st == CrewTransportScript.St.PARKED:
+			_right_click(screen)  # get in
+		else:
+			_set_selected(pick)
+		return
+	_right_click(screen)
+
+
+## Fingers on the map: one finger taps (on release, if it did not move) or drags the
+## view; two fingers pinch to zoom and move together to pan.
+func _touch_input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch:
+		var t := event as InputEventScreenTouch
+		if t.pressed:
+			touches[t.index] = t.position
+			if touches.size() == 1:
+				_touch_start = t.position
+				_touch_dragged = false
+			else:
+				_touch_dragged = true  # a second finger: no tap from this gesture
+		else:
+			var was_single := touches.size() == 1
+			touches.erase(t.index)
+			if was_single and not _touch_dragged:
+				tap(t.position)
+		return
+	var d := event as InputEventScreenDrag
+	if not touches.has(d.index):
+		touches[d.index] = d.position
+	if touches.size() >= 2:
+		var keys := touches.keys()
+		var other: Vector2 = touches[keys[0] if keys[0] != d.index else keys[1]]
+		var before: Vector2 = touches[d.index]
+		var d0 := before.distance_to(other)
+		var d1 := d.position.distance_to(other)
+		if d0 > 1.0 and d1 > 1.0:
+			_zoom_by(d1 / d0)
+		pan_screen((d.position - before) * 0.5)  # the midpoint moves half as far
+	else:
+		if not _touch_dragged and d.position.distance_to(_touch_start) > TOUCH_DRAG_PX:
+			_touch_dragged = true
+		if _touch_dragged:
+			pan_screen(d.relative)
+	touches[d.index] = d.position
+
+
+## Drag the map by `delta` screen pixels (the ground under the finger follows it).
+func pan_screen(delta: Vector2) -> void:
+	var mid := get_viewport().get_visible_rect().size * 0.5
+	var a := _ground_point(mid)
+	var b := _ground_point(mid + delta)
+	if a.x < -900.0 or b.x < -900.0:
+		return
+	cam_target -= Vector3(b.x - a.x, 0.0, b.z - a.z)
+	_clamp_camera()
+	_update_camera()
+
+
+## Pinch: factor > 1 spreads the fingers (zoom in).
+func _zoom_by(factor: float) -> void:
+	if factor <= 0.0:
+		return
+	cam_zoom = clampf(cam_zoom / factor, CAM_ZOOM_MIN, CAM_ZOOM_MAX)
+	_apply_zoom()
+
+
+## Turn the view around its centre (rotate buttons; middle mouse on PC).
+func turn_camera(steps: float) -> void:
+	camera.rotation.y = wrapf(camera.rotation.y + steps * CAM_TURN_STEP, -PI, PI)
+	_update_camera()
+
+
+func zoom_step(dir: int) -> void:
+	_zoom(CAM_ZOOM_STEP * dir)
+
+
+func toggle_pause() -> void:
+	paused = not paused
+
+
+func toggle_slowmo() -> void:
+	manual_slow = not manual_slow
+	if manual_slow:
+		fast_forward = false
+
+
+func return_selected() -> void:
+	if selected and is_instance_valid(selected):
+		selected.order_return()
+
+
+func deselect() -> void:
+	_set_selected(null)
 
 
 func _right_click(screen: Vector2) -> void:
@@ -1868,11 +2068,13 @@ func _update_camera_input(dt: float) -> void:
 	fwd.y = 0
 	var move := (right.normalized() * v.x - fwd.normalized() * v.y) * camera.size * 0.8 * dt
 	cam_target += move
-	var gw := FireGrid.MAP[0].length() * TILE
-	var gh := FireGrid.MAP.size() * TILE
-	cam_target.x = clampf(cam_target.x, 0, gw)
-	cam_target.z = clampf(cam_target.z, 0, gh)
+	_clamp_camera()
 	_update_camera()
+
+
+func _clamp_camera() -> void:
+	cam_target.x = clampf(cam_target.x, 0, FireGrid.MAP[0].length() * TILE)
+	cam_target.z = clampf(cam_target.z, 0, FireGrid.MAP.size() * TILE)
 
 
 func _update_camera() -> void:

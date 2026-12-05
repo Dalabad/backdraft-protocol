@@ -42,7 +42,7 @@ func display_name() -> String:
 
 
 func order_hint() -> String:
-	return "Right-click a victim to rescue, or a tile to move. Only enters a building to reach a victim. Right-click their van to get in. R: back to the station (with their troop carrier)."
+	return "Tap (right-click) a victim to rescue, or a tile to move. Only enters a building to reach a victim. Tap (right-click) their van to get in. R: back to the station (with their troop carrier)."
 
 
 func passable(c: Vector2i) -> bool:
@@ -75,7 +75,7 @@ func order_move(c: Vector2i) -> bool:
 	target_victim = null
 	cutting = null
 	if not _may_enter(game.grid.bld[game.grid.idx(c)]):
-		game.callout("Rescue crews only enter a building to reach a victim. Right-click the victim.")
+		game.callout("Rescue crews only enter a building to reach a victim. Tap (right-click) the victim.")
 		return false
 	if riding != null:
 		ride_dest = c

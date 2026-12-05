@@ -4,6 +4,8 @@ A real-time isometric firefighting command game. Run a fire station: send its en
 
 See [PROJECT.MD](PROJECT.MD) for the full design document.
 
+Plays on PC (mouse and keyboard) and tablets (touch): tap to select and to give orders, drag to pan, pinch to zoom; every key has an on-screen button.
+
 ## Requirements
 
 - [Godot 4.7](https://godotengine.org/) (Forward+ renderer)
@@ -19,7 +21,7 @@ No other downloads: every model, effect and sound is made by the project itself
 ## Tests
 
 ```bash
-./run_tests.sh                 # fast suites: grid, station, city, accident, mission (~50 s)
+./run_tests.sh                 # fast suites: grid, station, touch, city, accident, mission (~50 s)
 ./run_tests.sh all             # + the balance bot (~1.5 min)
 ./run_tests.sh grid,mission    # only some suites
 ./run_tests.sh --import        # re-import assets first

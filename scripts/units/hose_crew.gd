@@ -110,7 +110,7 @@ func display_name() -> String:
 
 
 func order_hint() -> String:
-	return "Right-click a road/yard tile to relocate. Within hose reach of their source they take the hose along; otherwise they fetch water again. Right-click their van to get in. R: back to the station."
+	return "Tap (right-click) a road/yard tile to relocate. Within hose reach of their source they take the hose along; otherwise they fetch water again. Tap (right-click) their van to get in. R: back to the station."
 
 
 func occupies(c: Vector2i) -> bool:

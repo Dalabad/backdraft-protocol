@@ -130,7 +130,7 @@ func tank_frac() -> float:
 
 
 func order_hint() -> String:
-	return "C: switch agent (Water / Foam / CO2). Two crews: one lays the supply line, one attacks on a hand line. Sprays from its tank (%ds), refills at a hydrant/pond. Hooks up to a hydrant/pond, or relays from another hooked-up engine, in reach and feeds up to %d hose crews or engines. Right-click to move. R: back to its bay." % [roundi(D.ENGINE_TANK), D.OUTLETS_ENGINE]
+	return "C: switch agent (Water / Foam / CO2). Two crews: one lays the supply line, one attacks on a hand line. Sprays from its tank (%ds), refills at a hydrant/pond. Hooks up to a hydrant/pond, or relays from another hooked-up engine, in reach and feeds up to %d hose crews or engines. Tap (right-click) to move. R: back to its bay." % [roundi(D.ENGINE_TANK), D.OUTLETS_ENGINE]
 
 
 func set_agent(a: int) -> void:
