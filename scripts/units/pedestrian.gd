@@ -1,7 +1,8 @@
 extends Node3D
 ## One person out walking (see pedestrians.gd). Follows a list of sidewalk points,
 ## waits at the kerb until a zebra is clear, steps out of / into a door with a short
-## fade, and hurries away from fire.
+## fade, and hurries away from fire. Rigged civilian model: walk / run matched to the
+## pace, wait at the kerb, idle in the doorway.
 
 const D = preload("res://scripts/core/game_data.gd")
 const UnitKit = preload("res://scripts/world/unit_kit.gd")
@@ -18,19 +19,19 @@ var leaving := false       # at the end (or cut off): going inside
 var crossing: Array = []   # road tiles of the zebra being crossed now
 var model: Node3D
 var _fade := 0.0
-var _phase := 0.0
 var _waited := 0.0
 
 
-func setup(m: Node, path_ids: PackedInt64Array, shirt: Material, pace: float) -> void:
+func setup(m: Node, path_ids: PackedInt64Array, shirt: Material, pace: float, look: int, build: float) -> void:
 	mgr = m
 	ids = path_ids
 	speed = D.PED_SPEED * pace
 	position = mgr.astar.get_point_position(ids[0])
-	model = UnitKit.make("civilian", shirt)
+	model = UnitKit.make_rigged(UnitKit.CIVILIANS[look % UnitKit.CIVILIANS.size()], shirt)
+	model.scale = Vector3.ONE * build
 	add_child(model)
 	scale = Vector3.ONE * 0.01
-	_phase = randf() * TAU
+	UnitKit.play(model, "idle")
 
 
 func cell() -> Vector2i:
@@ -41,6 +42,7 @@ func advance(dt: float) -> void:
 	_fade = move_toward(_fade, 0.0 if leaving else 1.0, dt / FADE_TIME)
 	scale = Vector3.ONE * maxf(_fade, 0.01)
 	if leaving:
+		UnitKit.play(model, "idle")
 		if _fade <= 0.0:
 			done = true
 		return
@@ -53,7 +55,7 @@ func advance(dt: float) -> void:
 		if not tiles.is_empty():
 			if not mgr.crossing_clear(tiles):
 				_waited += dt
-				_idle()
+				UnitKit.play(model, "wait")
 				return
 			crossing = tiles
 	var target: Vector3 = mgr.astar.get_point_position(nxt)
@@ -64,19 +66,12 @@ func advance(dt: float) -> void:
 	dir.y = 0.0
 	if dir.length() > 0.01:
 		look_at(position + dir, Vector3.UP)
-	var before := position
 	position = position.move_toward(target, sp)
-	_phase += position.distance_to(before) * 5.0
-	model.position.y = absf(sin(_phase)) * 0.05
-	model.rotation.z = sin(_phase) * 0.05
+	if dt > 0.0:
+		UnitKit.move_anim(model, "run" if running else "walk", sp / dt)
 	if position.distance_to(target) < 0.02:
 		k += 1
 		crossing = []
-
-
-func _idle() -> void:
-	model.position.y = 0.0
-	model.rotation.z = 0.0
 
 
 ## Fire nearby: run for it. Route ahead closed off: find another way (or go inside).

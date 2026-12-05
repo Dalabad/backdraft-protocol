@@ -215,5 +215,5 @@ func _spawn(mid_walk: bool) -> void:
 	var w := PedestrianScript.new()
 	add_child(w)
 	var shirt: Color = SHIRTS[rng.randi() % SHIRTS.size()]
-	w.setup(self, ids, game.make_mat(shirt), rng.randf_range(0.85, 1.15))
+	w.setup(self, ids, game.make_mat(shirt), rng.randf_range(0.85, 1.15), rng.randi(), rng.randf_range(0.92, 1.08))
 	walkers.append(w)

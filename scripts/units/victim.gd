@@ -3,6 +3,9 @@ extends Node3D
 ## Trapped victims lie injured and wait for a rescue crew. Crews carry victims
 ## out on a stretcher and put them down at the kerb, where they wait for the
 ## ambulance (WAITING), get loaded (LOADING), and count as saved.
+## Body: a rigged civilian (UnitKit.CIVILIANS). Walking out they walk, cough in the
+## smoke and run when the fire is right next to them; trapped ones wave for help or
+## lie hurt (down), and lie down on the stretcher and while waiting for the ambulance.
 
 const D = preload("res://scripts/core/game_data.gd")
 const UnitKit = preload("res://scripts/world/unit_kit.gd")
@@ -24,8 +27,8 @@ var label: Label3D
 var beam: MeshInstance3D          # pulsing column marking a victim who needs saving
 var beam_mat: StandardMaterial3D
 var marker: MeshInstance3D        # pulsing ring on the roof / ground above the victim
-var body: MeshInstance3D  # Blender kit model; the shirt (accent) shows the status colour
-var body_model := ""
+var body: Node3D  # rigged civilian; the shirt (accent) shows the status colour
+var hurt := false  # trapped and injured: lies down instead of waving
 var status_col := Color.WHITE
 var shirt := Color.WHITE   # body accent colour
 var shirt_glow := true     # only trapped victims wear the glowing status shirt
@@ -47,9 +50,13 @@ func setup(g: Node, k: int, c: Vector2i) -> void:
 	if kind == Kind.MOBILE:
 		shirt = CIVILIAN_SHIRTS[randi() % CIVILIAN_SHIRTS.size()]
 		shirt_glow = false
-	# Trapped victims lie injured on the floor; mobile ones are on their way out.
-	_set_body("civilian" if kind == Kind.MOBILE else "victim_down")
+	body = UnitKit.make_rigged(UnitKit.CIVILIANS[randi() % UnitKit.CIVILIANS.size()], game.make_mat(shirt, shirt_glow))
+	body.scale = Vector3.ONE * randf_range(0.92, 1.08)
+	add_child(body)
 	body.rotation.y = randf_range(-PI, PI)
+	# Trapped: half are hurt and lie on the floor, the others wave for help.
+	hurt = kind == Kind.TRAPPED and randf() < 0.5
+	_animate()
 	label = Label3D.new()
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	label.no_depth_test = true
@@ -100,14 +107,46 @@ func _set_rescued_look() -> void:
 	UnitKit.set_accent(body, game.make_mat(shirt))
 
 
-func _set_body(model: String) -> void:
-	if body_model == model:
+## Pick the animation for the current state (mps: walking speed in metres per second).
+func _animate(mps := 0.0) -> void:
+	var anim := "idle"
+	if st == St.CARRIED or st == St.WAITING or st == St.LOADING:
+		anim = "down"
+	elif st != St.ALIVE:
 		return
-	if body:
-		body.queue_free()
-	body_model = model
-	body = UnitKit.make(model, game.make_mat(shirt, shirt_glow))
-	add_child(body)
+	elif kind == Kind.TRAPPED:
+		anim = "down" if hurt else "wave"
+	elif cut_off:
+		anim = "wave"
+	elif mps > 0.0:
+		var g = game.grid
+		if _fire_next_to():
+			anim = "run"
+		elif g.intensity[g.idx(cell)] > 0.0 or (g.bld[g.idx(cell)] >= 0 and _building_burning()):
+			anim = "cough"
+		else:
+			anim = "walk"
+	if anim in ["walk", "run", "cough"]:
+		UnitKit.move_anim(body, anim, mps)
+	else:
+		UnitKit.play(body, anim)
+
+
+func _fire_next_to() -> bool:
+	var g = game.grid
+	for d in g.DIRS:
+		var n: Vector2i = cell + d
+		if g.in_bounds(n) and g.intensity[g.idx(n)] > 0.0:
+			return true
+	return false
+
+
+func _building_burning() -> bool:
+	var g = game.grid
+	for t in g.building_tiles[g.bld[g.idx(cell)]]:
+		if g.intensity[g.idx(t)] > 0.0:
+			return true
+	return false
 
 
 func is_active() -> bool:
@@ -125,10 +164,10 @@ func pick_up(by: Node3D) -> void:
 	label.text = ""
 	_update_label()
 	# Onto the stretcher, lying along the carry direction.
-	_set_body("victim_down")
 	_set_rescued_look()
 	body.rotation = Vector3.ZERO
 	body.position = Vector3.ZERO
+	_animate()
 	advance(0.0)
 
 
@@ -146,6 +185,7 @@ func put_down(c: Vector2i) -> void:
 	danger = 0.0
 	position = game.cell_to_world(c) + Vector3(randf_range(-0.35, 0.35), 0, randf_range(-0.35, 0.35))
 	rotation.y = randf_range(-PI, PI)
+	_animate()
 	_update_label()
 
 
@@ -250,10 +290,13 @@ func advance(delta: float) -> void:
 		if scorched:
 			scorched = false
 			UnitKit.set_accent(body, game.make_mat(shirt, shirt_glow))
+	if kind == Kind.TRAPPED and danger > 0.0 and not hurt:
+		hurt = true  # the heat got them: down on the floor
 	if danger > D.VICTIM_DEATH_TIME:
 		game.on_victim_lost(self, "was overcome by the fire")
 		return
 	if st != St.ALIVE or kind != Kind.MOBILE or path.is_empty():
+		_animate()
 		return
 	var next: Vector2i = path[0]
 	var target: Vector3 = game.cell_to_world(next)
@@ -261,6 +304,7 @@ func advance(delta: float) -> void:
 	if Vector2(step.x, step.z).length() > 0.01:
 		body.rotation.y = atan2(-step.x, -step.z)  # models face -Z
 	position = position.move_toward(target, speed * game.tile_size * delta)
+	_animate(speed * game.tile_size)
 	if position.distance_to(target) < 0.05:
 		cell = next
 		path.remove_at(0)

@@ -456,7 +456,7 @@ func _mission_tests() -> void:
 		"label y %.1f" % trapped.label.position.y)
 	check("right-click anywhere on the building finds the trapped victim", game.victim_near(tiles[0]) != null
 		and game.victim_near(tiles[1]) != null and game.victim_near(tiles[1]).is_active())
-	check("trapped victim lies injured", trapped.body_model == "victim_down")
+	check("trapped victim waves for help or lies injured", UnitKitScript.playing(trapped.body) in ["wave", "down"])
 	var crew: Node3D = _crew_to(_yard_next_to(b))
 	check("rescue crew dispatched", crew != null)
 	check("rescue crew starts at the fire station", crew != null and game.grid.station_set.has(crew.cell), "at %s" % crew.cell)
@@ -1141,6 +1141,62 @@ func _city_tests() -> void:
 				into[0] += 1
 		return false, 10.0)
 	check("nobody walks into the fire", into[0] == 0, "%d" % into[0])
+	for i in g.intensity.size():
+		g.intensity[i] = 0.0
+	# Rigged civilians: every look has every action, and the walkers act on it.
+	var all_anims := true
+	for look in UnitKitScript.CIVILIANS:
+		var m: Node3D = UnitKitScript.make_rigged(look, game.make_mat(Color.WHITE))
+		var ap: AnimationPlayer = m.get_node("Anim")
+		for an in ["idle", "walk", "run", "wait", "wave", "cough", "down"]:
+			if not ap.has_animation(an):
+				all_anims = false
+		m.free()
+	check("civilian rigs (3 looks) have idle/walk/run/wait/wave/cough/down", all_anims)
+	for i in g.intensity.size():
+		g.intensity[i] = 0.0
+	game.step(0.6)
+	var walking := [false]
+	run_until(func():
+		for w in ped.walkers:
+			if not w.leaving and w._fade >= 1.0 and UnitKitScript.playing(w.model) == "walk":
+				walking[0] = true
+		return walking[0], 10.0)
+	check("pedestrians play the walk cycle while walking", walking[0])
+	var waiting := [false]
+	run_until(func():
+		for w in ped.walkers:
+			if w.leaving or not w.crossing.is_empty() or w.k <= 0 or w.k >= w.ids.size():
+				continue
+			var ct: Array = ped.crossing_tiles(w.ids[w.k - 1], w.ids[w.k])
+			if not ct.is_empty():
+				e.cell = ct[0]  # park the engine on the zebra they are heading for
+			if UnitKitScript.playing(w.model) == "wait":
+				waiting[0] = true
+		return waiting[0], 60.0)
+	e.cell = keep
+	check("a pedestrian waits at the kerb (wait) while the zebra is blocked", waiting[0])
+	# Victims act out their state.
+	var vb: int = g.bld[g.idx(Vector2i(4, 4))]
+	var trapped: Node3D = game.spawn_victim(VictimScript.Kind.TRAPPED, Vector2i(4, 4))
+	trapped.hurt = false
+	trapped._animate()
+	check("trapped victim waves for help", UnitKitScript.playing(trapped.body) == "wave")
+	trapped.hurt = true
+	trapped._animate()
+	check("hurt victim lies down", UnitKitScript.playing(trapped.body) == "down")
+	var walker: Node3D = game.spawn_victim(VictimScript.Kind.MOBILE, Vector2i(4, 4))
+	walker.on_sim_tick()
+	walker.advance(0.05)
+	check("victim walking out of a quiet building walks", UnitKitScript.playing(walker.body) == "walk",
+		UnitKitScript.playing(walker.body))
+	g.ignite(g.building_tiles[vb][g.building_tiles[vb].size() - 1], D.Fire.NORMAL, 0.3, false, true, true)
+	walker.advance(0.05)
+	check("... coughs once the building is on fire", UnitKitScript.playing(walker.body) in ["cough", "run"],
+		UnitKitScript.playing(walker.body))
+	for v in [trapped, walker]:
+		game.victims.erase(v)
+		v.queue_free()
 	for i in g.intensity.size():
 		g.intensity[i] = 0.0
 	# Night: the streets empty out.

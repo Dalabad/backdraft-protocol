@@ -4,7 +4,7 @@ extends RefCounted
 ## victim_down (injured, lying), ambulance, fire_station, hospital. All face -Z (the station's bays open to +X).
 ## Colours are set here per part (the Blender material name); the "accent" part is recoloured
 ## per unit: agent colour on engines and hose crews, status colour on civilians' shirts.
-## The crews (hose_crew, rescue_crew, rescue_carry) are rigged: make_rigged() gives a Node3D with the
+## The crews (hose_crew, rescue_crew, rescue_carry) and civilians (civ_a/b/c) are rigged: make_rigged() gives a Node3D with the
 ## skinned model and an AnimationPlayer "Anim" holding looping "idle" and "walk" (one walk cycle = 1 s).
 
 const KIT_PATH := "res://assets/units/units_kit.glb"
@@ -17,7 +17,13 @@ const PART_COLORS := {
 	"light": Color(1.0, 0.15, 0.1), "lamp": Color(1.0, 0.95, 0.8),
 	"brick": Color(0.55, 0.2, 0.15), "concrete": Color(0.62, 0.62, 0.6), "roofing": Color(0.22, 0.22, 0.24),
 	"ems": Color(0.1, 0.35, 0.85), "soot": Color(0.15, 0.13, 0.12), "door": Color(0.8, 0.82, 0.84),
+	"hair_blond": Color(0.72, 0.58, 0.32), "hair_grey": Color(0.62, 0.6, 0.58),
+	"jeans": Color(0.3, 0.42, 0.6), "khaki": Color(0.5, 0.45, 0.33),
 }
+## Rigged civilians (pedestrians and victims): one person each, three looks. Besides idle and
+## walk they have run, wait (at the kerb), wave (calling for help), cough (walking out of smoke)
+## and down (lying injured on the back, head toward +Z, centred on the origin).
+const CIVILIANS := ["civ_a", "civ_b", "civ_c"]
 const EMISSIVE := ["light", "lamp", "reflect"]
 const METALLIC := ["chrome", "metal"]
 
@@ -28,6 +34,8 @@ static var _anims := {}   # rigged model name -> AnimationLibrary ("idle", "walk
 
 ## Metres walked per walk cycle (two steps) at playback speed 1.
 const WALK_CYCLE_M := 1.6
+## Same for the run cycle (longer strides).
+const RUN_CYCLE_M := 2.6
 
 
 static func _load() -> void:
@@ -133,11 +141,22 @@ static func mesh_of(model: Node3D) -> MeshInstance3D:
 ## Play "idle" or "walk" on a rigged model (no-op otherwise); speed scales the playback.
 static func play(model: Node3D, anim: String, speed := 1.0) -> void:
 	var ap := model.get_node_or_null("Anim") as AnimationPlayer
-	if ap == null:
+	if ap == null or not ap.has_animation(anim):
 		return
 	if ap.current_animation != anim:
 		ap.play(anim, 0.15)
 	ap.speed_scale = speed
+
+
+## What a rigged model is playing ("" if none).
+static func playing(model: Node3D) -> String:
+	var ap := model.get_node_or_null("Anim") as AnimationPlayer
+	return String(ap.current_animation) if ap else ""
+
+
+## Play the walk or run cycle matched to `mps` metres per second.
+static func move_anim(model: Node3D, anim: String, mps: float) -> void:
+	play(model, anim, mps / (RUN_CYCLE_M if anim == "run" else WALK_CYCLE_M))
 
 
 ## Recolour the accent part (agent change, victim status).

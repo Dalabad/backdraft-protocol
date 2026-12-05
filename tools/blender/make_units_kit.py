@@ -22,6 +22,10 @@ Models:
   victim_down     injured civilian lying on their back, head bandaged, soot on the clothes (needs rescue;
                   also the pose on the stretcher and while waiting for the ambulance). Head at +Z.
   rescue_carry    the rescue crew carrying a stretcher between them (victim goes on top at y = 0.47)  [rigged]
+  civ_a/b/c       one civilian each (pedestrians and victims), three looks: short dark hair + bag,
+                  blond ponytail + jeans, grey hair + cap + khaki. Shirt = accent.  [rigged]
+                  Extra actions: run, wait (at the kerb), wave (calling for help), cough (walking
+                  out of smoke) and down (lying injured on the back, head at +Z, centred).
 
 Rigged models (crews) are exported as an armature "<name>_rig" with the mesh skinned to it (every vertex
 rigidly on one bone): "<name>.root", and per figure k "<name>.f<k>.body" / ".leg.L" / ".leg.R" / ".arm.L" /
@@ -72,6 +76,10 @@ PARTS = {
     "ems": (0.1, 0.35, 0.85, 1),
     "soot": (0.15, 0.13, 0.12, 1),
     "door": (0.8, 0.82, 0.84, 1),
+    "hair_blond": (0.72, 0.58, 0.32, 1),
+    "hair_grey": (0.62, 0.6, 0.58, 1),
+    "jeans": (0.3, 0.42, 0.6, 1),
+    "khaki": (0.5, 0.45, 0.33, 1),
 }
 
 argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
@@ -108,6 +116,7 @@ class Builder:
         self.groups = []                 # vertex group names, in deform-layer index order
         self.bones = []                  # (name, head, tail, parent, forward) in Godot coords
         self.figures = []                # per figure: {"prefix", "pose"}
+        self.anims = ["idle", "walk"]    # actions made for a rigged model
         self.dl = self.bm.verts.layers.deform.verify()
 
     def _xf(self, c):
@@ -186,7 +195,7 @@ class Builder:
             return ob
         for g in self.groups:
             ob.vertex_groups.new(name=g)
-        return make_rig(ob, self.bones, self.figures, collection)
+        return make_rig(ob, self.bones, self.figures, collection, self.anims)
 
     def add_bone(self, name, head, tail, parent, forward=(0, 0, -1)):
         """Bone from Godot-space local points (offset + spin applied, like the geometry)."""
@@ -201,9 +210,11 @@ class Builder:
 FPS = 24
 WALK_FRAMES = 24   # one cycle = two steps
 IDLE_FRAMES = 48
+ANIM_FRAMES = {"idle": IDLE_FRAMES, "walk": WALK_FRAMES, "run": WALK_FRAMES, "wait": IDLE_FRAMES,
+               "wave": WALK_FRAMES, "cough": WALK_FRAMES, "down": IDLE_FRAMES}
 
 
-def make_rig(ob, bones, figures, collection):
+def make_rig(ob, bones, figures, collection, anims=("idle", "walk")):
     """Armature for a crew model; the mesh is parented and skinned to it. Returns the armature object."""
     name = ob.name
     arm = bpy.data.armatures.new(name + "_rig")
@@ -225,51 +236,92 @@ def make_rig(ob, bones, figures, collection):
     mod.object = rig
     for pb in rig.pose.bones:
         pb.rotation_mode = "XYZ"
-    _animate(rig, name, figures)
+    _animate(rig, name, figures, anims)
     return rig
 
 
 def _key(rig, frame, values):
-    """values: {bone: (rot_x, rot_y, rot_z, loc_y)} (radians, metres along the bone)."""
-    for bname, (rx, ry, rz, ly) in values.items():
+    """values: {bone: (rot_x, rot_y, rot_z, loc_y[, loc_z])} (radians; metres along the bone /
+    toward the bone's front, in its rest frame)."""
+    for bname, v in values.items():
+        rx, ry, rz, ly = v[:4]
+        lz = v[4] if len(v) > 4 else 0.0
         pb = rig.pose.bones[bname]
         pb.rotation_euler = (rx, ry, rz)
-        pb.location = (0.0, ly, 0.0)
+        pb.location = (0.0, ly, lz)
         pb.keyframe_insert("rotation_euler", frame=frame)
         pb.keyframe_insert("location", frame=frame)
 
 
-def _animate(rig, name, figures):
+def _pose(anim, ph, fig, k):
+    """Bone values for figure `fig` (index k) at cycle phase ph (radians) of animation `anim`.
+    Bone X rotation swings a limb forward (arms and legs hang down, the body points up)."""
+    p = fig["prefix"]
+    swing_arms = fig["pose"] == "stand" and not fig.get("carry")
+    s1 = math.sin(ph)
+    v = {}
+    if anim in ("walk", "run", "cough"):
+        amp = {"walk": 0.55, "run": 0.85, "cough": 0.4}[anim]
+        leg = amp * s1
+        armsw = (0.75 if anim == "run" else 0.45) * s1 if swing_arms else 0.04 * s1
+        bob = (0.06 if anim == "run" else 0.03) * abs(s1)
+        twist = (0.1 if anim == "run" else 0.07) * s1
+        lean = {"walk": 0.06, "run": 0.22, "cough": 0.32 + 0.1 * abs(math.sin(ph * 3.0))}[anim]
+        v[p + "body"] = (lean, twist, 0.0, bob)
+        v[p + "leg.L"] = (leg, 0.0, 0.0, 0.0)
+        v[p + "leg.R"] = (-leg, 0.0, 0.0, 0.0)
+        v[p + "arm.L"] = (-armsw, 0.0, 0.0, 0.0)
+        v[p + "arm.R"] = ((2.3, 0.0, 0.0, 0.0) if anim == "cough" else (armsw, 0.0, 0.0, 0.0))
+    elif anim == "wait":
+        # Weight from foot to foot, looking up and down the road.
+        v[p + "body"] = (0.0, 0.35 * math.sin(ph), 0.04 * math.sin(ph * 2.0), 0.004 * math.sin(ph * 4.0))
+        v[p + "leg.L"] = (0.0, 0.0, 0.05 * max(0.0, math.sin(ph * 2.0)), 0.0)
+        v[p + "leg.R"] = (0.0, 0.0, -0.05 * max(0.0, -math.sin(ph * 2.0)), 0.0)
+        v[p + "arm.L"] = (0.05, 0.0, 0.0, 0.0)
+        v[p + "arm.R"] = (0.05, 0.0, 0.0, 0.0)
+    elif anim == "wave":
+        # Both arms up over the head, waving side to side, bouncing on the toes.
+        v[p + "body"] = (-0.04, 0.0, 0.05 * s1, 0.025 * abs(math.sin(ph * 2.0)))
+        v[p + "leg.L"] = (0.0, 0.0, 0.0, 0.0)
+        v[p + "leg.R"] = (0.0, 0.0, 0.0, 0.0)
+        v[p + "arm.L"] = (2.75, 0.0, 0.35 * s1, 0.0)
+        v[p + "arm.R"] = (2.75, 0.0, 0.35 * s1, 0.0)
+    elif anim == "down":
+        # Lying on the back (see the root key in _animate), arms a little out, breathing.
+        v[p + "body"] = (0.0, 0.0, 0.0, 0.008 * s1)
+        v[p + "leg.L"] = (0.0, 0.0, -0.1, 0.0)
+        v[p + "leg.R"] = (0.0, 0.0, 0.1, 0.0)
+        v[p + "arm.L"] = (0.1, 0.0, -0.3 - 0.04 * s1, 0.0)
+        v[p + "arm.R"] = (0.1, 0.0, 0.3 + 0.04 * s1, 0.0)
+    else:  # idle
+        breathe = 0.006 * s1
+        sway = 0.025 * math.sin(ph * 0.5 + k)
+        v[p + "body"] = (0.0, 0.0, sway, breathe)
+        v[p + "leg.L"] = (0.0, 0.0, 0.0, 0.0)
+        v[p + "leg.R"] = (0.0, 0.0, 0.0, 0.0)
+        a = 0.03 * s1 if swing_arms else 0.0
+        v[p + "arm.L"] = (a, 0.0, 0.0, 0.0)
+        v[p + "arm.R"] = (a, 0.0, 0.0, 0.0)
+    return v
+
+
+def _animate(rig, name, figures, anims=("idle", "walk")):
     rig.animation_data_create()
     ad = rig.animation_data
-    for anim, frames in (("idle", IDLE_FRAMES), ("walk", WALK_FRAMES)):
+    keys_root = "down" in anims  # the root moves in "down": every action keys it, so it resets
+    root = name + ".root"
+    for anim in anims:
+        frames = ANIM_FRAMES[anim]
         act = bpy.data.actions.new(name + "_" + anim)
         ad.action = act
         for f in range(0, frames + 1, 2):
             vals = {}
             for k, fig in enumerate(figures):
-                p = fig["prefix"]
-                ph = 2 * math.pi * f / frames + fig["phase"]
-                swing_arms = fig["pose"] == "stand" and not fig.get("carry")
-                if anim == "walk":
-                    leg = 0.55 * math.sin(ph)
-                    armsw = 0.45 * math.sin(ph) if swing_arms else 0.04 * math.sin(ph)
-                    bob = 0.03 * abs(math.sin(ph))      # up on each step
-                    twist = 0.07 * math.sin(ph)         # hips turn with the stride
-                    vals[p + "body"] = (0.06, twist, 0.0, bob)  # lean into the walk
-                    vals[p + "leg.L"] = (leg, 0.0, 0.0, 0.0)
-                    vals[p + "leg.R"] = (-leg, 0.0, 0.0, 0.0)
-                    vals[p + "arm.L"] = (-armsw, 0.0, 0.0, 0.0)
-                    vals[p + "arm.R"] = (armsw, 0.0, 0.0, 0.0)
-                else:
-                    breathe = 0.006 * math.sin(ph)
-                    sway = 0.025 * math.sin(ph * 0.5 + k)
-                    vals[p + "body"] = (0.0, 0.0, sway, breathe)
-                    vals[p + "leg.L"] = (0.0, 0.0, 0.0, 0.0)
-                    vals[p + "leg.R"] = (0.0, 0.0, 0.0, 0.0)
-                    a = 0.03 * math.sin(ph) if swing_arms else 0.0
-                    vals[p + "arm.L"] = (a, 0.0, 0.0, 0.0)
-                    vals[p + "arm.R"] = (a, 0.0, 0.0, 0.0)
+                vals.update(_pose(anim, 2 * math.pi * f / frames + fig["phase"], fig, k))
+            if keys_root:
+                # Down: tip over backwards (front up, head toward +Z), lift the back off the
+                # floor and slide forward so the body is centred on the origin.
+                vals[root] = (-math.pi / 2, 0.0, 0.0, 0.13, 0.54) if anim == "down" else (0.0, 0.0, 0.0, 0.0, 0.0)
             _key(rig, f, vals)
         track = ad.nla_tracks.new()
         track.name = act.name
@@ -283,9 +335,10 @@ def _animate(rig, name, figures):
 # ---------------------------------------------------------------- people
 
 def figure(b, at, facing_deg=0.0, suit="gear", helmet="accent", pose="stand", tank=True, stripes="reflect",
-           rig=False, phase=0.0, carry=False):
+           rig=False, phase=0.0, carry=False, hair="hair", style="short", trousers=None):
     """Stylised person ~1.08 m tall, chunky enough to read from the iso camera.
     suit: jacket/trousers part. helmet: part or None (civilian: hair). pose: stand | hold | wave.
+    Civilians: hair part, style short | long (ponytail) | cap, trousers part (default "pants").
     rig: give the figure its own bones (body, legs, arms) on the model's rig; phase offsets its stride;
     carry: arms hold something (they don't swing)."""
     b.offset = Vector(at)
@@ -308,7 +361,7 @@ def figure(b, at, facing_deg=0.0, suit="gear", helmet="accent", pose="stand", ta
     def on(bone):
         b.bone = (p + bone) if p else None
     civ = helmet is None
-    trousers = "pants" if civ else suit
+    trousers = (trousers or "pants") if civ else suit
     boots = "shoes" if civ else "dark"
     # Legs and boots.
     for sx in (-1, 1):
@@ -348,7 +401,12 @@ def figure(b, at, facing_deg=0.0, suit="gear", helmet="accent", pose="stand", ta
     b.box("skin", -0.04, 0.04, 0.79, 0.85, -0.04, 0.04)  # neck
     b.sphere("skin", (0, 0.93, 0), 0.11, sy=1.1)
     if civ:
-        b.sphere("hair", (0, 0.97, 0.015), 0.115, sy=0.85)
+        b.sphere(hair, (0, 0.97, 0.015), 0.115, sy=0.85)
+        if style == "long":  # ponytail
+            b.box(hair, -0.045, 0.045, 0.8, 0.96, 0.08, 0.15)
+        elif style == "cap":
+            b.cyl("dark", (0, 1.02, 0.01), 0.12, 0.06, "y", 12)
+            b.box("dark", -0.09, 0.09, 0.995, 1.01, -0.2, -0.06)  # peak
     else:
         b.sphere(helmet, (0, 0.99, 0.0), 0.135, sy=0.8)
         b.cyl(helmet, (0, 0.955, 0.03), 0.16, 0.025, "y", 14)   # brim
@@ -368,6 +426,27 @@ def civilian(coll, wave):
     # A little bag on the walking civilian; makes the silhouette less robotic.
     if not wave:
         b.box("dark", 0.27, 0.33, 0.36, 0.52, -0.1, 0.06)
+    return b.finish(coll)
+
+
+CIV_LOOKS = {
+    "civ_a": {"hair": "hair", "style": "short", "trousers": "pants", "bag": True},
+    "civ_b": {"hair": "hair_blond", "style": "long", "trousers": "jeans", "bag": False},
+    "civ_c": {"hair": "hair_grey", "style": "cap", "trousers": "khaki", "bag": False},
+}
+
+
+def civ_rig(coll, name):
+    """One rigged civilian (pedestrians and victims), see CIV_LOOKS."""
+    look = CIV_LOOKS[name]
+    b = Builder(name)
+    b.anims = ["idle", "walk", "run", "wait", "wave", "cough", "down"]
+    figure(b, (0, 0, 0), suit="accent", helmet=None, pose="stand", stripes=None, rig=True,
+           hair=look["hair"], style=look["style"], trousers=look["trousers"])
+    if look["bag"]:  # shoulder bag, swings with the right arm
+        b.bone = name + ".f0.arm.R"
+        b.box("dark", 0.27, 0.33, 0.36, 0.52, -0.1, 0.06)
+    b.bone = name + ".root"
     return b.finish(coll)
 
 
@@ -842,7 +921,7 @@ def engine(coll):
 
 def render_preview(objs, path):
     scene = bpy.context.scene
-    xs = [0.0, 2.2, 4.2, 5.8, 6.8, 7.8, 9.2, 10.8, 12.6, 16.0, 18.5, 14.2, 21.5, 16.0, 16.0, 13.0, 25.5]
+    xs = [0.0, 2.2, 4.2, 5.8, 6.8, 7.8, 9.2, 10.8, 12.6, 16.0, 18.5, 14.2, 21.5, 16.0, 16.0, 13.0, 25.5, 3.2, 3.6, 4.0]
     for ob, x in zip(objs, xs):
         ob.location = (x, 0, 0)
         ob.rotation_euler = (0, 0, math.radians(30))
@@ -880,7 +959,8 @@ def main():
     objs = [engine(coll), hose_crew(coll), rescue_crew(coll), civilian(coll, False),
             civilian(coll, True), hose_nozzle(coll), victim_down(coll), rescue_carry(coll),
             ambulance(coll), station_bay(coll), street_lamp(coll), crew_van(coll), hospital(coll),
-            roller_door(coll), station_office(coll), station_tower(coll), construction_site(coll)]
+            roller_door(coll), station_office(coll), station_tower(coll), construction_site(coll),
+            civ_rig(coll, "civ_a"), civ_rig(coll, "civ_b"), civ_rig(coll, "civ_c")]
     if OUT_GLB:
         bpy.ops.object.select_all(action="DESELECT")
         for ob in objs:
