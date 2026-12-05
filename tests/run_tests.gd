@@ -918,6 +918,16 @@ func _water_tests() -> void:
 	check("tapped crew reconnects elsewhere", run_until(func(): return b.wet, 40.0), "src %s" % b.supply)
 
 	# Engine with water aboard parks at its spot; a crew member lays the line from the hydrant.
+	# An incident nearby (just out of deck gun reach) keeps it on scene working.
+	for i in g.mat.size():
+		var n := g.cell_of(i)
+		var dd: Vector2i = n - Vector2i(16, 9)
+		if g.mat[i] != D.Mat.ROAD and not g.water_at.has(n) and dd.x == D.INCIDENT_RADIUS - 1 and absi(dd.y) <= 3 \
+				and Vector2(dd).length() > D.ENGINE_RANGE + 1.0:
+			g.ignite(n, D.Fire.NORMAL, 0.5, false, true, true)
+			g.fuel[i] = 1000.0  # burns on for the rest of the test
+			check("a fire nearby keeps the engine on scene", g.is_burning(n))
+			break
 	var eng: Node3D = _engine_to(Vector2i(16, 9))
 	check("engine rolls out of the fire station", eng != null and g.station_set.has(eng.cell))
 	check("engine with a full tank parks first, crew walks the hose", run_until(func(): return eng.run == FireEngineScript.Run.CREW_LAYING, 30.0)
@@ -1466,8 +1476,9 @@ func _crew_tests() -> void:
 	for bt in g.building_tiles[g.bld[g.idx(Vector2i(11, 4))]]:
 		if fire_c.x < 0 or Vector2(bt - spot).length() < Vector2(fire_c - spot).length():
 			fire_c = bt
-	g.ignite(fire_c, D.Fire.NORMAL, 0.8, false, true, true)
-	check("engine sent to the fire", eng.order_move(spot))
+	for bt in g.building_tiles[g.bld[g.idx(fire_c)]]:
+		g.ignite(bt, D.Fire.NORMAL, 0.8, false, true, true)  # a whole house: outlasts the tank
+	check("engine sent to the fire, beacons on", eng.order_move(spot) and eng.light_bar.active)
 	check("parked on scene, the attack crew gets out onto the fire", run_until(func():
 		return eng.cell == spot and eng.attack.is_out() and eng.attack.path.is_empty(), 60.0)
 		and eng.attack.visible and eng.attack.cell != eng.cell
@@ -1475,12 +1486,20 @@ func _crew_tests() -> void:
 	check("hose crew lays the supply line from the hydrant", run_until(func(): return eng.run == FireEngineScript.Run.CREW_LAYING, 5.0)
 		or eng.wet)
 	check("hooked up: water flows", run_until(func(): return eng.wet, 60.0))
-	check("deck gun and hand line put the fire out", run_until(func(): return not g.is_burning(fire_c), 40.0))
 	game.select_bay(0)
 	var a: Node3D = eng.attack
 	check("attack crew can be moved within hose reach of the engine", a.order_move(spot + Vector2i(0, -1)) or a.cell == spot + Vector2i(0, -1))
 	check("... but not out of it", not a.order_move(Vector2i(40, 40)))
-	run_until(func(): return a.path.is_empty(), 10.0)
+	check("deck gun and hand line put the fire out", run_until(func():
+		return g.building_tiles[g.bld[g.idx(fire_c)]].all(func(bt): return not g.is_burning(bt)), 90.0))
+	for i in g.intensity.size():
+		g.intensity[i] = 0.0  # nothing left smouldering nearby
+	check("incident clear: crews pack up and board, beacons go off", run_until(func():
+		return not eng.crews_out() and a.riding == eng and not eng.light_bar.active, 60.0)
+		and eng.cell == spot and eng.supply == null)
+	g.ignite(fire_c, D.Fire.NORMAL, 0.8, false, true, true)
+	check("flare-up right there: beacons back on, crews back out", run_until(func():
+		return eng.light_bar.active and a.is_out(), 20.0))
 
 	# Leaving the scene: both crews pack up first.
 	var dest := Vector2i(30, 21)
@@ -1494,7 +1513,8 @@ func _crew_tests() -> void:
 		rolled[0] = rolled[0] or eng.rolling
 		return eng.cell == dest and eng.path.is_empty(), 90.0) and not left_early[0], "at %s" % eng.cell)
 	check("the hose crew rolled up the supply line", rolled[0] and eng.supply == null and eng.hose_path.is_empty())
-	check("attack crew rode along and got out again at the new spot", a.alive and (a.riding == eng or a.is_out()))
+	check("attack crew rode along and stays aboard away from any incident", a.alive and a.riding == eng)
+	check("ordered somewhere with no incident: no beacons", not eng.light_bar.active)
 	check("R from the scene: crews aboard, engine backs into its bay", eng.order_return()
 		and run_until(func(): return eng.at_home, 120.0) and a.riding == eng and not a.visible)
 

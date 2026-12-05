@@ -97,6 +97,10 @@ const ATTACK_HOSE_REACH := 5
 const HANDLINE_RANGE := 3.5
 const HANDLINE_FLOW := 0.2   # heat knocked down per second (a fully burning tile takes ~5s)
 const ENGINE_RANGE := 5.5  # deck gun: reaches further than a hand line
+## An incident counts as "near" a tile within this many tiles (deck gun + hose reach):
+## engines run with beacons on only toward one, and stand down once none is left.
+const INCIDENT_RADIUS := 8
+const INCIDENT_CLEAR_TIME := 4.0  # seconds with nothing burning nearby before the crews pack up
 const ENGINE_FLOW := 0.25
 ## Onboard tank, in seconds of deck-gun spray. Refills at a source / while hooked up.
 const ENGINE_TANK := 20.0

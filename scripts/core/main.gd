@@ -574,6 +574,16 @@ func may_squeeze(who: Node, next: Vector2i) -> bool:
 	return true
 
 
+## Something to deal with (fire) within D.INCIDENT_RADIUS tiles of c.
+func incident_near(c: Vector2i) -> bool:
+	var r: int = D.INCIDENT_RADIUS
+	for y in range(maxi(c.y - r, 0), mini(c.y + r + 1, grid.h)):
+		for x in range(maxi(c.x - r, 0), mini(c.x + r + 1, grid.w)):
+			if grid.intensity[y * grid.w + x] > 0.0:
+				return true
+	return false
+
+
 ## New route to the same destination that avoids tiles other units hold.
 ## Keeps the old route (and keeps waiting) when there is no way around.
 func _route_around(who: Node) -> void:

@@ -51,6 +51,7 @@ var attack: Node3D = null
 var attack_held := false
 ## What to do once both crews are back aboard (set while packing up).
 var pending: Callable = Callable()
+var _clear_for := 0.0  # seconds parked on scene with no incident left nearby
 var _hold_said := -100.0
 
 
@@ -304,7 +305,7 @@ func order_move(c: Vector2i) -> bool:
 	attack_held = false
 	_unhook()
 	_leave_home()
-	light_bar.active = true
+	light_bar.active = game.incident_near(c)  # beacons only on the way to an incident
 	park = c
 	_plan_run()
 	return true
@@ -314,6 +315,13 @@ func on_sim_tick() -> void:
 	super()
 	if not alive or is_queued_for_deletion() or at_home or backing > 0 or run == Run.PACKING:
 		return
+	if path.is_empty() and not returning and not game.incident_near(cell):
+		_stand_down()
+		_check_route_ahead()
+		return
+	_clear_for = 0.0
+	if path.is_empty() and not returning and not light_bar.active:
+		light_bar.active = true  # it flared up again right here: back to work
 	if path.is_empty() and not returning and (run == Run.NONE or run == Run.CREW_LAYING) \
 			and _attack_ok() and not attack.is_out() and not attack_held:
 		attack.deploy()  # parked on scene: attack crew out onto the fire
@@ -327,6 +335,29 @@ func on_sim_tick() -> void:
 			_plan_refill()
 		_update_label()
 	_check_route_ahead()
+
+
+## Parked with nothing burning nearby: after a short while the crews pack up, and once
+## everyone is aboard the beacons go off. The engine waits there for orders.
+func _stand_down() -> void:
+	if run != Run.NONE and run != Run.CREW_LAYING:
+		return  # filling up or on a run: not standing on scene
+	_clear_for += game.SIM_TICK
+	if _clear_for < D.INCIDENT_CLEAR_TIME:
+		return
+	if crews_out():
+		if run != Run.PACKING:
+			pending = _beacons_off
+			_start_packing()
+			game.callout("Engine: fire out here, crews packing up.")
+	elif light_bar.active:
+		_beacons_off()
+
+
+func _beacons_off() -> void:
+	if light_bar.active:
+		light_bar.active = false
+		game.callout("Engine: incident clear, crews aboard. Standing by.")
 
 
 func _move_speed() -> float:
