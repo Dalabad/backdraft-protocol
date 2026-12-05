@@ -133,6 +133,22 @@ func _fresh(hazard: int) -> Array:
 
 
 func _grid_tests() -> void:
+	# Hydrants stand on the kerb: every one is on a road tile beside a yard or building
+	# (never on a junction, where it would end up in the middle of the crossing).
+	var gq := FireGrid.new()
+	gq.setup(1, 1.0)
+	var bad_h: Array[String] = []
+	for wp_cell in gq.water_at.keys():
+		if gq.water_at[wp_cell] != D.Src.HYDRANT:
+			continue
+		var kerb := false
+		for d in FireGrid.DIRS:
+			var n: Vector2i = wp_cell + d
+			if gq.in_bounds(n) and gq.mat[gq.idx(n)] != D.Mat.ROAD:
+				kerb = true
+		if not kerb:
+			bad_h.append(str(wp_cell))
+	check("every hydrant stands on a kerb, none on a junction", bad_h.is_empty(), ", ".join(bad_h))
 	var g := FireGrid.new()
 	g.setup(7, 1.0)
 	check("map is square", g.w == 50 and g.h == 50, "%dx%d" % [g.w, g.h])
