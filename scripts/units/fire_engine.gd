@@ -299,6 +299,9 @@ func order_move(c: Vector2i) -> bool:
 	if game.grid.blocked_set.has(c):
 		game.callout("Engine can't park on the wreck. Park it next to the crash.")
 		return false
+	c = game.park_spot(c, func(n: Vector2i) -> bool:
+		return game.grid.mat[game.grid.idx(n)] != D.Mat.BUILDING and not game.grid.lot_set.has(n) \
+			and not game.grid.lake_set.has(n))
 	if game.grid.bfs_path(cell, {c: true}, passable).is_empty():
 		game.callout("%s: no safe route there." % display_name())
 		return false

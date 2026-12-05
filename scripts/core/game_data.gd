@@ -226,6 +226,8 @@ const SCORE_PER_ALARM := 100
 ## Once nobody is trapped, nothing burns and the spills are covered, a tow truck
 ## comes for each car and the road opens again: MONEY_ACCIDENT_CLEARED.
 const EXTRICATE_TIME := 8.0
+## Fire vehicles park at least this many tiles (Chebyshev) from a victim or a wreck.
+const PARK_CLEARANCE := 2
 const SPILL_FOAM := 0.5
 const SPILL_SPREAD := 1.2
 const SPILL_SPARK_CHANCE := 0.04

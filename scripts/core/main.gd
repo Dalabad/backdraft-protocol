@@ -1463,6 +1463,46 @@ func crew_near(p: Vector3) -> Node3D:
 
 ## Victim for a rescue click on tile c: on that tile, else anywhere in the same
 ## building (closest to the click), else on a neighbouring tile.
+## Fire vehicles keep a bit away from people and wrecks (D.PARK_CLEARANCE tiles), so a
+## victim is never hidden under one (and stays easy to right-click).
+func park_clear(c: Vector2i) -> bool:
+	if grid.blocked_set.has(c) or grid.spill_set.has(c):
+		return false
+	var r: int = D.PARK_CLEARANCE
+	for v in victims:
+		if (v.is_active() or v.st == VictimScript.St.WAITING) and maxi(absi(v.cell.x - c.x), absi(v.cell.y - c.y)) < r:
+			return false
+	for w in accidents:
+		for t in w.tiles:
+			if maxi(absi(t.x - c.x), absi(t.y - c.y)) < r:
+				return false
+	return true
+
+
+## Where a vehicle told to park at c actually parks: c if it is clear, else the
+## nearest clear tile `ok` accepts (within a few tiles), else c.
+func park_spot(c: Vector2i, ok: Callable) -> Vector2i:
+	if park_clear(c):
+		return c
+	var seen := {c: true}
+	var q: Array[Vector2i] = [c]
+	var head := 0
+	while head < q.size():
+		var cur := q[head]
+		head += 1
+		for d in FireGrid.DIRS:
+			var n: Vector2i = cur + d
+			if seen.has(n) or not grid.in_bounds(n) or maxi(absi(n.x - c.x), absi(n.y - c.y)) > 4:
+				continue
+			seen[n] = true
+			if not ok.call(n):
+				continue
+			if park_clear(n):
+				return n
+			q.append(n)
+	return c
+
+
 func victim_near(c: Vector2i) -> Node3D:
 	var v := victim_at(c)
 	if v or not grid.in_bounds(c):
@@ -1568,6 +1608,12 @@ func _right_click(screen: Vector2) -> void:
 		return
 	var c := pick_cell(screen)
 	if not grid.in_bounds(c):
+		return
+	# A rescue crew right-clicking a victim's own tile always goes for the victim,
+	# even with a van next to them.
+	if selected.kind == MobileUnitScript.Kind.CREW and victim_at(c) != null:
+		if selected.order_rescue(victim_at(c)):
+			callout("Crew moving to rescue the victim.")
 		return
 	# A crew moved onto a parked van gets in.
 	if selected is HoseCrewScript or selected.kind == MobileUnitScript.Kind.CREW:

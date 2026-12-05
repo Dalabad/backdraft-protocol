@@ -1445,6 +1445,16 @@ func _accident_tests() -> void:
 		return false, 15.0)
 	check("traffic never drives into the wreck", on_wreck[0] == 0, "%d" % on_wreck[0])
 	check("an engine can't park on the wreck", not game.bay_vehicle(0).order_move(w.tiles[0]))
+	var next_to: Vector2i = w.tiles[0] - game.traffic.lane_dir(w.tiles[0])
+	if g.blocked_set.has(next_to):
+		next_to = w.tiles[0] + game.traffic.lane_dir(w.tiles[0]) * 2
+	var e_test: Node3D = game.bay_vehicle(0)
+	e_test.order_move(next_to)
+	var pk: Vector2i = e_test.park
+	check("an engine told to park right by the wreck stops a bit away", game.park_clear(pk)
+		and w.tiles.all(func(t): return maxi(absi(t.x - pk.x), absi(t.y - pk.y)) >= D.PARK_CLEARANCE), "at %s" % pk)
+	e_test.order_return()
+	run_until(func(): return e_test.at_home, 90.0)
 	# Water does nothing to a spill; foam covers it.
 	var sp: Vector2i = w.spills[w.spills.size() - 1]
 	g.apply_agent(sp, D.Agent.WATER, 5.0)
@@ -1463,6 +1473,10 @@ func _accident_tests() -> void:
 	var first: Node3D = w.victims[0]
 	check("carrier brings its crew to the first person trapped", van.order_move(first.cell))
 	crew.target_victim = first  # what the player does: right-click the victim with the carrier selected
+	run_until(func(): return van.drop.x >= 0 and van.st == van.St.PARKED, 90.0)
+	var gap: int = maxi(absi(van.drop.x - first.cell.x), absi(van.drop.y - first.cell.y))
+	check("carrier parks a bit away from the victim (never on top of them)", gap >= D.PARK_CLEARANCE,
+		"%d tiles" % gap)
 	check("crew cuts them free before lifting them out", run_until(func():
 		if crew.cutting != null:
 			cut_time[0] += DT

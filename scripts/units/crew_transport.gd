@@ -134,7 +134,7 @@ func _drop_tile(dest: Vector2i) -> Vector2i:
 	for i in g.mat.size():
 		var c: Vector2i = g.cell_of(i)
 		if g.mat[i] != D.Mat.ROAD or g.lot_set.has(c) or g.water_at.has(c) or g.intensity[i] >= D.ENGINE_MAX_HEAT \
-				or g.blocked_set.has(c):
+				or not game.park_clear(c):
 			continue
 		if _kerb_of(c) != Vector2i.ZERO:
 			goals[c] = true
