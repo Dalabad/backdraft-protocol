@@ -13,7 +13,8 @@ const HELP_TEXT := """CONTROLS (TOUCH: every key also has a button on screen)
   Hold middle mouse + drag sideways   turn the camera to see other sides
   Arrows on the screen edge point to fires out of view: click one to jump there
   1-5 / bay cards   select the vehicle in that FIRE STATION bay
-  Mouse: left-click a vehicle or crew to select it, right-click a tile to send it there
+  Mouse: click works like a tap (select, then click where to go); right-click also sends
+  I     show / hide the details panel (tile, unit hints)
   R   send the selected vehicle back to its bay (it backs in, ready to roll out again)
   C   switch the selected engine's agent: Water / Foam / CO2 (deck gun and attack crew)
   T   switch the selected troop carrier's crew between Rescue and Attack (hand line)
@@ -94,6 +95,7 @@ const CONFIRM_MS := 4000
 const TOUCH_MIN := 52.0
 var end_shift_button: Button  # endless mode only
 var callouts: Array[String] = []
+var info_expanded := false       # I: full details (unit hints, tile fuel, legend)
 var callout_ms: Array[int] = []  # real time each callout arrived
 var log_expanded := false        # L: show the full history instead of just the latest
 const LOG_SHOW_SECS := 8.0       # a callout stays on screen this long (real time)
@@ -135,9 +137,14 @@ func setup(g: Node) -> void:
 	hb.add_child(end_shift_button)
 
 	info_panel = _panel(root)
-	_place(info_panel, 1, 0, 1, 0, -360, 54, -8, 54)
-	info_label = _label(info_panel, 16)
-	info_label.custom_minimum_size = Vector2(340, 0)
+	_place(info_panel, 1, 0, 1, 0, -8, 54, -8, 54)
+	info_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	info_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	(info_panel.get_theme_stylebox("panel") as StyleBoxFlat).bg_color.a = 0.6
+	(info_panel.get_theme_stylebox("panel") as StyleBoxFlat).set_content_margin_all(6)
+	info_label = _label(info_panel, 14)
+	info_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	info_label.custom_minimum_size = Vector2(260, 0)
 	info_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
 	_build_controls()
@@ -335,6 +342,7 @@ func _build_controls() -> void:
 	slow_button = _control_button(col, "Slow\n[Space]", "toggle_slowmo")
 	ff_button = _control_button(col, "Fast\n[F]", "toggle_fast_forward")
 	_control_button(col, "Log\n[L]", "", toggle_log)
+	_control_button(col, "Info\n[I]", "", toggle_info)
 	_control_button(col, "Help\n[F1]", "", toggle_help)
 	_control_button(col, "Zoom +", "zoom_step", Callable(), [-1])
 	_control_button(col, "Zoom -", "zoom_step", Callable(), [1])
@@ -509,6 +517,11 @@ func add_callout(text: String) -> void:
 	_refresh_log()
 
 
+func toggle_info() -> void:
+	info_expanded = not info_expanded
+	info_label.custom_minimum_size.x = 340 if info_expanded else 260
+
+
 func toggle_log() -> void:
 	log_expanded = not log_expanded
 	_refresh_log()
@@ -566,7 +579,11 @@ func refresh() -> void:
 	info_label.text = _info_text()
 
 
+## Compact by default: one line for the tile under the cursor / last tap (fire, victim,
+## water). I (or the Info button) shows everything: unit hints, fuel, the agent legend.
 func _info_text() -> String:
+	if not info_expanded:
+		return _info_short()
 	var lines: Array[String] = []
 	var g = game.grid
 	if game.selected and is_instance_valid(game.selected):
@@ -599,7 +616,34 @@ func _info_text() -> String:
 		lines.insert(0, game.preview_supply)
 	lines.append("")
 	lines.append("Flames: Water | Black smoke: Foam | Sparks: CO2")
+	lines.append("(I: hide details)")
 	return "\n".join(lines)
+
+
+func _info_short() -> String:
+	var g = game.grid
+	var c: Vector2i = game.hover
+	var parts: Array[String] = []
+	if game.preview_supply != "":
+		parts.append(game.preview_supply)
+	if g.in_bounds(c):
+		var i: int = g.idx(c)
+		var b: int = g.bld[i]
+		var what: String = ("Bldg " + g.building_names[b]) if b >= 0 else ["Road", "Yard", "Building"][g.mat[i]]
+		if b >= 0 and g.building_destroyed[b]:
+			what += " (collapsed)"
+		if g.intensity[i] > 0.0:
+			what += "  FIRE %d%% %s" % [int(g.intensity[i] * 100.0), ["normal", "OIL", "ELECTRICAL"][g.ftype[i]]]
+		parts.append(what)
+		var v = game.victim_near(c)
+		if v:
+			parts.append("Victim: " + ("trapped" if v.kind == 1 else ("cut off" if v.cut_off else "walking out")))
+		for wp in game.water_points:
+			if wp.cell == c:
+				parts.append("%s %d/%d free" % [wp.display_name(), wp.max_outlets() - game.outlets_used(wp), wp.max_outlets()])
+	if parts.is_empty():
+		return "I: details"
+	return "\n".join(parts)
 
 
 # ---------------------------------------------------------------- station

@@ -1656,6 +1656,16 @@ func _touch_tests() -> void:
 	_touch(_screen_of(game.cell_to_world(dest)))
 	check("with a unit selected, a tap on a tile sends it there", run_until(func(): return not eng.at_home, 15.0),
 		"dest %s at_home %s" % [dest, eng.at_home])
+	# Mouse: a left-click orders the selected unit too (same as a tap).
+	var car2: Node3D = game.bay_vehicle(1)
+	game._set_selected(car2)
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	click.position = _screen_of(game.cell_to_world(dest + Vector2i(0, 2)))
+	game._unhandled_input(click)
+	check("a left-click on a tile sends the selected vehicle", run_until(func(): return not car2.at_home, 15.0))
+	game._set_selected(eng)
 	# Action bar: agents, pause, slow-mo, back to the station.
 	hud.refresh()
 	hud.agent_buttons[D.Agent.FOAM].pressed.emit()
@@ -1677,6 +1687,7 @@ func _touch_tests() -> void:
 	game._set_selected(car)
 	hud.refresh()
 	check("carrier: crew type buttons show", hud.role_buttons[0].get_parent().visible)
+	check("info box is short by default (I for details)", hud._info_text().count("\n") <= 3 and not hud.info_expanded)
 	hud.role_buttons[1].pressed.emit()
 	check("Attack button switches the carrier crew to a hand line", game.carrier_role(car) == "attack")
 	hud.refresh()

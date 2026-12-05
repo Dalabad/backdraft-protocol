@@ -170,7 +170,7 @@ func _setup_input() -> void:
 		"zoom_in": [KEY_EQUAL, KEY_KP_ADD], "zoom_out": [KEY_MINUS, KEY_KP_SUBTRACT],
 		"bay_1": [KEY_1], "bay_2": [KEY_2], "bay_3": [KEY_3], "bay_4": [KEY_4], "bay_5": [KEY_5],
 		"slowmo": [KEY_SPACE], "fast_forward": [KEY_F], "pause": [KEY_P], "cancel": [KEY_ESCAPE],
-		"help": [KEY_F1], "agent": [KEY_C], "role": [KEY_T], "log": [KEY_L], "return_unit": [KEY_R],
+		"help": [KEY_F1], "info": [KEY_I], "agent": [KEY_C], "role": [KEY_T], "log": [KEY_L], "return_unit": [KEY_R],
 	}
 	for action in binds:
 		if InputMap.has_action(action):
@@ -1632,7 +1632,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			MOUSE_BUTTON_WHEEL_DOWN:
 				_zoom(CAM_ZOOM_STEP)
 			MOUSE_BUTTON_LEFT:
-				_left_click(mb.position)
+				tap(mb.position)  # same as a tap: select, or order the selected unit
 			MOUSE_BUTTON_RIGHT:
 				_right_click(mb.position)
 		return
@@ -1641,6 +1641,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			select_bay(k)
 	if event.is_action_pressed("log"):
 		hud.toggle_log()
+	if event.is_action_pressed("info"):
+		hud.toggle_info()
 	if event.is_action_pressed("fast_forward"):
 		toggle_fast_forward()
 	elif event.is_action_pressed("slowmo"):
