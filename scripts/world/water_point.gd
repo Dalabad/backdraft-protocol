@@ -10,6 +10,7 @@ var kind: int = D.Src.HYDRANT
 var wet := true
 ## Hydrants stand on the kerb: offset from the tile centre toward the verge.
 var kerb_offset := Vector3.ZERO
+var pond_offset := Vector3.ZERO  # pond centre: moved off the sidewalk strip of its tile
 ## Lake tiles: direction toward the nearest shore (hose lines dip in from there).
 var shore_dir := Vector3.ZERO
 
@@ -57,7 +58,7 @@ func _kerb_side() -> Vector3:
 func hose_anchor() -> Vector3:
 	if kind == D.Src.LAKE:
 		return global_position + shore_dir * (game.TILE * 0.35) + Vector3(0, 0.05, 0)
-	return global_position + (kerb_offset + Vector3(0, 0.25, 0) if kind == D.Src.HYDRANT else Vector3(0, 0.05, 0))
+	return global_position + (kerb_offset + Vector3(0, 0.25, 0) if kind == D.Src.HYDRANT else pond_offset + Vector3(0, 0.05, 0))
 
 
 func _build_hydrant() -> void:
@@ -100,7 +101,27 @@ func _build_hydrant() -> void:
 		root.add_child(n)
 
 
+## A round pond, kept off the 1 m sidewalk strip its tile has along any road side:
+## it fills what is left of the tile (an oval when one side is sidewalk).
 func _build_pond() -> void:
+	var half: float = game.TILE * 0.5
+	var lo := Vector2(-half, -half)
+	var hi := Vector2(half, half)
+	var walk := D.SIDEWALK_W + 0.08
+	for k in game.grid.walk_sides(cell):
+		var d: Vector2i = game.grid.DIRS[k]
+		if d.x > 0: hi.x = half - walk
+		if d.x < 0: lo.x = -half + walk
+		if d.y > 0: hi.y = half - walk
+		if d.y < 0: lo.y = -half + walk
+	var mid := (lo + hi) * 0.5
+	var fit := Vector2((hi.x - lo.x) * 0.5 / 0.98, (hi.y - lo.y) * 0.5 / 0.98)  # rim outer radius 0.98
+	fit = fit.clamp(Vector2(0.3, 0.3), Vector2(1.0, 1.0))
+	pond_offset = Vector3(mid.x, 0, mid.y)
+	var pond := Node3D.new()
+	pond.position = pond_offset
+	pond.scale = Vector3(fit.x, 1.0, fit.y)
+	add_child(pond)
 	var water := MeshInstance3D.new()
 	var wm := CylinderMesh.new()
 	wm.top_radius = 0.85
@@ -117,7 +138,7 @@ func _build_pond() -> void:
 	m.emission = Color(0.05, 0.15, 0.3)
 	water.material_override = m
 	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(water)
+	pond.add_child(water)
 	var rim := MeshInstance3D.new()
 	var tm := TorusMesh.new()
 	tm.inner_radius = 0.82
@@ -127,7 +148,7 @@ func _build_pond() -> void:
 	rim.mesh = tm
 	rim.position.y = 0.04
 	rim.material_override = game.make_mat(Color(0.55, 0.55, 0.52))
-	add_child(rim)
+	pond.add_child(rim)
 
 
 static var _water_mat: StandardMaterial3D
