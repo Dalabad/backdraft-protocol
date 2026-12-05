@@ -20,6 +20,7 @@ var cars: Array = []
 var kerbs: Array = []    # [{road: Vector2i, side: Vector2i (toward the sidewalk), point: int}]
 var kerb_at := {}        # road tile -> its kerbs entry
 var garages: Array = []  # [{road: Vector2i, pts: [world points from the road into the garage]}]
+var no_stop := {}        # road tiles in front of the fire station / hospital lots: never stop there
 var entries: Array[Vector2i] = []  # map edge tiles where a lane comes in
 var exits := {}                    # map edge tiles where a lane goes out
 var rng := RandomNumberGenerator.new()
@@ -31,6 +32,13 @@ func setup(g: Node) -> void:
 	game = g
 	grid = g.grid
 	rng.seed = int(grid.rng.seed) ^ 0xca75
+	for i in grid.mat.size():  # the aprons: vehicles swing round and back in here
+		var c: Vector2i = grid.cell_of(i)
+		if not grid.is_street(c):
+			continue
+		for d in grid.DIRS:
+			if grid.lot_set.has(c + d):
+				no_stop[c] = true
 	var ped = g.pedestrians
 	var hydrants := {}
 	for wp in g.water_points:
@@ -41,7 +49,7 @@ func setup(g: Node) -> void:
 		var r: Vector2i = t + d
 		if grid.is_street(r) and grid.crossing(r) == 0 and not grid.water_at.has(r) \
 				and grid.lane_x[r.y] * grid.lane_y[r.x] == 0 and not kerb_at.has(r) \
-				and not g.lamp_roads.has(r) and not hydrants.has(t):  # no parking at a lamp or hydrant
+				and not g.lamp_roads.has(r) and not hydrants.has(t) and not no_stop.has(r):  # no parking at a lamp or hydrant
 			var k := {"road": r, "side": -d, "point": nid}
 			kerbs.append(k)
 			kerb_at[r] = k
@@ -156,7 +164,10 @@ func fire_near(c: Vector2i) -> bool:
 
 
 ## A fire service vehicle with its beacons on is close and on the move: pull over.
+## Never in front of the fire station or hospital, where it would block a bay.
 func emergency_near(car: Node3D) -> bool:
+	if no_stop.has(car.cell) or no_stop.has(car.stepping_to):
+		return false
 	for n in game.units + game.ambulances + game.transports:
 		if not is_instance_valid(n) or not n.alive or not n.drives() or n.path.is_empty():
 			continue

@@ -1329,6 +1329,20 @@ func _city_tests() -> void:
 		for i in 30:
 			yc.advance(0.1)
 		check("... and drives on once it has passed", yc.st == yc.St.DRIVING)
+	# In front of the fire station: drive on, never pull over and block a bay.
+	var apron: Vector2i = game.grid.bay_apron(0)
+	if yc != null and tr.no_stop.has(apron):
+		yc.st = yc.St.DRIVING
+		yc.cell = apron
+		yc.stepping_to = Vector2i(-1, -1)
+		eng2.cell = apron + Vector2i(0, 2)
+		eng2.path.assign([apron + Vector2i(0, 1)])
+		eng2.light_bar.active = true
+		check("no pulling over on the fire station apron", not tr.emergency_near(yc))
+		eng2.light_bar.active = false
+		eng2.cell = game.grid.station_bays[0]
+		eng2.path.clear()
+	check("the aprons are never a parking spot", tr.no_stop.has(apron) and not tr.kerb_at.has(apron))
 	check("units still squeeze past, cars don't", game.bay_vehicle(0).can_squeeze() and not tr.cars.is_empty()
 		and not tr.cars[0].can_squeeze())
 	var qc: Node3D = null
