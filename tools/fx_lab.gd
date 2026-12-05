@@ -1,8 +1,8 @@
 extends SceneTree
 ## FX lab: renders the fire effects for tuning. Lights a normal, an oil and an
 ## electrical building at three heats, a yard fire and a burning crash, then saves
-## screenshots to the folder given after "--": fx_day (overview), fx_close_0..4
-## (normal, oil, electrical, crash, yard), fx_night and fx_night_close.
+## screenshots to the folder given after "--": fx_day (overview), fx_close_0..5
+## (normal, oil, electrical, crash, yard, house), fx_night and fx_night_close.
 ##   Godot --path . -s res://tools/fx_lab.gd -- <out dir>
 const D = preload("res://scripts/core/game_data.gd")
 
@@ -11,6 +11,7 @@ var out := ""
 var n := 0
 var focus := Vector3.ZERO
 var spots: Array[Vector3] = []
+var house := Vector3.ZERO
 
 
 func _initialize() -> void:
@@ -46,6 +47,20 @@ func _light(tod: int) -> void:
 	g.fuel[g.idx(w.tiles[0])] = 50.0
 	spots = pts.duplicate()
 	spots.append(w.centre())
+	# A pitched-roof house burning with oil (fire on a sloped roof).
+	for b in g.building_names.size():
+		var tl: Array = g.building_tiles[b]
+		if tl.size() >= 2 and tl.size() <= 6 and Vector2(tl[0] - Vector2i(14, 12)).length() < 16:
+			var tops := {}
+			for t in tl:
+				tops[snappedf(game.tile_tops[g.idx(t)], 0.1)] = true
+			if tops.size() < 2:
+				continue  # flat roof
+			for t in tl:
+				g.ignite(t, D.Fire.OIL, 0.8, true, true, true)
+				g.fuel[g.idx(t)] = 50.0
+			house = game.cell_to_world(tl[0])
+			break
 	# A yard fire (ground variant) near the first building.
 	for r in range(1, 6):
 		var yard := Vector2i(-1, -1)
@@ -59,6 +74,7 @@ func _light(tod: int) -> void:
 			g.fuel[g.idx(yard)] = 50.0
 			spots.append(game.cell_to_world(yard))
 			break
+	spots.append(house)
 	focus = Vector3.ZERO
 	for p in pts:
 		focus += p
@@ -77,20 +93,20 @@ func _process(_d: float) -> bool:
 		_light(0)
 	if n == 60:
 		root.get_texture().get_image().save_png(out + "/fx_day.png")
-	# Close-ups: normal, oil, electrical, burning crash, yard fire.
-	for k in 5:
+	# Close-ups: normal, oil, electrical, burning crash, yard fire, pitched-roof house.
+	for k in 6:
 		if n == 62 + k * 40:
 			game.camera.size = 10.0
 			game.focus_camera(spots[mini(k, spots.size() - 1)])
 		if n == 62 + k * 40 + 36:
 			root.get_texture().get_image().save_png(out + "/fx_close_%d.png" % k)
-	if n == 270:
+	if n == 310:
 		_light(2)
-	if n == 330:
+	if n == 370:
 		root.get_texture().get_image().save_png(out + "/fx_night.png")
 		game.camera.size = 10.0
 		game.focus_camera(spots[1])
-	if n == 366:
+	if n == 406:
 		root.get_texture().get_image().save_png(out + "/fx_night_close.png")
 		quit()
 	return false

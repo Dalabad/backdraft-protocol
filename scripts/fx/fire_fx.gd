@@ -17,6 +17,12 @@ const SMOKE_SHADER = preload("res://shaders/smoke.gdshader")
 ## Particles outside the view are not simulated: a fire the camera pans to would
 ## start from nothing (no smoke column for seconds). A box this big keeps them going.
 const ALWAYS_SIMULATE := AABB(Vector3(-150, -10, -150), Vector3(300, 60, 300))
+## Neighbour order for set_links (grid offsets: +x, -x, +z, -z).
+const LINK_DIRS: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
+const HALF_TILE := 1.0
+## Flames are made for the largest area (a whole tile linked on all sides) and thinned
+## by amount_ratio, so the density stays the same however far the area stretches.
+const MAX_AREA := 3.0
 ## Gentle breeze: smoke leans this way (world, m/s^2 on the particles).
 const WIND := Vector3(0.35, 0.0, 0.15)
 
@@ -44,6 +50,9 @@ var embers: GPUParticles3D
 var smoke: GPUParticles3D
 var _flame_pm: ParticleProcessMaterial
 var _smoke_pm: ParticleProcessMaterial
+var _ember_pm: ParticleProcessMaterial
+var _area := 1.0      # flame area relative to an isolated fire
+var _links_key := ""
 
 
 func setup(v: String, t: int) -> void:
@@ -70,14 +79,49 @@ func set_heat(h: float) -> void:
 	if absf(h - heat) < 0.04:
 		return
 	heat = h
+	_apply()
+
+
+## Join up with burning neighbours on the same surface: the flames spread to the tile
+## edge on each linked side, so a row of burning tiles reads as one fire front.
+## linked[k] / dy[k]: neighbour LINK_DIRS[k] burns, and its surface height minus ours
+## (on a pitched roof the flames follow the slope towards it).
+func set_links(linked: Array[bool], dy: Array[float]) -> void:
+	var key := str(linked) + str(dy)
+	if key == _links_key:
+		return
+	_links_key = key
+	var sp: float = SHAPE[variant].spread
+	var xmax := HALF_TILE if linked[0] else sp
+	var xmin := -HALF_TILE if linked[1] else -sp
+	var zmax := HALF_TILE if linked[2] else sp
+	var zmin := -HALF_TILE if linked[3] else -sp
+	var ymin := 0.0
+	var ymax := 0.0
+	for k in 4:
+		if linked[k]:
+			ymin = minf(ymin, dy[k] * 0.5)  # the shared edge sits halfway between
+			ymax = maxf(ymax, dy[k] * 0.5)
+	var centre := Vector3((xmin + xmax) * 0.5, (ymin + ymax) * 0.5, (zmin + zmax) * 0.5)
+	var ext := Vector3((xmax - xmin) * 0.5, (ymax - ymin) * 0.5, (zmax - zmin) * 0.5)
+	_flame_pm.emission_shape_offset = centre
+	_flame_pm.emission_box_extents = ext + Vector3(0, 0.05, 0)
+	_ember_pm.emission_shape_offset = centre
+	_ember_pm.emission_box_extents = ext + Vector3(0, 0.3, 0)
+	_area = minf(ext.x * ext.z / (sp * sp), MAX_AREA)
+	_apply()
+
+
+func _apply() -> void:
+	var h := heat
 	var shape: Dictionary = SHAPE[variant]
 	var k := lerpf(0.55, 1.25, h)
-	flames.amount_ratio = lerpf(0.4, 1.0, h)
+	flames.amount_ratio = lerpf(0.4, 1.0, h) * _area / MAX_AREA
 	_flame_pm.scale_min = float(shape.size) * k * 0.8
 	_flame_pm.scale_max = float(shape.size) * k * 1.15
 	_flame_pm.initial_velocity_min = lerpf(0.6, 1.2, h)
 	_flame_pm.initial_velocity_max = lerpf(1.0, 2.0, h)
-	embers.amount_ratio = lerpf(0.2, 1.0, h)
+	embers.amount_ratio = lerpf(0.2, 1.0, h) * _area / MAX_AREA
 	if smoke:
 		smoke.amount_ratio = lerpf(0.35, 1.0, h)
 		_smoke_pm.scale_min = lerpf(1.0, 1.6, h)
@@ -99,7 +143,7 @@ func _flame_material(look: Dictionary) -> ShaderMaterial:
 func _flames(look: Dictionary, shape: Dictionary) -> GPUParticles3D:
 	var p := GPUParticles3D.new()
 	p.name = "Flames"
-	p.amount = int(shape.flames)
+	p.amount = int(shape.flames * MAX_AREA)
 	p.lifetime = 0.85
 	p.randomness = 0.4
 	p.local_coords = false
@@ -134,7 +178,7 @@ func _flames(look: Dictionary, shape: Dictionary) -> GPUParticles3D:
 func _embers(look: Dictionary, shape: Dictionary) -> GPUParticles3D:
 	var p := GPUParticles3D.new()
 	p.name = "Embers"
-	p.amount = int(shape.embers)
+	p.amount = int(shape.embers * MAX_AREA)
 	p.lifetime = 2.2
 	p.randomness = 0.6
 	p.local_coords = false
@@ -144,6 +188,7 @@ func _embers(look: Dictionary, shape: Dictionary) -> GPUParticles3D:
 	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
 	var sp: float = shape.spread
 	pm.emission_box_extents = Vector3(sp, 0.3, sp)
+	_ember_pm = pm
 	pm.direction = Vector3(0, 1, 0)
 	pm.spread = 25.0
 	pm.initial_velocity_min = 1.5

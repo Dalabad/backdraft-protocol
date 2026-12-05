@@ -2401,11 +2401,12 @@ func _refresh_tiles() -> void:
 		# The fire type is read from the effect itself, no labels:
 		#   normal = clean flames, oil = heavy black smoke, electrical = blue sparks.
 		var on_roof := grid.bld[i] >= 0 and not burnt
-		var variant := "roof" if on_roof else ("car" if grid.blocked_set.has(grid.cell_of(i)) else "ground")
+		var variant := _fire_variant(i)
 		_set_fire_fx(i, "%s|%d" % [variant, t], base_pos, heat)
+		_link_fire(i, variant, top)
 		_set_fire_light(i, heat, base_pos, t)
 		_refresh_side_fire(i, heat, top, on_roof)
-		f.visible = t == D.Fire.OIL
+		f.visible = t == D.Fire.OIL and not on_roof  # the burning pool: only on flat ground
 		f.position = base_pos + Vector3(0, 0.03, 0)
 		l.visible = false
 	if vegetation:
@@ -2535,6 +2536,37 @@ func _refresh_side_fire(i: int, heat: float, top: float, on_roof: bool) -> void:
 				key = "side|%d" % grid.ftype[i]
 				pos = cell_to_world(c) + Vector3(d.x, 0, d.y) * (TILE * 0.5 + 0.2) + Vector3(0, maxf(0.2, top * 0.35), 0)
 		_set_fx_slot(side_fx, side_fx_keys, i * 4 + k, key, pos, heat)
+
+
+## Which fire effect tile i burns with: "roof", "car" (a wreck) or "ground".
+func _fire_variant(i: int) -> String:
+	if grid.bld[i] >= 0 and grid.fuel[i] > 0.0:
+		return "roof"
+	return "car" if grid.blocked_set.has(grid.cell_of(i)) else "ground"
+
+
+## Let tile i's flames reach over to burning neighbours on the same surface (same
+## building roof, or both on the ground), so neighbouring fires join up.
+func _link_fire(i: int, variant: String, top: float) -> void:
+	var fx = fire_fx[i]
+	if fx == null or variant == "car":
+		return
+	var c := grid.cell_of(i)
+	var linked: Array[bool] = []
+	var dy: Array[float] = []
+	for d in FireFxScript.LINK_DIRS:
+		var n: Vector2i = c + d
+		var ok := false
+		var h := 0.0
+		if grid.in_bounds(n):
+			var j := grid.idx(n)
+			ok = grid.intensity[j] > 0.0 and _fire_variant(j) == variant \
+				and (variant != "roof" or grid.bld[j] == grid.bld[i])
+			if ok:
+				h = _tile_top(j) - top
+		linked.append(ok)
+		dy.append(h)
+	fx.set_links(linked, dy)
 
 
 ## The fire effect on tile i (fire_fx.gd): made when the tile lights or changes
