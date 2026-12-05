@@ -7,7 +7,7 @@ set -e
 GODOT="${GODOT:-/mnt/e/Godot/Godot_v4.7.2-stable_mono_win64_console.exe}"
 cd "$(dirname "$0")"
 PROJ="$(wslpath -w "$PWD" 2>/dev/null || pwd)"
-SUITES="grid,station,mission,balance"
+SUITES="grid,station,city,mission,balance"
 for a in "$@"; do
   if [ "$a" = "--import" ]; then "$GODOT" --headless --editor --quit --path "$PROJ" >/dev/null 2>&1 || true
   else SUITES="$a"; fi

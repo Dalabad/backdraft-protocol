@@ -11,6 +11,7 @@ const VictimScript = preload("res://scripts/units/victim.gd")
 const HudScript = preload("res://scripts/ui/hud.gd")
 const SprayFxScript = preload("res://scripts/fx/spray_fx.gd")
 const VegetationScript = preload("res://scripts/world/vegetation.gd")
+const PedestriansScript = preload("res://scripts/world/pedestrians.gd")
 const WaterPointScript = preload("res://scripts/world/water_point.gd")
 const HoseLineScript = preload("res://scripts/fx/hose_line.gd")
 const BuildingKit = preload("res://scripts/world/building_kit.gd")
@@ -22,7 +23,7 @@ const OutskirtsScript = preload("res://scripts/world/outskirts.gd")
 const FireStationScript = preload("res://scripts/world/fire_station.gd")
 const AttackCrewScript = preload("res://scripts/units/attack_crew.gd")
 
-const TILE := 2.0
+const TILE := D.TILE_M
 const SIM_TICK := 0.5
 const SLOW_SCALE := 0.3
 const FAST_SCALE := 4.0
@@ -122,6 +123,7 @@ var ground_mats: Array = []    # ShaderMaterial per Mat (road, yard, lot)
 var building_mat: ShaderMaterial
 var puddle_mat: StandardMaterial3D
 var vegetation: Node3D
+var pedestrians: Node3D  # people out walking (pedestrians.gd)
 var doors := {}  # building id -> [tile, face]
 var hover_mesh: MeshInstance3D
 var range_mesh: MeshInstance3D
@@ -261,6 +263,42 @@ var time_of_day := 0
 func light_time() -> float:
 	var tod: Dictionary = D.TIME_OF_DAY[time_of_day]
 	return float(tod.t) + (0.0 if tod.fixed else mission_time)
+
+
+## Hour of the day (0..24, fractional) right now: follows the light (D.CLOCK_KEYS).
+func clock_hour() -> float:
+	var tod: Dictionary = D.TIME_OF_DAY[time_of_day]
+	var hr := hour_at_light(light_time())
+	if tod.fixed:
+		hr += mission_time * D.CLOCK_RATE_FIXED
+	return fposmod(hr, 24.0)
+
+
+## Clock hour (unwrapped) for daylight time t.
+static func hour_at_light(t: float) -> float:
+	var keys: Array = D.CLOCK_KEYS
+	if t <= float(keys[0][0]):
+		return float(keys[0][1])
+	for i in keys.size() - 1:
+		var a: Array = keys[i]
+		var b: Array = keys[i + 1]
+		if t <= float(b[0]):
+			return lerpf(float(a[1]), float(b[1]), (t - float(a[0])) / (float(b[0]) - float(a[0])))
+	var last: Array = keys[keys.size() - 1]
+	return float(last[1]) + (t - float(last[0])) * D.CLOCK_RATE_LATE
+
+
+## "21:35"
+func clock_text() -> String:
+	var m := int(clock_hour() * 60.0) % (24 * 60)
+	return "%02d:%02d" % [m / 60, m % 60]
+
+
+## A 24-value hourly curve (D.TRAFFIC_CURVE, D.PEDESTRIAN_CURVE) at the current hour, interpolated.
+func busy(curve: Array) -> float:
+	var hr := clock_hour()
+	var a := int(floor(hr)) % 24
+	return lerpf(float(curve[a]), float(curve[(a + 1) % 24]), hr - floor(hr))
 
 
 func set_time_of_day(k: int) -> void:
@@ -1488,6 +1526,8 @@ func step(dt: float) -> void:
 	for n in crews + units + victims + ambulances + transports:
 		if is_instance_valid(n) and not n.is_queued_for_deletion():
 			n.advance(dt)
+	if pedestrians:
+		pedestrians.advance(dt)
 
 
 func _process(delta: float) -> void:
@@ -1531,6 +1571,8 @@ func _tick_mission(delta: float) -> void:
 			if is_instance_valid(v):
 				v.on_sim_tick()
 		_update_power()
+		if pedestrians:
+			pedestrians.on_sim_tick()
 		for u in units.duplicate():
 			if is_instance_valid(u):
 				u.on_sim_tick()
@@ -1711,6 +1753,7 @@ func _build_world() -> void:
 			blk.material_override = building_mat
 			blk.set_instance_shader_parameter("base_color", building_mats[b])
 			blk.position = pos
+			_behind_sidewalk(blk, c)
 			world.add_child(blk)
 		block_meshes.append(blk)
 		var f := MeshInstance3D.new()
@@ -1767,6 +1810,9 @@ func _build_world() -> void:
 	vegetation = VegetationScript.new()
 	world.add_child(vegetation)
 	vegetation.setup(self, avoid)
+	pedestrians = PedestriansScript.new()
+	world.add_child(pedestrians)
+	pedestrians.setup(self)
 	if not manual_step:  # scenery only: tests skip it
 		var outskirts := OutskirtsScript.new()
 		world.add_child(outskirts)
@@ -1869,7 +1915,8 @@ func _build_street_lamps() -> void:
 		bulb.emission = Color(1.0, 0.85, 0.55)
 		var lamp := UnitKit.make("street_lamp", bulb)
 		# Stand at the kerb edge; the arm (-Z) points back over the road.
-		lamp.position = cell_to_world(c) + Vector3(kerb.x, 0, kerb.y) * (TILE * 0.42)
+		# On the sidewalk, just behind the kerb.
+		lamp.position = cell_to_world(c) + Vector3(kerb.x, 0, kerb.y) * (TILE * 0.5 + 0.18)
 		lamp.rotation.y = atan2(float(kerb.x), float(kerb.y))
 		world.add_child(lamp)
 		daylight.add_night_material(bulb, 4.0)
@@ -2196,10 +2243,34 @@ func _refresh_tiles() -> void:
 		l.text = txt
 
 
+## A building tile that fronts a road gives up the outer metre to the sidewalk:
+## squeeze its mesh back from those edges (the back edge stays put).
+func _behind_sidewalk(blk: Node3D, c: Vector2i) -> void:
+	var sc := Vector3.ONE
+	var off := Vector3.ZERO
+	var k := D.SIDEWALK_W / TILE  # share of the tile given up per side
+	for i in grid.walk_sides(c):
+		var d: Vector2i = FireGrid.DIRS[i]
+		if d.x != 0:
+			sc.x -= k
+			off.x -= d.x * D.SIDEWALK_W * 0.5
+		else:
+			sc.z -= k
+			off.z -= d.y * D.SIDEWALK_W * 0.5
+	blk.scale = sc
+	blk.position += off
+
+
 ## Road markings for tile c (drawn by ground.gdshader): a dashed centre line
 ## between the two lanes, solid edge lines along the kerb, and zebra crossings
 ## on the road tiles that lead into a junction. Junctions stay plain.
 func _paint_road(g: MeshInstance3D, c: Vector2i) -> void:
+	var sides := grid.walk_sides(c)
+	if not sides.is_empty():
+		var we := Vector4.ZERO
+		for k in sides:
+			we[k] = 1.0
+		g.set_instance_shader_parameter("walk_edges", we)
 	if grid.mat[grid.idx(c)] != D.Mat.ROAD or grid.lot_set.has(c):
 		return
 	var dirs := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
@@ -2207,17 +2278,7 @@ func _paint_road(g: MeshInstance3D, c: Vector2i) -> void:
 	var lx: int = grid.lane_x[c.y]
 	var ly: int = grid.lane_y[c.x]
 	var junction := lx != 0 and ly != 0
-	var zebra := 0.0
-	if lx != 0 and not junction:
-		for d in [Vector2i(1, 0), Vector2i(-1, 0)]:
-			var n: Vector2i = c + d
-			if grid.in_bounds(n) and grid.lane_y[n.x] != 0:
-				zebra = 1.0
-	elif ly != 0 and not junction:
-		for d in [Vector2i(0, 1), Vector2i(0, -1)]:
-			var n: Vector2i = c + d
-			if grid.in_bounds(n) and grid.lane_x[n.y] != 0:
-				zebra = 2.0
+	var zebra := float(grid.crossing(c))
 	if zebra == 0.0 and not junction:
 		if lx != 0:
 			edges[2 if lx < 0 else 3] = 1.0  # westbound (upper) row: centre line on its south edge
@@ -2243,6 +2304,7 @@ func _make_world_materials() -> void:
 		m.set_shader_parameter("kind", [0, 1, 2][k])
 		m.set_shader_parameter("noise_texture", noise)
 		m.set_shader_parameter("tile_size", TILE)
+		m.set_shader_parameter("sidewalk_w", D.SIDEWALK_W)
 		ground_mats.append(m)
 	building_mat = ShaderMaterial.new()
 	building_mat.shader = load("res://shaders/building.gdshader")

@@ -43,7 +43,7 @@ func _process(_delta: float) -> bool:
 
 
 func _run_all() -> void:
-	var suites: PackedStringArray = ["grid", "station", "mission", "balance"]
+	var suites: PackedStringArray = ["grid", "station", "city", "mission", "balance"]
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--suite="):
 			suites = a.trim_prefix("--suite=").split(",")
@@ -54,6 +54,8 @@ func _run_all() -> void:
 		_suite("grid rules", _grid_tests)
 	if "station" in suites:
 		_suite("fire station", _station_tests)
+	if "city" in suites:
+		_suite("city life", _city_tests)
 	if "mission" in suites:
 		_suite("mission", _mission_tests)
 	if "balance" in suites:
@@ -1069,6 +1071,86 @@ func _facing(u: Node3D) -> Vector3:
 	var f := -u.global_basis.z
 	f.y = 0.0
 	return f.normalized()
+
+
+## Clock, sidewalks and people out walking.
+func _city_tests() -> void:
+	var M = game.get_script()
+	check("clock: Day light is 13:00", is_equal_approx(M.hour_at_light(0.0), 13.0))
+	check("clock: sunset light is 20:30", is_equal_approx(M.hour_at_light(205.0), 20.5))
+	check("clock: full dark is past midnight", fposmod(M.hour_at_light(300.0), 24.0) < 2.0)
+	check("clock runs on after the last key", M.hour_at_light(360.0) > M.hour_at_light(300.0))
+	game.time_of_day = 0
+	_quiet_start()
+	var g: FireGrid = game.grid
+	check("clock text reads 13:00 at the start of a day shift", game.clock_text() == "13:00", game.clock_text())
+	# Sidewalks run along the roads on the block side only.
+	var sides := g.walk_sides(Vector2i(2, 2))
+	check("block corner tile has sidewalks on both road sides", sides.size() == 2, str(sides))
+	check("roads, lots and inner yards have no sidewalk", g.walk_sides(Vector2i(0, 0)).is_empty()
+		and g.walk_sides(g.station_bays[0]).is_empty() and g.walk_sides(Vector2i(4, 4)).is_empty())
+	var house_tile := Vector2i(26, 2)  # house tile fronting the road to its north
+	var blk: Node3D = game.block_meshes[g.idx(house_tile)]
+	check("houses on the road step back behind the sidewalk", blk != null and blk.scale.z < 1.0
+		and blk.position.z > game.cell_to_world(house_tile).z, "scale %s" % blk.scale)
+	var ped = game.pedestrians
+	check("sidewalk graph built", ped.node_cell.size() > 500 and ped.homes.size() > 100 and ped.crossings.size() > 50,
+		"%d points, %d homes, %d crossings" % [ped.node_cell.size(), ped.homes.size(), ped.crossings.size()])
+	# People out walking, on sidewalks and zebras only.
+	var off_walk := [0]
+	var crossed := [false]
+	run_until(func():
+		for w in ped.walkers:
+			var c: Vector2i = w.cell()
+			if g.is_street(c) and w.crossing.is_empty() and not w.leaving and w.k > 0:
+				var a: Vector3 = ped.astar.get_point_position(w.ids[w.k - 1])
+				var b: Vector3 = ped.astar.get_point_position(w.ids[mini(w.k, w.ids.size() - 1)])
+				if game.world_to_cell(a) == c or game.world_to_cell(b) == c:
+					continue
+				off_walk[0] += 1
+			if not w.crossing.is_empty():
+				crossed[0] = true
+		return false, 40.0)
+	var day_count: int = ped.walkers.size()
+	check("afternoon: plenty of people out (%d)" % day_count, day_count >= int(D.MAX_PEDESTRIANS * 0.4))
+	check("walkers keep to the sidewalks (road only on zebras)", off_walk[0] == 0, "%d off" % off_walk[0])
+	check("walkers cross on the zebras", crossed[0])
+	# A vehicle on the zebra: nobody steps out.
+	var key: Vector2i = ped.crossings.keys()[0]
+	var tiles: Array = ped.crossings[key]
+	check("zebra clear with no traffic", ped.crossing_clear(tiles))
+	var e: Node3D = game.bay_vehicle(0)
+	var keep: Vector2i = e.cell
+	e.cell = tiles[0]
+	check("walkers wait while a vehicle is on the zebra", not ped.crossing_clear(tiles))
+	e.cell = keep
+	# Fire: the sidewalk next to it closes, people hurry away and no one walks into it.
+	var fb: int = g.bld[g.idx(house_tile)]
+	for t in g.building_tiles[fb]:
+		g.ignite(t, D.Fire.NORMAL, 0.9, false, true, true)
+	game.step(0.6)
+	var near_fire := 0
+	for nid in ped.ids_at.get(house_tile, []):
+		if ped.disabled.has(nid):
+			near_fire += 1
+	check("sidewalk in front of a burning house is closed", near_fire > 0)
+	var into := [0]
+	run_until(func():
+		for w in ped.walkers:
+			if not w.leaving and g.intensity[g.idx(w.cell())] > 0.0:
+				into[0] += 1
+		return false, 10.0)
+	check("nobody walks into the fire", into[0] == 0, "%d" % into[0])
+	for i in g.intensity.size():
+		g.intensity[i] = 0.0
+	# Night: the streets empty out.
+	game.time_of_day = 2
+	_quiet_start()
+	check("night clock is in the small hours", game.clock_hour() < 4.0, game.clock_text())
+	run_until(func(): return false, 30.0)
+	var night_count: int = game.pedestrians.walkers.size()
+	check("night: hardly anyone out (%d vs %d by day)" % [night_count, day_count], night_count <= 3 and night_count < day_count)
+	game.time_of_day = 0
 
 
 func _quiet_start(seed_value := 5) -> void:

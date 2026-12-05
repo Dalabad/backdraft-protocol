@@ -362,6 +362,48 @@ func open_bay(k: int) -> void:
 		closed_set.erase(c)
 
 
+# ---------------------------------------------------------------- sidewalks
+
+## Road tile (lots excluded: the station and hospital aprons count as their own).
+func is_street(c: Vector2i) -> bool:
+	return in_bounds(c) and mat[idx(c)] == D.Mat.ROAD and not lot_set.has(c)
+
+
+## Sidewalk sides of tile c: DIRS indices of the roads it fronts. Every yard or
+## building tile next to a road gets a 1 m paved strip along that edge (lots don't:
+## their aprons are driveways). Lakes don't either.
+func walk_sides(c: Vector2i) -> Array[int]:
+	var out: Array[int] = []
+	if not in_bounds(c) or is_street(c) or mat[idx(c)] == D.Mat.ROAD or lot_set.has(c) or lake_set.has(c):
+		return out
+	for k in DIRS.size():
+		if is_street(c + DIRS[k]):
+			out.append(k)
+	return out
+
+
+## Zebra crossing on road tile c: 1 on a road running along X, 2 along Z, 0 none.
+## Crossings sit on the road tiles that lead into a junction.
+func crossing(c: Vector2i) -> int:
+	if not is_street(c):
+		return 0
+	var lx: int = lane_x[c.y]
+	var ly: int = lane_y[c.x]
+	if lx != 0 and ly != 0:
+		return 0  # the junction itself
+	if lx != 0:
+		for d in [Vector2i(1, 0), Vector2i(-1, 0)]:
+			var n: Vector2i = c + d
+			if in_bounds(n) and lane_y[n.x] != 0:
+				return 1
+	elif ly != 0:
+		for d in [Vector2i(0, 1), Vector2i(0, -1)]:
+			var n: Vector2i = c + d
+			if in_bounds(n) and lane_x[n.y] != 0:
+				return 2
+	return 0
+
+
 func idx(c: Vector2i) -> int:
 	return c.y * w + c.x
 

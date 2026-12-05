@@ -97,7 +97,7 @@ func setup(g: Node, avoid: Dictionary) -> void:
 		tuft_index[c] = k
 		var base: Vector3 = g.cell_to_world(c)
 		for n in TUFTS_PER_TILE:
-			var pos := base + Vector3(rng.randf_range(-0.95, 0.95), 0.0, rng.randf_range(-0.95, 0.95))
+			var pos := off_walk(grid, c, base, base + Vector3(rng.randf_range(-0.95, 0.95), 0.0, rng.randf_range(-0.95, 0.95)), 0.05)
 			var s := rng.randf_range(0.6, 1.2)
 			var basis := Basis.from_euler(Vector3(rng.randf_range(-0.15, 0.15), rng.randf() * TAU, rng.randf_range(-0.15, 0.15)))
 			var xf := Transform3D(basis.scaled(Vector3(s, s * rng.randf_range(0.8, 1.2), s)), pos)
@@ -105,10 +105,34 @@ func setup(g: Node, avoid: Dictionary) -> void:
 			tuft_mm.set_instance_transform(k, xf)
 			tuft_mm.set_instance_color(k, Color(0.25, 0.48, 0.17).lerp(Color(0.45, 0.6, 0.2), rng.randf()))
 			k += 1
+	# Trees, bushes and rocks stay off the sidewalk strips.
+	for ch in get_children():
+		if ch is Node3D:
+			var cc: Vector2i = g.world_to_cell(ch.position)
+			if grid.in_bounds(cc):
+				ch.position = off_walk(grid, cc, g.cell_to_world(cc), ch.position, 0.3)
 	var mmi := MultiMeshInstance3D.new()
 	mmi.multimesh = tuft_mm
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mmi)
+
+
+## Point `pos` on tile c (centre `base`) moved into the part of the tile behind its
+## sidewalks, keeping `margin` metres clear of them.
+static func off_walk(grid, c: Vector2i, base: Vector3, pos: Vector3, margin: float) -> Vector3:
+	var sides: Array[int] = grid.walk_sides(c)
+	if sides.is_empty():
+		return pos
+	var half: float = D.TILE_M * 0.5
+	var lim: float = half - D.SIDEWALK_W - margin  # furthest out from the centre towards the road
+	var rel := pos - base
+	for k in sides:
+		var d: Vector2i = grid.DIRS[k]
+		var dv := Vector3(d.x, 0, d.y)
+		var u := rel.dot(dv)  # -half .. half
+		var u2 := -half + (u + half) * (lim + half) / (2.0 * half)
+		rel += dv * (u2 - u)
+	return base + rel
 
 
 ## Sync with the fire grid: burnt yard tiles get dead trees, charred bushes and stubble.

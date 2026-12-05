@@ -138,6 +138,30 @@ const TIME_OF_DAY := [
 	{"name": "Day to night", "t": 0.0, "fixed": false},
 ]
 
+## 24 h clock. Daylight time (daylight.gd KEYS) -> hour of day, piecewise linear:
+## the "Day" light is early afternoon, sunset about 20:30, full dark from 22:00.
+## Past the last key the clock runs on at CLOCK_RATE_LATE hours per second.
+const CLOCK_KEYS := [[0.0, 13.0], [120.0, 17.5], [205.0, 20.5], [260.0, 22.0], [300.0, 25.5]]
+const CLOCK_RATE_LATE := 1.0 / 60.0
+## With a fixed light the clock still creeps on (1 game minute per 10 s).
+const CLOCK_RATE_FIXED := 1.0 / 600.0
+## How busy the streets are by hour (0..1): rush hours 7-9 and 16-19, empty 1-5.
+const TRAFFIC_CURVE := [0.15, 0.08, 0.05, 0.04, 0.05, 0.12, 0.35, 0.8, 1.0, 0.75, 0.55, 0.55,
+	0.65, 0.6, 0.55, 0.65, 0.85, 1.0, 0.9, 0.65, 0.45, 0.35, 0.28, 0.2]
+const PEDESTRIAN_CURVE := [0.08, 0.04, 0.02, 0.02, 0.03, 0.08, 0.25, 0.6, 0.8, 0.6, 0.6, 0.7,
+	0.9, 0.85, 0.7, 0.75, 0.85, 1.0, 0.9, 0.7, 0.5, 0.35, 0.22, 0.14]
+
+const TILE_M := 2.0  # tile size in metres (main.TILE)
+## Sidewalks: a 1 m paved strip along every road, on the block side.
+const SIDEWALK_W := 1.0
+## Pedestrians: at most this many at the busiest hour; walking speed (tiles per second).
+const MAX_PEDESTRIANS := 40
+const PED_SPEED := 0.65
+const PED_RUN_SPEED := 1.6
+## They avoid tiles this close to fire (Chebyshev tiles) and hurry away from it.
+const PED_FIRE_AVOID := 1
+const PED_FIRE_FLEE := 3
+
 const DIFFICULTY := [
 	# max_sites: buildings allowed to burn at once (new alarms wait until one is out).
 	# max_tiles: hard cap on burning tiles; spread stalls at the cap.

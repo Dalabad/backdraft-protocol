@@ -384,8 +384,8 @@ func refresh() -> void:
 	var speed := "PAUSED" if game.paused else ("SLOW-MO" if game.manual_slow else ("FAST x4" if game.fast_forward else "1x"))
 	var t := int(game.mission_time)
 	var alarms := ("ENDLESS: alarm %d" % game.alarms_run) if game.endless else ("Alarms left %d" % game.schedule.size())
-	top_label.text = "$%d   |   %02d:%02d   |   Saved %d   |   Lost %d/%d   |   Buildings lost %d/%d   |   Fires %d   |   %s%s   |   %s   |   F1 help" % [
-		int(game.money), t / 60, t % 60, game.victims_saved, game.victims_lost, cfg.max_victims_lost,
+	top_label.text = "$%d   |   %s  (%02d:%02d)   |   Saved %d   |   Lost %d/%d   |   Buildings lost %d/%d   |   Fires %d   |   %s%s   |   %s   |   F1 help" % [
+		int(game.money), game.clock_text(), t / 60, t % 60, game.victims_saved, game.victims_lost, cfg.max_victims_lost,
 		game.buildings_lost, cfg.max_buildings_lost, game.grid.burning_count(), alarms, " (holding: clear a fire)" if game.alarm_waiting else "", speed]
 	_refresh_bays()
 	ff_button.modulate = Color(0.5, 1.0, 0.6) if game.fast_forward else Color(1, 1, 1)

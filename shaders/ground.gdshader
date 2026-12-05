@@ -6,6 +6,8 @@
 //   road_edges  road markings per tile edge (x=+X/east, y=-X/west, z=+Z/south, w=-Z/north):
 //               0 none, 1 dashed centre line (between the two lanes), 2 solid edge line (kerb)
 //   zebra       0 none, 1 crossing on a road running along X, 2 along Z
+//   walk_edges  1 on each edge (same order as road_edges) where a 1 m sidewalk runs
+//               along the road this yard / building tile fronts
 shader_type spatial;
 
 // 0 = road, 1 = grass yard, 2 = building lot
@@ -25,6 +27,11 @@ instance uniform float char_amount = 0.0;
 instance uniform float heat = 0.0;
 instance uniform vec4 road_edges = vec4(0.0);
 instance uniform float zebra = 0.0;
+instance uniform vec4 walk_edges = vec4(0.0);
+uniform float sidewalk_w = 1.0;
+uniform vec3 pave_a : source_color = vec3(0.6, 0.59, 0.56);
+uniform vec3 pave_b : source_color = vec3(0.7, 0.69, 0.66);
+uniform vec3 kerb : source_color = vec3(0.8, 0.79, 0.76);
 uniform float tile_size = 2.0;
 uniform vec3 paint : source_color = vec3(0.86, 0.86, 0.82);
 
@@ -51,6 +58,17 @@ float edge_mark(float mark, float d, float along) {
 
 float n(vec2 p) {
 	return texture(noise_texture, p).r;
+}
+
+// Distance (metres) from the nearest road edge that carries a sidewalk; large if none.
+float walk_dist(vec2 l) {
+	float d = 1e3;
+	float half_t = tile_size * 0.5;
+	if (walk_edges.x > 0.5) d = min(d, half_t - l.x);
+	if (walk_edges.y > 0.5) d = min(d, half_t + l.x);
+	if (walk_edges.z > 0.5) d = min(d, half_t - l.y);
+	if (walk_edges.w > 0.5) d = min(d, half_t + l.y);
+	return d;
 }
 
 void fragment() {
@@ -96,6 +114,22 @@ void fragment() {
 		vec2 g = abs(fract(p) - 0.5);
 		float seam = smoothstep(0.48, 0.5, max(g.x, g.y));
 		col = mix(lot_a, lot_b, blot) * (1.0 - seam * 0.25);
+	}
+	// Sidewalk: square paving slabs, a pale kerb stone at the road and a soft edge to the yard.
+	if (kind != 0 && dot(walk_edges, vec4(1.0)) > 0.5) {
+		float wd = walk_dist(p - tile_centre);
+		if (wd < sidewalk_w) {
+			vec2 slab = abs(fract(p * 1.0) - 0.5);
+			float joint = smoothstep(0.46, 0.5, max(slab.x, slab.y));
+			vec3 pc = mix(pave_a, pave_b, n(floor(p) * 0.37 + 0.5));
+			pc *= 0.95 + 0.08 * n(p * 1.3);
+			pc *= 1.0 - joint * 0.22;
+			pc = mix(pc, kerb, smoothstep(0.16, 0.12, wd));          // kerb stone
+			pc *= 1.0 - smoothstep(0.03, 0.0, wd) * 0.45;             // kerb face shadow
+			pc *= 1.0 - smoothstep(sidewalk_w - 0.06, sidewalk_w, wd) * 0.3;  // inner edging
+			col = pc;
+			rough = 0.85;
+		}
 	}
 	// Scorch: patchy ash that spreads with char_amount.
 	float scorch_noise = n(p * 0.5 + 3.1);
