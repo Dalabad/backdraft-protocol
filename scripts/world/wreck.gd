@@ -85,6 +85,7 @@ func setup(g: Node, at: Array[Vector2i], trapped: int, leaking: bool) -> void:
 	label.font_size = 44
 	label.outline_size = 12
 	label.modulate = D.ACCIDENT_COLOR
+	label.render_priority = 10  # stays readable over the smoke
 	label.top_level = true
 	add_child(label)
 	label.global_position = centre() + Vector3(0, 2.6, 0)

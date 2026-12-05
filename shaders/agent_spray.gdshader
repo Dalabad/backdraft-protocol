@@ -1,5 +1,4 @@
-// Extinguishing-agent particles (water / foam / CO2) in the style of the
-// Vefects fire: scrolling noise, erosion over the particle's lifetime,
+// Extinguishing-agent particles (water / foam / CO2): scrolling noise, erosion over the particle's lifetime,
 // unshaded emissive look and soft depth fade where it meets surfaces.
 // Use on a QuadMesh drawn by GPUParticles3D with a ParticleProcessMaterial.
 shader_type spatial;

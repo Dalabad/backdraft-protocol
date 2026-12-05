@@ -386,7 +386,7 @@ func _mission_tests() -> void:
 	check("initial outbreak burning", game.grid.burning_count() >= 1)
 	check("initial victims spawned", game.victims.size() >= 2, "%d victims" % game.victims.size())
 
-	# Fire-type cues come from the effect itself (needs the real VFX scenes).
+	# Fire-type cues come from the effect itself (fire_fx.gd).
 	game.fx_enabled = true
 	var cues := {}
 	for hz in [D.Fire.OIL, D.Fire.ELECTRIC, D.Fire.NORMAL]:
@@ -395,7 +395,15 @@ func _mission_tests() -> void:
 		game.grid.ignite(tc, -1, 0.9, false, false, true)
 		game._refresh_tiles()
 		cues[hz] = game.fire_fx[game.grid.idx(tc)]
-	check("Vefects fire scene loads", cues[D.Fire.NORMAL] != null and (cues[D.Fire.NORMAL] as Node).find_children("*", "GPUParticles3D").size() > 0)
+	check("fire effect: flames, embers and smoke particles", cues[D.Fire.NORMAL] != null
+		and (cues[D.Fire.NORMAL] as Node).find_children("*", "GPUParticles3D", true, false).size() >= 3)
+	var fx_n: Node3D = cues[D.Fire.NORMAL]
+	if fx_n != null:
+		fx_n.set_heat(0.1)
+		var small: float = fx_n.flames.amount_ratio
+		fx_n.set_heat(1.0)
+		check("fire effect grows with the heat", fx_n.flames.amount_ratio > small and fx_n.heat == 1.0)
+	check("no imported effects: nothing refers to the old Vefects pack", _no_vefects())
 	check("oil fire = black smoke column", cues[D.Fire.OIL] != null and cues[D.Fire.OIL].get_node_or_null("BlackSmoke") != null)
 	check("electrical fire = sparks", cues[D.Fire.ELECTRIC] != null and cues[D.Fire.ELECTRIC].get_node_or_null("ElectricSparks") != null)
 	check("normal fire = plain flames", cues[D.Fire.NORMAL] != null and cues[D.Fire.NORMAL].get_node_or_null("BlackSmoke") == null \
@@ -1539,6 +1547,26 @@ func _accident_tests() -> void:
 	game._accident(1, false)
 	game.step(1.0)
 	check("no victory while a crash is open", game.is_playing())
+
+
+## True if no script or shader of the game mentions the old Vefects asset pack.
+func _no_vefects() -> bool:
+	for dir in ["res://scripts", "res://shaders"]:
+		for f in _files_in(dir):
+			if FileAccess.get_file_as_string(f).contains("Vefects"):
+				print("  Vefects mentioned in ", f)
+				return false
+	return not FileAccess.get_file_as_string("res://project.godot").contains("Vefects")
+
+
+func _files_in(dir: String) -> Array[String]:
+	var out: Array[String] = []
+	for f in DirAccess.get_files_at(dir):
+		if f.ends_with(".gd") or f.ends_with(".gdshader") or f.ends_with(".gdshaderinc"):
+			out.append(dir + "/" + f)
+	for d in DirAccess.get_directories_at(dir):
+		out.append_array(_files_in(dir + "/" + d))
+	return out
 
 
 func _quiet_start(seed_value := 5) -> void:

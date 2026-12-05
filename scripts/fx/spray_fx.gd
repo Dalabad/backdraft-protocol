@@ -6,7 +6,7 @@ extends Node3D
 
 const D = preload("res://scripts/core/game_data.gd")
 const SHADER = preload("res://shaders/agent_spray.gdshader")
-const NOISE = preload("res://Vefects/Free Fire VFX/Textures/T_VFX_Noise_03.tga")
+const NoiseTex = preload("res://scripts/fx/noise_tex.gd")
 
 const GRAVITY := 9.8
 const LAUNCH_ANGLE := 0.5236  # 30 degrees
@@ -52,7 +52,7 @@ func setup(a: int) -> void:
 	var st: Dictionary = STYLE[a]
 	var mat := ShaderMaterial.new()
 	mat.shader = SHADER
-	mat.set_shader_parameter("noise_texture", NOISE)
+	mat.set_shader_parameter("noise_texture", NoiseTex.get_tex(3, 6.0))
 	mat.set_shader_parameter("color_core", st.core)
 	mat.set_shader_parameter("color_edge", st.edge)
 	mat.set_shader_parameter("emission_intensity", st.emission)

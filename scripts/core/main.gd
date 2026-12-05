@@ -23,6 +23,9 @@ const DaylightScript = preload("res://scripts/world/daylight.gd")
 const OutskirtsScript = preload("res://scripts/world/outskirts.gd")
 const FireStationScript = preload("res://scripts/world/fire_station.gd")
 const AttackCrewScript = preload("res://scripts/units/attack_crew.gd")
+const FireFxScript = preload("res://scripts/fx/fire_fx.gd")
+const FireSoundScript = preload("res://scripts/fx/fire_sound.gd")
+const NoiseTex = preload("res://scripts/fx/noise_tex.gd")
 const WreckScript = preload("res://scripts/world/wreck.gd")
 
 const TILE := D.TILE_M
@@ -108,11 +111,11 @@ var block_intact: Array = []  # intact kit mesh per building tile (swapped for r
 var block_rubble := PackedByteArray()  # 1 once a building tile has collapsed to rubble
 var fire_meshes: Array = []   # flat ring under each tile, coloured once the type is known
 var fire_lights: Array = []   # OmniLight3D per tile: flickering glow while it burns
-var fire_fx: Array = []       # Vefects particle scene instance per burning tile (or null)
+var fire_fx: Array = []       # fire_fx.gd effect per burning tile (or null)
 var fire_fx_keys: Array[String] = []
 var side_fx: Array = []       # flames on exterior walls: 4 slots per tile (one per DIRS face)
 var side_fx_keys: Array[String] = []
-var _fx_scenes := {}
+var fire_sound: AudioStreamPlayer  # fire_sound.gd: the roar and crackle of the fires in view
 var fire_labels: Array = []
 var building_labels: Array = []
 var building_heights: Array[float] = []  # highest point of each building (labels)
@@ -148,6 +151,8 @@ func _ready() -> void:
 	hud.setup(self)
 	if not manual_step:
 		hud.show_menu()
+		fire_sound = FireSoundScript.new()
+		add_child(fire_sound)
 	_last_real_ms = Time.get_ticks_msec()
 
 
@@ -1713,6 +1718,8 @@ func _process(delta: float) -> void:
 		_tick_station(delta)
 	_update_hover()
 	_flicker_sparks()
+	if fire_sound and grid:
+		fire_sound.set_level(_fire_loudness() if state == State.PLAYING else 0.0)
 	if visuals_dirty and grid:
 		_refresh_tiles()
 		visuals_dirty = false
@@ -2382,6 +2389,8 @@ func _refresh_tiles() -> void:
 		if heat <= 0.0:
 			f.visible = false
 			l.visible = false
+			if fire_fx_keys[i] != "" and fx_enabled and grid.fuel[i] > 0.0:
+				FireFxScript.steam_puff(world, (fire_fx[i] as Node3D).position)  # put out: a puff of steam
 			_set_fire_fx(i, "", Vector3.ZERO)
 			(fire_lights[i] as OmniLight3D).visible = false
 			for k in 4:
@@ -2391,15 +2400,9 @@ func _refresh_tiles() -> void:
 		var base_pos := cell_to_world(grid.cell_of(i)) + Vector3(0, top, 0)
 		# The fire type is read from the effect itself, no labels:
 		#   normal = clean flames, oil = heavy black smoke, electrical = blue sparks.
-		var bucket := 0 if heat < 0.4 else (1 if heat < 0.75 else 2)
 		var on_roof := grid.bld[i] >= 0 and not burnt
-		var names: Array = D.FX_BUILDING if on_roof else D.FX_GROUND
-		var key: String = names[bucket]
-		if t == D.Fire.ELECTRIC:
-			key += "|sparks"
-		elif t == D.Fire.OIL:
-			key += "|blacksmoke%d" % bucket
-		_set_fire_fx(i, key, base_pos)
+		var variant := "roof" if on_roof else ("car" if grid.blocked_set.has(grid.cell_of(i)) else "ground")
+		_set_fire_fx(i, "%s|%d" % [variant, t], base_pos, heat)
 		_set_fire_light(i, heat, base_pos, t)
 		_refresh_side_fire(i, heat, top, on_roof)
 		f.visible = t == D.Fire.OIL
@@ -2470,7 +2473,7 @@ func _paint_road(g: MeshInstance3D, c: Vector2i) -> void:
 func _make_world_materials() -> void:
 	if building_mat:
 		return
-	var noise: Texture2D = load("res://Vefects/Free Fire VFX/Textures/T_VFX_Noise_01.tga")
+	var noise: Texture2D = NoiseTex.get_tex(1, 6.0)
 	var gsh: Shader = load("res://shaders/ground.gdshader")
 	ground_mats.clear()
 	for k in 3:  # Mat.ROAD, Mat.YARD, Mat.BUILDING (lot)
@@ -2492,94 +2495,9 @@ func _make_world_materials() -> void:
 	puddle_mat.roughness = 0.05
 
 
-## Oil fire marker: a thick column of heavy black smoke, taller for bigger fires.
-## Uses the same eroding-noise shader as the hose streams, in near-black.
-func _make_black_smoke(bucket: int) -> Node3D:
-	var root := Node3D.new()
-	root.name = "BlackSmoke"
-	var mat := ShaderMaterial.new()
-	mat.shader = SprayFxScript.SHADER
-	mat.set_shader_parameter("noise_texture", SprayFxScript.NOISE)
-	mat.set_shader_parameter("color_core", Color(0.09, 0.08, 0.08))
-	mat.set_shader_parameter("color_edge", Color(0.02, 0.02, 0.02))
-	mat.set_shader_parameter("emission_intensity", 1.0)
-	mat.set_shader_parameter("noise_speed", Vector2(0.05, -0.25))
-	mat.set_shader_parameter("erosion_softness", 0.45)
-	mat.set_shader_parameter("erosion_start", 0.45)
-	mat.set_shader_parameter("opacity", 0.95)
-	var p := GPUParticles3D.new()
-	p.amount = 18 + bucket * 10
-	p.lifetime = 3.5 + bucket
-	p.local_coords = false
-	p.visibility_aabb = AABB(Vector3(-8, -1, -8), Vector3(16, 20, 16))
-	var q := QuadMesh.new()
-	q.size = Vector2(1.4, 1.4)
-	q.material = mat
-	p.draw_pass_1 = q
-	var pm := ParticleProcessMaterial.new()
-	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
-	pm.emission_sphere_radius = 0.5
-	pm.direction = Vector3(0.15, 1, 0)
-	pm.spread = 12.0
-	pm.initial_velocity_min = 1.8
-	pm.initial_velocity_max = 2.6
-	pm.gravity = Vector3(0.25, 0.4, 0)  # rises and drifts
-	pm.damping_min = 0.3
-	pm.damping_max = 0.6
-	pm.angle_min = -180.0
-	pm.angle_max = 180.0
-	pm.scale_curve = SprayFxScript._grow_curve(3.5 + bucket * 1.5)
-	p.process_material = pm
-	p.position.y = 0.8
-	root.add_child(p)
-	return root
-
-
-## Electrical fire marker: bursts of blue-white sparks plus a flickering blue light.
-func _make_sparks() -> Node3D:
-	var root := Node3D.new()
-	root.name = "ElectricSparks"
-	root.position.y = 0.6
-	var p := GPUParticles3D.new()
-	p.amount = 48
-	p.lifetime = 0.6
-	p.explosiveness = 0.85
-	p.randomness = 0.5
-	var pm := ParticleProcessMaterial.new()
-	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
-	pm.emission_sphere_radius = 0.6
-	pm.direction = Vector3(0, 1, 0)
-	pm.spread = 180.0
-	pm.initial_velocity_min = 2.5
-	pm.initial_velocity_max = 6.0
-	pm.gravity = Vector3(0, -12, 0)
-	pm.scale_min = 0.6
-	pm.scale_max = 1.4
-	p.process_material = pm
-	var q := QuadMesh.new()
-	q.size = Vector2(0.09, 0.09)
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	m.albedo_color = Color(0.75, 0.9, 1.0)
-	m.emission_enabled = true
-	m.emission = Color(0.4, 0.7, 1.0)
-	m.emission_energy_multiplier = 8.0
-	q.material = m
-	p.draw_pass_1 = q
-	root.add_child(p)
-	var light := OmniLight3D.new()
-	light.light_color = Color(0.45, 0.65, 1.0)
-	light.omni_range = 5.0
-	light.light_energy = 2.0
-	light.add_to_group("spark_lights")
-	root.add_child(light)
-	return root
-
-
 func _flicker_sparks() -> void:
 	for l in get_tree().get_nodes_in_group("spark_lights"):
-		(l as OmniLight3D).light_energy = 0.3 if randf() < 0.5 else randf_range(2.0, 5.0)
+		(l as OmniLight3D).light_energy = 0.15 if randf() < 0.6 else randf_range(0.8, 2.2)
 	# Fire glow flickers around its base energy.
 	var now := Time.get_ticks_msec() / 1000.0
 	for k in fire_lights.size():
@@ -2614,22 +2532,25 @@ func _refresh_side_fire(i: int, heat: float, top: float, on_roof: bool) -> void:
 			var d: Vector2i = FireGrid.DIRS[k]
 			var n := c + d
 			if not grid.in_bounds(n) or grid.bld[grid.idx(n)] != grid.bld[i]:
-				key = D.FX_SIDE[0 if heat < 0.75 else 1] + "|side"
+				key = "side|%d" % grid.ftype[i]
 				pos = cell_to_world(c) + Vector3(d.x, 0, d.y) * (TILE * 0.5 + 0.2) + Vector3(0, maxf(0.2, top * 0.35), 0)
-		_set_fx_slot(side_fx, side_fx_keys, i * 4 + k, key, pos)
+		_set_fx_slot(side_fx, side_fx_keys, i * 4 + k, key, pos, heat)
 
 
-## Swap the particle effect on tile i when its size bucket or variant changes.
-func _set_fire_fx(i: int, key: String, pos: Vector3) -> void:
-	_set_fx_slot(fire_fx, fire_fx_keys, i, key, pos)
+## The fire effect on tile i (fire_fx.gd): made when the tile lights or changes
+## variant / fire type, sized with its heat every refresh, removed when it goes out.
+func _set_fire_fx(i: int, key: String, pos: Vector3, heat := 0.0) -> void:
+	_set_fx_slot(fire_fx, fire_fx_keys, i, key, pos, heat)
 
 
-func _set_fx_slot(fx_list: Array, keys: Array[String], i: int, key: String, pos: Vector3) -> void:
+## key: "<variant>|<fire type>" ("" = none).
+func _set_fx_slot(fx_list: Array, keys: Array[String], i: int, key: String, pos: Vector3, heat := 0.0) -> void:
 	if not fx_enabled:
 		key = ""
 	if keys[i] == key:
 		if key != "":
 			(fx_list[i] as Node3D).position = pos
+			fx_list[i].set_heat(heat)
 		return
 	if fx_list[i] != null and is_instance_valid(fx_list[i]):
 		(fx_list[i] as Node).queue_free()
@@ -2637,25 +2558,26 @@ func _set_fx_slot(fx_list: Array, keys: Array[String], i: int, key: String, pos:
 	keys[i] = key
 	if key == "":
 		return
-	var scene_name := key.get_slice("|", 0)
-	if not _fx_scenes.has(scene_name):
-		_fx_scenes[scene_name] = load(D.FX_DIR + scene_name + ".tscn")
-	var fx: Node3D = (_fx_scenes[scene_name] as PackedScene).instantiate()
-	if key.ends_with("|sparks"):
-		fx.add_child(_make_sparks())
-	elif key.contains("|blacksmoke"):
-		fx.add_child(_make_black_smoke(int(key.right(1))))
-	var audio := fx.get_node_or_null("Audio") as AudioStreamPlayer3D
-	if audio:
-		if key.ends_with("|side"):
-			audio.queue_free()  # the roof fire already carries the sound
-		else:
-			audio.volume_db += D.FX_VOLUME_DB  # many fires at once get loud
+	var fx: Node3D = FireFxScript.new()
+	fx.setup(key.get_slice("|", 0), int(key.get_slice("|", 1)))
 	world.add_child(fx)
 	fx.position = pos
-	if key.ends_with("|side"):
-		fx.scale = Vector3.ONE * 0.75
+	fx.set_heat(heat)
 	fx_list[i] = fx
+
+
+## How loud the fires should sound: the heat burning near the middle of the view.
+func _fire_loudness() -> float:
+	var sum := 0.0
+	var mid := Vector2(cam_target.x, cam_target.z)
+	var reach := 18.0 + camera.size * 0.6
+	for i in grid.intensity.size():
+		var h := grid.intensity[i]
+		if h > 0.0:
+			var p := cell_to_world(grid.cell_of(i))
+			var d := Vector2(p.x, p.z).distance_to(mid)
+			sum += h * clampf(1.0 - d / reach, 0.0, 1.0)
+	return clampf(sum / 5.0, 0.0, 1.0)
 
 
 func _update_hover() -> void:

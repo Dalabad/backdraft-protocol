@@ -239,15 +239,7 @@ const TOW_GIVE_UP := 60.0
 const MONEY_ACCIDENT_CLEARED := 150
 const ACCIDENT_COLOR := Color(1.0, 0.62, 0.1)
 
-## Vefects Free Fire VFX scenes (res://Vefects). Size buckets by intensity.
-const FX_DIR := "res://Vefects/Free Fire VFX/Particles/"
-const FX_BUILDING := ["VFX_Fire_01_Small_Simple", "VFX_Fire_01_Medium_Simple", "VFX_Fire_01_Big_Simple"]
-const FX_BUILDING_SMOKE := ["VFX_Fire_01_Small_Smoke", "VFX_Fire_01_Medium_Smoke", "VFX_Fire_01_Big_Smoke"]
-const FX_GROUND := ["VFX_Fire_Floor_01_Simple", "VFX_Fire_Floor_01_Simple", "VFX_Fire_Floor_02_Simple"]
-const FX_GROUND_SMOKE := ["VFX_Fire_Floor_01_Smoke", "VFX_Fire_Floor_01_Smoke", "VFX_Fire_Floor_02_Smoke"]
-const FX_VOLUME_DB := -14.0
-## Flames out of exterior walls of burning buildings.
-const FX_SIDE := ["VFX_Fire_01_Small_Simple", "VFX_Fire_01_Medium_Simple"]
+## Flames out of exterior walls of burning buildings (fire_fx.gd "side") from this heat up.
 const SIDE_FIRE_MIN_HEAT := 0.4
 ## Electrical fires knock out the power around them: street lamps and building
 ## windows within this many tiles go dark until no electrical fire is left nearby.
