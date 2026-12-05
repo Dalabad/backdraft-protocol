@@ -10,6 +10,8 @@ const D = preload("res://scripts/core/game_data.gd")
 ## '.' road, ',' yard, ';' garden (yard with flower beds), 'H' hydrant (road), 'W' pond (yard),
 ## '~' lake in a park (a big water source; nobody walks or drives across it),
 ## 'S' fire station (2 x 2, bays open east onto the road; never burns).
+## '#' fire station expansion lot: one more bay per row once built (until then a
+##     fenced construction site nobody drives into).
 ## '+' hospital (2 x 2, ambulance bays open east onto the road; never burns).
 ## Buildings: an uppercase letter (not G/H/S/W) is an apartment block; a lowercase
 ## letter or a digit is a single house. 'G' is a garage: one storey, part of the
@@ -40,9 +42,9 @@ const MAP := [
 	"..aaG;;,..bbG,cc..,,,,,,..66,G77.H;;W;;;..,;;,,,..",
 	"....................H.............................",
 	"..................................................",
-	"..,,,,,,..ccG,dd..,,,,,,..hh,;ii..,QQQQ,..,,,,,,..",
-	"..,NNN,,..cc,;dd..,PPP,,..hhG;ii..,QQQQ,..,TTT,,..",
-	"..,NNN,,..;;,;;;..,PPP,,..,,,,,,..,,,,,,..,TTT,,..",
+	"..,,,,,,..ccG,dd..,,,,##..hh,;ii..,QQQQ,..,,,,,,..",
+	"..,NNN,,..cc,;dd..,PPP##..hhG;ii..,QQQQ,..,TTT,,..",
+	"..,NNN,,..;;,;;;..,PPP##..,,,,,,..,,,,,,..,TTT,,..",
 	"..,NNN,,..ee,,ff..;;,,SS..jj,,kk..;;,ll,..,TTT,,..",
 	"..,,,,,,..ee,Gff..;W;,SS..jj,Gkk..;;Gll,..,,,,,,..",
 	"..........H.......................H...............",
@@ -99,7 +101,9 @@ var lake_set := {}                   # Vector2i -> true: lake tile (blocks walki
 
 var station_tiles: Array[Vector2i] = []
 var station_set := {}
-var station_bays: Array[Vector2i] = []  # back tile of each bay (west end), where vehicles park
+var station_bays: Array[Vector2i] = []  # back tile of each bay (west end), where vehicles park; in build order
+var expansion_set := {}  # '#' tiles: station bays still to be built
+var closed_set := {}     # lot tiles of bays not built yet: nobody goes in
 var hospital_tiles: Array[Vector2i] = []
 var hospital_set := {}
 var hospital_bays: Array[Vector2i] = []  # ambulance bays (west end), where ambulances park
@@ -139,7 +143,7 @@ func setup(seed_value: int, spread_multiplier: float) -> void:
 	for y0 in h:
 		for x0 in w:
 			var ch0: String = (MAP[y0] as String)[x0]
-			if ch0 in ".,;HWSG~+" or comp_of.has(Vector2i(x0, y0)):
+			if ch0 in ".,;HWS#G~+" or comp_of.has(Vector2i(x0, y0)):
 				continue
 			var k0 := comps.size()
 			comps.append({"ch": ch0, "house": ch0 != ch0.to_upper() or ch0.is_valid_int(), "order": k0})
@@ -182,12 +186,14 @@ func setup(seed_value: int, spread_multiplier: float) -> void:
 			ftype[i] = D.Fire.NORMAL
 			known[i] = 0
 			ever_burned[i] = 0
-			if ch == "S":
+			if ch == "S" or ch == "#":
 				# Station lot: drivable like a road, but nothing burns there.
 				mat[i] = D.Mat.ROAD
 				station_tiles.append(Vector2i(x, y))
 				station_set[Vector2i(x, y)] = true
 				lot_set[Vector2i(x, y)] = true
+				if ch == "#":
+					expansion_set[Vector2i(x, y)] = true
 			elif ch == "+":
 				# Hospital lot: same as the station, but only ambulances use it.
 				mat[i] = D.Mat.ROAD
@@ -208,7 +214,7 @@ func setup(seed_value: int, spread_multiplier: float) -> void:
 				var b: int = comp_to_id[comp_of[Vector2i(x, y)]]
 				bld[i] = b
 				(building_tiles[b] as Array).append(Vector2i(x, y))
-			fuel[i] = 0.0 if ch == "S" or ch == "+" else D.START_FUEL[mat[i]]
+			fuel[i] = 0.0 if ch == "S" or ch == "#" or ch == "+" else D.START_FUEL[mat[i]]
 			if ch == "H" or ch == "W" or ch == "~":
 				var k: int = D.Src.HYDRANT if ch == "H" else (D.Src.POND if ch == "W" else D.Src.LAKE)
 				water_points.append({"cell": Vector2i(x, y), "kind": k})
@@ -235,9 +241,21 @@ func setup(seed_value: int, spread_multiplier: float) -> void:
 		if building_is_house[k]:
 			house_no += 1
 			building_names[k] = str(house_no)
+	# Bays in build order: the station's own (S) from north to south, then the
+	# expansion rows (#) growing north from it.
+	var own: Array[Vector2i] = []
+	var more: Array[Vector2i] = []
 	for c in station_tiles:
 		if not station_set.has(c - Vector2i(1, 0)):
-			station_bays.append(c)
+			if expansion_set.has(c):
+				more.append(c)
+			else:
+				own.append(c)
+	own.sort_custom(func(a, b): return a.y < b.y)
+	more.sort_custom(func(a, b): return a.y > b.y)
+	station_bays.assign(own + more)
+	for k in range(own.size(), station_bays.size()):
+		close_bay(k)
 	for c in hospital_tiles:
 		if not hospital_set.has(c - Vector2i(1, 0)):
 			hospital_bays.append(c)
@@ -304,6 +322,8 @@ func wrong_lane(n: Vector2i, dir: Vector2i) -> bool:
 ## fire station (or hospital) only through the garage doors, and each bay is its
 ## own lane (no driving through the wall between the bays).
 func step_ok(c: Vector2i, n: Vector2i) -> bool:
+	if closed_set.has(n):
+		return false
 	var cs := lot_set.has(c)
 	var ns := lot_set.has(n)
 	if cs and ns:
@@ -314,6 +334,32 @@ func step_ok(c: Vector2i, n: Vector2i) -> bool:
 	if ns:
 		return c - n == STATION_DOOR
 	return true
+
+
+## Lot tiles of station bay k, back to front (west to east).
+func bay_tiles(k: int) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	var c: Vector2i = station_bays[k]
+	while station_set.has(c):
+		out.append(c)
+		c += STATION_DOOR
+	return out
+
+
+## Road tile in front of bay k's door, where vehicles line up to back in.
+func bay_apron(k: int) -> Vector2i:
+	var t := bay_tiles(k)
+	return t[t.size() - 1] + STATION_DOOR
+
+
+func close_bay(k: int) -> void:
+	for c in bay_tiles(k):
+		closed_set[c] = true
+
+
+func open_bay(k: int) -> void:
+	for c in bay_tiles(k):
+		closed_set.erase(c)
 
 
 func idx(c: Vector2i) -> int:

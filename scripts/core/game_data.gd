@@ -4,7 +4,6 @@ extends RefCounted
 enum Mat { ROAD, YARD, BUILDING }
 enum Fire { NORMAL, OIL, ELECTRIC }
 enum Agent { WATER, FOAM, CO2 }
-enum Tool { NONE, TOWER_WATER, TOWER_FOAM, TOWER_CO2, ENGINE, CREW, SCOUT }
 
 const FIRE_NAMES := ["Normal", "Oil / grease", "Electrical"]
 const FIRE_TAGS := ["", "OIL", "ELEC"]
@@ -67,17 +66,34 @@ const TRANSPORT_SPEED := 3.0        # tiles per second
 const TRANSPORT_UNLOAD_TIME := 0.8  # seconds for the crew to get out
 const CREW_RIDE_MIN_TILES := 12    # crews walk shorter moves; longer ones they ride their van
 
-const TOOL_INFO := {
-	Tool.TOWER_WATER: {"name": "Water Crew", "cost": 100, "key": "1"},
-	Tool.TOWER_FOAM: {"name": "Foam Crew", "cost": 150, "key": "2"},
-	Tool.TOWER_CO2: {"name": "CO2 Crew", "cost": 150, "key": "3"},
-	Tool.ENGINE: {"name": "Fire Engine", "cost": 250, "key": "4"},
-	Tool.CREW: {"name": "Rescue Crew", "cost": 120, "key": "5"},
+## Fire station: the player's base and progression. It starts with STATION_START_BAYS
+## bays and grows to MAX_BAYS. Bays and vehicles are bought with the money earned
+## on missions (the bank carries over between missions, see main.gd SAVE_PATH).
+## Every vehicle lives in its own bay and backs in when it comes home.
+const MAX_BAYS := 5
+const STATION_START_BAYS := 2
+const START_BANK := 300
+## Cost of building bay k (index into the list, 0-based); the first two come with the station.
+const BAY_COSTS := [0, 0, 500, 750, 1000]
+## A bay built during a mission takes this long (game seconds); between missions it is instant.
+const BAY_BUILD_TIME := 45.0
+## Vehicles a bay can hold. Selling one back pays VEHICLE_RESALE of its price.
+const VEHICLE_INFO := {
+	"engine": {"name": "Fire Engine", "cost": 400},
+	"carrier": {"name": "Troop Carrier", "cost": 250},
 }
+const VEHICLE_RESALE := 0.5
+const START_VEHICLES := ["engine", "carrier"]
+## Roller doors: seconds to roll fully up (or down), and how long they stay up after
+## the last vehicle went through.
+const DOOR_TIME := 1.2
+const DOOR_HOLD := 1.5
+## Seconds to swing round on the apron before backing into the bay.
+const BACK_IN_TURN_TIME := 0.6
 
 ## Hose crews and engines spray a continuous stream: power is applied per second.
-const TOWER_RANGE := 3.5
-const TOWER_FLOW := 0.2   # heat knocked down per second (a fully burning tile takes ~5s)
+const HANDLINE_RANGE := 3.5
+const HANDLINE_FLOW := 0.2   # heat knocked down per second (a fully burning tile takes ~5s)
 const ENGINE_RANGE := 5.5  # deck gun: reaches further than a hand line
 const ENGINE_FLOW := 0.25
 ## Onboard tank, in seconds of deck-gun spray. Refills at a source / while hooked up.
@@ -100,17 +116,16 @@ const OUTLETS_LAKE := 2           # per lake tile: a whole lake feeds many lines
 const OUTLETS_ENGINE := 3
 const OUTLETS_LINE := 2          # wye taps on a charged crew line
 
-const TOWER_PACK_TIME := 1.0
-const TOWER_DEPLOY_TIME := 1.0
-const TOWER_MOVE_SPEED := 1.8  # tiles per second
+const CREW_PACK_TIME := 1.0
+const CREW_DEPLOY_TIME := 1.0
+const CREW_WALK_SPEED := 1.8  # tiles per second
 ## Minimum gap between alarms, so a deferred backlog doesn't land all at once.
 const MIN_EVENT_GAP := 20.0
 
-const MONEY_TRICKLE := 4.0
+const MONEY_TRICKLE := 2.0
 const MONEY_EXTINGUISH := 15
 const MONEY_ESCAPE := 50
 const MONEY_RESCUE := 120
-const SELL_REFUND := 0.5
 
 ## Time of day, picked in the main menu. t: daylight time (see daylight.gd KEYS);
 ## fixed: stays there all mission, otherwise the light moves on with mission time.
@@ -124,9 +139,9 @@ const TIME_OF_DAY := [
 const DIFFICULTY := [
 	# max_sites: buildings allowed to burn at once (new alarms wait until one is out).
 	# max_tiles: hard cap on burning tiles; spread stalls at the cap.
-	{"name": "Easy", "spread": 0.6, "money": 700, "max_victims_lost": 5, "max_buildings_lost": 3, "max_sites": 1, "max_tiles": 10},
-	{"name": "Normal", "spread": 0.85, "money": 550, "max_victims_lost": 3, "max_buildings_lost": 2, "max_sites": 2, "max_tiles": 14},
-	{"name": "Hard", "spread": 1.0, "money": 400, "max_victims_lost": 2, "max_buildings_lost": 2, "max_sites": 3, "max_tiles": 18},
+	{"name": "Easy", "spread": 0.6, "max_victims_lost": 5, "max_buildings_lost": 3, "max_sites": 1, "max_tiles": 10},
+	{"name": "Normal", "spread": 0.85, "max_victims_lost": 3, "max_buildings_lost": 2, "max_sites": 2, "max_tiles": 14},
+	{"name": "Hard", "spread": 1.0, "max_victims_lost": 2, "max_buildings_lost": 2, "max_sites": 3, "max_tiles": 18},
 ]
 
 ## Mission timeline (game seconds). Finite, so "all fires out" can end the mission.

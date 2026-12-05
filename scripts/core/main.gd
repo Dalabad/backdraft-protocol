@@ -19,6 +19,7 @@ const CrewTransportScript = preload("res://scripts/units/crew_transport.gd")
 const UnitKit = preload("res://scripts/world/unit_kit.gd")
 const DaylightScript = preload("res://scripts/world/daylight.gd")
 const OutskirtsScript = preload("res://scripts/world/outskirts.gd")
+const FireStationScript = preload("res://scripts/world/fire_station.gd")
 
 const TILE := 2.0
 const SIM_TICK := 0.5
@@ -37,7 +38,6 @@ var difficulty := 1
 var money := 0.0
 var mission_time := 0.0
 var sim_accum := 0.0
-var tool: int = D.Tool.NONE
 var manual_slow := false
 var fast_forward := false  # speeds up the quiet time between alarms; drops back on a new alarm
 var paused := false
@@ -47,12 +47,16 @@ var manual_step := false
 var verbose_callouts := false
 var fx_enabled := true  # particle effects; off in tests
 var selected: Node3D = null
-var towers: Array = []
+var crews: Array = []
 var units: Array = []
 var victims: Array = []
 var ambulances: Array = []
 var transports: Array = []  # crew transport vans (CrewTransportScript)
-var next_bay := 0  # fire station bays take turns sending units out
+## The fire station (persistent between missions, see SAVE_PATH "station"): the bank
+## and what stands in each built bay ("engine", "carrier" or "" for empty), in bay order.
+var bank := D.START_BANK
+var station_vehicles: Array[String] = []
+var station: Node3D = null  # FireStationScript on the map (doors, construction)
 var next_ambulance_bay := 0  # hospital bays take turns sending ambulances out
 var water_points: Array = []  # hydrants and ponds (WaterPointScript)
 var schedule: Array = []
@@ -128,6 +132,7 @@ var _last_real_ms := 0
 
 
 func _ready() -> void:
+	load_station()
 	_setup_input()
 	_setup_scene()
 	hud = HudScript.new()
@@ -145,10 +150,9 @@ func _setup_input() -> void:
 		"cam_left": [KEY_A, KEY_LEFT], "cam_right": [KEY_D, KEY_RIGHT],
 		"cam_up": [KEY_W, KEY_UP], "cam_down": [KEY_S, KEY_DOWN],
 		"zoom_in": [KEY_EQUAL, KEY_KP_ADD], "zoom_out": [KEY_MINUS, KEY_KP_SUBTRACT],
-		"tool_1": [KEY_1], "tool_2": [KEY_2], "tool_3": [KEY_3],
-		"tool_4": [KEY_4], "tool_5": [KEY_5], "tool_6": [KEY_6],
+		"bay_1": [KEY_1], "bay_2": [KEY_2], "bay_3": [KEY_3], "bay_4": [KEY_4], "bay_5": [KEY_5],
 		"slowmo": [KEY_SPACE], "fast_forward": [KEY_F], "pause": [KEY_P], "cancel": [KEY_ESCAPE],
-		"sell": [KEY_V], "help": [KEY_F1], "log": [KEY_L], "return_unit": [KEY_R],
+		"help": [KEY_F1], "log": [KEY_L], "return_unit": [KEY_R],
 	}
 	for action in binds:
 		if InputMap.has_action(action):
@@ -283,7 +287,7 @@ func start_mission(diff: int, seed_value := -1) -> void:
 	grid = FireGrid.new()
 	grid.setup(seed_value, cfg.spread)
 	grid.max_burning = int(cfg.max_tiles)
-	money = cfg.money
+	money = bank
 	mission_time = 0.0
 	sim_accum = 0.0
 	victims_saved = 0
@@ -292,7 +296,6 @@ func start_mission(diff: int, seed_value := -1) -> void:
 	tiles_extinguished = 0
 	won = false
 	last_score = -1
-	tool = D.Tool.NONE
 	manual_slow = false
 	fast_forward = false
 	paused = false
@@ -303,6 +306,7 @@ func start_mission(diff: int, seed_value := -1) -> void:
 	alarm_waiting = false
 	daylight.update(light_time())
 	_build_world()
+	_roll_in_vehicles()
 	state = State.PLAYING
 	hud.show_game()
 	hud.clear_callouts()
@@ -312,16 +316,16 @@ func start_mission(diff: int, seed_value := -1) -> void:
 
 
 func _clear_mission() -> void:
-	for n in towers + units + victims + ambulances + transports:
+	for n in crews + units + victims + ambulances + transports:
 		if is_instance_valid(n):
 			n.queue_free()
 	transports.clear()
-	towers.clear()
+	crews.clear()
 	units.clear()
 	victims.clear()
 	ambulances.clear()
-	next_bay = 0
 	next_ambulance_bay = 0
+	station = null
 	water_points.clear()
 	selected = null
 	if daylight:
@@ -491,7 +495,7 @@ func on_victim_out(v: Node3D) -> void:
 func tile_taken(c: Vector2i, who: Node) -> bool:
 	if grid.lot_set.has(c):
 		return false
-	for n in towers + units + ambulances + transports:
+	for n in crews + units + ambulances + transports:
 		if n == who or not is_instance_valid(n) or n.is_queued_for_deletion() or not n.in_traffic():
 			continue
 		if n.cell == c or (n.stepping_to == c and not n.path.is_empty()):
@@ -530,8 +534,12 @@ func _route_around(who: Node) -> void:
 		who.path = p
 
 
-## A crew transport is back in its bay.
+## A crew transport is back in the station: a carrier parks in its bay, a van
+## without a bay leaves the map.
 func on_transport_home(t: Node3D) -> void:
+	if t.bay >= 0:
+		on_unit_returned(t)
+		return
 	if selected == t:
 		_set_selected(null)
 	transports.erase(t)
@@ -572,12 +580,9 @@ func on_unit_lost(u: Node3D) -> void:
 
 # ---------------------------------------------------------------- fire station
 
-## Bay a newly bought unit (or an ambulance) drives out of.
+## Station bay tile a vehicle with no bay of its own drives out of (the first bay).
 func station_bay() -> Vector2i:
-	var bays: Array[Vector2i] = grid.station_bays
-	var b := bays[next_bay % bays.size()]
-	next_bay += 1
-	return b
+	return grid.station_bays[0]
 
 
 ## Hospital bay the next ambulance drives out of (the station's if the map has no hospital).
@@ -641,7 +646,7 @@ func callout(text: String) -> void:
 		print("  callout [%s] %s" % [stamp, text])
 
 
-## Called by towers and engines.
+## Called by crews and engines.
 func spray(from: Vector3, target: Vector2i, agent: int, power: float) -> void:
 	var r := grid.apply_agent(target, agent, power)
 	if not r.hit:
@@ -691,7 +696,7 @@ func hose_passable(c: Vector2i) -> bool:
 
 func outlets_used(src) -> int:
 	var n := 0
-	for x in towers + units:  # rescue crews have no supply line
+	for x in crews + units:  # rescue crews have no supply line
 		if is_instance_valid(x) and x.get("supply") == src:
 			n += 1
 	return n
@@ -739,7 +744,7 @@ func find_supply(c: Vector2i, requester = null, for_engine := false) -> Dictiona
 				and outlets_used(u) < D.OUTLETS_ENGINE and not depends_on(u, requester) and not goals.has(u.cell):
 			goals[u.cell] = u
 	if not for_engine:
-		for t in towers:
+		for t in crews:
 			if t != requester and t.wet and t.is_supply_ready() and outlets_used(t) < D.OUTLETS_LINE \
 					and not depends_on(t, requester):
 				for hc in t.hose_path:
@@ -799,7 +804,7 @@ func update_water() -> void:
 	for u in units:
 		if u.kind == MobileUnitScript.Kind.ENGINE:
 			nodes.append(u)
-	nodes.append_array(towers)
+	nodes.append_array(crews)
 	for n in nodes:
 		was[n] = n.wet
 		n.wet = false
@@ -843,109 +848,246 @@ func toggle_fast_forward() -> void:
 		manual_slow = false
 
 
-func select_tool(t: int) -> void:
-	if state != State.PLAYING:
-		return
-	if not D.TOOL_INFO.has(t):
-		return
-	tool = D.Tool.NONE if tool == t else t
-	if tool != D.Tool.NONE:
-		_set_selected(null)
-
-
-func tool_cost(t: int) -> int:
-	return int(D.TOOL_INFO[t].cost) if D.TOOL_INFO.has(t) else 0
-
-
-func tower_at(c: Vector2i) -> Node3D:
-	for t in towers:
+func crew_at(c: Vector2i) -> Node3D:
+	for t in crews:
 		if t.occupies(c):
 			return t
 	return null
 
 
-func can_place_tower(c: Vector2i, ignore: Node3D = null) -> bool:
+func can_deploy_crew(c: Vector2i, ignore: Node3D = null) -> bool:
 	if not grid.in_bounds(c) or grid.mat[grid.idx(c)] == D.Mat.BUILDING or grid.is_burning(c):
 		return false
 	if grid.water_at.has(c) or grid.lot_set.has(c):
 		return false
-	var t := tower_at(c)
+	var t := crew_at(c)
 	return t == null or t == ignore
 
 
-func try_place_tower(c: Vector2i, t: int) -> bool:
-	var cost := tool_cost(t)
-	if not can_place_tower(c):
-		return false
-	if find_supply(c).is_empty():
-		callout("No free water source within %d tiles of hose. Set up nearer a hydrant, pond, engine or charged line." % D.HOSE_REACH)
-		return false
-	if money < cost:
-		callout("Not enough money for %s ($%d)." % [D.TOOL_INFO[t].name, cost])
-		return false
-	if station_distance(c) < 0:
-		callout("No safe route from the fire station to there.")
-		return false
-	money -= cost
+## A hose crew (agent a) rides out of the station in a van to set up at tile c.
+## Not a player action (crews belong to vehicles); used by the tests.
+func deploy_hose_crew(c: Vector2i, a: int) -> Node3D:
+	if not can_deploy_crew(c) or find_supply(c).is_empty() or station_distance(c) < 0:
+		return null
 	var tw := HoseCrewScript.new()
 	world.add_child(tw)
 	var van := make_transport()
-	var bay := station_bay()
+	var bay_tile := station_bay()
 	tw.riding = van
 	tw.visible = false
-	tw.dispatch(self, bay, c, t - D.Tool.TOWER_WATER)
-	towers.append(tw)
-	van.dispatch(self, bay, tw, c)
+	tw.dispatch(self, bay_tile, c, a)
+	crews.append(tw)
+	van.dispatch(self, bay_tile, tw, c)
+	return tw
+
+
+## Take a hose crew off the map (tests).
+func dismiss_crew(t: Node3D) -> void:
+	if selected == t:
+		_set_selected(null)
+	crews.erase(t)
+	t.queue_free()
+
+
+# ---------------------------------------------------------------- fire station bays
+
+## Number of bays standing (built), from the saved station.
+func bays_built() -> int:
+	return station_vehicles.size()
+
+
+## Bay k is under construction (mid-mission).
+func bay_building(k: int) -> bool:
+	return station != null and station.is_building(k)
+
+
+func bay_build_left(k: int) -> float:
+	return float(station.bays[k].build_left) if station != null and k < station.bays.size() else 0.0
+
+
+## Cost of the next bay, or -1 when the station is complete (or a bay is already going up).
+func next_bay_cost() -> int:
+	var k := bays_built()
+	if k >= mini(D.MAX_BAYS, _bay_slots()) or (state == State.PLAYING and bay_building(k)):
+		return -1
+	return int(D.BAY_COSTS[k])
+
+
+func _bay_slots() -> int:
+	return grid.station_bays.size() if grid else D.MAX_BAYS
+
+
+## Build the next bay. Between missions it stands at once; during a mission it goes
+## up over D.BAY_BUILD_TIME (empty until a vehicle is bought for it).
+func build_bay() -> bool:
+	var cost := next_bay_cost()
+	if cost < 0:
+		return false
+	if _cash() < cost:
+		callout("Not enough money for a new bay ($%d)." % cost)
+		return false
+	_spend(cost)
+	var k := bays_built()
+	if state == State.PLAYING and station:
+		station.start_construction(k)
+		callout("Construction of bay %d started: ready in %ds." % [k + 1, int(D.BAY_BUILD_TIME)])
+	else:
+		station_vehicles.append("")
+		save_station()
 	return true
 
 
-func try_spawn_unit(t: int, c: Vector2i) -> Node3D:
-	var cost := tool_cost(t)
-	if not grid.in_bounds(c):
-		return null
-	var m := grid.mat[grid.idx(c)]
-	if m == D.Mat.BUILDING or grid.is_burning(c) or grid.lot_set.has(c):
-		callout("Units deploy on a road or yard tile that isn't burning.")
-		return null
-	if money < cost:
-		callout("Not enough money for %s ($%d)." % [D.TOOL_INFO[t].name, cost])
-		return null
-	# Every unit rolls out of the fire station and heads for the chosen tile.
-	var u: Node3D = FireEngineScript.new() if t == D.Tool.ENGINE else RescueCrewScript.new()
-	world.add_child(u)
-	var bay := station_bay()
-	u.setup(self, bay)
-	if not u.order_move(c):
-		u.free()
-		return null
-	money -= cost
-	units.append(u)
-	if t == D.Tool.CREW:
-		# Rescue crews ride out in a transport, which drops them at the kerb nearest the spot.
-		u.path.clear()
-		u.ride_dest = c
-		u.visible = false
-		var van := make_transport()
-		u.riding = van
-		van.dispatch(self, bay, u, c)
-	callout("%s dispatched from the station." % D.TOOL_INFO[t].name)
-	return u
+## A bay finished building during the mission.
+func _on_bay_built(k: int) -> void:
+	while station_vehicles.size() <= k:
+		station_vehicles.append("")
+	callout("Bay %d is ready. Buy a vehicle for it." % (k + 1))
 
 
+## Buy vehicle `kind` ("engine" or "carrier") for empty bay k. During a mission it is
+## delivered straight into the bay.
+func buy_vehicle(k: int, kind: String) -> bool:
+	if k < 0 or k >= bays_built() or station_vehicles[k] != "" or not D.VEHICLE_INFO.has(kind):
+		return false
+	var cost := int(D.VEHICLE_INFO[kind].cost)
+	if _cash() < cost:
+		callout("Not enough money for a %s ($%d)." % [D.VEHICLE_INFO[kind].name, cost])
+		return false
+	_spend(cost)
+	station_vehicles[k] = kind
+	if state == State.PLAYING:
+		spawn_vehicle(kind, k)
+		callout("New %s delivered to bay %d." % [D.VEHICLE_INFO[kind].name, k + 1])
+	else:
+		save_station()
+	return true
 
 
+## Sell the vehicle in bay k (between missions only) for part of its price.
+func sell_vehicle(k: int) -> bool:
+	if state == State.PLAYING or k < 0 or k >= bays_built() or station_vehicles[k] == "":
+		return false
+	bank += int(int(D.VEHICLE_INFO[station_vehicles[k]].cost) * D.VEHICLE_RESALE)
+	station_vehicles[k] = ""
+	save_station()
+	return true
 
-func sell_tower(c: Vector2i) -> void:
-	var t := tower_at(c)
-	if t == null:
+
+## Money to spend: the mission's purse while playing, else the bank.
+func _cash() -> int:
+	return int(money) if state == State.PLAYING else bank
+
+
+func _spend(cost: int) -> void:
+	if state == State.PLAYING:
+		money -= cost
+	else:
+		bank -= cost
+
+
+func load_station() -> void:
+	var cfg := ConfigFile.new()
+	cfg.load(SAVE_PATH)
+	bank = int(cfg.get_value("station", "bank", D.START_BANK))
+	var v: Array = cfg.get_value("station", "bays", D.START_VEHICLES)
+	station_vehicles.clear()
+	for x in v:
+		station_vehicles.append(str(x))
+	while station_vehicles.size() < D.STATION_START_BAYS:
+		station_vehicles.append("")
+
+
+func save_station() -> void:
+	if manual_step:  # test runs never touch the player's station
 		return
-	if selected == t:
-		_set_selected(null)
-	var refund := int(tool_cost(D.Tool.TOWER_WATER + t.agent) * D.SELL_REFUND)
-	money += refund
-	towers.erase(t)
-	t.queue_free()
-	callout("Hose crew dismissed. +$%d" % refund)
+	var cfg := ConfigFile.new()
+	cfg.load(SAVE_PATH)
+	cfg.set_value("station", "bank", bank)
+	cfg.set_value("station", "bays", station_vehicles)
+	cfg.save(SAVE_PATH)
+
+
+## A brand-new station: two bays (an engine and a troop carrier) and the starting bank.
+func reset_station() -> void:
+	bank = D.START_BANK
+	station_vehicles.assign(D.START_VEHICLES)
+	save_station()
+
+
+## Mission start: every vehicle stands in its bay.
+func _roll_in_vehicles() -> void:
+	for k in station_vehicles.size():
+		if station_vehicles[k] != "":
+			spawn_vehicle(station_vehicles[k], k)
+
+
+## A vehicle of `kind` parked in bay k (-1: no bay of its own; it stands in the first
+## bay and leaves the map when it gets back). Carriers come with their crew aboard.
+func spawn_vehicle(kind: String, k := -1) -> Node3D:
+	var tile: Vector2i = grid.station_bays[maxi(k, 0)]
+	if kind == "engine":
+		var e: Node3D = FireEngineScript.new()
+		e.bay = k
+		world.add_child(e)
+		e.setup(self, tile)
+		e.at_home = true
+		e.light_bar.active = false
+		e._update_label()
+		units.append(e)
+		return e
+	var crew: Node3D = RescueCrewScript.new()
+	crew.bay = k
+	world.add_child(crew)
+	var van: Node3D = make_transport()
+	crew.riding = van
+	crew.visible = false
+	crew.setup(self, tile)
+	units.append(crew)
+	van.park_home(self, k, crew)
+	if k < 0:
+		van.bay = -1  # leaves the map when it gets back, like a van without a bay
+	return van
+
+
+## The vehicle standing in (or belonging to) bay k, or null.
+func bay_vehicle(k: int) -> Node3D:
+	for n in units + transports:
+		if is_instance_valid(n) and n.bay == k and n.drives():
+			return n
+	return null
+
+
+## Short status of bay k for the HUD.
+func bay_status(k: int) -> String:
+	if bay_building(k):
+		return "building %ds" % ceili(bay_build_left(k))
+	if k >= bays_built():
+		return "not built"
+	var v := bay_vehicle(k)
+	if v == null:
+		return "empty" if station_vehicles[k] == "" else "lost"
+	if v.at_home:
+		if v.kind == MobileUnitScript.Kind.TRANSPORT and not v.loaded:
+			return "in bay, no crew"
+		return "in bay"
+	if v.returning or v.backing > 0:
+		return "returning"
+	return "out"
+
+
+## Keys 1-5 / bay cards: select the vehicle of bay k (and look at it).
+func select_bay(k: int) -> void:
+	var v := bay_vehicle(k)
+	if v:
+		_set_selected(v)
+
+
+## Tick construction and doors.
+func _tick_station(dt: float) -> void:
+	if station == null:
+		return
+	for k in station.advance(dt):
+		_on_bay_built(k)
 
 
 func _set_selected(u: Node3D) -> void:
@@ -970,24 +1112,55 @@ func van_near(p: Vector3) -> Node3D:
 	return best
 
 
-## A unit sent back with R reached the station: off the map, its full cost back.
+## A unit sent back with R reached the station. A vehicle backed into its bay parks
+## there, ready to roll out again (a carrier's crew stays aboard); a carrier's crew who
+## walked home gets back in. Anything without a bay leaves the map.
 func on_unit_returned(u: Node3D) -> void:
 	if not is_instance_valid(u) or u.is_queued_for_deletion():
 		return
-	var t: int = D.Tool.ENGINE
-	if u is HoseCrewScript:
-		t = D.Tool.TOWER_WATER + u.agent
-	elif u.kind == MobileUnitScript.Kind.CREW:
-		t = D.Tool.CREW
-	var refund := int(tool_cost(t))
-	money += refund
-	towers.erase(u)
+	if u.bay >= 0 and u.drives():
+		u.at_home = true
+		u.returning = false
+		u.backing = 0
+		u.path.clear()
+		u.position = cell_to_world(u.cell)
+		if u.get("light_bar"):
+			u.light_bar.active = false
+		if u.kind == MobileUnitScript.Kind.TRANSPORT:
+			u.st = CrewTransportScript.St.HOME
+			var c = u.dropped
+			if not u.loaded and c != null and is_instance_valid(c) and c.alive and c.at_home:
+				_board_at_home(c, u)
+		else:
+			u._update_label()
+		callout("%s back in bay %d." % [D.VEHICLE_INFO["engine" if u.kind == MobileUnitScript.Kind.ENGINE else "carrier"].name, u.bay + 1])
+		return
+	if u.bay >= 0:
+		# A carrier's crew on foot: wait in the station for their carrier (or get straight in).
+		u.at_home = true
+		u.returning = false
+		u.path.clear()
+		u.visible = false
+		var van: Node3D = u.van
+		if van != null and is_instance_valid(van) and van.at_home:
+			_board_at_home(u, van)
+		return
+	crews.erase(u)
 	units.erase(u)
 	if selected == u:
 		_set_selected(null)
 	u.alive = false
 	u.queue_free()
-	callout("%s back at the station. +$%d" % [D.TOOL_INFO[t].name, refund])
+	callout("%s back at the station." % u.display_name())
+
+
+func _board_at_home(c: Node3D, van: Node3D) -> void:
+	c.board(van)
+	c.at_home = false
+	c.position = van.position
+	c.cell = van.cell
+	van.crew = c
+	van.loaded = true
 
 
 func unit_near(p: Vector3) -> Node3D:
@@ -1003,10 +1176,10 @@ func unit_near(p: Vector3) -> Node3D:
 	return best
 
 
-func tower_near(p: Vector3) -> Node3D:
+func crew_near(p: Vector3) -> Node3D:
 	var best: Node3D = null
 	var best_d := TILE * 0.8
-	for t in towers:
+	for t in crews:
 		if not t.visible:
 			continue  # riding in a van
 		var d := Vector2(t.position.x - p.x, t.position.z - p.z).length()
@@ -1073,9 +1246,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			MOUSE_BUTTON_RIGHT:
 				_right_click(mb.position)
 		return
-	for k in range(1, 7):
-		if event.is_action_pressed("tool_%d" % k):
-			select_tool(k)
+	for k in D.MAX_BAYS:
+		if event.is_action_pressed("bay_%d" % (k + 1)):
+			select_bay(k)
 	if event.is_action_pressed("log"):
 		hud.toggle_log()
 	if event.is_action_pressed("fast_forward"):
@@ -1087,10 +1260,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("pause"):
 		paused = not paused
 	elif event.is_action_pressed("cancel"):
-		tool = D.Tool.NONE
 		_set_selected(null)
-	elif event.is_action_pressed("sell"):
-		sell_tower(hover)
 	elif event.is_action_pressed("return_unit"):
 		if selected and is_instance_valid(selected):
 			selected.order_return()
@@ -1102,30 +1272,22 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _left_click(screen: Vector2) -> void:
 	var c := pick_cell(screen)
-	match tool:
-		D.Tool.TOWER_WATER, D.Tool.TOWER_FOAM, D.Tool.TOWER_CO2:
-			try_place_tower(c, tool)
-		D.Tool.ENGINE, D.Tool.CREW:
-			var u := try_spawn_unit(tool, c)
-			if u:
-				tool = D.Tool.NONE
-				_set_selected(u)
-		_:
-			var gp := _ground_point(screen)
-			var pick := unit_near(gp)
-			if pick == null:
-				pick = tower_near(gp)
-			if pick == null:
-				pick = tower_at(c)
-			if pick == null:
-				pick = van_near(gp)
-			_set_selected(pick)
+	var gp := _ground_point(screen)
+	var pick := unit_near(gp)
+	if pick == null:
+		pick = crew_near(gp)
+	if pick == null:
+		pick = crew_at(c)
+	if pick == null:
+		pick = van_near(gp)
+	if pick == null and station and grid.in_bounds(c) and grid.station_set.has(c):
+		var k: int = station.bay_at(c)
+		if k >= 0:
+			pick = bay_vehicle(k)  # click a bay: its vehicle
+	_set_selected(pick)
 
 
 func _right_click(screen: Vector2) -> void:
-	if tool != D.Tool.NONE:
-		tool = D.Tool.NONE
-		return
 	if selected == null or not is_instance_valid(selected):
 		return
 	var c := pick_cell(screen)
@@ -1150,6 +1312,16 @@ func _right_click(screen: Vector2) -> void:
 	if selected is HoseCrewScript:
 		if selected.order_move(c):
 			callout("%s crew relocating." % D.AGENT_NAMES[selected.agent])
+		return
+	if selected.kind == MobileUnitScript.Kind.TRANSPORT:
+		var tv := victim_near(c)
+		var tc = selected.crew
+		if tv and selected.loaded and tc != null and is_instance_valid(tc) and tc.kind == MobileUnitScript.Kind.CREW:
+			if selected.order_move(tv.cell):
+				tc.target_victim = tv  # out at the kerb, they go straight for the victim
+				callout("Troop carrier taking its crew to the victim.")
+			return
+		selected.order_move(c)
 		return
 	var v := victim_near(c) if selected.kind == MobileUnitScript.Kind.CREW else null
 	if v:
@@ -1191,7 +1363,8 @@ func step(dt: float) -> void:
 	if state != State.PLAYING:
 		return
 	_tick_mission(dt)
-	for n in towers + units + victims + ambulances + transports:
+	_tick_station(dt)
+	for n in crews + units + victims + ambulances + transports:
 		if is_instance_valid(n) and not n.is_queued_for_deletion():
 			n.advance(dt)
 
@@ -1203,7 +1376,7 @@ func _process(delta: float) -> void:
 	var real_dt := minf((now - _last_real_ms) / 1000.0, 0.1)
 	_last_real_ms = now
 	_update_camera_input(real_dt)
-	var slow := manual_slow or tool != D.Tool.NONE
+	var slow := manual_slow
 	if state != State.PLAYING:
 		Engine.time_scale = 1.0
 	else:
@@ -1211,6 +1384,7 @@ func _process(delta: float) -> void:
 		Engine.time_scale = 0.0 if paused else scale * speed_mult
 	if state == State.PLAYING:
 		_tick_mission(delta)
+		_tick_station(delta)
 	_update_hover()
 	_flicker_sparks()
 	if visuals_dirty and grid:
@@ -1242,12 +1416,12 @@ func _tick_mission(delta: float) -> void:
 		for a in ambulances.duplicate() + transports.duplicate():
 			if is_instance_valid(a):
 				a.on_sim_tick()
-		for t in towers.duplicate():
+		for t in crews.duplicate():
 			t.on_sim_tick()
 			if t.is_stationary() and grid.heat(t.cell) > D.CREW_DEATH_HEAT:
 				if selected == t:
 					_set_selected(null)
-				towers.erase(t)
+				crews.erase(t)
 				t.queue_free()
 				callout("Radio: A hose crew was overrun by fire!")
 		update_water()
@@ -1286,9 +1460,6 @@ func _end_mission(victory: bool, reason: String) -> void:
 	for p in parts:
 		score += int(p[1]) * int(p[2])
 		score_lines.append("%s: %d x %d = %d" % [p[0], p[1], p[2], int(p[1]) * int(p[2])])
-	var bank := int(money) / 2
-	score += bank
-	score_lines.append("Money left / 2: %d" % bank)
 	if endless:
 		var mins := int(mission_time / 60.0)
 		score += mins * D.SCORE_PER_MINUTE + alarms_run * D.SCORE_PER_ALARM
@@ -1299,10 +1470,24 @@ func _end_mission(victory: bool, reason: String) -> void:
 		score += bonus
 		score_lines.append("Victory + time bonus: %d" % bonus)
 	last_score = maxi(0, score)
+	# Whatever was earned (and bought) carries over to the next mission.
+	bank = int(money)
+	_bank_built_bays()
+	save_station()
 	var best := _save_best(last_score)
 	Engine.time_scale = 1.0
 	callout(reason)
 	hud.show_end(victory, reason, last_score, best, score_lines)
+
+
+## Bays still going up when the mission ends are finished off (they are paid for).
+func _bank_built_bays() -> void:
+	if station == null:
+		return
+	for k in station.bays.size():
+		if station.is_building(k):
+			while station_vehicles.size() <= k:
+				station_vehicles.append("")
 
 
 func _save_best(score: int) -> int:
@@ -1481,43 +1666,13 @@ func _build_world() -> void:
 	_refresh_tiles()
 
 
-## The fire station model on its lot (bays open east), with a sign.
+## The fire station: one module per built bay, construction sites on the rest.
 func _build_station() -> void:
 	if grid.station_tiles.is_empty():
 		return
-	var center := Vector3.ZERO
-	for c in grid.station_tiles:
-		center += cell_to_world(c)
-	center /= float(grid.station_tiles.size())
-	var st := UnitKit.make("fire_station", make_mat(Color(0.8, 0.08, 0.06)))
-	st.position = center
-	world.add_child(st)
-	# At night: a warm light inside each bay and a flood over the apron (bays face +X).
-	for bay in grid.station_bays:
-		var inside := OmniLight3D.new()
-		inside.light_color = Color(1.0, 0.9, 0.7)
-		inside.omni_range = 3.0
-		inside.position = Vector3(center.x, 1.2, cell_to_world(bay).z)
-		world.add_child(inside)
-		daylight.add_night_light(inside, 1.6)
-	var flood := SpotLight3D.new()
-	flood.light_color = Color(1.0, 0.92, 0.75)
-	flood.spot_range = 8.0
-	flood.spot_angle = 50.0
-	flood.position = center + Vector3(TILE + 0.1, 2.0, 0)
-	flood.rotation_degrees = Vector3(-60, -90, 0)  # out over the apron (+X), tilted down
-	world.add_child(flood)
-	daylight.add_night_light(flood, 3.0)
-	var l := Label3D.new()
-	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	l.no_depth_test = true
-	l.pixel_size = 0.012
-	l.font_size = 56
-	l.outline_size = 14
-	l.text = "FIRE STATION"
-	l.modulate = Color(1, 0.55, 0.45)
-	l.position = center + Vector3(0, 4.8, 0)
-	world.add_child(l)
+	station = FireStationScript.new()
+	world.add_child(station)
+	station.setup(self, bays_built())
 
 
 ## The hospital model on its lot (ambulance bays open east), with a sign and
@@ -2153,43 +2308,18 @@ func _update_hover() -> void:
 	hover_mesh.visible = valid and state == State.PLAYING
 	range_mesh.visible = false
 	preview_supply = ""
-	var is_tower_tool := tool == D.Tool.TOWER_WATER or tool == D.Tool.TOWER_FOAM or tool == D.Tool.TOWER_CO2
-	if not valid or not is_tower_tool:
-		hose_preview.clear_line()
+	hose_preview.clear_line()
 	if not valid:
 		return
 	var i := grid.idx(hover)
 	hover_mesh.position = cell_to_world(hover) + Vector3(0, _tile_top(i) + 0.08, 0)
 	var ok := true
-	match tool:
-		D.Tool.TOWER_WATER, D.Tool.TOWER_FOAM, D.Tool.TOWER_CO2:
-			ok = can_place_tower(hover) and money >= tool_cost(tool)
-			var sup := find_supply(hover) if can_place_tower(hover) else {}
-			if sup.is_empty():
-				ok = false
-				hose_preview.clear_line()
-				if can_place_tower(hover):
-					preview_supply = "NO WATER: no free source within %d tiles of hose" % D.HOSE_REACH
-			else:
-				var path: Array = sup.path
-				hose_preview.set_line(hose_points(cell_to_world(hover), path, sup.src, 0.0), 1.0, false)
-				var what: String = sup.src.display_name() if sup.src is WaterPointScript else ("Engine" if sup.src is FireEngineScript else "tap on %s line" % sup.src.display_name())
-				var n := path.size() - 1
-				var walk := maxi(0, station_distance(path[path.size() - 1]))
-				preview_supply = "Supply: crew walks %d tiles from the station to the %s, lays %d tiles of hose back (~%ds before water)" % [walk, what, n,
-					int(ceil(walk / D.TOWER_MOVE_SPEED + n / D.HOSE_LAY_SPEED + D.TOWER_DEPLOY_TIME + D.HOSE_CHARGE_TIME))]
-			var cyl := range_mesh.mesh as CylinderMesh
-			cyl.top_radius = (D.TOWER_RANGE + 0.5) * TILE
-			cyl.bottom_radius = cyl.top_radius
-			range_mesh.position = cell_to_world(hover) + Vector3(0, 0.05, 0)
-			range_mesh.visible = true
-		D.Tool.ENGINE, D.Tool.CREW:
-			ok = grid.mat[i] != D.Mat.BUILDING and not grid.is_burning(hover) and money >= tool_cost(tool) \
-				and not grid.lot_set.has(hover)
-			if tool == D.Tool.ENGINE:
-				var ecyl := range_mesh.mesh as CylinderMesh
-				ecyl.top_radius = (D.ENGINE_RANGE + 0.5) * TILE
-				ecyl.bottom_radius = ecyl.top_radius
-				range_mesh.position = cell_to_world(hover) + Vector3(0, 0.05, 0)
-				range_mesh.visible = true
+	# With an engine selected: where it would park, and its deck-gun reach.
+	if selected and is_instance_valid(selected) and selected.kind == MobileUnitScript.Kind.ENGINE:
+		ok = grid.mat[i] != D.Mat.BUILDING and not grid.is_burning(hover) and not grid.lot_set.has(hover)
+		var ecyl := range_mesh.mesh as CylinderMesh
+		ecyl.top_radius = (D.ENGINE_RANGE + 0.5) * TILE
+		ecyl.bottom_radius = ecyl.top_radius
+		range_mesh.position = cell_to_world(hover) + Vector3(0, 0.05, 0)
+		range_mesh.visible = ok
 	hover_mesh.material_override = make_mat(Color(0.3, 1.0, 0.4) if ok else Color(1.0, 0.25, 0.2), true, 0.35)

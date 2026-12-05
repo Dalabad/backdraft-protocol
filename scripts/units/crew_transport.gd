@@ -1,5 +1,8 @@
 extends "res://scripts/units/mobile_unit.gd"
-## Crew transport. Hose crews and rescue crews no longer walk out of the fire
+## Crew transport (troop carrier). A carrier with a home bay (`bay`) keeps its own
+## crew for good: it waits in the bay with them on board (St.HOME), drives them out,
+## waits parked on scene, picks them up again and backs into its bay when sent home.
+## Hose crews and rescue crews no longer walk out of the fire
 ## station: a transport van drives them to the road tile nearest their job
 ## (kerbside, not on a junction or hydrant), they get out and walk the rest, and
 ## the van pulls over to the kerb and parks out of the traffic. It drives back to
@@ -14,7 +17,7 @@ extends "res://scripts/units/mobile_unit.gd"
 const BeaconsScript = preload("res://scripts/fx/beacons.gd")
 const HeadlightsScript = preload("res://scripts/fx/headlights.gd")
 
-enum St { TO_DROP, UNLOADING, PARKED, RETURNING, PICKUP }
+enum St { TO_DROP, UNLOADING, PARKED, RETURNING, PICKUP, HOME }
 
 var home := Vector2i.ZERO   # station bay it came out of
 var crew: Node3D = null     # the crew on board (until dropped off)
@@ -37,15 +40,30 @@ func _init() -> void:
 	speed = D.TRANSPORT_SPEED
 
 
-## Leave station bay `bay` carrying crew `c`, for tile `dest`.
-func dispatch(g: Node, bay: Vector2i, c: Node3D, dest: Vector2i) -> void:
-	home = bay
+## Leave station bay tile `bay_tile` carrying crew `c`, for tile `dest`.
+func dispatch(g: Node, bay_tile: Vector2i, c: Node3D, dest: Vector2i) -> void:
+	home = bay_tile
 	crew = c
 	dropped = c
 	loaded = true
 	target = dest
 	c.van = self
-	setup(g, bay)
+	setup(g, bay_tile)
+
+
+## Stand in bay k with crew `c` on board, waiting for orders.
+func park_home(g: Node, k: int, c: Node3D) -> void:
+	bay = k
+	home = g.grid.station_bays[maxi(k, 0)]
+	crew = c
+	dropped = c
+	loaded = c != null
+	st = St.HOME
+	at_home = true
+	if c:
+		c.van = self
+	setup(g, home)
+	light_bar.active = false
 
 
 func _make_model() -> Node3D:
@@ -60,7 +78,8 @@ func _setup_extra() -> void:
 	add_child(hl)
 	hl.setup(model as MeshInstance3D, game.daylight)
 	label.visible = false
-	_plan()
+	if st != St.HOME:
+		_plan()
 
 
 func _frame() -> void:
@@ -69,14 +88,16 @@ func _frame() -> void:
 
 func display_name() -> String:
 	var txt: String = ["Crew transport (en route)", "Crew transport (unloading)", "Crew transport (parked)",
-		"Crew transport (returning)", "Crew transport (picking up its crew)"][st]
+		"Crew transport (returning)", "Crew transport (picking up its crew)", "Troop carrier (in its bay)"][st]
+	if bay >= 0 and st != St.HOME:
+		txt = txt.replace("Crew transport", "Troop carrier")
 	if loaded and _crew_ok(crew):
 		txt += " - %s on board" % crew.display_name()
 	return txt
 
 
 func order_hint() -> String:
-	return "Right-click a tile to drive there and park at the nearest kerb (a crew on board gets out there). Move a crew onto the van to load it. R: back to the station."
+	return "Right-click a tile to drive there and park at the nearest kerb (a crew on board gets out there); right-click a victim to send the crew in. Move a crew onto the van to load it. R: back to the station."
 
 
 func drives() -> bool:
@@ -85,7 +106,7 @@ func drives() -> bool:
 
 ## Driving units take part in traffic; once it has pulled over it is out of the way.
 func in_traffic() -> bool:
-	return st == St.TO_DROP or st == St.RETURNING or st == St.UNLOADING or st == St.PICKUP
+	return (st == St.TO_DROP or st == St.RETURNING or st == St.UNLOADING or st == St.PICKUP) and backing == 0
 
 
 func passable(c: Vector2i) -> bool:
@@ -216,6 +237,8 @@ func _cancel_pickup() -> void:
 
 func _plan() -> void:
 	var goals := {home: true}
+	if st == St.RETURNING and bay >= 0:
+		goals = {game.grid.bay_apron(bay): true}
 	if st == St.PICKUP:
 		var pp: Array[Vector2i] = _route({pick: true})
 		path.clear()
@@ -255,6 +278,7 @@ func _go_home(with_crew := false) -> void:
 		crew = null
 		loaded = false
 	st = St.RETURNING
+	returning = true
 	light_bar.active = false
 	_plan()
 
@@ -276,8 +300,8 @@ func call_to_board(c: Node3D, going_home := false) -> bool:
 ## Player order: drive to the kerb nearest tile c and park (unloading a crew on board).
 func order_move(c: Vector2i) -> bool:
 	if game.grid.station_set.has(c):
-		return order_return()  # into the fire station: removed there, full refund
-	if st == St.RETURNING or st == St.UNLOADING:
+		return order_return()  # back into its bay
+	if st == St.RETURNING or st == St.UNLOADING or backing > 0:
 		return false
 	if waiting != null:
 		game.callout("Crew transport: a crew is getting in. Wait for them.")
@@ -288,6 +312,7 @@ func order_move(c: Vector2i) -> bool:
 	target = c
 	if loaded and _crew_ok(crew):
 		crew.ride_to(c)
+	_leave_home()
 	st = St.TO_DROP
 	light_bar.active = true
 	_plan()
@@ -296,7 +321,13 @@ func order_move(c: Vector2i) -> bool:
 
 ## Player order (R): drive back to the station, with the crew if they are on board.
 func order_return() -> bool:
-	if st == St.RETURNING:
+	if st == St.RETURNING or st == St.HOME:
+		return false
+	# A carrier never leaves its own crew behind: they walk over and get in first.
+	if bay >= 0 and not loaded and _crew_ok(dropped) and waiting == null:
+		if st == St.PARKED and dropped.order_return():
+			return true
+		game.callout("Troop carrier: the crew has to get back in first.")
 		return false
 	if waiting != null:
 		var w := waiting
@@ -309,7 +340,15 @@ func order_return() -> bool:
 
 
 func on_sim_tick() -> void:
+	if st == St.HOME or backing > 0:
+		return
 	if st == St.RETURNING:
+		if bay >= 0:
+			if path.is_empty() and cell != game.grid.bay_apron(bay):
+				_plan()
+			elif _route_blocked():
+				_plan()
+			return
 		if path.is_empty() and cell != home:
 			_plan()
 		elif _route_blocked():
@@ -352,6 +391,9 @@ func _after_step() -> void:
 
 
 func _arrived() -> void:
+	if st == St.RETURNING and bay >= 0:
+		_check_home()  # on the apron: back in (game.on_unit_returned once in)
+		return
 	if st == St.RETURNING:
 		if cell == home:
 			if loaded and _crew_ok(crew):

@@ -1,9 +1,8 @@
 extends "res://scripts/units/mobile_unit.gd"
-## Hose crew (the tower-defense "tower", placed with keys 1-3): a 3-person team
-## with a hose cart.
+## Hose crew: a 3-person team with a hose cart and a hand line (Water, Foam or CO2).
 ## Auto-targets the hottest fire in range that its agent knocks down. It holds
 ## fire on anything its agent would make worse (water on oil or electrical,
-## foam on electrical), so the wrong crew is wasted money, not a disaster.
+## foam on electrical), so the wrong crew is wasted effort, not a disaster.
 ## Crews relocate: roll up the hose, walk to a new tile, lay the hose out again.
 ## They don't spray while relocating.
 ## Water: the crew first walks to the nearest free source in hose reach of its
@@ -46,7 +45,7 @@ var spray_fx: Node3D
 
 func _init() -> void:
 	kind = Kind.HOSE_CREW
-	speed = D.TOWER_MOVE_SPEED
+	speed = D.CREW_WALK_SPEED
 
 
 ## Leave station bay `start` with agent a, to set up on tile c.
@@ -96,7 +95,7 @@ func display_name() -> String:
 
 
 func order_hint() -> String:
-	return "Right-click a road/yard tile to relocate. Within hose reach of their source they take the hose along; otherwise they fetch water again. Right-click their van to get in. R: back to the station (full refund). V to dismiss (50% back)."
+	return "Right-click a road/yard tile to relocate. Within hose reach of their source they take the hose along; otherwise they fetch water again. Right-click their van to get in. R: back to the station."
 
 
 func occupies(c: Vector2i) -> bool:
@@ -226,12 +225,12 @@ func passable(c: Vector2i) -> bool:
 ## Relocate to tile c. Free, but the crew is out of action meanwhile.
 func order_move(c: Vector2i) -> bool:
 	if game.grid.station_set.has(c):
-		return order_return()  # into the fire station: removed there, full refund
+		return order_return()  # into the fire station
 	returning = false
 	board_pending = false
 	if riding != null:
 		# Still on board: the transport takes them nearer the new spot instead.
-		if not game.can_place_tower(c, self) or game.find_supply(c, self).is_empty():
+		if not game.can_deploy_crew(c, self) or game.find_supply(c, self).is_empty():
 			game.callout("Hose crews set up on a free road or yard tile with a water source in hose reach.")
 			return false
 		dest = c
@@ -240,7 +239,7 @@ func order_move(c: Vector2i) -> bool:
 	_stop_boarding()
 	if c == cell and st == St.DEPLOYED:
 		return false
-	if not game.can_place_tower(c, self):
+	if not game.can_deploy_crew(c, self):
 		game.callout("Hose crews set up on a free road or yard tile that isn't burning.")
 		return false
 	if game.grid.bfs_path(cell, {c: true}, passable).is_empty():
@@ -252,7 +251,7 @@ func order_move(c: Vector2i) -> bool:
 		walked = [cell]
 		path.clear()
 		st = St.PACKING
-		timer = D.TOWER_PACK_TIME * 0.5  # just shut the nozzle, the line stays coupled
+		timer = D.CREW_PACK_TIME * 0.5  # just shut the nozzle, the line stays coupled
 		_update_label()
 		return true
 	if game.find_supply(c, self).is_empty():
@@ -263,7 +262,7 @@ func order_move(c: Vector2i) -> bool:
 	path.clear()
 	if st == St.DEPLOYED or st == St.DEPLOYING or st == St.CHARGING:
 		st = St.PACKING
-		timer = D.TOWER_PACK_TIME
+		timer = D.CREW_PACK_TIME
 	else:
 		_head_out()
 	_update_label()
@@ -332,7 +331,7 @@ func _pack_and_go(v: Node3D) -> void:
 	path.clear()
 	if st == St.DEPLOYED or st == St.DEPLOYING or st == St.CHARGING:
 		st = St.PACKING
-		timer = D.TOWER_PACK_TIME
+		timer = D.CREW_PACK_TIME
 	else:
 		_head_out()
 	_update_label()
@@ -340,7 +339,7 @@ func _pack_and_go(v: Node3D) -> void:
 
 ## In a van the player drives to c: set up there (if they can) once out.
 func ride_to(c: Vector2i) -> void:
-	dest = c if game.can_place_tower(c, self) else Vector2i(-1, -1)
+	dest = c if game.can_deploy_crew(c, self) else Vector2i(-1, -1)
 
 
 ## The crew has a laid line and spot c is still within hose reach of its source.
@@ -424,7 +423,7 @@ func advance(delta: float) -> void:
 	match st:
 		St.PACKING:
 			timer -= delta
-			hose.scale = Vector3.ONE * clampf(timer / D.TOWER_PACK_TIME, 0.01, 1.0)
+			hose.scale = Vector3.ONE * clampf(timer / D.CREW_PACK_TIME, 0.01, 1.0)
 			if timer <= 0.0:
 				if dragging:
 					_walk_to_dest()
@@ -460,7 +459,7 @@ func advance(delta: float) -> void:
 			_draw_line()
 		St.DEPLOYING:
 			timer -= delta
-			hose.scale = Vector3.ONE * clampf(1.0 - timer / D.TOWER_DEPLOY_TIME, 0.01, 1.0)
+			hose.scale = Vector3.ONE * clampf(1.0 - timer / D.CREW_DEPLOY_TIME, 0.01, 1.0)
 			if timer <= 0.0:
 				dest = Vector2i(-1, -1)
 				idle_time = 0.0
@@ -518,12 +517,12 @@ func _finish_drag() -> void:
 
 func _begin_deploy() -> void:
 	st = St.DEPLOYING
-	timer = D.TOWER_DEPLOY_TIME
+	timer = D.CREW_DEPLOY_TIME
 	_update_label()
 
 
 func _move_speed() -> float:
-	return D.HOSE_LAY_SPEED if st == St.LAYING else D.TOWER_MOVE_SPEED
+	return D.HOSE_LAY_SPEED if st == St.LAYING else D.CREW_WALK_SPEED
 
 
 ## The hose follows where they actually walk.
@@ -539,16 +538,16 @@ func _entered_cell() -> void:
 func _fire(delta: float) -> void:
 	retarget -= delta
 	var locked: bool = target.x >= 0 and game.grid.is_burning(target) \
-		and Vector2(target - cell).length() <= D.TOWER_RANGE and game.grid.agent_helps(target, agent)
+		and Vector2(target - cell).length() <= D.HANDLINE_RANGE and game.grid.agent_helps(target, agent)
 	if not locked:
 		target = Vector2i(-1, -1)
 		if retarget > 0.0:
 			_idle(delta)
 			return
 		retarget = D.RETARGET_TIME
-		target = game.grid.find_target(cell, D.TOWER_RANGE, agent)
+		target = game.grid.find_target(cell, D.HANDLINE_RANGE, agent)
 		if target.x < 0:
-			_set_holding(game.grid.find_target(cell, D.TOWER_RANGE).x >= 0)
+			_set_holding(game.grid.find_target(cell, D.HANDLINE_RANGE).x >= 0)
 			_idle(delta)
 			return
 	_set_holding(false)
@@ -560,7 +559,7 @@ func _fire(delta: float) -> void:
 	var nozzle := position + Vector3(0, 0.8, 0) - basis.z * 0.9
 	if spray_fx:
 		spray_fx.aim(nozzle, game.impact_point(target, cell))
-	game.spray(nozzle, target, agent, D.TOWER_FLOW * delta)
+	game.spray(nozzle, target, agent, D.HANDLINE_FLOW * delta)
 
 
 ## Fire in range that this agent would make worse: hold, and say so once.
@@ -569,7 +568,7 @@ func _set_holding(v: bool) -> void:
 		return
 	holding = v
 	if v:
-		var ft: int = game.grid.ftype[game.grid.idx(game.grid.find_target(cell, D.TOWER_RANGE))]
+		var ft: int = game.grid.ftype[game.grid.idx(game.grid.find_target(cell, D.HANDLINE_RANGE))]
 		game.callout("%s crew holding: %s would make the %s fire worse. Send %s." % [
 			D.AGENT_NAMES[agent], D.AGENT_NAMES[agent], D.FIRE_NAMES[ft].to_lower(), D.AGENT_NAMES[ft]])
 	_update_label()

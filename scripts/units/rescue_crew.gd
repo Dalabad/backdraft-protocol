@@ -41,7 +41,7 @@ func display_name() -> String:
 
 
 func order_hint() -> String:
-	return "Right-click a victim to rescue, or a tile to move. Only enters a building to reach a victim. Right-click their van to get in. R: back to the station (full refund)."
+	return "Right-click a victim to rescue, or a tile to move. Only enters a building to reach a victim. Right-click their van to get in. R: back to the station (with their troop carrier)."
 
 
 func passable(c: Vector2i) -> bool:
@@ -69,7 +69,7 @@ func can_stand(c: Vector2i) -> bool:
 
 func order_move(c: Vector2i) -> bool:
 	if game.grid.station_set.has(c):
-		return order_return()  # into the fire station: removed there, full refund
+		return order_return()  # back to the station
 	returning = false
 	target_victim = null
 	if not _may_enter(game.grid.bld[game.grid.idx(c)]):

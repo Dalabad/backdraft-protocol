@@ -1,6 +1,6 @@
 # Backdraft Protocol
 
-A real-time isometric tower defense game where the enemies are fires. Each fire type follows its own rules, and the wrong tool makes it worse. Dispatch fire engines, hose crews and ambulances across a city to put out fires, connect to water sources and get victims to safety.
+A real-time isometric firefighting command game. Run a fire station: send its engines and troop carriers out of their bays to put out fires across a city, connect to water sources and get victims to safety. Each fire type follows its own rules, and the wrong agent makes it worse. Money earned grows the station with new bays and vehicles.
 
 See [PROJECT.MD](PROJECT.MD) for the full design document.
 
@@ -22,7 +22,7 @@ See [PROJECT.MD](PROJECT.MD) for the full design document.
 ## Tests
 
 ```bash
-./run_tests.sh                 # all suites: grid, mission, balance
+./run_tests.sh                 # all suites: grid, station, mission, balance
 ./run_tests.sh grid,mission    # only some suites
 ./run_tests.sh --import        # re-import assets first
 ```
@@ -34,8 +34,8 @@ Set `GODOT` to your Godot executable if it is not at the default path in `run_te
 | Path | Contents |
 |---|---|
 | `scripts/core/` | Fire grid simulation, main game loop, game data |
-| `scripts/units/` | Fire engines, hose and rescue crews, ambulances, victims |
-| `scripts/world/` | Buildings, vegetation, water points, daylight, outskirts |
+| `scripts/units/` | Fire engines, troop carriers, crews, ambulances, victims |
+| `scripts/world/` | Fire station, buildings, vegetation, water points, daylight, outskirts |
 | `scripts/fx/`, `shaders/` | Spray, hoses, beacons, headlights, materials |
 | `assets/` | Building, unit and vegetation kits (`.glb`) |
 | `tools/blender/` | Blender scripts that generate the `.glb` kits |

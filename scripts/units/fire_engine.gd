@@ -88,6 +88,10 @@ func display_name() -> String:
 		water = ", refilling the tank"
 	elif run == Run.CREW_LAYING:
 		water = ", crew %s" % ("walking to the %s" % _supply_name() if lay_phase == Lay.OUT else "laying the supply line back")
+	elif at_home:
+		water = ", in its bay"
+	elif returning or backing > 0:
+		water = ", returning to its bay"
 	elif not path.is_empty():
 		water = ", driving"
 	elif supply == null:
@@ -111,7 +115,7 @@ func tank_frac() -> float:
 
 
 func order_hint() -> String:
-	return "Carries Water, Foam and CO2: picks the right one. Sprays from its tank (%ds), refills at a hydrant/pond. Hooks up to a hydrant/pond, or relays from another hooked-up engine, in reach and feeds up to %d hose crews or engines. Right-click to move. R: back to the station (full refund)." % [roundi(D.ENGINE_TANK), D.OUTLETS_ENGINE]
+	return "Carries Water, Foam and CO2: picks the right one. Sprays from its tank (%ds), refills at a hydrant/pond. Hooks up to a hydrant/pond, or relays from another hooked-up engine, in reach and feeds up to %d hose crews or engines. Right-click to move. R: back to its bay." % [roundi(D.ENGINE_TANK), D.OUTLETS_ENGINE]
 
 
 func set_agent(a: int) -> void:
@@ -127,7 +131,11 @@ func set_agent(a: int) -> void:
 
 func _update_label() -> void:
 	var txt: String = D.AGENT_NAMES[agent]
-	if run == Run.TO_SOURCE:
+	if at_home:
+		txt += "\nin bay"
+	elif returning or backing > 0:
+		txt += "\nreturning"
+	elif run == Run.TO_SOURCE:
 		txt += "\nfetching water"
 	elif run == Run.LAYING:
 		txt += "\nlaying hose"
@@ -143,6 +151,7 @@ func _update_label() -> void:
 			txt += "\ncharging"
 		txt += ("\ntank %d%%" % roundi(tank_frac() * 100.0)) if tank > 0.0 else "\nTANK EMPTY"
 	label.text = txt
+	label.visible = not at_home  # parked in its bay: the bay card says it all
 	label.modulate = Color(1, 1, 1) if (wet or tank > 0.0 or not path.is_empty()) else Color(1, 0.4, 0.3)
 
 
@@ -168,7 +177,9 @@ func can_stand(c: Vector2i) -> bool:
 
 func order_move(c: Vector2i) -> bool:
 	if game.grid.station_set.has(c):
-		return order_return()  # into the fire station: removed there, full refund
+		return order_return()  # back into its bay
+	if backing > 0:
+		return false  # finish parking first
 	returning = false
 	if game.grid.bld[game.grid.idx(c)] >= 0:
 		game.callout("Engine can't drive into buildings. Park it next to the fire.")
@@ -177,6 +188,8 @@ func order_move(c: Vector2i) -> bool:
 		game.callout("%s: no safe route there." % display_name())
 		return false
 	_unhook()
+	_leave_home()
+	light_bar.active = true
 	park = c
 	_plan_run()
 	return true
@@ -184,7 +197,7 @@ func order_move(c: Vector2i) -> bool:
 
 func on_sim_tick() -> void:
 	super()
-	if not alive or is_queued_for_deletion():
+	if not alive or is_queued_for_deletion() or at_home or backing > 0:
 		return
 	if path.is_empty():
 		if not hose_path.is_empty() and not game.supply_alive(supply):
@@ -199,7 +212,7 @@ func on_sim_tick() -> void:
 
 
 func _move_speed() -> float:
-	return speed * (D.HOSE_LAY_SPEED / D.TOWER_MOVE_SPEED if run == Run.LAYING else 1.0)
+	return speed * (D.HOSE_LAY_SPEED / D.CREW_WALK_SPEED if run == Run.LAYING else 1.0)
 
 
 func _entered_cell() -> void:
@@ -213,6 +226,9 @@ func _after_step() -> void:
 
 ## Parked: charge the line once it is laid, then spray. Unhooked, spray from the tank.
 func _idle(delta: float) -> void:
+	if at_home:
+		tank = minf(tank + D.ENGINE_REFILL_RATE * delta, D.ENGINE_TANK)  # topped up in the bay
+		return
 	if run == Run.FILLING:
 		_refill(delta)
 		return
@@ -333,7 +349,7 @@ func _crew_step(delta: float) -> void:
 		return
 	var prev := layer.global_position
 	if lay_phase == Lay.OUT:
-		lay_pos = minf(lay_pos + D.TOWER_MOVE_SPEED * delta, float(lay_end))
+		lay_pos = minf(lay_pos + D.CREW_WALK_SPEED * delta, float(lay_end))
 		if lay_pos >= float(lay_end):
 			lay_phase = Lay.BACK
 			_update_label()
@@ -420,12 +436,15 @@ func _fire(delta: float) -> bool:
 	return true
 
 
-## R: unhook and drive back into the station (removed there, full refund).
+## R: unhook and drive back to its bay (backs in, ready to roll out again).
 func order_return() -> bool:
+	if at_home or backing > 0:
+		return false
 	_unhook()
 	if not _go_to_station():
 		return false
 	game.callout("Engine heading back to the station.")
+	light_bar.active = false
 	_update_label()
 	return true
 

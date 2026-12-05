@@ -116,13 +116,13 @@ func refresh() -> void:
 	var grid = game.grid
 	for c in trees:
 		var t: MeshInstance3D = trees[c]
-		t.visible = game.tower_at(c) == null
+		t.visible = game.crew_at(c) == null
 		var burnt: int = 1 if grid.fuel[grid.idx(c)] <= 0.0 else 0
 		if burnt != tree_state[c]:
 			tree_state[c] = burnt
 			_swap(t, "pine_dead" if t.get_meta("model") == "tree_pine" else "tree_dead")
 	for c in bushes:
-		var hidden: bool = game.tower_at(c) != null
+		var hidden: bool = game.crew_at(c) != null
 		var burnt: int = 1 if grid.fuel[grid.idx(c)] <= 0.0 else 0
 		for b in bushes[c]:
 			(b as MeshInstance3D).visible = not hidden

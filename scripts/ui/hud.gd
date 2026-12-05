@@ -1,5 +1,5 @@
 extends CanvasLayer
-## All UI, built in code: top status bar, tool bar, info panel,
+## All UI, built in code: top status bar, bay bar, info panel,
 ## radio callout log (doubles as subtitles), menu, help and end screens.
 
 const D = preload("res://scripts/core/game_data.gd")
@@ -8,17 +8,14 @@ const HELP_TEXT := """CONTROLS
   WASD / arrows   pan camera        Mouse wheel / + -   zoom
   Hold middle mouse + drag sideways   turn the camera to see other sides
   Arrows on the screen edge point to fires out of view: click one to jump there
-  R   send the selected unit back to the fire station (removed there, full refund)
-  Crew vans: click to select, right-click to move them; right-click a van with a crew selected to load them
-  1-3   deploy a Water / Foam / CO2 hose crew (left-click a road or yard tile)
-  4     dispatch Fire Engine         5   dispatch Rescue Crew
-  Left-click a crew or engine to select it, right-click a tile to move it
-  Hose crews roll up, walk over and set up again: move them to the next fire
-  Everything you buy rolls out of the FIRE STATION and heads to the spot you clicked:
-  hose and rescue crews ride in a transport van that parks at the nearest kerb, then they walk
-  Right-click a victim with a Crew selected to rescue them (crews only enter that building):
-  they carry the victim out on a stretcher to the kerb, then an ambulance picks them up
+  1-5 / bay cards   select the vehicle in that FIRE STATION bay
+  Left-click a vehicle or crew to select it, right-click a tile to send it there
+  R   send the selected vehicle back to its bay (it backs in, ready to roll out again)
   Fire Engines carry all three agents and always use the right one
+  Troop Carriers bring their crew to the kerb nearest the job: right-click a victim with the
+  carrier (or the crew) selected; the crew carries them out on a stretcher, an ambulance does the rest
+  The station grows: build bays and buy vehicles with what you earn (bay cards, or the
+  station panel in the main menu). Money carries over from mission to mission.
 
 WATER SUPPLY
   Crews and engines first go to a water source within 8 tiles of their spot,
@@ -29,9 +26,9 @@ WATER SUPPLY
   Moving within hose reach of the same source? They drag the charged line along.
   Sources: red hydrants (2 lines), ponds (2), a hooked-up engine (3),
   or a tap on another crew's charged line (2). Moving a source cuts the crews behind it.
-  V     dismiss hovered hose crew (50%)    Esc / right-click   cancel tool
+  Esc   deselect
   F     fast-forward x4 between alarms (drops back to 1x on a new alarm)
-  Space slow-motion (also automatic while a build tool is active)
+  Space slow-motion
   P     pause                         F1  toggle this help
   L     show / hide the radio log history (latest messages fade out on their own)
 
@@ -63,7 +60,10 @@ var end_panel: PanelContainer
 var end_title: Label
 var end_body: Label
 var help_panel: PanelContainer
-var tool_buttons := {}
+var bay_box: HBoxContainer        # one card per bay
+var _bay_sig := ""                # rebuild the cards only when something changed
+var station_box: VBoxContainer    # station panel in the main menu
+var _station_sig := ""
 var ff_button: Button
 var end_shift_button: Button  # endless mode only
 var callouts: Array[String] = []
@@ -97,15 +97,9 @@ func setup(g: Node) -> void:
 	hb.alignment = BoxContainer.ALIGNMENT_CENTER
 	hb.add_theme_constant_override("separation", 8)
 	toolbar.add_child(hb)
-	for t in D.TOOL_INFO:
-		var info: Dictionary = D.TOOL_INFO[t]
-		var b := Button.new()
-		b.text = "[%s] %s  $%d" % [info.key, info.name, info.cost]
-		b.focus_mode = Control.FOCUS_NONE
-		b.custom_minimum_size = Vector2(220, 44)
-		b.pressed.connect(Callable(game, "select_tool").bind(t))
-		hb.add_child(b)
-		tool_buttons[t] = b
+	bay_box = HBoxContainer.new()
+	bay_box.add_theme_constant_override("separation", 6)
+	hb.add_child(bay_box)
 	ff_button = Button.new()
 	ff_button.text = "[F] Fast-forward"
 	ff_button.focus_mode = Control.FOCUS_NONE
@@ -140,10 +134,19 @@ func setup(g: Node) -> void:
 	log_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	menu_panel = _panel(root)
-	_place(menu_panel, 0.5, 0.5, 0.5, 0.5, -380, -330, 380, 330)
+	_place(menu_panel, 0.5, 0.5, 0.5, 0.5, -620, -330, 620, 330)
+	var cols := HBoxContainer.new()
+	cols.add_theme_constant_override("separation", 24)
+	menu_panel.add_child(cols)
 	var mv := VBoxContainer.new()
 	mv.add_theme_constant_override("separation", 10)
-	menu_panel.add_child(mv)
+	mv.custom_minimum_size = Vector2(760, 0)
+	cols.add_child(mv)
+	cols.add_child(VSeparator.new())
+	station_box = VBoxContainer.new()
+	station_box.add_theme_constant_override("separation", 8)
+	station_box.custom_minimum_size = Vector2(400, 0)
+	cols.add_child(station_box)
 	var title := _label(mv, 44)
 	title.text = "BACKDRAFT PROTOCOL"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -281,6 +284,8 @@ func show_menu() -> void:
 	help_panel.visible = false
 	_set_game_ui(false)
 	_refresh_menu_best()
+	_station_sig = ""
+	_refresh_station_panel()
 
 
 ## Best scores for the mode picked in the menu.
@@ -370,18 +375,16 @@ func _refresh_log() -> void:
 func refresh() -> void:
 	if game.grid == null or game.is_in_menu():
 		top_label.text = "BACKDRAFT PROTOCOL"
+		_refresh_station_panel()
 		return
 	var cfg: Dictionary = D.DIFFICULTY[game.difficulty]
-	var speed := "PAUSED" if game.paused else ("SLOW-MO" if (game.manual_slow or game.tool != D.Tool.NONE) else ("FAST x4" if game.fast_forward else "1x"))
+	var speed := "PAUSED" if game.paused else ("SLOW-MO" if game.manual_slow else ("FAST x4" if game.fast_forward else "1x"))
 	var t := int(game.mission_time)
 	var alarms := ("ENDLESS: alarm %d" % game.alarms_run) if game.endless else ("Alarms left %d" % game.schedule.size())
 	top_label.text = "$%d   |   %02d:%02d   |   Saved %d   |   Lost %d/%d   |   Buildings lost %d/%d   |   Fires %d   |   %s%s   |   %s   |   F1 help" % [
 		int(game.money), t / 60, t % 60, game.victims_saved, game.victims_lost, cfg.max_victims_lost,
 		game.buildings_lost, cfg.max_buildings_lost, game.grid.burning_count(), alarms, " (holding: clear a fire)" if game.alarm_waiting else "", speed]
-	for k in tool_buttons:
-		var b: Button = tool_buttons[k]
-		b.disabled = game.money < game.tool_cost(k)
-		b.modulate = Color(0.5, 1.0, 0.6) if game.tool == k else Color(1, 1, 1)
+	_refresh_bays()
 	ff_button.modulate = Color(0.5, 1.0, 0.6) if game.fast_forward else Color(1, 1, 1)
 	_refresh_log()
 	info_label.text = _info_text()
@@ -390,8 +393,6 @@ func refresh() -> void:
 func _info_text() -> String:
 	var lines: Array[String] = []
 	var g = game.grid
-	if game.tool != D.Tool.NONE:
-		lines.append("TOOL: %s (right-click / Esc to cancel)" % D.TOOL_INFO[game.tool].name)
 	if game.selected and is_instance_valid(game.selected):
 		lines.append("SELECTED: %s" % game.selected.display_name())
 		lines.append("  " + game.selected.order_hint())
@@ -407,9 +408,9 @@ func _info_text() -> String:
 		lines.append("  Fuel: %d%%" % int(g.fuel[i] / maxf(0.01, D.START_FUEL[g.mat[i]]) * 100.0))
 		if g.intensity[i] > 0.0:
 			lines.append("  FIRE %d%%  (sparks = electrical, black smoke = oil)" % int(g.intensity[i] * 100.0))
-		var tw = game.tower_at(c)
+		var tw = game.crew_at(c)
 		if tw:
-			lines.append("  %s (V to dismiss)" % tw.display_name())
+			lines.append("  %s" % tw.display_name())
 		var v = game.victim_near(c)
 		if v:
 			var vtxt: String = "TRAPPED - select a Rescue Crew, right-click this building" if v.kind == 1 \
@@ -419,7 +420,117 @@ func _info_text() -> String:
 			if wp.cell == c:
 				lines.append("  %s: %d of %d lines free" % [wp.display_name(), wp.max_outlets() - game.outlets_used(wp), wp.max_outlets()])
 	if game.preview_supply != "":
-		lines.insert(1 if game.tool != D.Tool.NONE else 0, game.preview_supply)
+		lines.insert(0, game.preview_supply)
 	lines.append("")
 	lines.append("Flames: Water | Black smoke: Foam | Sparks: CO2")
 	return "\n".join(lines)
+
+
+# ---------------------------------------------------------------- station
+
+## Bay cards along the bottom: each built bay shows its vehicle and status (click to
+## select it), an empty bay offers the vehicles, the next plot offers a new bay.
+func _refresh_bays() -> void:
+	var sig := "%d|%d" % [int(game.money) / 10, game.selected.get_instance_id() if game.selected and is_instance_valid(game.selected) else 0]
+	for k in D.MAX_BAYS:
+		sig += "|" + game.bay_status(k)
+	if sig == _bay_sig:
+		return
+	_bay_sig = sig
+	for ch in bay_box.get_children():
+		ch.queue_free()
+	var built: int = game.bays_built()
+	for k in D.MAX_BAYS:
+		if k < built:
+			var kind: String = game.station_vehicles[k]
+			if kind == "":
+				for vk in D.VEHICLE_INFO:
+					var info: Dictionary = D.VEHICLE_INFO[vk]
+					var bb := _bay_button("Bay %d: buy %s\n$%d" % [k + 1, info.name, info.cost], 150)
+					bb.disabled = game.money < int(info.cost)
+					bb.pressed.connect(func(): game.buy_vehicle(k, vk))
+				continue
+			var v: Node3D = game.bay_vehicle(k)
+			var b := _bay_button("[%d] %s\n%s" % [k + 1, D.VEHICLE_INFO[kind].name, game.bay_status(k)], 170)
+			b.disabled = v == null
+			if v != null and v == game.selected:
+				b.modulate = Color(0.5, 1.0, 0.6)
+			b.pressed.connect(Callable(game, "select_bay").bind(k))
+		elif game.bay_building(k):
+			var lb := _bay_button("Bay %d\n%s" % [k + 1, game.bay_status(k)], 150)
+			lb.disabled = true
+		elif k == built:
+			var cost: int = game.next_bay_cost()
+			if cost >= 0:
+				var nb := _bay_button("+ Build bay %d\n$%d (%ds)" % [k + 1, cost, int(D.BAY_BUILD_TIME)], 150)
+				nb.disabled = game.money < cost
+				nb.pressed.connect(func(): game.build_bay())
+			break
+
+
+func _bay_button(text: String, width: float) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(width, 44)
+	b.add_theme_font_size_override("font_size", 14)
+	bay_box.add_child(b)
+	return b
+
+
+## Main menu: the station between missions. Bays are built at once here.
+func _refresh_station_panel() -> void:
+	if not menu_panel.visible:
+		return
+	var sig := "%d|%s" % [game.bank, ",".join(game.station_vehicles)]
+	if sig == _station_sig:
+		return
+	_station_sig = sig
+	for ch in station_box.get_children():
+		ch.queue_free()
+	var t := _label(station_box, 26)
+	t.text = "FIRE STATION"
+	var bank := _label(station_box, 18)
+	bank.text = "Bank: $%d" % game.bank
+	var built: int = game.bays_built()
+	for k in built:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 6)
+		station_box.add_child(row)
+		var kind: String = game.station_vehicles[k]
+		var l := _label(row, 15)
+		l.custom_minimum_size = Vector2(170, 0)
+		l.text = "Bay %d: %s" % [k + 1, D.VEHICLE_INFO[kind].name if kind != "" else "empty"]
+		if kind == "":
+			for vk in D.VEHICLE_INFO:
+				var info: Dictionary = D.VEHICLE_INFO[vk]
+				var b := Button.new()
+				b.text = "%s $%d" % [info.name, info.cost]
+				b.focus_mode = Control.FOCUS_NONE
+				b.disabled = game.bank < int(info.cost)
+				b.pressed.connect(func(): game.buy_vehicle(k, vk))
+				row.add_child(b)
+		else:
+			var sb := Button.new()
+			sb.text = "Sell +$%d" % int(int(D.VEHICLE_INFO[kind].cost) * D.VEHICLE_RESALE)
+			sb.focus_mode = Control.FOCUS_NONE
+			sb.pressed.connect(func(): game.sell_vehicle(k))
+			row.add_child(sb)
+	var cost: int = game.next_bay_cost()
+	if cost >= 0:
+		var nb := Button.new()
+		nb.text = "Build bay %d  $%d" % [built + 1, cost]
+		nb.focus_mode = Control.FOCUS_NONE
+		nb.disabled = game.bank < cost
+		nb.pressed.connect(func(): game.build_bay())
+		station_box.add_child(nb)
+	else:
+		_label(station_box, 14).text = "All %d bays built." % D.MAX_BAYS
+	var hint := _label(station_box, 13)
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.text = "Every vehicle lives in its own bay. Earn money on missions (put out fires, rescue victims) to grow the station. During a mission, bays take %ds to build." % int(D.BAY_BUILD_TIME)
+	var rs := Button.new()
+	rs.text = "Start over (new station)"
+	rs.focus_mode = Control.FOCUS_NONE
+	rs.pressed.connect(func(): game.reset_station())
+	station_box.add_child(rs)

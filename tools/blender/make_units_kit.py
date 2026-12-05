@@ -31,7 +31,12 @@ rigidly on one bone): "<name>.root", and per figure k "<name>.f<k>.body" / ".leg
   crew_van        crew transport (brings hose and rescue crews out), ~1.04 x 1.2 x 2.0, red with a
                   white stripe, sliding side door on the right (+X), light bar on the roof
   street_lamp     lamp post, ~2.3 m, arm reaching toward -Z; the bulb is the accent part (lit at night)
-  fire_station    two-bay fire station, 4 x 4 m footprint (2 x 2 tiles), bay doors open to Godot +X
+  station_bay     one fire station bay, 4 x 2 m (2 x 1 tiles), door opening to Godot +X; the station
+                  is built from these, one per bay, so it grows as bays are added
+  roller_door     slatted roller door for a bay, hanging down from its origin (rolled up = scaled in Y)
+  station_office  upper storey over two bays (office, sign board, flag pole)
+  station_tower   hose-drying tower, 1 x 1 m, with a siren on top
+  construction_site  fenced plot for a bay still to be built (bricks, sand, mixer, scaffold)
   hospital        three-storey hospital, 4 x 4 m footprint (2 x 2 tiles), two ambulance bays open to
                   Godot +X under an emergency canopy, red crosses, helipad on the roof
 """
@@ -66,6 +71,7 @@ PARTS = {
     "roofing": (0.22, 0.22, 0.24, 1),
     "ems": (0.1, 0.35, 0.85, 1),
     "soot": (0.15, 0.13, 0.12, 1),
+    "door": (0.8, 0.82, 0.84, 1),
 }
 
 argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
@@ -493,64 +499,141 @@ def crew_van(coll):
     return b.finish(coll)
 
 
-def fire_station(coll):
-    """Two-bay fire station on a 4 x 4 m lot, centred on the origin. Bays open to +X
-    (vehicles drive out east), one bay per 2 m strip of Z. Hose tower in the back corner."""
-    b = Builder("fire_station")
-    x0, x1, z0, z1 = -2.0, 1.75, -2.0, 2.0
-    bay_h = 1.45
-    top = 2.3
-    t = 0.12  # wall thickness
-    # Apron and bay floors.
-    b.box("concrete", -2.0, 2.0, 0.0, 0.02, -2.0, 2.0)
-    for zc in (-1.0, 1.0):
-        for k in range(5):  # yellow guide line out of each bay
-            b.box("hivis", 0.6 + k * 0.28, 0.75 + k * 0.28, 0.02, 0.025, zc - 0.03, zc + 0.03)
-    # Back wall, side walls, upper floor over the bays.
-    b.box("brick", x0, x0 + t, 0.0, top, z0, z1)
-    for zz in (z0, z1 - t):
-        b.box("brick", x0, x1, 0.0, top, zz, zz + t)
-    b.box("dark", x0 + t, x1, 0.02, bay_h, -0.02, 0.02)  # thin divider between the bays (inside)
-    b.box("brick", x0, x1, bay_h, top, z0, z1)            # upper storey, solid
-    b.box("dark", x0 + t, x0 + t + 0.01, 0.02, bay_h, z0 + t, z1 - t)  # dark back of the bays
-    # Front: pillars at the corners and between the doors, a white band with the doors' tops.
-    for zc, wd in ((z0 + 0.09, 0.09), (0.0, 0.1), (z1 - 0.09, 0.09)):
-        b.box("white", x1 - 0.14, x1 + 0.02, 0.0, bay_h + 0.05, zc - wd, zc + wd)
-    b.box("white", x1 - 0.1, x1 + 0.03, bay_h, bay_h + 0.22, z0, z1)
-    for zc in (-1.0, 1.0):
-        b.box("metal", x1 - 0.12, x1 - 0.02, bay_h - 0.12, bay_h, zc - 0.82, zc + 0.82)  # rolled-up door
-        b.box("lamp", x1 + 0.03, x1 + 0.06, bay_h + 0.05, bay_h + 0.15, zc - 0.25, zc + 0.25)
-    # Upper-floor windows and the station sign.
-    for zc in (-1.3, -0.45, 0.45, 1.3):
-        b.box("glass", x1 - 0.01, x1 + 0.01, 1.8, 2.12, zc - 0.25, zc + 0.25)
-    for xc in (-1.3, -0.4, 0.5):
-        b.box("glass", xc - 0.25, xc + 0.25, 1.75, 2.1, z1 - 0.01, z1 + 0.01)    # south side windows
-        b.box("glass", xc - 0.25, xc + 0.25, 1.75, 2.1, z0 - 0.01, z0 + 0.01)
-    b.box("red", x1 - 0.02, x1 + 0.05, bay_h + 0.24, bay_h + 0.34, -0.9, 0.9)  # sign board
-    b.box("white", x1 + 0.05, x1 + 0.06, bay_h + 0.27, bay_h + 0.31, -0.75, 0.75)
-    # Side door and small windows on the ground floor of the south wall.
-    b.box("red", -1.2, -0.8, 0.0, 0.95, z1 - 0.01, z1 + 0.01)
-    b.box("glass", -0.3, 0.3, 0.55, 0.95, z1 - 0.01, z1 + 0.01)
-    # Flat roof with parapet.
-    b.box("roofing", x0, x1, top, top + 0.04, z0, z1)
+BAY_H = 1.45    # door opening height
+BAY_TOP = 1.75  # flat roof of a single-storey bay
+OFFICE_TOP = 2.65
+
+
+def station_bay(coll):
+    """One fire station bay, 4 m deep (X) by 2 m wide (Z), centred on the origin. The door
+    opening faces +X; the roller door is a separate model (roller_door). Side walls are half
+    thick so neighbouring bays share a full wall. Single storey: the office (station_office)
+    and the hose tower (station_tower) stand on top of some bays."""
+    b = Builder("station_bay")
+    x0, x1, z0, z1 = -2.0, 1.85, -1.0, 1.0
+    t = 0.06
+    b.box("concrete", -2.0, 2.0, 0.0, 0.02, z0, z1)                    # floor and apron edge
+    for k in range(5):  # yellow guide line out of the bay
+        b.box("hivis", 0.4 + k * 0.3, 0.55 + k * 0.3, 0.02, 0.025, -0.03, 0.03)
+    b.box("hivis", -1.9, -1.84, 0.02, 0.025, -0.5, 0.5)               # wheel stop line at the back
+    b.box("brick", x0, x0 + 0.12, 0.0, BAY_TOP, z0, z1)                  # back wall
+    b.box("brick", x0, x1, 0.0, BAY_TOP, z0, z0 + t)                     # side walls (half thick)
+    b.box("brick", x0, x1, 0.0, BAY_TOP, z1 - t, z1)
+    b.box("dark", x0 + 0.12, x0 + 0.13, 0.02, BAY_H, z0 + t, z1 - t)    # dark back of the bay
+    b.box("dark", x0 + 0.12, x1 - 0.2, BAY_H - 0.01, BAY_H, z0 + t, z1 - t)  # ceiling
+    # Front: pillars at the sides, white header band with the door box and a lamp.
+    for zc in (z0 + 0.09, z1 - 0.09):
+        b.box("white", x1 - 0.14, x1 + 0.02, 0.0, BAY_H + 0.05, zc - 0.09, zc + 0.09)
+    b.box("white", x1 - 0.1, x1 + 0.03, BAY_H, BAY_TOP, z0, z1)
+    b.box("metal", x1 - 0.24, x1 - 0.1, BAY_H - 0.14, BAY_H + 0.02, z0 + 0.12, z1 - 0.12)  # roller box
+    b.box("lamp", x1 + 0.03, x1 + 0.06, BAY_H + 0.06, BAY_H + 0.14, -0.25, 0.25)
+    # Flat roof with parapet front and back (the sides are shared with the next bay).
+    b.box("roofing", x0, x1, BAY_TOP, BAY_TOP + 0.04, z0, z1)
+    b.box("white", x0, x0 + 0.08, BAY_TOP, BAY_TOP + 0.14, z0, z1)
+    b.box("white", x1 - 0.08, x1, BAY_TOP, BAY_TOP + 0.14, z0, z1)
+    for zc in (z0, z1):
+        b.box("white", x0, x1, BAY_TOP, BAY_TOP + 0.14, zc - 0.04, zc + 0.04)
+    # Bollards either side of the apron.
+    for zc in (z0 + 0.12, z1 - 0.12):
+        b.cyl("hivis", (1.95, 0.18, zc), 0.05, 0.36, "y", 8)
+    return b.finish(coll)
+
+
+def roller_door(coll):
+    """Roller door for one bay: a slatted panel hanging down from the origin (top edge),
+    1.45 m tall and 1.7 m wide along Z, thin along X. Rolled up = scaled down in Y."""
+    b = Builder("roller_door")
+    b.box("door", -0.025, 0.025, -BAY_H, 0.0, -0.85, 0.85)
+    for k in range(1, 12):
+        y = -k * BAY_H / 12.0
+        b.box("metal", 0.025, 0.032, y - 0.006, y + 0.006, -0.85, 0.85)
+    b.box("red", 0.02, 0.04, -BAY_H, -BAY_H + 0.06, -0.85, 0.85)   # bottom rail
+    for zc in (-0.55, 0.0, 0.55):                                  # small windows in the door
+        b.box("glass", 0.026, 0.034, -0.62, -0.5, zc - 0.18, zc + 0.18)
+    return b.finish(coll)
+
+
+def station_office(coll):
+    """Upper storey over two bays (4 m deep, 4 m wide), standing on the bay roofs: the
+    station's office with windows all round, the red sign board facing +X, a flag pole."""
+    b = Builder("station_office")
+    x0, x1, z0, z1 = -2.0, 1.85, -2.0, 2.0
+    y0, y1 = BAY_TOP, OFFICE_TOP
+    b.box("brick", x0, x1, y0, y1, z0, z1)
+    for zc in (-1.4, -0.5, 0.5, 1.4):
+        b.box("glass", x1 - 0.01, x1 + 0.01, y0 + 0.3, y0 + 0.62, zc - 0.28, zc + 0.28)
+    for xc in (-1.3, -0.4, 0.5, 1.3):
+        b.box("glass", xc - 0.25, xc + 0.25, y0 + 0.3, y0 + 0.62, z1 - 0.01, z1 + 0.01)
+        b.box("glass", xc - 0.25, xc + 0.25, y0 + 0.3, y0 + 0.62, z0 - 0.01, z0 + 0.01)
+    b.box("red", x1 - 0.02, x1 + 0.06, y0 - 0.08, y0 + 0.2, -1.2, 1.2)    # sign board
+    b.box("white", x1 + 0.06, x1 + 0.07, y0 - 0.02, y0 + 0.14, -1.0, 1.0)
+    b.box("roofing", x0, x1, y1, y1 + 0.04, z0, z1)
     for (a0, a1, c0, c1) in ((x0, x1, z0, z0 + 0.08), (x0, x1, z1 - 0.08, z1), (x0, x0 + 0.08, z0, z1), (x1 - 0.08, x1, z0, z1)):
-        b.box("white", a0, a1, top, top + 0.14, c0, c1)
-    b.box("metal", -0.6, -0.1, top + 0.04, top + 0.3, 0.6, 1.1)  # AC unit
-    # Hose-drying tower in the back north corner, with a siren on top.
-    tx0, tx1, tz0, tz1 = x0, x0 + 1.0, z0, z0 + 1.0
-    b.box("brick", tx0, tx1, top, 3.7, tz0, tz1)
-    b.box("white", tx0 - 0.03, tx1 + 0.03, 3.7, 3.78, tz0 - 0.03, tz1 + 0.03)
-    b.box("roofing", tx0, tx1, 3.78, 3.82, tz0, tz1)
+        b.box("white", a0, a1, y1, y1 + 0.14, c0, c1)
+    b.box("metal", -0.6, -0.1, y1 + 0.04, y1 + 0.3, 0.6, 1.1)  # AC unit
+    b.cyl("chrome", (1.7, y1 + 0.9, 1.8), 0.025, 1.8, "y", 8)  # flag pole
+    b.box("medic", 1.72, 1.74, y1 + 1.4, y1 + 1.75, 1.3, 1.78)
+    return b.finish(coll)
+
+
+def station_tower(coll):
+    """Hose-drying tower, 1 x 1 m, standing on the ground at the origin, with a siren on top."""
+    b = Builder("station_tower")
+    h = 3.9
+    b.box("brick", -0.5, 0.5, 0.0, h, -0.5, 0.5)
+    b.box("white", -0.53, 0.53, h, h + 0.08, -0.53, 0.53)
+    b.box("roofing", -0.5, 0.5, h + 0.08, h + 0.12, -0.5, 0.5)
     for k in range(3):
-        b.box("glass", tx1 - 0.01, tx1 + 0.01, 2.6 + k * 0.38, 2.85 + k * 0.38, tz0 + 0.35, tz0 + 0.65)
-        b.box("glass", tx0 + 0.35, tx0 + 0.65, 2.6 + k * 0.38, 2.85 + k * 0.38, tz1 - 0.01, tz1 + 0.01)
-    b.cyl("metal", (tx0 + 0.5, 3.92, tz0 + 0.5), 0.05, 0.2, "y", 8)
-    b.cyl("light", (tx0 + 0.5, 4.06, tz0 + 0.5), 0.09, 0.1, "y", 10)
-    # Flag pole and bollards on the apron.
-    b.cyl("chrome", (1.95, 1.4, 1.92), 0.025, 2.8, "y", 8)
-    b.box("medic", 1.95, 1.97, 2.35, 2.75, 1.4, 1.9)
-    for zc in (z0 + 0.12, 0.0, z1 - 0.12):
-        b.cyl("hivis", (1.9, 0.18, zc), 0.05, 0.36, "y", 8)
+        y = OFFICE_TOP + 0.2 + k * 0.36
+        b.box("glass", 0.49, 0.51, y, y + 0.24, -0.15, 0.15)
+        b.box("glass", -0.15, 0.15, y, y + 0.24, 0.49, 0.51)
+    b.cyl("metal", (0, h + 0.22, 0), 0.05, 0.2, "y", 8)
+    b.cyl("light", (0, h + 0.36, 0), 0.09, 0.1, "y", 10)
+    return b.finish(coll)
+
+
+def construction_site(coll):
+    """Fenced plot for the next bay, 4 m deep (X) by 2 m wide (Z), centred on the origin:
+    builder's fence with a gate to +X, pallets of bricks, a sand heap, a cement mixer and
+    a scaffold tower. While the bay is being built the game grows a bay inside it."""
+    b = Builder("construction_site")
+    x0, x1, z0, z1 = -1.95, 1.95, -0.95, 0.95
+    b.box("concrete", -2.0, 2.0, 0.0, 0.015, -1.0, 1.0)
+    fh = 0.75
+    # Fence panels: posts plus a wire panel, white and hi-vis bands.
+    def fence(a0, a1, along_x, at):
+        n = max(2, int(abs(a1 - a0) / 0.5) + 1)
+        for k in range(n):
+            p = a0 + (a1 - a0) * k / (n - 1)
+            if along_x:
+                b.box("white", p - 0.025, p + 0.025, 0.0, fh, at - 0.025, at + 0.025)
+            else:
+                b.box("white", at - 0.025, at + 0.025, 0.0, fh, p - 0.025, p + 0.025)
+        lo, hi = min(a0, a1), max(a0, a1)
+        for (y0, y1, part) in ((0.05, 0.1, "hivis"), (fh - 0.1, fh - 0.05, "hivis"), (0.1, fh - 0.1, "metal")):
+            th = 0.008 if part == "metal" else 0.015
+            if along_x:
+                b.box(part, lo, hi, y0, y1, at - th, at + th)
+            else:
+                b.box(part, at - th, at + th, y0, y1, lo, hi)
+    fence(x0, x1, True, z0)
+    fence(x0, x1, True, z1)
+    fence(z0, z1, False, x0)
+    fence(z0, -0.35, False, x1)   # gate gap in the front
+    fence(0.35, z1, False, x1)
+    # Pallets of bricks.
+    for (xc, zc) in ((-1.3, -0.45), (-1.3, 0.2)):
+        b.box("gear", xc - 0.3, xc + 0.3, 0.0, 0.08, zc - 0.22, zc + 0.22)
+        b.box("brick", xc - 0.27, xc + 0.27, 0.08, 0.38, zc - 0.19, zc + 0.19)
+    # Sand heap and cement mixer.
+    b.cyl("gear", (0.2, 0.08, 0.45), 0.4, 0.16, "y", 12, r2=0.12)
+    b.cyl("hivis", (0.9, 0.35, -0.4), 0.18, 0.4, "x", 12, r2=0.1)
+    b.box("dark", 0.75, 1.05, 0.0, 0.2, -0.5, -0.3)
+    # Scaffold tower: four poles with planks.
+    for (xc, zc) in ((-0.5, -0.7), (0.3, -0.7), (-0.5, 0.0), (0.3, 0.0)):
+        b.cyl("chrome", (xc, 0.9, zc), 0.025, 1.8, "y", 6)
+    for y in (0.6, 1.2, 1.8):
+        b.box("gear", -0.55, 0.35, y, y + 0.04, -0.75, 0.05)
     return b.finish(coll)
 
 
@@ -759,7 +842,7 @@ def engine(coll):
 
 def render_preview(objs, path):
     scene = bpy.context.scene
-    xs = [0.0, 2.2, 4.2, 5.8, 6.8, 7.8, 9.2, 10.8, 12.6, 16.0, 18.5, 14.2, 21.5]
+    xs = [0.0, 2.2, 4.2, 5.8, 6.8, 7.8, 9.2, 10.8, 12.6, 16.0, 18.5, 14.2, 21.5, 16.0, 16.0, 13.0, 25.5]
     for ob, x in zip(objs, xs):
         ob.location = (x, 0, 0)
         ob.rotation_euler = (0, 0, math.radians(30))
@@ -796,7 +879,8 @@ def main():
     bpy.context.scene.collection.children.link(coll)
     objs = [engine(coll), hose_crew(coll), rescue_crew(coll), civilian(coll, False),
             civilian(coll, True), hose_nozzle(coll), victim_down(coll), rescue_carry(coll),
-            ambulance(coll), fire_station(coll), street_lamp(coll), crew_van(coll), hospital(coll)]
+            ambulance(coll), station_bay(coll), street_lamp(coll), crew_van(coll), hospital(coll),
+            roller_door(coll), station_office(coll), station_tower(coll), construction_site(coll)]
     if OUT_GLB:
         bpy.ops.object.select_all(action="DESELECT")
         for ob in objs:

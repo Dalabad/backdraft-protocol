@@ -4,6 +4,8 @@ extends Node3D
 ## (ambulance.gd). Holds what they all do: walking/driving a tile path with
 ## traffic (hitboxes), facing, the selection ring and label, and being lost to
 ## the fire. Every unit starts in the fire station and heads out from there.
+## Vehicles belong to a bay (`bay`): they wait there between jobs, drive home to it,
+## swing round on the apron and back in, so they always leave forwards.
 
 const D = preload("res://scripts/core/game_data.gd")
 const UnitKit = preload("res://scripts/world/unit_kit.gd")
@@ -26,8 +28,15 @@ var riding: Node3D = null
 var van: Node3D = null
 ## Walking to meet the van for a ride (the van), else null.
 var boarding: Node3D = null
-## Heading back to the fire station (R): taken off the map there, part refunded.
+## Heading back to the fire station (R).
 var returning := false
+## Home bay (index into grid.station_bays), -1 for none (removed when it gets back).
+var bay := -1
+## Parked in its bay, waiting for a job.
+var at_home := false
+## Backing into the bay: 1 swinging round on the apron, 2 reversing in.
+var backing := 0
+var _turn_left := 0.0
 var _still_for := 0.0
 var _last_pos := Vector3.ZERO
 
@@ -161,25 +170,73 @@ func ride_to(_dest: Vector2i) -> void:
 	pass
 
 
-## Walk or drive back into the station; game.on_unit_returned takes it off the map.
+## Walk or drive back to the station: vehicles to the apron in front of their bay
+## (then back in, see _start_back_in), walkers straight into it. game.on_unit_returned
+## parks it there (or takes it off the map if it has no bay).
 func _go_to_station() -> bool:
 	var goals := {}
-	for b in game.grid.station_bays:
-		goals[b] = true
+	if bay >= 0:
+		goals[game.grid.bay_apron(bay) if drives() else game.grid.station_bays[bay]] = true
+	else:
+		for b in game.grid.station_bays:
+			if not game.grid.closed_set.has(b):
+				goals[b] = true
 	if not _path_to(goals):
 		return false
 	returning = true
+	at_home = false
 	if path.is_empty():
-		game.on_unit_returned(self)
+		_check_home()
 	return true
 
 
-## Reached the end of a path while returning: back in the station?
+## Reached the end of a path while returning: on the apron (back in now) or home?
 func _check_home() -> bool:
-	if returning and game.grid.station_set.has(cell):
+	if not returning:
+		return false
+	if bay >= 0 and drives() and cell == game.grid.bay_apron(bay):
+		_start_back_in()
+		return true
+	if game.grid.station_set.has(cell):
 		game.on_unit_returned(self)
 		return true
 	return false
+
+
+## On the apron in front of the bay: swing round to face out (+X), then reverse in.
+func _start_back_in() -> void:
+	backing = 1
+	_turn_left = D.BACK_IN_TURN_TIME
+	path.clear()
+
+
+## Leaving the bay for a job.
+func _leave_home() -> void:
+	at_home = false
+	backing = 0
+	returning = false
+
+
+## Swing round on the apron, wait for the door, then reverse into the bay.
+func _back_in(delta: float) -> void:
+	if backing == 1:
+		_turn_left -= delta
+		var want := basis.looking_at(Vector3(1, 0, 0), Vector3.UP)
+		basis = basis.slerp(want, clampf(delta / maxf(_turn_left + delta, 0.001), 0.0, 1.0)).orthonormalized()
+		if game.station:
+			game.station.want_door(bay)
+		if _turn_left <= 0.0 and (game.station == null or game.station.door_open(bay)):
+			basis = want
+			backing = 2
+			var tiles: Array[Vector2i] = game.grid.bay_tiles(bay)
+			path.clear()
+			for k in range(tiles.size() - 1, -1, -1):
+				path.append(tiles[k])
+		return
+	if path.is_empty() or _move_along(delta):
+		backing = 0
+		returning = true
+		game.on_unit_returned(self)
 
 
 ## Drivers keep to the roads (see _route); walkers take the shortest way.
@@ -301,6 +358,9 @@ func _animate_walk(delta: float) -> void:
 func advance(delta: float) -> void:
 	if not alive or not game.is_playing() or riding != null:
 		return
+	if backing > 0:
+		_back_in(delta)
+		return
 	if path.is_empty():
 		_idle(delta)
 		return
@@ -315,10 +375,15 @@ func _move_along(delta: float) -> bool:
 	if path.is_empty():
 		return true
 	var next: Vector2i = path[0]
+	if not _door_ready(next):
+		return false
 	if not game.traffic_gate(self, next, delta):
 		return false
 	var target: Vector3 = game.cell_to_world(next)
-	_face(target)
+	if backing == 2:
+		_face(position - (target - position))  # reversing: nose stays pointing out
+	else:
+		_face(target)
 	position = position.move_toward(target, _move_speed() * game.tile_size * delta)
 	if position.distance_to(target) < 0.05:
 		cell = next
@@ -326,6 +391,26 @@ func _move_along(delta: float) -> bool:
 		_entered_cell()
 		return path.is_empty()
 	return false
+
+
+## Going through a station door (in or out): it has to be rolled up first.
+func _door_ready(next: Vector2i) -> bool:
+	var st = game.station
+	if st == null:
+		return true
+	var k: int = -1
+	if game.grid.station_set.has(next):
+		k = st.bay_at(next)
+	elif game.grid.station_set.has(cell):
+		k = st.bay_at(cell)
+	if k < 0:
+		return true
+	st.want_door(k)
+	# Backing deeper into the bay, under an open door: carry on. Driving out waits
+	# at the back of the bay until the door is all the way up.
+	if game.grid.station_set.has(cell) and game.grid.station_set.has(next) and next - cell == -game.grid.STATION_DOOR:
+		return true
+	return st.door_open(k)
 
 
 func die() -> void:

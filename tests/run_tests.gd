@@ -43,14 +43,17 @@ func _process(_delta: float) -> bool:
 
 
 func _run_all() -> void:
-	var suites: PackedStringArray = ["grid", "mission", "balance"]
+	var suites: PackedStringArray = ["grid", "station", "mission", "balance"]
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--suite="):
 			suites = a.trim_prefix("--suite=").split(",")
 	var t0 := Time.get_ticks_msec()
 	game.endless = false  # the menu loads the saved mode; tests start in mission mode
+	game.reset_station()  # tests start from a new station (never saved in test runs)
 	if "grid" in suites:
 		_suite("grid rules", _grid_tests)
+	if "station" in suites:
+		_suite("fire station", _station_tests)
 	if "mission" in suites:
 		_suite("mission", _mission_tests)
 	if "balance" in suites:
@@ -85,6 +88,23 @@ func run_until(cond: Callable, max_seconds: float) -> bool:
 		game.step(DT)
 		t += DT
 	return cond.call()
+
+
+## A fire engine with no bay of its own (rolls out of the first bay), sent to tile c.
+func _engine_to(c: Vector2i) -> Node3D:
+	var e: Node3D = game.spawn_vehicle("engine")
+	if not e.order_move(c):
+		game.units.erase(e)
+		e.free()
+		return null
+	return e
+
+
+## A troop carrier with no bay of its own drives its rescue crew towards tile c; the crew.
+func _crew_to(c: Vector2i) -> Node3D:
+	var van: Node3D = game.spawn_vehicle("carrier")
+	van.order_move(c)
+	return van.dropped
 
 
 # ------------------------------------------------------------------ grid
@@ -123,7 +143,8 @@ func _grid_tests() -> void:
 		garage_ok = garage_ok and gb >= 0 and g.building_is_house[gb] and (g.building_tiles[gb] as Array).has(gc)
 	check("garages belong to the house next to them", garage_ok, "%d garages" % g.garage_set.size())
 	check("some houses have gardens", not g.garden_set.is_empty())
-	check("map has a two-bay fire station", g.station_tiles.size() == 4 and g.station_bays.size() == 2)
+	check("map has a fire station: 2 bays and 3 plots to grow into", g.station_tiles.size() == 10 and g.station_bays.size() == 5
+		and g.expansion_set.size() == 6 and g.closed_set.size() == 6)
 	var st0: Vector2i = g.station_tiles[0]
 	check("fire station lot never burns", not g.ignite(st0, D.Fire.OIL, 0.5, false, true, true))
 	check("fire station lot is not an exit", not g.exit_set.has(g.station_tiles[g.station_tiles.size() - 1]))
@@ -332,7 +353,7 @@ func _yard_next_to(b: int) -> Vector2i:
 	for t in game.grid.building_tiles[b]:
 		for d in FireGrid.DIRS:
 			var n: Vector2i = t + d
-			if game.grid.in_bounds(n) and game.grid.mat[game.grid.idx(n)] == D.Mat.YARD and game.tower_at(n) == null:
+			if game.grid.in_bounds(n) and game.grid.mat[game.grid.idx(n)] == D.Mat.YARD and game.crew_at(n) == null:
 				return n
 	return Vector2i(-1, -1)
 
@@ -378,8 +399,8 @@ func _mission_tests() -> void:
 	game.money = 5000.0
 	for ag in 3:
 		var spot := _yard_next_to(_building_with(game.grid, ag))
-		check("%s crew deployed with fx" % D.AGENT_NAMES[ag], game.try_place_tower(spot, D.Tool.TOWER_WATER + ag))
-		var tw: Node3D = game.towers[game.towers.size() - 1]
+		check("%s crew deployed with fx" % D.AGENT_NAMES[ag], game.deploy_hose_crew(spot, ag) != null)
+		var tw: Node3D = game.crews[game.crews.size() - 1]
 		var fx: Node3D = tw.spray_fx
 		var ok_fx: bool = fx != null and fx.jet != null and fx.jet.draw_pass_1.surface_get_material(0) is ShaderMaterial
 		check("%s crew has spray particles with shader" % D.AGENT_NAMES[ag], ok_fx)
@@ -434,7 +455,7 @@ func _mission_tests() -> void:
 	check("right-click anywhere on the building finds the trapped victim", game.victim_near(tiles[0]) != null
 		and game.victim_near(tiles[1]) != null and game.victim_near(tiles[1]).is_active())
 	check("trapped victim lies injured", trapped.body_model == "victim_down")
-	var crew: Node3D = game.try_spawn_unit(D.Tool.CREW, _yard_next_to(b))
+	var crew: Node3D = _crew_to(_yard_next_to(b))
 	check("rescue crew dispatched", crew != null)
 	check("rescue crew starts at the fire station", crew != null and game.grid.station_set.has(crew.cell), "at %s" % crew.cell)
 	check("crew accepts rescue order", crew != null and crew.order_rescue(trapped))
@@ -464,7 +485,7 @@ func _mission_tests() -> void:
 	check("mobile victim reached an exit", run_until(func(): return mobile.st == VictimScript.St.SAVED, 60.0))
 
 	# Rescue crews stay out of buildings that hold no victim.
-	var rc2: Node3D = game.try_spawn_unit(D.Tool.CREW, Vector2i(1, 3))  # west of building A
+	var rc2: Node3D = _crew_to(Vector2i(1, 3))  # west of building A
 	check("crew won't walk into an empty building", rc2 != null and not rc2.order_move(game.grid.building_tiles[0][4]))
 	check("crew routes around buildings", rc2 != null and rc2.order_move(Vector2i(6, 3)))
 	var through := false
@@ -476,8 +497,8 @@ func _mission_tests() -> void:
 
 	# Hose crew: deploy, relocate, set up again.
 	var oil_b := _building_with(game.grid, D.Fire.OIL)
-	check("hose crew deployed", game.try_place_tower(_yard_next_to(oil_b), D.Tool.TOWER_FOAM))
-	var hc: Node3D = game.towers[game.towers.size() - 1]
+	check("hose crew deployed", game.deploy_hose_crew(_yard_next_to(oil_b), D.Agent.FOAM) != null)
+	var hc: Node3D = game.crews[game.crews.size() - 1]
 	var other := -1  # nearest other building (the map is big: the last one may be far away)
 	var oil_c: Vector2i = game.grid.building_tiles[oil_b][0]
 	var best_d := INF
@@ -525,7 +546,7 @@ func _mission_tests() -> void:
 	var fl: OmniLight3D = game.fire_lights[game.grid.idx(fc)]
 	check("burning tile glows (fire light)", fl.visible and fl.light_energy > 1.0 and fl.omni_range > 5.0)
 	game.money = 5000.0
-	var neng: Node3D = game.try_spawn_unit(D.Tool.ENGINE, _yard_next_to(1))
+	var neng: Node3D = _engine_to(_yard_next_to(1))
 	var spots: Array = neng.find_children("*", "SpotLight3D", true, false)
 	dl.update(120.0)
 	check("golden hour: sun lower and warmer, lamps still off", dl.sun.rotation_degrees.x > -30.0 and dl.night == 0.0 and not lamp.visible)
@@ -630,7 +651,7 @@ func _mission_tests() -> void:
 
 	# Unit models come from the Blender kit; the engine's accent part follows its agent.
 	game.money = 5000.0
-	var keng: Node3D = game.try_spawn_unit(D.Tool.ENGINE, _yard_next_to(1))
+	var keng: Node3D = _engine_to(_yard_next_to(1))
 	keng.set_agent(D.Agent.FOAM)
 	var accent_ok := false
 	for s in keng.model.mesh.get_surface_count():
@@ -639,11 +660,11 @@ func _mission_tests() -> void:
 			accent_ok = true
 	check("engine uses the kit model with agent-coloured accents", accent_ok)
 	var models_ok := true
-	for mname in ["victim_down", "rescue_carry", "ambulance", "fire_station", "hospital"]:
+	for mname in ["victim_down", "rescue_carry", "ambulance", "station_bay", "roller_door", "station_office", "station_tower", "construction_site", "hospital"]:
 		var kmi: MeshInstance3D = UnitKitScript.make(mname, game.make_mat(Color.WHITE))
 		models_ok = models_ok and kmi.mesh != null and kmi.mesh.get_surface_count() > 0
 		kmi.free()
-	check("kit has victim, stretcher team, ambulance, fire station and hospital models", models_ok)
+	check("kit has victim, stretcher team, ambulance, fire station modules and hospital models", models_ok)
 	# Crews are rigged: skeleton, skinned mesh, looping idle + walk that swing the legs.
 	var rig_ok := true
 	for rname in ["hose_crew", "rescue_crew", "rescue_carry"]:
@@ -664,7 +685,7 @@ func _mission_tests() -> void:
 			print("  rig %s: anims %s leg %d swing %.2f" % [rname, has_anims, leg, swing])
 		rm.free()
 	check("crews are rigged with idle and walk cycles", rig_ok)
-	var wcrew: Node3D = game.try_spawn_unit(D.Tool.CREW, _yard_next_to(1))
+	var wcrew: Node3D = _crew_to(_yard_next_to(1))
 	wcrew.dismount(wcrew.cell, wcrew.position)
 	wcrew._last_pos = wcrew.position
 	wcrew.position += Vector3(0.05, 0, 0)
@@ -675,7 +696,7 @@ func _mission_tests() -> void:
 	wcrew._animate_walk(0.2)
 	check("standing crew goes back to idle", wap.current_animation == "idle")
 
-	check("engine reaches further than a hose crew", D.ENGINE_RANGE > D.TOWER_RANGE)
+	check("engine reaches further than a hose crew", D.ENGINE_RANGE > D.HANDLINE_RANGE)
 	# Fire engine always picks the right agent.
 	game.start_mission(1, 7)
 	game.money = 5000.0
@@ -684,7 +705,7 @@ func _mission_tests() -> void:
 		var etiles: Array = game.grid.building_tiles[eb]
 		var ec: Vector2i = etiles[0]
 		game.grid.ignite(ec, -1, 0.6, false, false, true)
-		var eng: Node3D = game.try_spawn_unit(D.Tool.ENGINE, _yard_next_to(eb))
+		var eng: Node3D = _engine_to(_yard_next_to(eb))
 		var put_out := run_until(func(): return not game.grid.is_burning(ec), 30.0)
 		check("engine uses %s on %s fire and puts it out" % [D.AGENT_NAMES[ft], D.FIRE_NAMES[ft]], eng != null and eng.agent == ft and put_out)
 
@@ -703,7 +724,7 @@ func _mission_tests() -> void:
 	if dry.x >= 0:
 		var tank_tile: Vector2i = game.grid.building_tiles[dry_b][0]
 		game.grid.ignite(tank_tile, -1, 1.0, false, false, true)
-		var teng: Node3D = game.try_spawn_unit(D.Tool.ENGINE, dry)
+		var teng: Node3D = _engine_to(dry)
 		check("dry engine starts with a full tank", teng.tank == D.ENGINE_TANK)
 		check("dry engine sprays from its tank", run_until(func(): return teng.cell == dry and teng.tank < D.ENGINE_TANK, 60.0),
 			"at %s tank %.1f" % [teng.cell, teng.tank])
@@ -788,10 +809,10 @@ func _water_tests() -> void:
 		var ok := false
 		for i in g.mat.size():
 			var c := g.cell_of(i)
-			if not game.can_place_tower(c) or game.find_supply(c).is_empty():
+			if not game.can_deploy_crew(c) or game.find_supply(c).is_empty():
 				continue
 			for bt in g.building_tiles[b]:
-				if Vector2(c - (bt as Vector2i)).length() <= D.TOWER_RANGE - 0.5:
+				if Vector2(c - (bt as Vector2i)).length() <= D.HANDLINE_RANGE - 0.5:
 					ok = true
 					break
 			if ok:
@@ -803,16 +824,16 @@ func _water_tests() -> void:
 	# No source in reach: can't set up.
 	var saved_points: Array = game.water_points.duplicate()
 	game.water_points.clear()
-	check("no source in reach = can't place a hose crew", not game.try_place_tower(Vector2i(5, 3), D.Tool.TOWER_WATER))
+	check("no source in reach = can't place a hose crew", game.deploy_hose_crew(Vector2i(5, 3), D.Agent.WATER) == null)
 	game.water_points = saved_points
 
 	# Crew A lays a line to the nearest source (the pond); it doesn't spray until charged.
-	game.try_place_tower(Vector2i(11, 5), D.Tool.TOWER_WATER)
-	var a: Node3D = game.towers[game.towers.size() - 1]
+	game.deploy_hose_crew(Vector2i(11, 5), D.Agent.WATER)
+	var a: Node3D = game.crews[game.crews.size() - 1]
 	var van: Node3D = a.riding
 	check("hose crew rides out of the fire station in a transport", van != null and g.station_set.has(a.cell)
 		and a.dest == Vector2i(11, 5) and not a.visible and not a.in_traffic())
-	check("no hose crew on the station lot", not game.can_place_tower(g.station_tiles[0]))
+	check("no hose crew on the station lot", not game.can_deploy_crew(g.station_tiles[0]))
 	check("transport drops the crew off at the kerb", run_until(func(): return a.riding == null, 90.0)
 		and g.mat[g.idx(van.cell)] == D.Mat.ROAD and not g.station_set.has(van.cell) and a.visible,
 		"van at %s" % [van.cell])
@@ -836,7 +857,7 @@ func _water_tests() -> void:
 	# Wrong agent: a charged water crew next to an oil fire holds its fire.
 	var oil_c := Vector2i(-1, -1)
 	for bt in g.building_tiles[1]:
-		if Vector2(bt - a.cell).length() <= D.TOWER_RANGE - 0.5:
+		if Vector2(bt - a.cell).length() <= D.HANDLINE_RANGE - 0.5:
 			oil_c = bt
 	g.ignite(oil_c, D.Fire.OIL, 0.5, false, true, true)
 	var oil0: float = g.intensity[g.idx(oil_c)]
@@ -866,24 +887,24 @@ func _water_tests() -> void:
 	var tap_tile := Vector2i(-1, -1)
 	for i in g.mat.size():
 		var n := g.cell_of(i)
-		if game.can_place_tower(n) and not a.hose_path.has(n):
+		if game.can_deploy_crew(n) and not a.hose_path.has(n):
 			var fs: Dictionary = game.find_supply(n)
 			if not fs.is_empty() and fs.src == a:
 				tap_tile = n
 				break
-	game.try_place_tower(tap_tile, D.Tool.TOWER_FOAM)
-	var b: Node3D = game.towers[game.towers.size() - 1]
+	game.deploy_hose_crew(tap_tile, D.Agent.FOAM)
+	var b: Node3D = game.crews[game.crews.size() - 1]
 	run_until(func(): return b.riding == null, 90.0)  # rides out in a transport first
 	check("second crew taps the charged line", b.supply == a, "at %s, src %s" % [tap_tile, b.supply])
 	check("tapped crew gets water", run_until(func(): return b.wet, 40.0))
-	game.sell_tower(a.cell)
+	game.dismiss_crew(a)
 	a.free()  # the harness never reaches the end of a frame, so free it now like the real game would
 	game.step(0.05)
 	check("dismissing the relay crew cuts the tapped crew's water at once", not b.wet, "st=%d supply=%s line=%s" % [b.st, b.supply, b.line_done])
 	check("tapped crew reconnects elsewhere", run_until(func(): return b.wet, 40.0), "src %s" % b.supply)
 
 	# Engine with water aboard parks at its spot; a crew member lays the line from the hydrant.
-	var eng: Node3D = game.try_spawn_unit(D.Tool.ENGINE, Vector2i(16, 9))
+	var eng: Node3D = _engine_to(Vector2i(16, 9))
 	check("engine rolls out of the fire station", eng != null and g.station_set.has(eng.cell))
 	check("engine with a full tank parks first, crew walks the hose", run_until(func(): return eng.run == FireEngineScript.Run.CREW_LAYING, 30.0)
 		and eng.cell == Vector2i(16, 9) and eng.layer != null and eng.layer.visible, "at %s run %d" % [eng.cell, eng.run])
@@ -910,7 +931,7 @@ func _water_tests() -> void:
 	check("a spot exists where the nearest engine supply is the hooked-up engine", relay_spot.x >= 0)
 	if relay_spot.x >= 0:
 		game.money = 5000.0
-		var eng2: Node3D = game.try_spawn_unit(D.Tool.ENGINE, relay_spot)
+		var eng2: Node3D = _engine_to(relay_spot)
 		eng2.tank = 0.0  # empty tank: the engine drives to the source itself
 		eng2.order_move(relay_spot)
 		var beside := [false]  # array: lambdas capture locals by value
@@ -930,8 +951,8 @@ func _water_tests() -> void:
 
 	# Hitboxes: two engines meeting head-on along a road never share a tile.
 	game.money = 5000.0
-	var e1: Node3D = game.try_spawn_unit(D.Tool.ENGINE, Vector2i(3, 8))
-	var e2: Node3D = game.try_spawn_unit(D.Tool.ENGINE, Vector2i(22, 7))
+	var e1: Node3D = _engine_to(Vector2i(3, 8))
+	var e2: Node3D = _engine_to(Vector2i(22, 7))
 	var settled := func(): return e1.path.is_empty() and e2.path.is_empty() and e1.run == FireEngineScript.Run.NONE and e2.run == FireEngineScript.Run.NONE
 	run_until(settled, 60.0)
 	e1.order_move(Vector2i(21, 8))
@@ -954,15 +975,15 @@ func _water_tests() -> void:
 	game.schedule = [{"t": 99999.0, "kind": "flareup"}]
 	for i in game.grid.intensity.size():
 		game.grid.intensity[i] = 0.0
-	game.try_place_tower(Vector2i(11, 5), D.Tool.TOWER_WATER)
-	var dc: Node3D = game.towers[game.towers.size() - 1]
+	game.deploy_hose_crew(Vector2i(11, 5), D.Agent.WATER)
+	var dc: Node3D = game.crews[game.crews.size() - 1]
 	var dvan: Node3D = dc.riding
 	run_until(func(): return dc.riding == null and dc.cell != dvan.cell, 90.0)
-	game.sell_tower(dc.cell)
+	game.dismiss_crew(dc)
 	check("transport drives home when its crew is dismissed",
 		run_until(func(): return not game.transports.has(dvan), 90.0), "van at %s st %d" % [dvan.cell, dvan.st])
 	# Rescue crews ride out too.
-	var rcrew: Node3D = game.try_spawn_unit(D.Tool.CREW, Vector2i(11, 5))
+	var rcrew: Node3D = _crew_to(Vector2i(11, 5))
 	check("rescue crew rides out in a transport and walks on from the kerb",
 		rcrew != null and rcrew.riding != null and run_until(func(): return rcrew.riding == null and rcrew.cell == Vector2i(11, 5), 90.0),
 		"crew at %s" % [rcrew.cell if rcrew else Vector2i(-1, -1)])
@@ -982,8 +1003,8 @@ func _water_tests() -> void:
 	var rdrop := absi(rvan.cell.x - far.x) + absi(rvan.cell.y - far.y)
 	check("van parked near the new spot", rdrop <= 4, "%d tiles away" % rdrop)
 	# Hose crews too: pack up, ride, set up again far away.
-	game.try_place_tower(Vector2i(11, 6), D.Tool.TOWER_WATER)
-	var hcr: Node3D = game.towers[game.towers.size() - 1]
+	game.deploy_hose_crew(Vector2i(11, 6), D.Agent.WATER)
+	var hcr: Node3D = game.crews[game.crews.size() - 1]
 	run_until(func(): return hcr.is_deployed(), 120.0)
 	var hfar := Vector2i(42, 46)
 	check("hose crew relocating far rides its van", hcr.order_move(hfar)
@@ -997,8 +1018,8 @@ func _water_tests() -> void:
 	game.schedule = [{"t": 99999.0, "kind": "flareup"}]
 	for i in game.grid.intensity.size():
 		game.grid.intensity[i] = 0.0
-	game.try_place_tower(Vector2i(11, 5), D.Tool.TOWER_WATER)
-	var mc: Node3D = game.towers[game.towers.size() - 1]
+	game.deploy_hose_crew(Vector2i(11, 5), D.Agent.WATER)
+	var mc: Node3D = game.crews[game.crews.size() - 1]
 	var mv: Node3D = mc.riding
 	run_until(func(): return mv.st == mv.St.PARKED and mc.cell != mv.cell, 90.0)
 	check("parked van keeps its beacons flashing", mv.st == mv.St.PARKED and mv.light_bar.active)
@@ -1016,20 +1037,133 @@ func _water_tests() -> void:
 	check("van carries the loaded crew and drops them at the new spot", mv.order_move(spot2)
 		and run_until(func(): return mc.riding == null and mc.visible and mc.is_deployed() and mc.cell == spot2, 120.0),
 		"crew at %s st %d" % [mc.cell, mc.st])
-	var money0: float = game.money
-	check("R: hose crew packs up, rides home in its van, fully refunded", mc.order_return()
-		and run_until(func(): return not game.towers.has(mc) and not game.transports.has(mv), 150.0)
-		and game.money - money0 >= D.TOOL_INFO[D.Tool.TOWER_WATER].cost - 0.01,
-		"money +%.0f" % (game.money - money0))
-	var reng: Node3D = game.try_spawn_unit(D.Tool.ENGINE, Vector2i(11, 7))
+	check("R: hose crew packs up, rides home in its van", mc.order_return()
+		and run_until(func(): return not game.crews.has(mc) and not game.transports.has(mv), 150.0))
+	var reng: Node3D = _engine_to(Vector2i(11, 7))
 	run_until(func(): return reng.path.is_empty() and reng.cell == Vector2i(11, 7), 60.0)
 	check("R: engine drives back into the station", reng.order_return()
 		and run_until(func(): return not game.units.has(reng), 90.0))
-	var rc3: Node3D = game.try_spawn_unit(D.Tool.CREW, Vector2i(11, 5))
+	var rc3: Node3D = _crew_to(Vector2i(11, 5))
 	run_until(func(): return rc3.riding == null and rc3.path.is_empty(), 90.0)
 	var rvan3: Node3D = rc3.van
 	check("R: rescue crew goes home (by van) and the van with it", rc3.order_return()
 		and run_until(func(): return not game.units.has(rc3) and not game.transports.has(rvan3), 150.0))
+
+
+# ------------------------------------------------------------------ station
+
+## Facing of a unit on the map (models face -Z).
+func _facing(u: Node3D) -> Vector3:
+	var f := -u.global_basis.z
+	f.y = 0.0
+	return f.normalized()
+
+
+func _quiet_start(seed_value := 5) -> void:
+	game.start_mission(1, seed_value)
+	game.schedule = [{"t": 99999.0, "kind": "flareup"}]  # keeps the mission running with no fire
+	for i in game.grid.intensity.size():
+		game.grid.intensity[i] = 0.0
+
+
+func _station_tests() -> void:
+	game.reset_station()
+	_quiet_start()
+	var g: FireGrid = game.grid
+	check("station starts with 2 bays: an engine and a troop carrier", game.bays_built() == 2
+		and game.station_vehicles == ["engine", "carrier"] and game.station.built_count() == 2)
+	check("station has room for %d bays" % D.MAX_BAYS, g.station_bays.size() == D.MAX_BAYS, "%d" % g.station_bays.size())
+	var eng: Node3D = game.bay_vehicle(0)
+	var car: Node3D = game.bay_vehicle(1)
+	check("engine parked in bay 1, carrier in bay 2, both facing out", eng != null and car != null
+		and eng.at_home and eng.cell == g.station_bays[0] and car.at_home and car.cell == g.station_bays[1]
+		and _facing(eng).dot(Vector3(1, 0, 0)) > 0.99 and _facing(car).dot(Vector3(1, 0, 0)) > 0.99)
+	check("carrier has its crew on board", car != null and car.loaded and car.crew != null and car.crew.riding == car)
+	check("unbuilt bays are closed construction sites", g.closed_set.has(g.station_bays[2]) and game.station.bays[2].site != null
+		and not g.step_ok(g.bay_apron(2), g.bay_apron(2) - g.STATION_DOOR))
+	check("doors shut while nothing moves", game.station.door_amount(0) == 0.0 and game.station.door_amount(1) == 0.0)
+	check("bay keys select the vehicle", (func():
+		game.select_bay(0)
+		return game.selected == eng).call())
+	check("no buying units: the old shop is gone", not game.has_method("try_spawn_unit") and not game.has_method("try_place_tower"))
+
+	# Out of the bay: the door rolls up first, then the engine drives out.
+	var dest := Vector2i(30, 21)
+	check("engine accepts a job from its bay", eng.order_move(dest) and not eng.at_home)
+	var waited := [false]
+	run_until(func():
+		waited[0] = waited[0] or (eng.cell == g.station_bays[0] and game.station.door_amount(0) < 1.0)
+		return eng.cell != g.station_bays[0], 10.0)
+	check("engine waits for the roller door before leaving", waited[0] and game.station.door_amount(0) >= 1.0)
+	check("engine reaches the job", run_until(func(): return eng.cell == dest and eng.path.is_empty(), 60.0), "at %s" % eng.cell)
+	check("door rolls down again behind it", run_until(func(): return game.station.door_amount(0) == 0.0, 10.0))
+
+	# Home: to the apron of its own bay, swing round, back in, face out.
+	var reversed := [false]
+	check("R: engine heads back to its bay", eng.order_return())
+	var home := run_until(func():
+		if eng.backing == 2 and not eng.path.is_empty():
+			var mv: Vector3 = game.cell_to_world(eng.path[0]) - eng.position
+			reversed[0] = reversed[0] or (mv.length() > 0.1 and _facing(eng).dot(mv.normalized()) < -0.9)
+		return eng.at_home, 90.0)
+	check("engine backs into its own bay (nose out) and stays", home and reversed[0] and eng.cell == g.station_bays[0]
+		and game.units.has(eng) and _facing(eng).dot(Vector3(1, 0, 0)) > 0.99, "at %s" % eng.cell)
+	check("door rolls down once it is parked", run_until(func(): return game.station.door_amount(0) == 0.0, 10.0))
+	check("engine leaves again forwards", eng.order_move(dest) and run_until(func(): return eng.cell != g.station_bays[0], 10.0)
+		and _facing(eng).dot(Vector3(1, 0, 0)) > 0.9)
+	eng.order_return()
+	run_until(func(): return eng.at_home, 90.0)
+
+	# Carrier: drive the crew out, crew gets back in, everyone backs into bay 2.
+	var spot := Vector2i(11, 5)
+	check("carrier drives its crew out", car.order_move(spot)
+		and run_until(func(): return car.crew == null and car.st == car.St.PARKED, 90.0))
+	var crew: Node3D = car.dropped
+	run_until(func(): return crew.path.is_empty(), 20.0)
+	check("R on the carrier calls its crew back in, then it backs into its bay", car.order_return()
+		and run_until(func(): return car.at_home and car.loaded, 150.0) and car.cell == g.station_bays[1] and crew.riding == car,
+		"carrier at %s st %d loaded %s" % [car.cell, car.st, car.loaded])
+
+	# Growing the station mid-mission: pay, wait, then buy a vehicle for it.
+	game.money = 400.0
+	check("can't build a bay without the money", not game.build_bay() and game.bays_built() == 2)
+	game.money = 2000.0
+	check("bay 3 construction starts", game.build_bay() and game.bay_building(2) and game.money == 2000.0 - D.BAY_COSTS[2])
+	check("only one bay goes up at a time", game.next_bay_cost() < 0 and not game.build_bay())
+	run_until(func(): return false, D.BAY_BUILD_TIME * 0.5)
+	check("bay is half built", game.bay_building(2) and absf(game.station.bays[2].module.scale.y - 0.5) < 0.1)
+	check("bay 3 done after the build time", run_until(func(): return game.bays_built() == 3, D.BAY_BUILD_TIME)
+		and not g.closed_set.has(g.station_bays[2]) and game.station.bays[2].site == null and game.station.bays[2].door != null)
+	check("new bay is empty until a vehicle is bought", game.station_vehicles[2] == "" and game.bay_vehicle(2) == null)
+	check("buy an engine for bay 3: delivered into the bay", game.buy_vehicle(2, "engine") and game.bay_vehicle(2) != null
+		and game.bay_vehicle(2).cell == g.station_bays[2] and game.bay_vehicle(2).at_home)
+	check("a full bay can't take another vehicle", not game.buy_vehicle(2, "carrier"))
+	var e3: Node3D = game.bay_vehicle(2)
+	check("bay 3 engine rolls out through its own door", e3.order_move(dest)
+		and run_until(func(): return e3.cell == g.bay_apron(2) or e3.cell == dest, 20.0))
+	e3.order_return()
+	check("and backs into bay 3", run_until(func(): return e3.at_home, 90.0) and e3.cell == g.station_bays[2], "at %s" % e3.cell)
+	game.build_bay()
+	check("bays 3 and 4 standing: second office storey goes up", run_until(func(): return game.bays_built() == 4, D.BAY_BUILD_TIME + 1.0)
+		and game.station.annex != null)
+
+	# The bank carries over: what is left at the end is there next mission.
+	game.money = 1234.0
+	game._end_mission(true, "test")
+	check("money left goes to the bank", game.bank == 1234)
+	game.start_mission(1, 5)
+	check("next mission starts with the bank and the bigger station", int(game.money) == 1234 and game.bays_built() == 4
+		and game.bay_vehicle(2) != null and game.station.annex != null)
+	# Between missions: bays are built at once, vehicles bought and sold.
+	game.set_menu_state()
+	game.bank = 5000
+	check("between missions a bay is built at once", game.build_bay() and game.bays_built() == 5 and game.bank == 5000 - D.BAY_COSTS[4])
+	check("buy a carrier for it", game.buy_vehicle(4, "carrier") and game.station_vehicles[4] == "carrier")
+	var bank0: int = game.bank
+	check("sell it back for half", game.sell_vehicle(4) and game.bank == bank0 + int(D.VEHICLE_INFO["carrier"].cost * D.VEHICLE_RESALE))
+	check("station is complete at %d bays" % D.MAX_BAYS, game.next_bay_cost() < 0)
+	game.reset_station()
+	check("start over: two bays again", game.bays_built() == 2 and game.bank == D.START_BANK)
 
 
 # ------------------------------------------------------------------ balance
@@ -1062,16 +1196,11 @@ func _balance_tests() -> void:
 			print("INFO Hard: " + txt)
 
 
-## A simple sensible player: one or two matching hose crews per fire site,
-## recycles idle crews, dismisses crews hitting the wrong type,
-## sends rescue crews to trapped victims.
+## A simple sensible player with the station's own vehicles: each idle engine goes to
+## the nearest fire site nobody covers, carriers bring their crew to trapped victims.
+## It grows the station with what it earns (next bay, then an engine for it).
 func _bot_step() -> void:
 	var g: FireGrid = game.grid
-	for t in game.towers.duplicate():
-		if t.is_deployed():
-			var tg: Vector2i = g.find_target(t.cell, D.TOWER_RANGE)
-			if tg.x >= 0 and g.ftype[g.idx(tg)] != t.agent:
-				game.sell_tower(t.cell)
 	var sites := {}
 	for i in g.intensity.size():
 		if g.intensity[i] > 0.0:
@@ -1079,38 +1208,41 @@ func _bot_step() -> void:
 			if not sites.has(key):
 				sites[key] = []
 			(sites[key] as Array).append(g.cell_of(i))
-	for key in sites:
-		var tiles: Array = sites[key]
-		var counts := [0, 0, 0]
-		for c in tiles:
-			counts[g.ftype[g.idx(c)]] += 1
-		var agent := 0
-		for a in 3:
-			if counts[a] > counts[agent]:
-				agent = a
-		var need := 1 if tiles.size() <= 3 else 2
-		var have := 0
-		for t in game.towers:
-			if t.agent != agent:
-				continue
-			var at: Vector2i = t.dest if t.dest.x >= 0 else t.cell
-			for c in tiles:
-				if Vector2(c - at).length() <= D.TOWER_RANGE:
-					have += 1
+	var engines: Array = game.units.filter(func(u): return is_instance_valid(u) and u.alive and u.kind == MobileUnitScript.Kind.ENGINE)
+	var covered := {}
+	for e in engines:
+		if e.at_home or e.returning:
+			continue
+		var at: Vector2i = e.park if e.park.x >= 0 else e.cell
+		for key in sites:
+			for c in sites[key]:
+				if Vector2(c - at).length() <= D.ENGINE_RANGE:
+					covered[key] = int(covered.get(key, 0)) + 1
 					break
-		while have < need:
-			var spot := _best_spot(tiles)
-			if spot.x < 0:
-				break
-			var moved := false
-			for t in game.towers:
-				if t.agent == agent and t.is_deployed() and g.find_target(t.cell, D.TOWER_RANGE).x < 0:
-					moved = t.order_move(spot)
-					if moved:
-						break
-			if not moved and not game.try_place_tower(spot, D.Tool.TOWER_WATER + agent):
-				break
-			have += 1
+	for e in engines:
+		if e.returning or e.backing > 0:
+			continue
+		var at: Vector2i = e.park if e.park.x >= 0 else e.cell
+		var busy: bool = not e.at_home and g.find_target(at, D.ENGINE_RANGE).x >= 0
+		if busy or (not e.at_home and not e.path.is_empty()):
+			continue
+		var best_key = null
+		var best_d := INF
+		for key in sites:
+			var need := 1 if (sites[key] as Array).size() <= 4 else 2
+			if int(covered.get(key, 0)) >= need:
+				continue
+			var d := Vector2((sites[key] as Array)[0] - at).length()
+			if d < best_d:
+				best_d = d
+				best_key = key
+		if best_key == null:
+			if not e.at_home and sites.is_empty():
+				e.order_return()
+			continue
+		var spot := _engine_spot(sites[best_key])
+		if spot.x >= 0 and e.order_move(spot):
+			covered[best_key] = int(covered.get(best_key, 0)) + 1
 	for v in game.victims:
 		if v.kind != VictimScript.Kind.TRAPPED or not v.is_active():
 			continue
@@ -1120,35 +1252,46 @@ func _bot_step() -> void:
 				taken = true
 		if taken:
 			continue
-		var rc: Node3D = null
 		for u in game.units:
-			if u.kind == MobileUnitScript.Kind.CREW and u.target_victim == null and u.carrying == null:
-				rc = u
-		if rc == null:
-			rc = game.try_spawn_unit(D.Tool.CREW, _yard_next_to(g.bld[g.idx(v.cell)]))
-		if rc:
-			rc.order_rescue(v)
+			if u.kind != MobileUnitScript.Kind.CREW or u.target_victim != null or u.carrying != null:
+				continue
+			if u.riding != null and u.riding.st == u.riding.St.HOME:
+				if u.riding.order_move(v.cell):
+					u.target_victim = v
+					break
+			elif u.riding == null and u.boarding == null and u.order_rescue(v):
+				break
+	# Grow the station: a bay when it can be afforded, then an engine for it.
+	for k in game.bays_built():
+		if game.station_vehicles[k] == "" and game.money >= D.VEHICLE_INFO["engine"].cost:
+			game.buy_vehicle(k, "engine")
+	var cost: int = game.next_bay_cost()
+	if cost >= 0 and game.money >= cost + D.VEHICLE_INFO["engine"].cost:
+		game.build_bay()
 
 
-func _best_spot(tiles: Array) -> Vector2i:
+## Road or yard tile in deck-gun range of most of the site's tiles, near enough to hit
+## them, preferring one with a water source in hose reach.
+func _engine_spot(tiles: Array) -> Vector2i:
 	var g: FireGrid = game.grid
 	var cands: Array = []
 	for i in g.mat.size():
 		var c := g.cell_of(i)
-		if not game.can_place_tower(c):
+		if g.mat[i] == D.Mat.BUILDING or g.is_burning(c) or g.lot_set.has(c) or g.lake_set.has(c):
 			continue
-		var covered := 0
+		var cov := 0
 		var near := 99.0
 		for t in tiles:
 			var d := Vector2(c - (t as Vector2i)).length()
 			near = minf(near, d)
-			if d <= D.TOWER_RANGE - 0.5:
-				covered += 1
-		if covered == 0 or near < 1.5:
+			if d <= D.ENGINE_RANGE - 1.0:
+				cov += 1
+		if cov == 0 or near < 1.5:
 			continue
-		cands.append([covered * 10.0 - near, c])
+		var road := 2.0 if g.mat[i] == D.Mat.ROAD else 0.0
+		cands.append([cov * 10.0 - near + road, c])
 	cands.sort_custom(func(a, b): return a[0] > b[0])
-	for cand in cands:
-		if not game.find_supply(cand[1]).is_empty():  # needs a water source in hose reach
+	for cand in cands.slice(0, 12):
+		if not game.find_supply(cand[1], null, true).is_empty():
 			return cand[1]
-	return Vector2i(-1, -1)
+	return cands[0][1] if not cands.is_empty() else Vector2i(-1, -1)

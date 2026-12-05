@@ -16,7 +16,7 @@ const PART_COLORS := {
 	"pants": Color(0.2, 0.25, 0.38), "shoes": Color(0.12, 0.1, 0.09), "medic": Color(0.85, 0.1, 0.1),
 	"light": Color(1.0, 0.15, 0.1), "lamp": Color(1.0, 0.95, 0.8),
 	"brick": Color(0.55, 0.2, 0.15), "concrete": Color(0.62, 0.62, 0.6), "roofing": Color(0.22, 0.22, 0.24),
-	"ems": Color(0.1, 0.35, 0.85), "soot": Color(0.15, 0.13, 0.12),
+	"ems": Color(0.1, 0.35, 0.85), "soot": Color(0.15, 0.13, 0.12), "door": Color(0.8, 0.82, 0.84),
 }
 const EMISSIVE := ["light", "lamp", "reflect"]
 const METALLIC := ["chrome", "metal"]
