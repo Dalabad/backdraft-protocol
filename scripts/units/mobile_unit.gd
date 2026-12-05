@@ -10,7 +10,7 @@ extends Node3D
 const D = preload("res://scripts/core/game_data.gd")
 const UnitKit = preload("res://scripts/world/unit_kit.gd")
 
-enum Kind { ENGINE, CREW, HOSE_CREW, AMBULANCE, TRANSPORT, ATTACK }
+enum Kind { ENGINE, CREW, HOSE_CREW, AMBULANCE, TRANSPORT, ATTACK, CAR }
 
 var game: Node
 var kind: int = Kind.ENGINE
@@ -93,6 +93,11 @@ func order_hint() -> String:
 
 func passable(_c: Vector2i) -> bool:
 	return false
+
+
+## May push past a unit in its way after waiting D.BLOCK_SQUEEZE_TIME (ambient cars don't).
+func can_squeeze() -> bool:
+	return true
 
 
 ## Takes part in traffic (hitboxes). Not while riding in a transport.

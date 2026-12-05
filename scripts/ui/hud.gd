@@ -17,6 +17,8 @@ const HELP_TEXT := """CONTROLS
   Troop Carriers bring their crew to the kerb nearest the job: right-click a victim with the
   carrier (or the crew) selected; the crew carries them out on a stretcher, an ambulance does the rest
   Vehicles never leave their crews behind: moving or sending one home packs up first
+  The city lives by the clock (top bar): busy streets at rush hour, quiet at night.
+  Cars pull onto the kerb for vehicles with beacons on; people cross at the zebras
   The station grows: build bays and buy vehicles with what you earn (bay cards, or the
   station panel in the main menu). Money carries over from mission to mission.
 

@@ -22,6 +22,8 @@ Models:
   victim_down     injured civilian lying on their back, head bandaged, soot on the clothes (needs rescue;
                   also the pose on the stretcher and while waiting for the ambulance). Head at +Z.
   rescue_carry    the rescue crew carrying a stretcher between them (victim goes on top at y = 0.47)  [rigged]
+  car_sedan       private car, ~0.9 x 0.7 x 1.8, body = accent (colour per car), headlamps "lamp"
+  car_hatch       shorter hatchback, ~0.9 x 0.72 x 1.5
   civ_a/b/c       one civilian each (pedestrians and victims), three looks: short dark hair + bag,
                   blond ponytail + jeans, grey hair + cap + khaki. Shirt = accent.  [rigged]
                   Extra actions: run, wait (at the kerb), wave (calling for help), cough (walking
@@ -447,6 +449,34 @@ def civ_rig(coll, name):
         b.bone = name + ".f0.arm.R"
         b.box("dark", 0.27, 0.33, 0.36, 0.52, -0.1, 0.06)
     b.bone = name + ".root"
+    return b.finish(coll)
+
+
+def car(coll, name, hatch):
+    """Private car facing -Z: body = accent (recoloured per car), glasshouse, lamps front and back."""
+    b = Builder(name)
+    w = 0.44
+    L = 0.75 if hatch else 0.9  # half length
+    for z in (-L + 0.27, L - 0.27):
+        for sx in (-1, 1):
+            b.cyl("tire", (sx * (w - 0.07), 0.15, z), 0.15, 0.13, "x", 14)
+            b.cyl("chrome", (sx * (w - 0.0), 0.15, z), 0.07, 0.02, "x", 10)
+    b.box("accent", -w, w, 0.13, 0.42, -L, L)                      # lower body
+    b.box("dark", -w + 0.02, w - 0.02, 0.1, 0.21, -L - 0.03, -L + 0.06)  # bumpers
+    b.box("dark", -w + 0.02, w - 0.02, 0.1, 0.21, L - 0.06, L + 0.03)
+    b.box("accent", -w + 0.01, w - 0.01, 0.4, 0.46, -L, -L + 0.45)  # bonnet
+    # Glasshouse: glass all round, a roof on top, pillars between the windows.
+    z0, z1 = (-0.3, L - 0.06) if hatch else (-0.38, 0.45)
+    b.box("glass", -w + 0.05, w - 0.05, 0.42, 0.66, z0, z1, rx=0.0)
+    b.box("accent", -w + 0.04, w - 0.04, 0.65, 0.71, z0 + 0.08, z1 - 0.03)
+    for z in (z0 + 0.03, (z0 + z1) * 0.5, z1 - 0.03):
+        b.box("accent", -w + 0.045, w - 0.045, 0.42, 0.66, z - 0.03, z + 0.03)
+    if not hatch:
+        b.box("accent", -w + 0.01, w - 0.01, 0.4, 0.47, z1, L)  # boot
+    for sx in (-1, 1):
+        b.box("lamp", sx * (w - 0.13) - 0.07, sx * (w - 0.13) + 0.07, 0.27, 0.35, -L - 0.01, -L + 0.02)
+        b.box("light", sx * (w - 0.1) - 0.06, sx * (w - 0.1) + 0.06, 0.29, 0.37, L - 0.02, L + 0.01)
+    b.box("dark", -0.12, 0.12, 0.22, 0.3, -L - 0.015, -L + 0.01)  # grille
     return b.finish(coll)
 
 
@@ -921,7 +951,7 @@ def engine(coll):
 
 def render_preview(objs, path):
     scene = bpy.context.scene
-    xs = [0.0, 2.2, 4.2, 5.8, 6.8, 7.8, 9.2, 10.8, 12.6, 16.0, 18.5, 14.2, 21.5, 16.0, 16.0, 13.0, 25.5, 3.2, 3.6, 4.0]
+    xs = [0.0, 2.2, 4.2, 5.8, 6.8, 7.8, 9.2, 10.8, 12.6, 16.0, 18.5, 14.2, 21.5, 16.0, 16.0, 13.0, 25.5, 3.2, 3.6, 4.0, 1.2, 3.0]
     for ob, x in zip(objs, xs):
         ob.location = (x, 0, 0)
         ob.rotation_euler = (0, 0, math.radians(30))
@@ -960,7 +990,8 @@ def main():
             civilian(coll, True), hose_nozzle(coll), victim_down(coll), rescue_carry(coll),
             ambulance(coll), station_bay(coll), street_lamp(coll), crew_van(coll), hospital(coll),
             roller_door(coll), station_office(coll), station_tower(coll), construction_site(coll),
-            civ_rig(coll, "civ_a"), civ_rig(coll, "civ_b"), civ_rig(coll, "civ_c")]
+            civ_rig(coll, "civ_a"), civ_rig(coll, "civ_b"), civ_rig(coll, "civ_c"),
+            car(coll, "car_sedan", False), car(coll, "car_hatch", True)]
     if OUT_GLB:
         bpy.ops.object.select_all(action="DESELECT")
         for ob in objs:

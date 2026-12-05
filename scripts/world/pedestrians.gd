@@ -105,7 +105,8 @@ func crossing_clear(tiles: Array) -> bool:
 	var along := Vector2i(absi(signi(d.y)), absi(signi(d.x)))  # the road's direction
 	for t in tiles:
 		for s in [-2, -1, 0, 1, 2]:
-			if game.vehicle_on(t + along * s):
+			var n: Vector2i = t + along * s
+			if game.vehicle_on(n) or (game.traffic and game.traffic.car_on(n)):
 				return false
 	return true
 
@@ -199,6 +200,16 @@ func route_from(from: int, away := Vector2i(-1, -1)) -> PackedInt64Array:
 	return best
 
 
+## Someone steps out at sidewalk point `from` (a driver who just parked) and walks to a door.
+func spawn_from(from: int) -> void:
+	if disabled.has(from) or walkers.size() >= D.MAX_PEDESTRIANS + 5:
+		return
+	var ids := route_from(from)
+	if ids.is_empty():
+		return
+	_add_walker(ids)
+
+
 func _spawn(mid_walk: bool) -> void:
 	if homes.is_empty():
 		return
@@ -212,6 +223,10 @@ func _spawn(mid_walk: bool) -> void:
 	var ids := route_from(from)
 	if ids.is_empty():
 		return
+	_add_walker(ids)
+
+
+func _add_walker(ids: PackedInt64Array) -> void:
 	var w := PedestrianScript.new()
 	add_child(w)
 	var shirt: Color = SHIRTS[rng.randi() % SHIRTS.size()]

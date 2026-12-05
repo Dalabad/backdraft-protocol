@@ -1199,6 +1199,75 @@ func _city_tests() -> void:
 		v.queue_free()
 	for i in g.intensity.size():
 		g.intensity[i] = 0.0
+	# Traffic: cars on the streets, keeping to the road and never sharing a tile.
+	var tr = game.traffic
+	check("traffic has kerbs to park at and map edges to come and go", tr.kerbs.size() > 50
+		and tr.entries.size() >= 4 and tr.exits.size() >= 4, "%d kerbs" % tr.kerbs.size())
+	var off_road := [0]
+	var shared := [0]
+	var parked := [false]
+	run_until(func():
+		var seen := {}
+		for c in tr.cars:
+			if not g.is_street(c.cell):
+				off_road[0] += 1
+			if c.in_traffic():
+				if seen.has(c.cell):
+					shared[0] += 1
+				seen[c.cell] = true
+			if c.st == c.St.PARKED:
+				parked[0] = true
+		return false, 40.0)
+	var day_cars: int = tr.cars.size()
+	check("afternoon traffic: %d cars (target %d)" % [day_cars, tr.target_count()], day_cars >= int(tr.target_count() * 0.6))
+	check("cars stay on the road", off_road[0] == 0, "%d" % off_road[0])
+	check("cars never drive through each other", shared[0] == 0, "%d" % shared[0])
+	check("cars park at the kerb at the end of a trip", parked[0])
+	# Zebra: a car waits while someone is on it.
+	var car: Node3D = null
+	for c in tr.cars:
+		if c.st == c.St.DRIVING and not c.leaving and c.path.size() > 2:
+			car = c
+			break
+	check("a car on the move to test with", car != null)
+	if car != null:
+		car.position = game.cell_to_world(car.cell)  # at the start of its next step
+		car.stepping_to = Vector2i(-1, -1)
+		var nxt: Vector2i = car.path[0]
+		var ids: PackedInt64Array = ped.route_from(ped.homes[0])
+		ped._add_walker(ids)
+		var fake = ped.walkers[ped.walkers.size() - 1]
+		fake.crossing = [nxt]
+		fake.leaving = true
+		fake._fade = 1.0
+		var start_cell: Vector2i = car.cell
+		for i in 10:
+			car.advance(0.1)
+		check("car stops for a person on the zebra", car.cell == start_cell and car.stepping_to != nxt)
+		fake.crossing = []
+	# Beacons: cars pull onto the kerb and let the engine through.
+	var eng2: Node3D = game.bay_vehicle(0)
+	var yc: Node3D = null
+	for c in tr.cars:
+		if c.st == c.St.DRIVING and not c.leaving:
+			yc = c
+			break
+	if yc != null:
+		var keep_cell: Vector2i = eng2.cell
+		var keep_path: Array[Vector2i] = eng2.path.duplicate()
+		eng2.cell = yc.cell + Vector2i(2, 0)
+		eng2.path.assign([eng2.cell + Vector2i(-1, 0)])
+		eng2.light_bar.active = true
+		yc.advance(0.1)
+		check("car pulls over for an engine with its beacons on", yc.st == yc.St.YIELDING and not yc.in_traffic())
+		eng2.light_bar.active = false
+		eng2.cell = keep_cell
+		eng2.path = keep_path
+		for i in 30:
+			yc.advance(0.1)
+		check("... and drives on once it has passed", yc.st == yc.St.DRIVING)
+	check("units still squeeze past, cars don't", game.bay_vehicle(0).can_squeeze() and not tr.cars.is_empty()
+		and not tr.cars[0].can_squeeze())
 	# Night: the streets empty out.
 	game.time_of_day = 2
 	_quiet_start()
@@ -1206,6 +1275,8 @@ func _city_tests() -> void:
 	run_until(func(): return false, 30.0)
 	var night_count: int = game.pedestrians.walkers.size()
 	check("night: hardly anyone out (%d vs %d by day)" % [night_count, day_count], night_count <= 3 and night_count < day_count)
+	var night_cars: int = game.traffic.cars.size()
+	check("night: few cars (%d vs %d by day)" % [night_cars, day_cars], night_cars <= 3 and night_cars < day_cars)
 	game.time_of_day = 0
 
 

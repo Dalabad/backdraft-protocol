@@ -12,6 +12,7 @@ const HudScript = preload("res://scripts/ui/hud.gd")
 const SprayFxScript = preload("res://scripts/fx/spray_fx.gd")
 const VegetationScript = preload("res://scripts/world/vegetation.gd")
 const PedestriansScript = preload("res://scripts/world/pedestrians.gd")
+const TrafficScript = preload("res://scripts/world/traffic.gd")
 const WaterPointScript = preload("res://scripts/world/water_point.gd")
 const HoseLineScript = preload("res://scripts/fx/hose_line.gd")
 const BuildingKit = preload("res://scripts/world/building_kit.gd")
@@ -124,6 +125,7 @@ var building_mat: ShaderMaterial
 var puddle_mat: StandardMaterial3D
 var vegetation: Node3D
 var pedestrians: Node3D  # people out walking (pedestrians.gd)
+var traffic: Node3D      # ambient cars (traffic.gd)
 var doors := {}  # building id -> [tile, face]
 var hover_mesh: MeshInstance3D
 var range_mesh: MeshInstance3D
@@ -534,7 +536,10 @@ func on_victim_out(v: Node3D) -> void:
 func tile_taken(c: Vector2i, who: Node) -> bool:
 	if grid.lot_set.has(c):
 		return false
-	for n in crews + units + ambulances + transports:
+	var others: Array = crews + units + ambulances + transports
+	if traffic:
+		others += traffic.cars
+	for n in others:
 		if n == who or not is_instance_valid(n) or n.is_queued_for_deletion() or not n.in_traffic():
 			continue
 		if n.cell == c or (n.stepping_to == c and not n.path.is_empty()):
@@ -547,7 +552,7 @@ func tile_taken(c: Vector2i, who: Node) -> bool:
 func traffic_gate(who: Node, next: Vector2i, delta: float) -> bool:
 	if who.stepping_to == next:
 		return true
-	if not tile_taken(next, who) or who.blocked_for >= D.BLOCK_SQUEEZE_TIME:
+	if not tile_taken(next, who) or (who.blocked_for >= D.BLOCK_SQUEEZE_TIME and who.can_squeeze()):
 		who.stepping_to = next
 		who.blocked_for = 0.0
 		return true
@@ -1528,6 +1533,8 @@ func step(dt: float) -> void:
 			n.advance(dt)
 	if pedestrians:
 		pedestrians.advance(dt)
+	if traffic:
+		traffic.advance(dt)
 
 
 func _process(delta: float) -> void:
@@ -1573,6 +1580,8 @@ func _tick_mission(delta: float) -> void:
 		_update_power()
 		if pedestrians:
 			pedestrians.on_sim_tick()
+		if traffic:
+			traffic.on_sim_tick()
 		for u in units.duplicate():
 			if is_instance_valid(u):
 				u.on_sim_tick()
@@ -1813,6 +1822,9 @@ func _build_world() -> void:
 	pedestrians = PedestriansScript.new()
 	world.add_child(pedestrians)
 	pedestrians.setup(self)
+	traffic = TrafficScript.new()
+	world.add_child(traffic)
+	traffic.setup(self)
 	if not manual_step:  # scenery only: tests skip it
 		var outskirts := OutskirtsScript.new()
 		world.add_child(outskirts)

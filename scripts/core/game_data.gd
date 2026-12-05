@@ -152,6 +152,14 @@ const PEDESTRIAN_CURVE := [0.08, 0.04, 0.02, 0.02, 0.03, 0.08, 0.25, 0.6, 0.8, 0
 	0.9, 0.85, 0.7, 0.75, 0.85, 1.0, 0.9, 0.7, 0.5, 0.35, 0.22, 0.14]
 
 const TILE_M := 2.0  # tile size in metres (main.TILE)
+## Ambient cars (traffic.gd): at most MAX_CARS at the busiest hour (D.TRAFFIC_CURVE).
+const MAX_CARS := 22
+const CAR_SPEED := 2.0          # tiles per second
+const CAR_SPAWN_GAP := 0.7      # seconds between new cars while below the target
+const CAR_GIVE_UP := 12.0       # stuck this long: the car turns off out of view
+const CAR_YIELD_DIST := 3       # pull over for beacons this many tiles away
+const CAR_YIELD_HOLD := 1.2     # wait this long after they have passed
+const CAR_KERB_SHIFT := 0.9     # metres onto the kerb when pulled over or parked
 ## Sidewalks: a 1 m paved strip along every road, on the block side.
 const SIDEWALK_W := 1.0
 ## Pedestrians: at most this many at the busiest hour; walking speed (tiles per second).
