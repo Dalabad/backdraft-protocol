@@ -23,7 +23,7 @@ var victims: Array = []
 var spills: Array[Vector2i] = []
 var leak_left := -1.0         # seconds until the leaking wreck lights itself (-1: no)
 var label: Label3D
-var _spill_marks := {}        # Vector2i -> MeshInstance3D (the dark puddle)
+var _spills_shown := -1       # spills drawn (the ground shader's oil pool) at the last check
 var _charred := false
 var _tows_sent := false
 var _tow_wait := 0.0
@@ -77,7 +77,7 @@ func setup(g: Node, at: Array[Vector2i], trapped: int, leaking: bool) -> void:
 		grid.spill_set[c] = D.SPILL_FOAM
 		grid.fuel[grid.idx(c)] = maxf(grid.fuel[grid.idx(c)], D.SPILL_FUEL)
 		spills.append(c)
-		_mark_spill(c)
+	game.visuals_dirty = true  # the pools are drawn by the ground shader
 	label = Label3D.new()
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	label.no_depth_test = true
@@ -150,10 +150,10 @@ func on_sim_tick(dt: float) -> void:
 			grid.ignite(c, D.Fire.OIL, 0.3, true, true, true)
 			game.callout("Radio: a spark lit the fuel spill at the crash!")
 			game.visuals_dirty = true
-	for c in _spill_marks.keys():
-		if not grid.spill_set.has(c):
-			(_spill_marks[c] as Node).queue_free()
-			_spill_marks.erase(c)
+	var left := spills_left()
+	if left != _spills_shown:  # a spill was foamed or burnt off: redraw the pools
+		_spills_shown = left
+		game.visuals_dirty = true
 	if not _charred:
 		for t in tiles:
 			if grid.ever_burned[grid.idx(t)] == 1:
@@ -207,28 +207,6 @@ func hook_free(k: int) -> void:
 ## Tile of car k (where its tow truck has to get to).
 func tile_of(k: int) -> Vector2i:
 	return tiles[k]
-
-
-func _mark_spill(c: Vector2i) -> void:
-	var mi := MeshInstance3D.new()
-	var disc := CylinderMesh.new()
-	disc.top_radius = _rng.randf_range(0.55, 0.85)
-	disc.bottom_radius = disc.top_radius
-	disc.height = 0.01
-	disc.radial_segments = 18
-	mi.mesh = disc
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.05, 0.05, 0.07, 0.85)
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.metallic = 0.6
-	mat.roughness = 0.05  # oily sheen
-	mi.material_override = mat
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mi.top_level = true
-	add_child(mi)
-	mi.global_position = game.cell_to_world(c) + Vector3(_rng.randf_range(-0.3, 0.3), 0.025, _rng.randf_range(-0.3, 0.3))
-	mi.scale = Vector3(1.0, 1.0, _rng.randf_range(0.6, 1.0))
-	_spill_marks[c] = mi
 
 
 ## Burnt out: soot black.

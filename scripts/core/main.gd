@@ -109,7 +109,6 @@ var ground_meshes: Array = []
 var block_meshes: Array = []
 var block_intact: Array = []  # intact kit mesh per building tile (swapped for rubble on collapse)
 var block_rubble := PackedByteArray()  # 1 once a building tile has collapsed to rubble
-var fire_meshes: Array = []   # flat ring under each tile, coloured once the type is known
 var fire_lights: Array = []   # OmniLight3D per tile: flickering glow while it burns
 var fire_fx: Array = []       # fire_fx.gd effect per burning tile (or null)
 var fire_fx_keys: Array[String] = []
@@ -128,7 +127,6 @@ var garage_doors := {}   # Vector2i garage tile -> direction its door faces
 var building_mats: Array = []  # per-building base colour (fed to the building shader)
 var ground_mats: Array = []    # ShaderMaterial per Mat (road, yard, lot)
 var building_mat: ShaderMaterial
-var puddle_mat: StandardMaterial3D
 var vegetation: Node3D
 var pedestrians: Node3D  # people out walking (pedestrians.gd)
 var traffic: Node3D      # ambient cars (traffic.gd)
@@ -1886,7 +1884,6 @@ func _build_world() -> void:
 	add_child(world)
 	ground_meshes.clear()
 	block_meshes.clear()
-	fire_meshes.clear()
 	fire_fx.clear()
 	fire_lights.clear()
 	fire_fx_keys.clear()
@@ -1907,11 +1904,6 @@ func _build_world() -> void:
 	_make_world_materials()
 	var ground_box := BoxMesh.new()
 	ground_box.size = Vector3(TILE, 0.2, TILE)  # full size: the shaders join tiles seamlessly
-	# Oil puddle under oil fires: flat, black and glossy.
-	var marker := CylinderMesh.new()
-	marker.top_radius = 0.9
-	marker.bottom_radius = 0.9
-	marker.height = 0.02
 	for i in grid.mat.size():
 		var c := grid.cell_of(i)
 		var pos := cell_to_world(c)
@@ -1932,13 +1924,6 @@ func _build_world() -> void:
 			_behind_sidewalk(blk, c)
 			world.add_child(blk)
 		block_meshes.append(blk)
-		var f := MeshInstance3D.new()
-		f.mesh = marker
-		f.material_override = puddle_mat
-		f.visible = false
-		f.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		world.add_child(f)
-		fire_meshes.append(f)
 		fire_fx.append(null)
 		var fl := OmniLight3D.new()
 		fl.light_color = Color(1.0, 0.55, 0.22)
@@ -2373,6 +2358,11 @@ func _refresh_tiles() -> void:
 		g.set_instance_shader_parameter("char_amount", charv)
 		g.set_instance_shader_parameter("heat", grid.intensity[i])
 		var top := _tile_top(i)
+		# Oil: a glossy pool (ground/building shaders) under a burning oil fire, on the
+		# roof or the ground, and wherever fuel was spilt.
+		var oily := grid.intensity[i] > 0.0 and grid.ftype[i] == D.Fire.OIL
+		var roof_oil := oily and grid.bld[i] >= 0 and not burnt
+		g.set_instance_shader_parameter("oil", 1.0 if grid.spill_set.has(grid.cell_of(i)) or (oily and not roof_oil) else 0.0)
 		var blk: MeshInstance3D = block_meshes[i]
 		if blk:
 			if burnt and block_rubble[i] == 0:
@@ -2383,11 +2373,10 @@ func _refresh_tiles() -> void:
 				blk.mesh = want
 			blk.set_instance_shader_parameter("char_amount", charv)
 			blk.set_instance_shader_parameter("heat", grid.intensity[i])
-		var f: MeshInstance3D = fire_meshes[i]
+			blk.set_instance_shader_parameter("oil", 1.0 if roof_oil else 0.0)
 		var l: Label3D = fire_labels[i]
 		var heat := grid.intensity[i]
 		if heat <= 0.0:
-			f.visible = false
 			l.visible = false
 			if fire_fx_keys[i] != "" and fx_enabled and grid.fuel[i] > 0.0:
 				FireFxScript.steam_puff(world, (fire_fx[i] as Node3D).position)  # put out: a puff of steam
@@ -2406,8 +2395,6 @@ func _refresh_tiles() -> void:
 		_link_fire(i, variant, top)
 		_set_fire_light(i, heat, base_pos, t)
 		_refresh_side_fire(i, heat, top, on_roof)
-		f.visible = t == D.Fire.OIL and not on_roof  # the burning pool: only on flat ground
-		f.position = base_pos + Vector3(0, 0.03, 0)
 		l.visible = false
 	if vegetation:
 		vegetation.refresh()
@@ -2490,10 +2477,6 @@ func _make_world_materials() -> void:
 	building_mat.set_shader_parameter("floor_height", FLOOR_HEIGHT)
 	building_mat.set_shader_parameter("tile_size", TILE)
 	daylight.add_night_shader(building_mat)  # more windows lit, and brighter, at night
-	puddle_mat = StandardMaterial3D.new()
-	puddle_mat.albedo_color = Color(0.02, 0.02, 0.02)
-	puddle_mat.metallic = 0.6
-	puddle_mat.roughness = 0.05
 
 
 func _flicker_sparks() -> void:

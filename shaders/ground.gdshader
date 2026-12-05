@@ -3,6 +3,7 @@
 // Per-tile state comes from instance uniforms (set_instance_shader_parameter):
 //   char_amount 0..1  scorched / burnt ground
 //   heat        0..1  glowing embers while a fire burns on it
+//   oil         0..1  a pool of spilt fuel / burning oil (irregular, glossy black)
 //   road_edges  road markings per tile edge (x=+X/east, y=-X/west, z=+Z/south, w=-Z/north):
 //               0 none, 1 dashed centre line (between the two lanes), 2 solid edge line (kerb)
 //   zebra       0 none, 1 crossing on a road running along X, 2 along Z
@@ -25,6 +26,7 @@ uniform vec3 ember : source_color = vec3(1.0, 0.35, 0.05);
 
 instance uniform float char_amount = 0.0;
 instance uniform float heat = 0.0;
+instance uniform float oil = 0.0;
 instance uniform vec4 road_edges = vec4(0.0);
 instance uniform float zebra = 0.0;
 instance uniform vec4 walk_edges = vec4(0.0);
@@ -139,7 +141,22 @@ void fragment() {
 	// Embers: flickering hot specks while burning.
 	float speck = smoothstep(0.62, 0.8, n(p * 2.2 + vec2(0.0, TIME * 0.2)));
 	float flicker = 0.6 + 0.4 * sin(TIME * 7.0 + scorch_noise * 20.0);
+	vec3 emit = ember * speck * heat * flicker * 3.0;
+	// Oil pool: a lobed puddle whose outline comes from world-space noise, so every
+	// tile's pool has its own shape. Black and glossy; it glows while it burns.
+	float metal = 0.0;
+	if (oil > 0.0) {
+		vec2 d = (p - tile_centre) / (tile_size * 0.5);
+		float lobes = n(p * 0.45 + 7.3) * 0.7 + n(p * 1.4 + 2.1) * 0.3;
+		float edge = mix(0.25, 1.05, lobes);
+		float pool = smoothstep(edge, edge - 0.06, length(d)) * oil;
+		col = mix(col, vec3(0.012, 0.011, 0.012), pool * 0.96);
+		rough = mix(rough, 0.06, pool);
+		metal = 0.35 * pool;
+		emit += ember * pool * heat * (0.35 + 0.25 * flicker);
+	}
 	ALBEDO = col;
 	ROUGHNESS = rough;
-	EMISSION = ember * speck * heat * flicker * 3.0;
+	METALLIC = metal;
+	EMISSION = emit;
 }

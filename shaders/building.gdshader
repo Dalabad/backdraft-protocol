@@ -5,6 +5,7 @@
 //   base_color   wall colour of the building
 //   char_amount  0..1 burnt (walls blacken, windows go dark)
 //   heat         0..1 fire inside (windows glow orange and flicker)
+//   oil          0..1 burning oil on the roof: an irregular glossy black pool
 shader_type spatial;
 
 uniform float floor_height = 0.9;
@@ -27,6 +28,7 @@ uniform float night = 0.0;
 instance uniform vec3 base_color : source_color = vec3(0.7, 0.66, 0.58);
 instance uniform float char_amount = 0.0;
 instance uniform float heat = 0.0;
+instance uniform float oil = 0.0;
 instance uniform float power = 1.0;  // 0 = power cut by a nearby electrical fire: windows dark
 
 varying vec3 world_pos;
@@ -39,6 +41,14 @@ void vertex() {
 
 float hash(vec2 p) {
 	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
+
+float vnoise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+		mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
 }
 
 void fragment() {
@@ -89,6 +99,19 @@ void fragment() {
 	float burnt = smoothstep(0.1, 0.8, char_amount);
 	col = mix(col, charred, burnt);
 	emit *= 1.0 - burnt * (1.0 - heat);
+	// Burning oil on the roof (flat or pitched): a lobed pool, shape from world-space noise.
+	if (oil > 0.0 && (part == 4 || part == 8)) {
+		vec2 c = (floor(world_pos.xz / tile_size) + 0.5) * tile_size;
+		vec2 d = (world_pos.xz - c) / (tile_size * 0.5);
+		float lobes = vnoise(world_pos.xz * 0.9 + 7.3) * 0.7 + vnoise(world_pos.xz * 2.8 + 2.1) * 0.3;
+		float edge = mix(0.3, 1.05, lobes);
+		float pool = smoothstep(edge, edge - 0.06, length(d)) * oil;
+		float flick = 0.7 + 0.3 * sin(TIME * 8.0 + lobes * 25.0);
+		col = mix(col, vec3(0.012, 0.011, 0.012), pool * 0.96);
+		rough = mix(rough, 0.06, pool);
+		metal = max(metal, 0.35 * pool);
+		emit += fire_glow * pool * heat * 0.5 * flick;
+	}
 	ALBEDO = col;
 	ROUGHNESS = rough;
 	METALLIC = metal;
