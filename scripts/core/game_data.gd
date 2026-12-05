@@ -192,8 +192,10 @@ const DIFFICULTY := [
 const SCHEDULE := [
 	{"t": 0.0, "kind": "outbreak", "mobile": 2, "trapped": 0},
 	{"t": 45.0, "kind": "outbreak", "mobile": 1, "trapped": 1},
+	{"t": 75.0, "kind": "accident", "trapped": 1, "fire": false},
 	{"t": 100.0, "kind": "flareup"},
 	{"t": 130.0, "kind": "outbreak", "mobile": 0, "trapped": 1},
+	{"t": 155.0, "kind": "accident", "trapped": 2, "fire": true},
 	{"t": 175.0, "kind": "flareup"},
 	{"t": 200.0, "kind": "outbreak", "mobile": 1, "trapped": 1},
 	{"t": 250.0, "kind": "flareup"},
@@ -207,11 +209,33 @@ const ENDLESS_START_GAP := 55.0
 const ENDLESS_GAP_STEP := 1.5
 const ENDLESS_MIN_GAP := 28.0
 const ENDLESS_FLAREUP_EVERY := 3
+const ENDLESS_ACCIDENT_EVERY := 4   # (unless it is a flare-up's turn)
 const ENDLESS_MAX_MOBILE := 3
 const ENDLESS_MAX_TRAPPED := 2
 ## Endless score: per minute survived and per alarm answered (no victory bonus).
 const SCORE_PER_MINUTE := 60
 const SCORE_PER_ALARM := 100
+
+## Car accidents (wreck.gd): one or two cars smashed on the road near a junction. The
+## wreck blocks the road; trapped occupants have to be cut free by a rescue crew
+## (EXTRICATE_TIME each) and carried out to the ambulance. Fuel leaks onto the road
+## around the wreck: a spill lights from fire next to it (SPILL_SPREAD) or from the
+## spark of a vehicle driving through it (SPILL_SPARK_CHANCE per sim tick), and burns
+## as oil. Foam covers it (SPILL_FOAM of foam per tile). A leaking wreck ("fire" in the
+## schedule) catches fire itself after WRECK_FIRE_DELAY unless its tiles are foamed.
+## Once nobody is trapped, nothing burns and the spills are covered, a tow truck
+## comes for each car and the road opens again: MONEY_ACCIDENT_CLEARED.
+const EXTRICATE_TIME := 8.0
+const SPILL_FOAM := 0.5
+const SPILL_SPREAD := 1.2
+const SPILL_SPARK_CHANCE := 0.04
+const SPILL_FUEL := 0.7
+const WRECK_FUEL := 1.4
+const WRECK_FIRE_DELAY := 50.0
+const TOW_HOOK_TIME := 3.0
+const TOW_GIVE_UP := 60.0
+const MONEY_ACCIDENT_CLEARED := 150
+const ACCIDENT_COLOR := Color(1.0, 0.62, 0.1)
 
 ## Vefects Free Fire VFX scenes (res://Vefects). Size buckets by intensity.
 const FX_DIR := "res://Vefects/Free Fire VFX/Particles/"

@@ -552,7 +552,7 @@ func _entered_cell() -> void:
 ## until it is out or out of range, then pick the hottest tile in range.
 func _fire(delta: float) -> void:
 	retarget -= delta
-	var locked: bool = target.x >= 0 and game.grid.is_burning(target) \
+	var locked: bool = target.x >= 0 and game.grid.is_target(target) \
 		and Vector2(target - cell).length() <= D.HANDLINE_RANGE and game.grid.agent_helps(target, agent)
 	if not locked:
 		target = Vector2i(-1, -1)

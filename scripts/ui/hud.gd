@@ -19,6 +19,10 @@ const HELP_TEXT := """CONTROLS
   Vehicles never leave their crews behind: moving or sending one home packs up first
   The city lives by the clock (top bar): busy streets at rush hour, quiet at night.
   Cars pull onto the kerb for vehicles with beacons on; people cross at the zebras
+  CAR CRASHES (amber arrow): the wreck blocks the road. A rescue crew cuts each trapped
+  person free (8s), then carries them out. Spilt fuel lights from fire or a passing car's
+  spark: cover it with Foam. A leaking car catches fire on its own unless it is foamed.
+  Once it is safe, tow trucks clear the road (+$150)
   The station grows: build bays and buy vehicles with what you earn (bay cards, or the
   station panel in the main menu). Money carries over from mission to mission.
 

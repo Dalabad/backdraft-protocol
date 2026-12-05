@@ -2,7 +2,7 @@ extends Control
 ## Arrows on the screen edge pointing at fires outside the current view.
 ## One arrow per fire site (burning tiles of one building, or a patch of burning
 ## yard), coloured by fire type, with the building name and distance. Click an
-## arrow to centre the camera on that fire.
+## arrow to centre the camera on that fire. Car crashes get an amber arrow too.
 
 const D = preload("res://scripts/core/game_data.gd")
 
@@ -60,6 +60,8 @@ func _process(_delta: float) -> void:
 		return
 	var centre := inner.get_center()
 	var cam: Camera3D = game.camera
+	for w in game.accidents:  # crashes: amber, "Crash"
+		groups.append({"sum": w.centre(), "n": 1, "heat": 0.0, "type": -1, "b": -1, "crash": true})
 	for gr in groups:
 		var pos: Vector3 = gr.sum / gr.n
 		var sp := cam.unproject_position(pos + Vector3(0, 1.0, 0))
@@ -73,7 +75,9 @@ func _process(_delta: float) -> void:
 		var t := minf(half.x / maxf(absf(dir.x), 0.001), half.y / maxf(absf(dir.y), 0.001))
 		var at := centre + dir * t
 		var name := ""
-		if gr.b >= 0:
+		if gr.get("crash", false):
+			name = "Crash"
+		elif gr.b >= 0:
 			name = "Bldg %s" % grid.building_names[gr.b]
 		var metres := Vector2(pos.x, pos.z).distance_to(Vector2(game.cam_target.x, game.cam_target.z))
 		sites.append({"pos": pos, "type": gr.type, "name": name, "screen": at,
@@ -85,7 +89,7 @@ func _draw() -> void:
 	var font := get_theme_default_font()
 	var pulse := 0.75 + 0.25 * sin(Time.get_ticks_msec() * 0.008)
 	for s in sites:
-		var col: Color = D.FIRE_COLORS[s.type]
+		var col: Color = D.ACCIDENT_COLOR if s.type < 0 else D.FIRE_COLORS[s.type]
 		var at: Vector2 = s.screen
 		var fwd := Vector2.from_angle(s.angle)
 		var side := fwd.orthogonal()

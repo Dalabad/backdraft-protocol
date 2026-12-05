@@ -33,6 +33,9 @@ var status_col := Color.WHITE
 var shirt := Color.WHITE   # body accent colour
 var shirt_glow := true     # only trapped victims wear the glowing status shirt
 var scorched := false      # shirt shows the red heat warning right now
+## Trapped in a crashed car: hidden inside it; a rescue crew has to cut them free for
+## this many seconds before they can be lifted out.
+var pinned := 0.0
 const RESCUED_SHIRT := Color(0.36, 0.5, 0.72)  # plain (not glowing) once a crew has them
 ## Everyday clothes for civilians walking out on their own (not glowing).
 const CIVILIAN_SHIRTS := [Color(0.36, 0.5, 0.72), Color(0.55, 0.35, 0.3), Color(0.3, 0.45, 0.32),
@@ -149,6 +152,13 @@ func _building_burning() -> bool:
 	return false
 
 
+## Stuck in a wreck: out of sight in the car until a crew has cut them free.
+func pin_in_wreck(t: float) -> void:
+	pinned = t
+	body.visible = false
+	_update_label()
+
+
 func is_active() -> bool:
 	return st == St.ALIVE
 
@@ -164,6 +174,8 @@ func pick_up(by: Node3D) -> void:
 	label.text = ""
 	_update_label()
 	# Onto the stretcher, lying along the carry direction.
+	pinned = 0.0
+	body.visible = true
 	_set_rescued_look()
 	body.rotation = Vector3.ZERO
 	body.position = Vector3.ZERO
@@ -222,7 +234,7 @@ func _update_label() -> void:
 	elif st != St.ALIVE:
 		label.text = ""
 	elif kind == Kind.TRAPPED:
-		label.text = "HELP!"
+		label.text = "" if pinned > 0.0 else "HELP!"  # in a wreck: its CRASH label says it
 	elif cut_off:
 		label.text = "CUT OFF!"
 	else:

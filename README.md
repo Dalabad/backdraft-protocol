@@ -1,6 +1,6 @@
 # Backdraft Protocol
 
-A real-time isometric firefighting command game. Run a fire station: send its engines and troop carriers out of their bays to put out fires across a city, connect to water sources and get victims to safety. Each fire type follows its own rules, and the wrong agent makes it worse. Money earned grows the station with new bays and vehicles.
+A real-time isometric firefighting command game. Run a fire station: send its engines and troop carriers out of their bays to put out fires across a city, connect to water sources and get victims to safety. Car crashes block the roads: cut the occupants free, foam the spilt fuel and let the tow trucks clear it. Each fire type follows its own rules, and the wrong agent makes it worse. Money earned grows the station with new bays and vehicles.
 
 See [PROJECT.MD](PROJECT.MD) for the full design document.
 

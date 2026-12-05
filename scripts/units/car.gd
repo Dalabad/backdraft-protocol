@@ -10,7 +10,8 @@ extends "res://scripts/units/mobile_unit.gd"
 const HeadlightsScript = preload("res://scripts/fx/headlights.gd")
 
 ## GLIDE: scripted move off the tile grid (in/out of a garage, over the map edge).
-enum St { DRIVING, YIELDING, PARKED, GLIDE }
+## WORKING: a tow truck at a crash, hooking up a wreck.
+enum St { DRIVING, YIELDING, PARKED, GLIDE, WORKING }
 
 var mgr: Node
 var st: int = St.DRIVING
@@ -23,6 +24,11 @@ var done := false            # gone (inside a garage / off the map): traffic.gd 
 var glide: Array = []        # world points still to pass in St.GLIDE
 var glide_back := false      # reversing (nose points away from the way it moves)
 var glide_then := ""         # after the glide: "drive" on along `path`, or "gone"
+var service := false         # tow truck: not ambient traffic (not counted, never parks)
+var tow_wreck: Node3D = null # crash (wreck.gd) this tow truck is for, and which car of it
+var tow_k := -1
+var tow_goals := {}          # road tiles next to that car
+var _work_left := 0.0
 var _side := 0.0             # sideways shift toward the kerb (m), on the model
 var _yield_left := 0.0
 
@@ -54,7 +60,7 @@ func can_squeeze() -> bool:
 
 ## Holds its road tile while driving, and while gliding out onto it (cell = that tile).
 func in_traffic() -> bool:
-	return st == St.DRIVING or (st == St.GLIDE and glide_then == "drive")
+	return st == St.DRIVING or st == St.WORKING or (st == St.GLIDE and glide_then == "drive")
 
 
 ## On the move (not parked at the kerb).
@@ -63,7 +69,7 @@ func moving() -> bool:
 
 
 func passable(c: Vector2i) -> bool:
-	return game.grid.is_street(c) and not mgr.fire_near(c)
+	return game.grid.is_street(c) and not mgr.fire_near(c) and not game.grid.blocked_set.has(c)
 
 
 func display_name() -> String:
@@ -123,6 +129,15 @@ func advance(dt: float) -> void:
 		St.GLIDE:
 			_glide_step(dt)
 			return
+		St.WORKING:
+			_work_left -= dt
+			if _work_left <= 0.0:
+				if is_instance_valid(tow_wreck):
+					tow_wreck.hook(tow_k, self)
+				tow_wreck = null
+				st = St.DRIVING
+				mgr.plan_exit(self)
+			return
 		St.YIELDING:
 			_yield_left -= dt
 			if mgr.emergency_near(self):
@@ -180,6 +195,15 @@ func _arrive() -> void:
 				mgr.new_goal(self)
 		"garage":
 			start_glide(garage.pts.duplicate(), false, "gone")
+			stepping_to = Vector2i(-1, -1)
+		"tow":
+			if not is_instance_valid(tow_wreck):
+				mgr.plan_exit(self)
+				return
+			# Back to the wreck: the boom swings over it and lifts it by the front.
+			_face(position - (game.cell_to_world(tow_wreck.tile_of(tow_k)) - position))
+			st = St.WORKING
+			_work_left = D.TOW_HOOK_TIME
 			stepping_to = Vector2i(-1, -1)
 		_:
 			start_glide([mgr.off_map_point(cell)], false, "gone")

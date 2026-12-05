@@ -23,6 +23,7 @@ const DaylightScript = preload("res://scripts/world/daylight.gd")
 const OutskirtsScript = preload("res://scripts/world/outskirts.gd")
 const FireStationScript = preload("res://scripts/world/fire_station.gd")
 const AttackCrewScript = preload("res://scripts/units/attack_crew.gd")
+const WreckScript = preload("res://scripts/world/wreck.gd")
 
 const TILE := D.TILE_M
 const SIM_TICK := 0.5
@@ -53,6 +54,8 @@ var selected: Node3D = null
 var crews: Array = []
 var units: Array = []
 var victims: Array = []
+var accidents: Array = []   # open car accidents (wreck.gd), until the tow trucks have cleared them
+var accidents_cleared := 0
 var ambulances: Array = []
 var transports: Array = []  # crew transport vans (CrewTransportScript)
 ## The fire station (persistent between missions, see SAVE_PATH "station"): the bank
@@ -333,6 +336,7 @@ func start_mission(diff: int, seed_value := -1) -> void:
 	sim_accum = 0.0
 	victims_saved = 0
 	victims_lost = 0
+	accidents_cleared = 0
 	buildings_lost = 0
 	tiles_extinguished = 0
 	won = false
@@ -364,6 +368,7 @@ func _clear_mission() -> void:
 	crews.clear()
 	units.clear()
 	victims.clear()
+	accidents.clear()  # their nodes go with the world
 	ambulances.clear()
 	next_ambulance_bay = 0
 	station = null
@@ -402,6 +407,10 @@ func _extend_endless() -> void:
 		var ev := {"t": last_t + gap}
 		if endless_wave % D.ENDLESS_FLAREUP_EVERY == 0:
 			ev.kind = "flareup"
+		elif endless_wave % D.ENDLESS_ACCIDENT_EVERY == 0:
+			ev.kind = "accident"
+			ev.trapped = mini(3, 1 + endless_wave / 8)
+			ev.fire = endless_wave % 2 == 0
 		else:
 			ev.kind = "outbreak"
 			ev.mobile = mini(D.ENDLESS_MAX_MOBILE, rng.randi_range(0, 1) + endless_wave / 6)
@@ -432,6 +441,8 @@ func _run_schedule() -> void:
 	alarms_run += 1
 	if ev.kind == "outbreak":
 		_outbreak(int(ev.mobile), int(ev.trapped))
+	elif ev.kind == "accident":
+		_accident(int(ev.trapped), bool(ev.get("fire", false)))
 	else:
 		_flareup()
 	_extend_endless()
@@ -473,6 +484,78 @@ func _outbreak(mobile: int, trapped: int) -> void:
 			spawn_victim(VictimScript.Kind.TRAPPED, far)
 		extra = " %d trapped inside. Send a rescue crew." % trapped
 	callout("Dispatch: New outbreak at Building %s.%s" % [grid.building_names[b], extra])
+	visuals_dirty = true
+
+
+## A crash near a junction: one or two cars, `trapped` occupants to cut free, fuel on the
+## road, and (fire) a leak that lights the wreck unless it is foamed in time.
+func _accident(trapped: int, fire: bool) -> void:
+	var at := _accident_tiles()
+	if at.is_empty():
+		return
+	var w := WreckScript.new()
+	world.add_child(w)
+	w.setup(self, at, trapped, fire)
+	accidents.append(w)
+	var what := "Two cars" if at.size() > 1 else "A car"
+	var msg := "Dispatch: Car crash! %s, road blocked." % what
+	if trapped > 0:
+		msg += " %d trapped: send a rescue crew to cut them free." % trapped
+	msg += " Fuel on the road: foam it before it lights."
+	callout(msg)
+	visuals_dirty = true
+
+
+## Road tiles for a crash: a stretch of lane near a junction, clear of the station and
+## hospital, of fire and of other crashes. Sometimes two cars (two tiles along the lane).
+func _accident_tiles() -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	var cands: Array[Vector2i] = []
+	for i in grid.mat.size():
+		var c := grid.cell_of(i)
+		if _crash_ok(c):
+			cands.append(c)
+	if cands.is_empty():
+		return out
+	var c: Vector2i = cands[rng.randi_range(0, cands.size() - 1)]
+	out.append(c)
+	if rng.randf() < 0.6:
+		var lane: Vector2i = traffic.lane_dir(c) if traffic else Vector2i(1, 0)
+		for n in [c + lane, c - lane]:
+			if _crash_ok(n):
+				out.append(n)
+				break
+	return out
+
+
+func _crash_ok(c: Vector2i) -> bool:
+	if not grid.is_street(c) or grid.crossing(c) != 0 or grid.blocked_set.has(c) or grid.water_at.has(c):
+		return false
+	if grid.lane_x[c.y] * grid.lane_y[c.x] != 0 or (grid.lane_x[c.y] == 0 and grid.lane_y[c.x] == 0):
+		return false  # on a junction, or not a lane
+	if vehicle_on(c) or (traffic and traffic.no_stop.has(c)):
+		return false
+	var near_junction := false
+	for y in range(c.y - 3, c.y + 4):
+		for x in range(c.x - 3, c.x + 4):
+			var n := Vector2i(x, y)
+			if not grid.in_bounds(n):
+				continue
+			if grid.lot_set.has(n) or grid.is_burning(n) or grid.blocked_set.has(n):
+				return false
+			if absi(n.x - c.x) + absi(n.y - c.y) <= 2 and grid.is_street(n) \
+					and grid.lane_x[n.y] != 0 and grid.lane_y[n.x] != 0:
+				near_junction = true
+	return near_junction
+
+
+## The tow trucks took the last car of crash w away: the road is open.
+func on_accident_cleared(w: Node3D) -> void:
+	accidents.erase(w)
+	accidents_cleared += 1
+	money += D.MONEY_ACCIDENT_CLEARED
+	callout("Road open again: crash cleared. +$%d" % D.MONEY_ACCIDENT_CLEARED)
+	w.queue_free()
 	visuals_dirty = true
 
 
@@ -534,6 +617,9 @@ func on_victim_out(v: Node3D) -> void:
 ## Hitboxes: every crew, engine and ambulance takes up its tile and the tile it is
 ## stepping into; no other unit moves in there. The station and hospital lots are exempt (garages).
 func tile_taken(c: Vector2i, who: Node) -> bool:
+	if grid.blocked_set.has(c):
+		# A wreck: only a crew on foot gets onto it, at the end of its walk (the victim inside).
+		return who == null or who.drives() or who.path.size() != 1 or who.path[0] != c
 	if grid.lot_set.has(c):
 		return false
 	var others: Array = crews + units + ambulances + transports
@@ -566,7 +652,7 @@ func traffic_gate(who: Node, next: Vector2i, delta: float) -> bool:
 ## After waiting, `who` may push past whatever holds `next`. Ambient cars never do, and
 ## a fire service vehicle with its beacons off queues behind cars like everyone else.
 func may_squeeze(who: Node, next: Vector2i) -> bool:
-	if not who.can_squeeze():
+	if not who.can_squeeze() or grid.blocked_set.has(next):
 		return false
 	var lb = who.get("light_bar")
 	if lb != null and not lb.active and traffic and traffic.car_blocks(next):
@@ -580,6 +666,10 @@ func incident_near(c: Vector2i) -> bool:
 	for y in range(maxi(c.y - r, 0), mini(c.y + r + 1, grid.h)):
 		for x in range(maxi(c.x - r, 0), mini(c.x + r + 1, grid.w)):
 			if grid.intensity[y * grid.w + x] > 0.0:
+				return true
+	for w in accidents:
+		for t in w.tiles + w.spills:
+			if maxi(absi(t.x - c.x), absi(t.y - c.y)) <= r:
 				return true
 	return false
 
@@ -674,7 +764,8 @@ func _street_passable(c: Vector2i) -> bool:
 ## Safe kerbside drop-off for rescued victims: a road tile (not the station or hospital),
 ## nothing burning on it or within DROP_CLEAR_RADIUS tiles.
 func is_drop_tile(c: Vector2i) -> bool:
-	if not grid.in_bounds(c) or grid.lot_set.has(c) or grid.mat[grid.idx(c)] != D.Mat.ROAD:
+	if not grid.in_bounds(c) or grid.lot_set.has(c) or grid.mat[grid.idx(c)] != D.Mat.ROAD \
+			or grid.blocked_set.has(c) or grid.spill_set.has(c):
 		return false
 	if vehicle_on(c):
 		return false
@@ -1603,6 +1694,8 @@ func _tick_mission(delta: float) -> void:
 			pedestrians.on_sim_tick()
 		if traffic:
 			traffic.on_sim_tick()
+		for w in accidents.duplicate():
+			w.on_sim_tick(SIM_TICK)
 		for u in units.duplicate():
 			if is_instance_valid(u):
 				u.on_sim_tick()
@@ -1628,7 +1721,7 @@ func _check_end() -> void:
 		_end_mission(false, "Too many victims lost.")
 	elif buildings_lost >= int(cfg.max_buildings_lost):
 		_end_mission(false, "Too many buildings destroyed.")
-	elif not endless and schedule.is_empty() and grid.burning_count() == 0:
+	elif not endless and schedule.is_empty() and grid.burning_count() == 0 and accidents.is_empty():
 		# All clear: anyone still inside walks out, anyone outside gets to hospital.
 		for v in victims.duplicate():
 			if v.st != VictimScript.St.SAVED and v.st != VictimScript.St.LOST:

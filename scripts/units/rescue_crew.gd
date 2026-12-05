@@ -7,6 +7,7 @@ extends "res://scripts/units/mobile_unit.gd"
 var target_victim: Node3D = null
 var carrying: Node3D = null
 var model_name := ""
+var cutting: Node3D = null  # victim being cut free from a wreck (they work on the spot)
 var ride_dest := Vector2i(-1, -1)  # where to go once the transport drops them off  # rescue_crew, or rescue_carry while carrying the stretcher
 
 
@@ -72,6 +73,7 @@ func order_move(c: Vector2i) -> bool:
 		return order_return()  # back to the station
 	returning = false
 	target_victim = null
+	cutting = null
 	if not _may_enter(game.grid.bld[game.grid.idx(c)]):
 		game.callout("Rescue crews only enter a building to reach a victim. Right-click the victim.")
 		return false
@@ -90,6 +92,8 @@ func order_rescue(v: Node3D) -> bool:
 	if carrying:
 		return false
 	returning = false
+	if cutting != v:
+		cutting = null
 	target_victim = v
 	if riding != null:
 		riding.retarget(v.cell)
@@ -195,7 +199,14 @@ func _arrived() -> void:
 		_set_crew_model(false)
 		game.on_victim_out(v)
 		return
+	if cutting:
+		return  # still cutting them free (see _idle)
 	if target_victim and is_instance_valid(target_victim) and target_victim.is_active() and target_victim.cell == cell:
+		if target_victim.pinned > 0.0:
+			cutting = target_victim
+			label.text = "Cutting free"
+			game.callout("Crew is cutting the victim free from the wreck (%ds)." % int(ceil(target_victim.pinned)))
+			return
 		carrying = target_victim
 		target_victim = null
 		_set_crew_model(true)
@@ -204,6 +215,22 @@ func _arrived() -> void:
 		game.callout("Crew has the victim on a stretcher. Carrying them out to the kerb.")
 		if not _path_to(game.drop_tiles()):
 			game.callout("Crew is boxed in! Clear a route.")
+
+
+## Cutting a victim free from a wreck: work on the spot until they come loose, then lift them out.
+func _idle(delta: float) -> void:
+	if cutting == null:
+		return
+	if not is_instance_valid(cutting) or not cutting.is_active() or cutting.cell != cell:
+		cutting = null
+		label.text = "Crew"
+		return
+	cutting.pinned -= delta
+	if cutting.pinned <= 0.0:
+		target_victim = cutting
+		cutting = null
+		label.text = "Crew"
+		_arrived()
 
 
 func die() -> void:

@@ -296,6 +296,9 @@ func order_move(c: Vector2i) -> bool:
 	if game.grid.bld[game.grid.idx(c)] >= 0:
 		game.callout("Engine can't drive into buildings. Park it next to the fire.")
 		return false
+	if game.grid.blocked_set.has(c):
+		game.callout("Engine can't park on the wreck. Park it next to the crash.")
+		return false
 	if game.grid.bfs_path(cell, {c: true}, passable).is_empty():
 		game.callout("%s: no safe route there." % display_name())
 		return false
@@ -580,7 +583,7 @@ func _draw_line() -> void:
 ## make worse is left alone (and the player told so). True if it sprayed this frame.
 func _fire(delta: float) -> bool:
 	retarget -= delta
-	var locked: bool = target.x >= 0 and game.grid.is_burning(target) \
+	var locked: bool = target.x >= 0 and game.grid.is_target(target) \
 		and Vector2(target - cell).length() <= D.ENGINE_RANGE and game.grid.agent_helps(target, agent)
 	if not locked:
 		target = Vector2i(-1, -1)

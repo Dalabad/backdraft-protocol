@@ -88,13 +88,17 @@ func target_count() -> int:
 func moving_count() -> int:
 	var n := 0
 	for c in cars:
-		if c.moving():
+		if c.moving() and not c.service:
 			n += 1
 	return n
 
 
 func parked_count() -> int:
-	return cars.size() - moving_count()
+	var n := 0
+	for c in cars:
+		if c.st == c.St.PARKED:
+			n += 1
+	return n
 
 
 func advance(dt: float) -> void:
@@ -300,6 +304,13 @@ func new_goal(car: Node3D) -> void:
 ## Stuck in traffic (or cut off by fire): park up here if there is a kerb, else try
 ## another way; failing both it keeps waiting.
 func stuck(car: Node3D) -> void:
+	if car.service:  # tow trucks keep trying
+		car.blocked_for = 0.0
+		if car.tow_wreck != null and is_instance_valid(car.tow_wreck):
+			_route_service(car, car.tow_goals, "tow")
+		else:
+			plan_exit(car)
+		return
 	if can_park(car, car.cell):
 		car.path.clear()
 		car.st = car.St.PARKED
@@ -309,10 +320,65 @@ func stuck(car: Node3D) -> void:
 	plan_trip(car, false)
 
 
-func _new_car(at: Vector2i) -> Node3D:
+## Off the map from here (tow trucks done at a crash, or with nowhere else to go).
+func plan_exit(car: Node3D) -> void:
+	var goals := exits.duplicate()
+	goals.erase(car.cell)
+	_route_service(car, goals, "exit")
+
+
+func _route_service(car: Node3D, goals: Dictionary, how: String) -> bool:
+	var ok := func(c: Vector2i) -> bool: return grid.is_street(c) and not fire_near(c) and not grid.blocked_set.has(c)
+	var p: Array[Vector2i] = grid.road_path(car.cell, goals, ok)
+	if p.is_empty():
+		return false
+	p.remove_at(0)
+	car.start_trip(p, how)
+	return true
+
+
+## Ambient cars on road tile c are moved off it (a crash is about to happen there).
+func clear_tile(c: Vector2i) -> void:
+	for car in cars.duplicate():
+		if not car.service and (car.cell == c or car.stepping_to == c):
+			cars.erase(car)
+			car.queue_free()
+
+
+## A tow truck drives in over the map edge for car k of crash w.
+func send_tow(w: Node3D, k: int) -> void:
+	var t: Vector2i = w.tile_of(k)
+	var goals := {}
+	for d in grid.DIRS:
+		var n: Vector2i = t + d
+		if grid.is_street(n) and not grid.blocked_set.has(n) and not grid.lot_set.has(n):
+			goals[n] = true
+	if goals.is_empty() or entries.is_empty():
+		return
+	var order := entries.duplicate()
+	order.shuffle()
+	for e in order:
+		if not _free_road(e):
+			continue
+		var car := _new_car(e, "tow_truck")
+		car.service = true
+		car.tow_wreck = w
+		car.tow_k = k
+		car.tow_goals = goals
+		car.position = off_map_point(e)
+		car._face(game.cell_to_world(e))
+		car.start_glide([game.cell_to_world(e)], false, "drive")
+		if not _route_service(car, goals, "tow"):
+			cars.erase(car)
+			car.free()
+			continue
+		return
+
+
+func _new_car(at: Vector2i, model := "") -> Node3D:
 	var car := CarScript.new()
 	car.mgr = self
-	car.model_name = "car_hatch" if rng.randf() < 0.4 else "car_sedan"
+	car.model_name = model if model != "" else ("car_hatch" if rng.randf() < 0.4 else "car_sedan")
 	car.body_mat = game.make_mat(COLORS[rng.randi() % COLORS.size()])
 	add_child(car)
 	car.setup(game, at)

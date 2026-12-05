@@ -24,6 +24,8 @@ Models:
   rescue_carry    the rescue crew carrying a stretcher between them (victim goes on top at y = 0.47)  [rigged]
   car_sedan       private car, ~0.9 x 0.7 x 1.8, body = accent (colour per car), headlamps "lamp"
   car_hatch       shorter hatchback, ~0.9 x 0.72 x 1.5
+  tow_truck       hi-vis tow truck, ~1.0 x 1.2 x 2.0, amber beacons, lifting boom at the back:
+                  the hook hangs at (0, 0.55, 1.05) (a towed wreck hangs behind it, +Z)
   civ_a/b/c       one civilian each (pedestrians and victims), three looks: short dark hair + bag,
                   blond ponytail + jeans, grey hair + cap + khaki. Shirt = accent.  [rigged]
                   Extra actions: run, wait (at the kerb), wave (calling for help), cough (walking
@@ -82,6 +84,7 @@ PARTS = {
     "hair_grey": (0.62, 0.6, 0.58, 1),
     "jeans": (0.3, 0.42, 0.6, 1),
     "khaki": (0.5, 0.45, 0.33, 1),
+    "amber": (1.0, 0.55, 0.05, 1),
 }
 
 argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
@@ -477,6 +480,38 @@ def car(coll, name, hatch):
         b.box("lamp", sx * (w - 0.13) - 0.07, sx * (w - 0.13) + 0.07, 0.27, 0.35, -L - 0.01, -L + 0.02)
         b.box("light", sx * (w - 0.1) - 0.06, sx * (w - 0.1) + 0.06, 0.29, 0.37, L - 0.02, L + 0.01)
     b.box("dark", -0.12, 0.12, 0.22, 0.3, -L - 0.015, -L + 0.01)  # grille
+    return b.finish(coll)
+
+
+def tow_truck(coll):
+    """Tow truck facing -Z: hi-vis cab, a short deck with a lifting boom at the back whose hook
+    hangs at (0, 0.55, 1.05): a towed wreck hangs there by its front, behind the truck (+Z)."""
+    b = Builder("tow_truck")
+    w = 0.5
+    for z in (-0.6, 0.45, 0.72):
+        for sx in (-1, 1):
+            b.cyl("tire", (sx * (w - 0.05), 0.18, z), 0.18, 0.13, "x", 14)
+            b.cyl("chrome", (sx * (w + 0.02), 0.18, z), 0.08, 0.02, "x", 10)
+    b.box("dark", -w + 0.06, w - 0.06, 0.12, 0.24, -0.95, 0.98)           # chassis
+    b.box("hivis", -w, w, 0.24, 0.58, -1.0, -0.68)                         # bonnet
+    b.box("hivis", -w, w, 0.24, 1.08, -0.68, -0.08)                        # cab
+    b.box("glass", -w + 0.05, w - 0.05, 0.62, 0.98, -0.73, -0.69, rx=-18)  # windscreen
+    for sx in (-1, 1):
+        b.box("glass", sx * w - 0.012, sx * w + 0.012, 0.64, 0.96, -0.6, -0.2)
+        b.box("dark", sx * w - 0.012, sx * w + 0.012, 0.3, 0.34, -0.66, -0.1)   # side stripe
+        b.box("lamp", sx * 0.36 - 0.07, sx * 0.36 + 0.07, 0.38, 0.48, -1.01, -0.99)
+        b.box("light", sx * 0.42 - 0.05, sx * 0.42 + 0.05, 0.3, 0.4, 0.98, 1.0)
+    b.box("dark", -0.3, 0.3, 0.3, 0.46, -1.005, -0.99)                      # grille
+    b.box("chrome", -w - 0.02, w + 0.02, 0.14, 0.25, -1.05, -0.98)          # bumper
+    b.box("dark", -0.36, 0.36, 1.08, 1.11, -0.5, -0.32)                     # beacon bar
+    for sx in (-1, 1):
+        b.box("amber", sx * 0.2 - 0.12, sx * 0.2 + 0.12, 1.1, 1.18, -0.48, -0.34)
+    b.box("metal", -w, w, 0.24, 0.32, -0.06, 0.98)                          # deck
+    b.box("dark", -0.12, 0.12, 0.32, 0.62, 0.05, 0.25)                      # boom base
+    # Boom: rises to the back, wire and hook hang off its end.
+    b.box("hivis", -0.07, 0.07, 0.5, 0.62, 0.1, 1.08, rx=-18)
+    b.box("dark", -0.01, 0.01, 0.55, 0.88, 1.04, 1.06)
+    b.box("chrome", -0.05, 0.05, 0.5, 0.56, 1.0, 1.1)
     return b.finish(coll)
 
 
@@ -991,7 +1026,7 @@ def main():
             ambulance(coll), station_bay(coll), street_lamp(coll), crew_van(coll), hospital(coll),
             roller_door(coll), station_office(coll), station_tower(coll), construction_site(coll),
             civ_rig(coll, "civ_a"), civ_rig(coll, "civ_b"), civ_rig(coll, "civ_c"),
-            car(coll, "car_sedan", False), car(coll, "car_hatch", True)]
+            car(coll, "car_sedan", False), car(coll, "car_hatch", True), tow_truck(coll)]
     if OUT_GLB:
         bpy.ops.object.select_all(action="DESELECT")
         for ob in objs:

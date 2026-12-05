@@ -44,7 +44,7 @@ func _process(_delta: float) -> bool:
 
 
 func _run_all() -> void:
-	var suites: PackedStringArray = ["grid", "station", "city", "mission"]
+	var suites: PackedStringArray = ["grid", "station", "city", "accident", "mission"]
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--suite="):
 			suites = a.trim_prefix("--suite=").split(",")
@@ -57,6 +57,8 @@ func _run_all() -> void:
 		_suite("fire station", _station_tests)
 	if "city" in suites:
 		_suite("city life", _city_tests)
+	if "accident" in suites:
+		_suite("car accidents", _accident_tests)
 	if "mission" in suites:
 		_suite("mission", _mission_tests)
 	if "balance" in suites:
@@ -1392,6 +1394,139 @@ func _city_tests() -> void:
 	game.time_of_day = 0
 
 
+# ------------------------------------------------------------------ accidents
+
+## Street tile next to (not on) crash w, within deck gun range of its spills, that an engine can park on.
+func _crash_spot(w: Node3D) -> Vector2i:
+	var g: FireGrid = game.grid
+	var best := Vector2i(-1, -1)
+	var best_d := INF
+	for i in g.mat.size():
+		var c := g.cell_of(i)
+		if not g.is_street(c) or g.blocked_set.has(c) or g.spill_set.has(c) or g.lot_set.has(c):
+			continue
+		var worst := 0.0
+		for sp in w.spills:
+			worst = maxf(worst, Vector2(sp - c).length())
+		if worst > D.ENGINE_RANGE - 0.5:
+			continue
+		var d := Vector2(c - w.tiles[0]).length()
+		if d >= 2.0 and d < best_d:
+			best_d = d
+			best = c
+	return best
+
+
+func _accident_tests() -> void:
+	game.reset_station()
+	print("  --- a crash blocks the road")
+	_quiet_start()
+	var g: FireGrid = game.grid
+	game._accident(2, true)
+	check("a crash happens near a junction", game.accidents.size() == 1)
+	if game.accidents.is_empty():
+		return
+	var w: Node3D = game.accidents[0]
+	check("wreck tiles are blocked", w.tiles.all(func(t): return g.blocked_set.has(t)), "%s" % [w.tiles])
+	check("two people trapped, hidden in the car until cut free", w.victims.size() == 2
+		and w.victims.all(func(v): return v.pinned > 0.0 and not v.body.visible and v.needs_rescue()))
+	check("fuel on the road around it", w.spills.size() >= 2 and w.spills.all(func(c): return g.spill_set.has(c)))
+	check("the crash shows as an incident (beacons, stand-down)", game.incident_near(w.tiles[0]))
+	var side: Vector2i = w.tiles[0] - game.traffic.lane_dir(w.tiles[0]) * 3
+	var other: Vector2i = w.tiles[w.tiles.size() - 1] + game.traffic.lane_dir(w.tiles[0]) * 3
+	var around: Array[Vector2i] = g.road_path(side, {other: true}, func(c): return g.is_street(c))
+	check("routes go round the wreck", not around.is_empty() and not around.any(func(c): return g.blocked_set.has(c)),
+		"%d tiles" % around.size())
+	var on_wreck := [0]
+	run_until(func():
+		for c in game.traffic.cars:
+			if g.blocked_set.has(c.cell) and not c.service:
+				on_wreck[0] += 1
+		return false, 15.0)
+	check("traffic never drives into the wreck", on_wreck[0] == 0, "%d" % on_wreck[0])
+	check("an engine can't park on the wreck", not game.bay_vehicle(0).order_move(w.tiles[0]))
+	# Water does nothing to a spill; foam covers it.
+	var sp: Vector2i = w.spills[w.spills.size() - 1]
+	g.apply_agent(sp, D.Agent.WATER, 5.0)
+	check("water doesn't wash a spill away", g.spill_set.has(sp))
+	var eng: Node3D = game.bay_vehicle(0)
+	eng.set_agent(D.Agent.FOAM)
+	var spot := _crash_spot(w)
+	check("engine sent to the crash with foam, beacons on", spot.x >= 0 and eng.order_move(spot) and eng.light_bar.active,
+		"spot %s" % spot)
+	check("foam covers the spills and the leak", run_until(func(): return w.spills_left() == 0, 120.0)
+		and w.leak_left < 0.0 and not w.burning(), "left %d leak %.0f" % [w.spills_left(), w.leak_left])
+	# Extrication: the carrier's crew cuts each person free, then carries them out.
+	var van: Node3D = game.bay_vehicle(1)
+	var crew: Node3D = van.dropped
+	var cut_time := [0.0]
+	var first: Node3D = w.victims[0]
+	check("carrier brings its crew to the first person trapped", van.order_move(first.cell))
+	crew.target_victim = first  # what the player does: right-click the victim with the carrier selected
+	check("crew cuts them free before lifting them out", run_until(func():
+		if crew.cutting != null:
+			cut_time[0] += DT
+		return first.st != first.St.ALIVE, 150.0) and first.st == first.St.CARRIED and cut_time[0] >= D.EXTRICATE_TIME - 0.6,
+		"cut for %.1fs, st %d" % [cut_time[0], first.st])
+	check("the stretcher shows them", first.body.visible)
+	run_until(func(): return crew.carrying == null, 60.0)
+	var second: Node3D = w.victims[1]
+	crew.order_rescue(second)
+	check("second person cut free and carried out", run_until(func(): return second.is_out() or second.st == second.St.SAVED, 150.0),
+		"st %d" % second.st)
+	# Clear-up: tow trucks take the wreck away, the road opens, money paid.
+	var money0: float = game.money
+	var tow_seen := [false]
+	check("tow trucks clear the crash", run_until(func():
+		for c in game.traffic.cars:
+			if c.service:
+				tow_seen[0] = true
+		return game.accidents.is_empty(), 150.0) and tow_seen[0], "st %d" % w.st if is_instance_valid(w) else "")
+	check("road open again", w == null or not is_instance_valid(w) or w.tiles.all(func(t): return not g.blocked_set.has(t)))
+	check("clearing the crash pays", game.money >= money0 + D.MONEY_ACCIDENT_CLEARED - 0.01,
+		"$%.0f -> $%.0f" % [money0, game.money])
+
+	print("  --- leaks, sparks and spreading")
+	_quiet_start()
+	g = game.grid
+	game._accident(0, true)
+	w = game.accidents[0]
+	w.leak_left = 1.0
+	run_until(func(): return w.burning(), 5.0)
+	check("an unfoamed leak lights the wreck", g.is_burning(w.tiles[0]) and g.ftype[g.idx(w.tiles[0])] == D.Fire.OIL)
+	var lit_spill := [false]
+	run_until(func():
+		for c in w.spills:
+			if c != w.tiles[0] and g.is_burning(c) and not w.tiles.has(c):
+				lit_spill[0] = true
+		return lit_spill[0], 40.0)
+	check("fire next to a spill lights it", lit_spill[0])
+	_quiet_start()
+	g = game.grid
+	game._accident(0, false)
+	w = game.accidents[0]
+	var spill_c: Vector2i = w.spills[0]
+	check("a crash without a leak still spills fuel next to it", g.spill_set.has(spill_c) and w.leak_left < 0.0)
+	var sparks := 0
+	var parked_eng: Node3D = game.bay_vehicle(0)
+	var keep_cell: Vector2i = parked_eng.cell
+	parked_eng.cell = spill_c  # a vehicle on the spill: sooner or later a spark
+	for k in 200:
+		w.on_sim_tick(0.5)
+		if g.is_burning(spill_c):
+			sparks += 1
+			break
+	parked_eng.cell = keep_cell
+	check("a vehicle driving through spilt fuel can spark it", sparks > 0)
+
+	print("  --- the shift waits for the crash")
+	_quiet_start()
+	game.schedule = []
+	game._accident(1, false)
+	game.step(1.0)
+	check("no victory while a crash is open", game.is_playing())
+
+
 func _quiet_start(seed_value := 5) -> void:
 	game.start_mission(1, seed_value)
 	game.schedule = [{"t": 99999.0, "kind": "flareup"}]  # keeps the mission running with no fire
@@ -1615,7 +1750,7 @@ func _balance_tests() -> void:
 				t += DT
 			if game.won:
 				wins += 1
-			notes.append("%s %.0fs v-%d b-%d" % ["W" if game.won else "L", game.mission_time, game.victims_lost, game.buildings_lost])
+			notes.append("%s %.0fs v-%d b-%d c%d" % ["W" if game.won else "L", game.mission_time, game.victims_lost, game.buildings_lost, game.accidents_cleared])
 		var name: String = D.DIFFICULTY[diff].name
 		var txt := "%d/%d  [%s]" % [wins, runs, ", ".join(notes)]
 		if diff == 0:
@@ -1638,6 +1773,11 @@ func _bot_step() -> void:
 			if not sites.has(key):
 				sites[key] = []
 			(sites[key] as Array).append(g.cell_of(i))
+	for c in g.spill_set:  # crash spills: a foam job (key -2)
+		if not g.is_burning(c):
+			if not sites.has(-2):
+				sites[-2] = []
+			(sites[-2] as Array).append(c)
 	var engines: Array = game.units.filter(func(u): return is_instance_valid(u) and u.alive and u.kind == MobileUnitScript.Kind.ENGINE)
 	var covered := {}
 	for e in engines:
@@ -1657,6 +1797,9 @@ func _bot_step() -> void:
 		var near: Vector2i = g.find_target(at, D.ENGINE_RANGE)
 		if not e.at_home and near.x >= 0 and g.ftype[g.idx(near)] != e.agent and e.path.is_empty():
 			e.set_agent(g.ftype[g.idx(near)])
+		if not e.at_home and near.x < 0 and e.path.is_empty() and g.find_target(at, D.ENGINE_RANGE, D.Agent.FOAM).x >= 0:
+			e.set_agent(D.Agent.FOAM)  # only a spill in reach
+			near = g.find_target(at, D.ENGINE_RANGE, D.Agent.FOAM)
 		var busy: bool = not e.at_home and near.x >= 0
 		if busy or (not e.at_home and not e.path.is_empty()):
 			continue
@@ -1671,11 +1814,11 @@ func _bot_step() -> void:
 				best_d = d
 				best_key = key
 		if best_key == null:
-			if not e.at_home and sites.is_empty():
+			if not e.at_home and sites.is_empty() and game.accidents.is_empty():
 				e.order_return()
 			continue
 		var spot := _engine_spot(sites[best_key])
-		e.set_agent(_site_agent(sites[best_key]))
+		e.set_agent(D.Agent.FOAM if best_key == -2 else _site_agent(sites[best_key]))
 		if spot.x >= 0 and e.order_move(spot):
 			covered[best_key] = int(covered.get(best_key, 0)) + 1
 	for v in game.victims:
@@ -1724,7 +1867,8 @@ func _engine_spot(tiles: Array) -> Vector2i:
 	var cands: Array = []
 	for i in g.mat.size():
 		var c := g.cell_of(i)
-		if g.mat[i] == D.Mat.BUILDING or g.is_burning(c) or g.lot_set.has(c) or g.lake_set.has(c):
+		if g.mat[i] == D.Mat.BUILDING or g.is_burning(c) or g.lot_set.has(c) or g.lake_set.has(c) \
+				or g.blocked_set.has(c) or g.spill_set.has(c):
 			continue
 		var cov := 0
 		var near := 99.0

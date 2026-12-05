@@ -108,6 +108,11 @@ var hospital_tiles: Array[Vector2i] = []
 var hospital_set := {}
 var hospital_bays: Array[Vector2i] = []  # ambulance bays (west end), where ambulances park
 var lot_set := {}  # station + hospital tiles: never burn, entered only through the doors
+## Car accidents (wreck.gd): wreck tiles nobody drives or walks through (only to), and
+## fuel spills: road tiles that catch fire from any flame or spark next to them and burn
+## as oil. Value: foam still needed to cover the spill (D.SPILL_FOAM when fresh).
+var blocked_set := {}
+var spill_set := {}
 
 ## Lanes: two-lane roads, keep right. lane_x[y]: travel direction along row y
 ## (+1 east, -1 west, 0 not a lane row); lane_y[x]: along column x (+1 south, -1 north).
@@ -452,7 +457,7 @@ func can_burn(c: Vector2i, type: int) -> bool:
 	if intensity[i] > 0.0 or fuel[i] <= 0.0:
 		return false
 	if mat[i] == D.Mat.ROAD:
-		return type == D.Fire.OIL
+		return type == D.Fire.OIL or spill_set.has(c)
 	return true
 
 
@@ -469,6 +474,8 @@ func ignite(c: Vector2i, type: int, start: float, source_known := false, force_t
 	var b := bld[i]
 	if b >= 0 and not force_type:
 		t = building_hazard[b]
+	if spill_set.has(c):
+		t = D.Fire.OIL  # spilt fuel burns as oil whatever lit it
 	ftype[i] = t
 	intensity[i] = clampf(start, 0.05, 1.0)
 	ever_burned[i] = 1
@@ -481,6 +488,8 @@ func spread_factor(n: Vector2i, type: int) -> float:
 		return 0.0
 	var m := mat[idx(n)]
 	var f: float = D.FLAMMABILITY[m]
+	if spill_set.has(n):
+		return D.SPILL_SPREAD
 	if m == D.Mat.ROAD:
 		f = D.OIL_ROAD_SPREAD
 	return f * D.TYPE_SPREAD[type]
@@ -505,6 +514,7 @@ func tick() -> Dictionary:
 		if fuel[i] <= 0.0:
 			fuel[i] = 0.0
 			intensity[i] = 0.0
+			spill_set.erase(c)  # burnt off
 			burnt.append(c)
 			continue
 		# Spread is a steady heat build-up, not a dice roll, so its pace is predictable.
@@ -541,8 +551,15 @@ func tick() -> Dictionary:
 
 ## Hit a tile with an extinguishing agent. The wrong agent makes it worse.
 func apply_agent(c: Vector2i, agent: int, amount: float) -> Dictionary:
-	var res := {"hit": false, "extinguished": false, "worse": false, "spread": [] as Array[Vector2i]}
+	var res := {"hit": false, "extinguished": false, "worse": false, "spread": [] as Array[Vector2i],
+		"spill_cleared": false}
 	if not is_burning(c):
+		if agent == D.Agent.FOAM and spill_set.has(c):  # blanket the spill before it lights
+			res.hit = true
+			spill_set[c] = float(spill_set[c]) - amount
+			if float(spill_set[c]) <= 0.0:
+				spill_set.erase(c)
+				res.spill_cleared = true
 		return res
 	var i := idx(c)
 	res.hit = true
@@ -562,13 +579,24 @@ func apply_agent(c: Vector2i, agent: int, amount: float) -> Dictionary:
 	if intensity[i] <= 0.001:
 		intensity[i] = 0.0
 		res.extinguished = true
+		if agent == D.Agent.FOAM and spill_set.has(c):
+			spill_set.erase(c)  # foam knocked it down and covers what is left
+			res.spill_cleared = true
 	return res
 
 
 
 ## True if this agent knocks down the fire on tile c (false if it would make it worse).
+## An unlit fuel spill only takes foam.
 func agent_helps(c: Vector2i, agent: int) -> bool:
+	if not is_burning(c) and spill_set.has(c):
+		return agent == D.Agent.FOAM
 	return D.EFFECT[agent][ftype[idx(c)]] < 0.0
+
+
+## Something to spray at on tile c: a fire, or a fuel spill (for foam).
+func is_target(c: Vector2i) -> bool:
+	return is_burning(c) or spill_set.has(c)
 
 
 ## Hottest burning tile within radius (tie-break: closest).
@@ -583,14 +611,20 @@ func find_target(center: Vector2i, radius: float, agent := -1) -> Vector2i:
 			if not in_bounds(n):
 				continue
 			var v := intensity[idx(n)]
+			var spill := false
 			if v <= 0.0:
-				continue
-			if agent >= 0 and D.EFFECT[agent][ftype[idx(n)]] >= 0.0:
+				if agent == D.Agent.FOAM and spill_set.has(n):
+					spill = true  # unlit spill: foam it once no fire needs the foam more
+				else:
+					continue
+			elif agent >= 0 and D.EFFECT[agent][ftype[idx(n)]] >= 0.0:
 				continue
 			var dist := Vector2(n - center).length()
 			if dist > radius:
 				continue
 			var score := v * 10.0 - dist
+			if spill:
+				score = -1.0 + 0.001 / (1.0 + dist)  # after any fire, nearest spill first
 			if score > best_score:
 				best_score = score
 				best = n
@@ -622,7 +656,7 @@ func bfs_path(from: Vector2i, goals: Dictionary, passable: Callable) -> Array[Ve
 					cur = prev[cur]
 				path.push_front(from)
 				return path
-			if lake_set.has(n) or not passable.call(n):
+			if lake_set.has(n) or blocked_set.has(n) or not passable.call(n):
 				continue
 			prev[n] = c
 			q.append(n)
@@ -661,7 +695,7 @@ func road_path(from: Vector2i, goals: Dictionary, passable: Callable) -> Array[V
 				var n: Vector2i = c + dir
 				if not in_bounds(n) or not step_ok(c, n):
 					continue
-				if not goals.has(n) and (lake_set.has(n) or not passable.call(n)):
+				if not goals.has(n) and (lake_set.has(n) or blocked_set.has(n) or not passable.call(n)):
 					continue
 				var nd := d + (1 if mat[idx(n)] == D.Mat.ROAD else D.YARD_DRIVE_COST)
 				if mat[idx(n)] == D.Mat.ROAD and wrong_lane(n, dir):

@@ -273,7 +273,7 @@ func _draw_line() -> void:
 func _fire(delta: float) -> void:
 	retarget -= delta
 	var a := _agent()
-	var locked: bool = target.x >= 0 and game.grid.is_burning(target) \
+	var locked: bool = target.x >= 0 and game.grid.is_target(target) \
 		and Vector2(target - cell).length() <= D.HANDLINE_RANGE and game.grid.agent_helps(target, a)
 	if not locked:
 		target = Vector2i(-1, -1)

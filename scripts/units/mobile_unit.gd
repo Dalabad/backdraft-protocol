@@ -330,7 +330,7 @@ func on_sim_tick() -> void:
 ## Re-plan if the route ahead caught fire.
 func _check_route_ahead() -> void:
 	for c in path:
-		if c != goal and not passable(c):
+		if c != goal and (not passable(c) or game.grid.blocked_set.has(c)):
 			path = _route(_route_goals())
 			if not path.is_empty():
 				path.remove_at(0)
