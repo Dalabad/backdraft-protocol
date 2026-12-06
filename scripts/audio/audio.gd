@@ -226,11 +226,7 @@ func _process(_delta: float) -> void:
 
 func toggle_mute() -> void:
 	muted = not muted
-	var cfg := ConfigFile.new()
-	cfg.load(game.SAVE_PATH)
-	cfg.set_value("settings", "mute", muted)
-	if not game.manual_step:
-		cfg.save(game.SAVE_PATH)  # never saved from a test run
+	game.saves.set_global("settings", "mute", muted)  # never saved from a test run
 	_apply_mute()
 
 
@@ -246,6 +242,4 @@ func refresh_mute() -> void:
 
 
 func _load_mute() -> bool:
-	var cfg := ConfigFile.new()
-	cfg.load(game.SAVE_PATH)
-	return bool(cfg.get_value("settings", "mute", false))
+	return bool(game.saves.get_global("settings", "mute", false))

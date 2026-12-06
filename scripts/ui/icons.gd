@@ -15,7 +15,10 @@ const ROLES := ["rescue", "attack"]
 const ACTIONS := ["home", "let_go", "build", "crash"]
 ## Main menu: buttons, the fire badge, times of day, modes and difficulty.
 const MENU := ["badge", "play", "new", "station", "help", "sound", "muted", "quit", "close",
-	"sun", "sunset", "moon", "day_night", "mission", "endless", "diff_1", "diff_2", "diff_3"]
+	"sun", "sunset", "moon", "day_night", "mission", "endless", "diff_1", "diff_2", "diff_3",
+	"saves", "trophy", "trash", "slot_1", "slot_2", "slot_3"]
+## Save slot colours (badges, card borders): red, blue, green.
+const SLOT_COLORS := [Color(0.85, 0.15, 0.1), Color(0.18, 0.49, 0.88), Color(0.2, 0.65, 0.3)]
 const NAMES := AGENTS + FIRES + VEHICLES + ROLES + ACTIONS + MENU
 
 const OUTLINE := Color(0.06, 0.06, 0.08)
@@ -397,6 +400,38 @@ static func _shapes(name: String) -> Array:
 			return _flame(_v(0.2, 0.72), 0.12, red, Color(1.0, 0.7, 0.2)) \
 				+ _flame(_v(0.8, 0.72), 0.12, red, Color(1.0, 0.7, 0.2)) \
 				+ _flame(_v(0.5, 0.66), 0.15, red, Color(1.0, 0.7, 0.2))
+		"saves":
+			return [
+				["box", _v(0.34, 0.36), _v(0.22, 0.22), 0.05, SLOT_COLORS[0]],
+				["box", _v(0.5, 0.5), _v(0.22, 0.22), 0.05, SLOT_COLORS[1]],
+				["box", _v(0.66, 0.64), _v(0.22, 0.22), 0.05, SLOT_COLORS[2]],
+			]
+		"trophy":
+			var gold := Color(1.0, 0.78, 0.15)
+			return [
+				["ring", _v(0.22, 0.34), 0.1, 0.035, gold],
+				["ring", _v(0.78, 0.34), 0.1, 0.035, gold],
+				["poly", _pts([0.26, 0.16, 0.74, 0.16, 0.68, 0.48, 0.5, 0.6, 0.32, 0.48]), gold],
+				["box", _v(0.5, 0.68), _v(0.05, 0.1), 0.0, gold],
+				["box", _v(0.5, 0.82), _v(0.2, 0.06), 0.02, Color(0.55, 0.35, 0.2)],
+			]
+		"trash":
+			var ink := Color(0.17, 0.11, 0.08)
+			return [
+				["box", _v(0.5, 0.6), _v(0.24, 0.3), 0.04, Color(0.7, 0.72, 0.76)],
+				["box", _v(0.5, 0.24), _v(0.32, 0.05), 0.02, Color(0.55, 0.57, 0.6)],
+				["box", _v(0.5, 0.16), _v(0.1, 0.04), 0.02, Color(0.55, 0.57, 0.6)],
+				["seg", _v(0.4, 0.42), _v(0.4, 0.78), 0.025, ink],
+				["seg", _v(0.6, 0.42), _v(0.6, 0.78), 0.025, ink],
+			]
+		"slot_1", "slot_2", "slot_3":
+			var n := int(name.right(1))
+			var digit: Array = [
+				[0.42, 0.34, 0.54, 0.26, 0.54, 0.74],
+				[0.36, 0.36, 0.43, 0.27, 0.58, 0.27, 0.65, 0.36, 0.64, 0.45, 0.36, 0.73, 0.66, 0.73],
+				[0.36, 0.29, 0.64, 0.29, 0.5, 0.46, 0.6, 0.5, 0.66, 0.6, 0.6, 0.71, 0.5, 0.74, 0.36, 0.7],
+			][n - 1]
+			return [["circle", _v(0.5, 0.5), 0.46, SLOT_COLORS[n - 1]]] + _polyline(digit, 0.06, white)
 		"home":
 			return [
 				["box", _v(0.5, 0.66), _v(0.34, 0.26), 0.02, Color(0.75, 0.2, 0.15)],

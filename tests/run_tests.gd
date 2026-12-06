@@ -56,6 +56,7 @@ func _run_all() -> void:
 		_suite("grid rules", _grid_tests)
 	if "station" in suites:
 		_suite("fire station", _station_tests)
+		_suite("save slots", _save_tests)
 	if "touch" in suites:
 		_suite("touch and on-screen buttons", _touch_tests)
 	if "city" in suites:
@@ -2425,6 +2426,62 @@ func _crew_tests() -> void:
 		return game.carrier_role(car) == "rescue" and car.dropped.kind == MobileUnitScript.Kind.CREW and car.dropped.visible).call())
 	check("R: crew gets in, carrier backs into its bay", car.order_return()
 		and run_until(func(): return car.at_home and car.loaded, 150.0))
+
+
+# ------------------------------------------------------------------ saves
+
+## Save slots, in a scratch folder (the player's own saves are never touched).
+func _save_tests() -> void:
+	var sv = game.saves
+	var tdir := "user://_test_saves"
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(tdir))
+	for f in DirAccess.get_files_at(tdir):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(tdir.path_join(f)))
+	sv.dir = tdir
+	# A save from before slots: station, best scores and picks in save.cfg.
+	var old := ConfigFile.new()
+	old.set_value("station", "bank", 777)
+	old.set_value("station", "bays", ["engine", "carrier", "engine"])
+	old.set_value("best", "Normal", 123)
+	old.set_value("settings", "time_of_day", 2)
+	old.set_value("settings", "mute", true)
+	old.save(sv.global_path())
+	sv.setup(game)
+	var g := ConfigFile.new()
+	g.load(sv.global_path())
+	check("old save moves into slot 1", sv.slot_used(1) and not sv.slot_used(2) and sv.active == 1
+		and not g.has_section("station") and not g.has_section("best") and bool(g.get_value("settings", "mute", false)))
+	game.use_slot(1)
+	check("slot 1 has the old station, picks and best score", game.bank == 777 and game.bays_built() == 3
+		and game.time_of_day == 2 and game.best_score(1) == 123)
+	game.use_slot(2)
+	check("an empty slot is a new station", game.bank == D.START_BANK and game.bays_built() == D.STATION_START_BAYS
+		and game.best_score(1) == 0 and not sv.slot_used(2))
+	game.bank = 500
+	game.save_station()
+	check("saving fills that slot only", sv.slot_used(2) and int(sv.slot_info(2).bank) == 500 and int(sv.slot_info(1).bank) == 777)
+	game.use_slot(1)
+	check("switching back brings slot 1's station", game.bank == 777)
+	check("the active slot is remembered", sv.active == 1 and int(sv.get_global("slots", "active", 0)) == 1)
+	# The Saves card: one card per slot, Play on used ones, New on the empty one.
+	game.hud._open_saves()
+	var cards: Array = game.hud.saves_row.get_children().filter(func(c): return not c.is_queued_for_deletion())
+	var texts: Array[String] = []
+	for b in game.hud.saves_panel.find_children("*", "Button", true, false):
+		if not b.is_queued_for_deletion():
+			texts.append((b as Button).text.strip_edges())
+	check("Saves card: three slots, two to play, one new", cards.size() == 3 and texts.count("Play") == 2 and texts.count("New") == 1, ", ".join(texts))
+	game.delete_slot(2)
+	check("deleting a slot empties it", not sv.slot_used(2) and sv.slot_used(1))
+	game.delete_slot(1)
+	check("deleting the active slot starts it over", not sv.slot_used(1) and game.bank == D.START_BANK)
+	game.hud._close_cards()
+	for f in DirAccess.get_files_at(tdir):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(tdir.path_join(f)))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(tdir))
+	sv.dir = sv.DEFAULT_DIR
+	sv.active = 1
+	game.reset_station()
 
 
 # ------------------------------------------------------------------ balance

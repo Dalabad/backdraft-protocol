@@ -68,7 +68,7 @@ const CREW_RIDE_MIN_TILES := 12    # crews walk shorter moves; longer ones they 
 
 ## Fire station: the player's base and progression. It starts with STATION_START_BAYS
 ## bays and grows to MAX_BAYS. Bays and vehicles are bought with the money earned
-## on missions (the bank carries over between missions, see main.gd SAVE_PATH).
+## on missions (the bank carries over between missions, in the save slot: saves.gd).
 ## Every vehicle lives in its own bay and backs in when it comes home.
 const MAX_BAYS := 5
 const STATION_START_BAYS := 2

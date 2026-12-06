@@ -32,6 +32,7 @@ const AmbientFxScript = preload("res://scripts/fx/ambient_fx.gd")
 const NoiseTex = preload("res://scripts/fx/noise_tex.gd")
 const WreckScript = preload("res://scripts/world/wreck.gd")
 const Autopilot = preload("res://scripts/core/autopilot.gd")
+const SavesScript = preload("res://scripts/core/saves.gd")
 
 const TILE := D.TILE_M
 const SIM_TICK := 0.5
@@ -39,7 +40,6 @@ const SLOW_SCALE := 0.3
 const FAST_SCALE := 4.0
 ## Building heights are whole storeys so the window rows always fit.
 const FLOOR_HEIGHT := 0.9
-const SAVE_PATH := "user://save.cfg"
 
 enum State { MENU, PLAYING, ENDED }
 
@@ -66,7 +66,7 @@ var accidents: Array = []   # open car accidents (wreck.gd), until the tow truck
 var accidents_cleared := 0
 var ambulances: Array = []
 var transports: Array = []  # crew transport vans (CrewTransportScript)
-## The fire station (persistent between missions, see SAVE_PATH "station"): the bank
+## The fire station (persistent between missions, in the active save slot): the bank
 ## and what stands in each built bay ("engine", "carrier" or "" for empty), in bay order.
 var bank := D.START_BANK
 var station_vehicles: Array[String] = []
@@ -77,6 +77,7 @@ var schedule: Array = []
 ## Endless mode (picked in the main menu, remembered in the save file): alarms
 ## never run out; the shift ends only on losses or when the player ends it.
 var endless := false
+var saves := SavesScript.new()  # save slots and global settings (saves.gd)
 ## The city behind the main menu: an Easy shift run by the autopilot (alarms never stop),
 ## the camera drifting between the action. Never saves, never ends, takes no input.
 var demo := false
@@ -174,6 +175,7 @@ var _last_real_ms := 0
 
 
 func _ready() -> void:
+	saves.setup(self)
 	load_station()
 	_setup_input()
 	_setup_scene()
@@ -369,34 +371,22 @@ func busy(curve: Array) -> float:
 
 func set_time_of_day(k: int) -> void:
 	time_of_day = clampi(k, 0, D.TIME_OF_DAY.size() - 1)
-	var cfg := ConfigFile.new()
-	cfg.load(SAVE_PATH)
-	cfg.set_value("settings", "time_of_day", time_of_day)
-	cfg.save(SAVE_PATH)
+	saves.set_value("settings", "time_of_day", time_of_day)
 	daylight.update(light_time())
 
 
 ## Difficulty picked in the menu (Play starts with it), remembered in the save file.
 func set_difficulty(k: int) -> void:
 	difficulty = clampi(k, 0, D.DIFFICULTY.size() - 1)
-	if manual_step:
-		return
-	var cfg := ConfigFile.new()
-	cfg.load(SAVE_PATH)
-	cfg.set_value("settings", "difficulty", difficulty)
-	cfg.save(SAVE_PATH)
+	saves.set_value("settings", "difficulty", difficulty)
 
 
 func load_difficulty() -> int:
-	var cfg := ConfigFile.new()
-	cfg.load(SAVE_PATH)
-	return clampi(int(cfg.get_value("settings", "difficulty", 1)), 0, D.DIFFICULTY.size() - 1)
+	return clampi(int(saves.get_value("settings", "difficulty", 1)), 0, D.DIFFICULTY.size() - 1)
 
 
 func load_time_of_day() -> int:
-	var cfg := ConfigFile.new()
-	cfg.load(SAVE_PATH)
-	return clampi(int(cfg.get_value("settings", "time_of_day", 0)), 0, D.TIME_OF_DAY.size() - 1)
+	return clampi(int(saves.get_value("settings", "time_of_day", 0)), 0, D.TIME_OF_DAY.size() - 1)
 
 
 func start_mission(diff: int, seed_value := -1, demo_run := false) -> void:
@@ -485,16 +475,11 @@ func _clear_mission() -> void:
 
 func set_endless(v: bool) -> void:
 	endless = v
-	var cfg := ConfigFile.new()
-	cfg.load(SAVE_PATH)
-	cfg.set_value("settings", "endless", endless)
-	cfg.save(SAVE_PATH)
+	saves.set_value("settings", "endless", endless)
 
 
 func load_endless() -> bool:
-	var cfg := ConfigFile.new()
-	cfg.load(SAVE_PATH)
-	return bool(cfg.get_value("settings", "endless", false))
+	return bool(saves.get_value("settings", "endless", false))
 
 
 ## Endless mode: keep at least two alarms queued, each a little sooner and
@@ -1278,10 +1263,8 @@ func _spend(cost: int) -> void:
 
 
 func load_station() -> void:
-	var cfg := ConfigFile.new()
-	cfg.load(SAVE_PATH)
-	bank = int(cfg.get_value("station", "bank", D.START_BANK))
-	var v: Array = cfg.get_value("station", "bays", D.START_VEHICLES)
+	bank = int(saves.get_value("station", "bank", D.START_BANK))
+	var v: Array = saves.get_value("station", "bays", D.START_VEHICLES)
 	station_vehicles.clear()
 	for x in v:
 		station_vehicles.append(str(x))
@@ -1290,13 +1273,7 @@ func load_station() -> void:
 
 
 func save_station() -> void:
-	if manual_step:  # test runs never touch the player's station
-		return
-	var cfg := ConfigFile.new()
-	cfg.load(SAVE_PATH)
-	cfg.set_value("station", "bank", bank)
-	cfg.set_value("station", "bays", station_vehicles)
-	cfg.save(SAVE_PATH)
+	saves.set_values({"station/bank": bank, "station/bays": station_vehicles})  # never from a test run
 
 
 ## A brand-new station: two bays (an engine and a troop carrier) and the starting bank.
@@ -2192,23 +2169,33 @@ func _bank_built_bays() -> void:
 
 
 func _save_best(score: int) -> int:
-	var cfg := ConfigFile.new()
-	cfg.load(SAVE_PATH)
-	if manual_step:  # test runs never touch the player's best scores
-		return int(cfg.get_value("best", _best_key(difficulty, endless), 0))
 	var key := _best_key(difficulty, endless)
-	var best := int(cfg.get_value("best", key, 0))
+	var best := int(saves.get_value("best", key, 0))
 	if score > best:
 		best = score
-		cfg.set_value("best", key, best)
-		cfg.save(SAVE_PATH)
+		saves.set_value("best", key, best)  # never from a test run
+	saves.count_shift()
 	return best
 
 
 func best_score(diff: int, endless_mode := false) -> int:
-	var cfg := ConfigFile.new()
-	cfg.load(SAVE_PATH)
-	return int(cfg.get_value("best", _best_key(diff, endless_mode), 0))
+	return int(saves.get_value("best", _best_key(diff, endless_mode), 0))
+
+
+## Switch to save slot k (1..3): its station and settings. An empty slot is a new station.
+func use_slot(k: int) -> void:
+	saves.set_active(k)
+	load_station()
+	time_of_day = load_time_of_day()
+	difficulty = load_difficulty()
+	endless = load_endless()
+
+
+## Wipe slot k; if it was the active one, that slot starts over as a new station.
+func delete_slot(k: int) -> void:
+	saves.delete_slot(k)
+	if k == saves.active:
+		use_slot(k)
 
 
 ## Endless runs keep their own best scores, apart from the standard missions.
