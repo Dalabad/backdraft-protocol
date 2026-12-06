@@ -1573,7 +1573,8 @@ func _refresh_actions() -> void:
 	if sel == null:
 		return
 	action_title.text = sel.display_name().get_slice(" (", 0)
-	var show_agents: bool = act.kind == "engine" or act.kind == "carrier"
+	# A carrier's rescue crew carries no hose: agents only for its attack crew.
+	var show_agents: bool = act.kind == "engine" or (act.kind == "carrier" and act.role == "attack")
 	agent_buttons[0].get_parent().visible = show_agents
 	for a in agent_buttons.size():
 		_hud_ring(agent_buttons[a], a == int(act.agent))
@@ -1900,6 +1901,13 @@ func _build_shop() -> void:
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var close := Button.new()
 	close.icon = Icons.tex("close", 24)
+	close.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	close.expand_icon = false
+	close.add_theme_constant_override("h_separation", 0)
+	for st in ["normal", "hover", "pressed"]:
+		var csb := _menu_box(Color(1.0, 0.93, 0.8) if st == "hover" else Color.WHITE, 14, Color(0.9, 0.84, 0.75), 2, MENU_SHADE, 2 if st == "pressed" else 4)
+		csb.set_content_margin_all(0)
+		close.add_theme_stylebox_override(st, csb)
 	close.custom_minimum_size = Vector2(TOUCH_MIN, TOUCH_MIN)
 	close.focus_mode = Control.FOCUS_NONE
 	close.pressed.connect(toggle_shop)
@@ -1948,13 +1956,13 @@ func _refresh_shop() -> void:
 				offered = true
 		elif game.bay_building(k):
 			var lb := _bay_button("Bay %d\n%s" % [k + 1, game.bay_status(k)], 300)
-			_set_icon(lb, Icons.tex("build", BAY_ICON))
+			_set_icon(lb, Icons.tex("bay", BAY_ICON))
 			lb.disabled = true
 		elif k == built:
 			var cost: int = game.next_bay_cost()
 			if cost >= 0:
 				var nb := _bay_button("Build bay %d\n$%d (%ds)" % [k + 1, cost, int(D.BAY_BUILD_TIME)], 300)
-				_set_icon(nb, Icons.tex("build", BAY_ICON))
+				_set_icon(nb, Icons.tex("bay", BAY_ICON))
 				nb.disabled = game.money < cost
 				_confirm_button(nb, "bay", func(): game.build_bay())
 				offered = true
@@ -2003,7 +2011,7 @@ func _refresh_station_panel() -> void:
 		row.add_theme_constant_override("separation", 6)
 		station_box.add_child(row)
 		var kind: String = game.station_vehicles[k]
-		var ic := _icon_rect(row, kind if kind != "" else "build", 40)
+		var ic := _icon_rect(row, kind if kind != "" else "bay", 40)
 		ic.custom_minimum_size = Vector2(44, 44)
 		var l := _label(row, 15)
 		l.custom_minimum_size = Vector2(130, 0)
@@ -2021,7 +2029,7 @@ func _refresh_station_panel() -> void:
 	var cost: int = game.next_bay_cost()
 	if cost >= 0:
 		var nb := _station_button(station_box, "Build bay %d  $%d" % [built + 1, cost])
-		_set_icon(nb, Icons.tex("build", 32))
+		_set_icon(nb, Icons.tex("bay", 32))
 		nb.disabled = game.bank < cost
 		_confirm_button(nb, "sbay", func(): game.build_bay())
 	else:
