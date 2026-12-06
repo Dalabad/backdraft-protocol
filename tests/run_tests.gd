@@ -1940,6 +1940,70 @@ func _accident_tests() -> void:
 	parked_eng.cell = keep_cell
 	check("a vehicle driving through spilt fuel can spark it", sparks > 0)
 
+	print("  --- tapping the crashed car sends the rescue crew")
+	_quiet_start()
+	g = game.grid
+	game._accident(2, false)
+	w = game.accidents[0]
+	var van2: Node3D = game.bay_vehicle(1)
+	var crew2: Node3D = van2.dropped
+	van2.order_move(_crash_spot(w))
+	run_until(func(): return van2.st == van2.St.PARKED, 90.0)
+	var centre: Vector3 = w.centre() if w.has_method("centre") else game.cell_to_world(w.tiles[0])
+	game.focus_camera(centre)
+	var hits: Array[String] = []
+	var misses: Array[String] = []
+	for h in [0.2, 0.5, 0.8]:
+		for off in [Vector3.ZERO, Vector3(0.35, 0, 0), Vector3(-0.35, 0, 0), Vector3(0, 0, 0.35), Vector3(0, 0, -0.35)]:
+			for t in w.tiles:
+				var p: Vector3 = game.cell_to_world(t) + off * game.TILE + Vector3(0, h, 0)
+				var tap_at: Vector2 = game.camera.unproject_position(p)
+				crew2.target_victim = null
+				game._set_selected(crew2)
+				game.tap(tap_at)
+				var tag := "%s h%.1f %s" % [t, h, off]
+				if crew2.target_victim != null and w.victims.has(crew2.target_victim):
+					hits.append(tag)
+				else:
+					misses.append(tag)
+	check("a tap anywhere on the crashed car sends the crew to the trapped people", misses.is_empty(),
+		"%d/%d missed: %s" % [misses.size(), hits.size() + misses.size(), ", ".join(misses.slice(0, 4))])
+	game._set_selected(crew2)
+	game.tap(game.camera.unproject_position(centre + Vector3(0, 0.5, 0)))
+	check("... and they start cutting", run_until(func(): return crew2.cutting != null, 90.0),
+		"crew at %s, target %s" % [crew2.cell, crew2.target_victim.cell if crew2.target_victim else "none"])
+
+	# From the station: the carrier selected, a tap on the car.
+	_quiet_start()
+	game._accident(2, false)
+	w = game.accidents[0]
+	var van3: Node3D = game.bay_vehicle(1)
+	var crew3: Node3D = van3.dropped if van3.dropped else van3.crew
+	game.focus_camera(w.centre())
+	game._set_selected(van3)
+	game.tap(game.camera.unproject_position(w.centre() + Vector3(0, 0.5, 0)))
+	check("carrier selected at the station, tap the car: it sets off with its crew", not van3.at_home or van3.st != van3.St.HOME,
+		"st %d" % van3.st)
+	check("... and its crew ends up cutting", run_until(func():
+		var cr = van3.crew if van3.crew else van3.dropped
+		return cr != null and is_instance_valid(cr) and cr.cutting != null, 150.0), "van st %d" % van3.st)
+	# A crew on foot far away taps the car.
+	_quiet_start()
+	game._accident(2, false)
+	w = game.accidents[0]
+	var van4: Node3D = game.bay_vehicle(1)
+	var far: Vector2i = game.station_bay() + Vector2i(2, 0)
+	van4.order_move(far)
+	run_until(func(): return van4.st == van4.St.PARKED, 60.0)
+	var crew4: Node3D = van4.dropped
+	if crew4 == null:
+		crew4 = van4.crew
+	game.focus_camera(w.centre())
+	game._set_selected(crew4)
+	game.tap(game.camera.unproject_position(w.centre() + Vector3(0, 0.5, 0)))
+	check("a crew far away taps the car: they get there and cut", run_until(func(): return crew4.cutting != null, 150.0),
+		"crew at %s target %s boarding %s" % [crew4.cell, crew4.target_victim, crew4.boarding])
+
 	print("  --- the shift waits for the crash")
 	_quiet_start()
 	game.schedule = []

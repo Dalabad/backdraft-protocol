@@ -2002,6 +2002,8 @@ func tap(screen: Vector2) -> void:
 		return
 	hover = pick_cell(screen)  # no hover on touch: the tapped tile fills the info panel
 	var sel := selected if selected != null and is_instance_valid(selected) else null
+	if _send_to_wreck(sel, screen):
+		return
 	var pick := _unit_under(screen)
 	if sel == null:
 		_set_selected(pick if pick != null else _bay_vehicle_under(screen))
@@ -2113,6 +2115,8 @@ func deselect() -> void:
 func _right_click(screen: Vector2) -> void:
 	if selected == null or not is_instance_valid(selected):
 		return
+	if _send_to_wreck(selected, screen):
+		return
 	var c := pick_cell(screen)
 	if not grid.in_bounds(c):
 		return
@@ -2158,6 +2162,64 @@ func _right_click(screen: Vector2) -> void:
 			callout("Crew moving to rescue the victim.")
 	else:
 		selected.order_move(c)
+
+
+## A rescue crew (or a carrier bringing one) and a tap on a crashed car with someone
+## still trapped: go for them. Checked before anything else, as the car stands up off
+## the road (a tap on it can land a tile off) and other crews often stand next to it.
+func _send_to_wreck(sel: Node3D, screen: Vector2) -> bool:
+	if sel == null:
+		return false
+	var crew_sel: bool = sel.kind == MobileUnitScript.Kind.CREW
+	var van_sel: bool = sel.kind == MobileUnitScript.Kind.TRANSPORT and sel.loaded and sel.crew != null \
+		and is_instance_valid(sel.crew) and sel.crew.kind == MobileUnitScript.Kind.CREW
+	if not crew_sel and not van_sel:
+		return false
+	var w := wreck_under(screen)
+	if w == null:
+		return false
+	# The trapped person nearest to whoever goes.
+	var v: Node3D = null
+	var best := INF
+	for cand in w.victims:
+		if is_instance_valid(cand) and cand.is_active():
+			var d := Vector2(cand.cell - sel.cell).length()
+			if d < best:
+				best = d
+				v = cand
+	if v == null:
+		return false
+	if crew_sel:
+		if sel.order_rescue(v):
+			callout("Crew moving to the crash to free the people trapped.")
+		return true
+	if sel.order_move(v.cell):
+		sel.crew.target_victim = v
+		callout("Troop carrier taking its crew to the crash.")
+	return true
+
+
+## The crash with someone still trapped under screen point `screen`, or null. Each wreck
+## tile counts at the road and at the car's height, about a tile across on screen.
+func wreck_under(screen: Vector2) -> Node3D:
+	var best: Node3D = null
+	var best_d := INF
+	var side := camera.global_transform.basis.x
+	for w in accidents:
+		if not is_instance_valid(w) or w.trapped_left() == 0:
+			continue
+		for t in w.tiles:
+			for h in [0.0, 0.6]:
+				var p: Vector3 = cell_to_world(t) + Vector3(0, h, 0)
+				if camera.is_position_behind(p):
+					continue
+				var sp := camera.unproject_position(p)
+				var r := (camera.unproject_position(p + side * TILE * 0.75) - sp).length()
+				var d := sp.distance_to(screen)
+				if d < r and d < best_d:
+					best_d = d
+					best = w
+	return best
 
 
 func _ground_point(screen: Vector2) -> Vector3:
