@@ -61,6 +61,7 @@ Lose: too many victims lost or buildings collapsed."""
 const FireIndicatorsScript = preload("res://scripts/ui/fire_indicators.gd")
 const Districts = preload("res://scripts/core/districts.gd")
 const Icons = preload("res://scripts/ui/icons.gd")
+const HelpCardScript = preload("res://scripts/ui/help_card.gd")
 ## Icon sizes (px): action buttons, bay cards, info box.
 const ACTION_ICON := 40
 const BAY_ICON := 48
@@ -102,7 +103,7 @@ const MENU_SHADE := Color(0.79, 0.73, 0.64)
 var end_panel: PanelContainer
 var end_title: Label
 var end_body: Label
-var help_panel: PanelContainer
+var help_panel: PanelContainer   # Show me how (help_card.gd)
 var bay_box: HBoxContainer        # one card per bay
 var _bay_sig := ""                # rebuild the cards only when something changed
 var station_box: VBoxContainer    # station panel in the main menu
@@ -244,22 +245,10 @@ func setup(g: Node) -> void:
 	menu.pressed.connect(show_menu)
 	eh.add_child(menu)
 
-	help_panel = _panel(root)
-	_place(help_panel, 0.5, 0.5, 0.5, 0.5, -420, -320, 420, 320)
-	var hv := VBoxContainer.new()
-	help_panel.add_child(hv)
-	var hsc := ScrollContainer.new()
-	hsc.custom_minimum_size = Vector2(820, 560)
-	hsc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	hv.add_child(hsc)
-	var hl := _label(hsc, 15)
-	hl.text = HELP_TEXT
-	var close := Button.new()
-	close.text = "Close [F1]"
-	close.focus_mode = Control.FOCUS_NONE
-	close.custom_minimum_size = Vector2(0, TOUCH_MIN)
-	close.pressed.connect(toggle_help)
-	hv.add_child(close)
+	help_panel = HelpCardScript.new()
+	root.add_child(help_panel)
+	help_panel.setup(self, game)
+	_place(help_panel, 0.5, 0.5, 0.5, 0.5, -570, -295, 570, 295)
 	help_panel.visible = false
 	show_menu()
 
@@ -1445,6 +1434,8 @@ func toggle_help() -> void:
 		_close_cards()
 		_card_shown(show)
 	help_panel.visible = show
+	if show:
+		help_panel.open(menu_panel.visible)
 
 
 func clear_callouts() -> void:

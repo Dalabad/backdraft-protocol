@@ -17,7 +17,7 @@ const ACTIONS := ["home", "let_go", "build", "crash"]
 const MENU := ["badge", "play", "new", "station", "help", "sound", "muted", "quit", "close",
 	"sun", "sunset", "moon", "day_night", "mission", "endless", "diff_1", "diff_2", "diff_3",
 	"saves", "trophy", "trash", "dice", "gear", "note", "window", "fullscreen",
-	"quality_1", "quality_2", "quality_3", "size_1", "size_2", "size_3", "picture", "knob", "hand", "slot_1", "slot_2", "slot_3"]
+	"quality_1", "quality_2", "quality_3", "size_1", "size_2", "size_3", "picture", "knob", "hand", "hydrant", "person", "keys", "slot_1", "slot_2", "slot_3"]
 const MENU_ORANGE := Color(1.0, 0.54, 0.12)
 ## Save slot colours (badges, card borders): red, blue, green.
 const SLOT_COLORS := [Color(0.85, 0.15, 0.1), Color(0.18, 0.49, 0.88), Color(0.2, 0.65, 0.3)]
@@ -493,6 +493,31 @@ static func _shapes(name: String) -> Array:
 				["seg", _v(0.4, 0.14), _v(0.4, 0.56), 0.02, Color(0.85, 0.7, 0.55)],
 				["circle", _v(0.4, 0.13), 0.05, Color(0.98, 0.95, 0.9)],
 			]
+		"hydrant":
+			var r := Color(0.85, 0.15, 0.1)
+			return [
+				["box", _v(0.5, 0.58), _v(0.16, 0.3), 0.05, r],
+				["box", _v(0.5, 0.26), _v(0.22, 0.06), 0.04, r],
+				["circle", _v(0.5, 0.18), 0.1, r],
+				["box", _v(0.3, 0.5), _v(0.07, 0.07), 0.02, Color(0.6, 0.1, 0.06)],
+				["box", _v(0.7, 0.5), _v(0.07, 0.07), 0.02, Color(0.6, 0.1, 0.06)],
+				["box", _v(0.5, 0.9), _v(0.24, 0.04), 0.02, Color(0.6, 0.1, 0.06)],
+			]
+		"person":
+			return [
+				["circle", _v(0.5, 0.2), 0.13, Color(1.0, 0.84, 0.66)],
+				["box", _v(0.5, 0.52), _v(0.17, 0.2), 0.08, Color(0.25, 0.55, 0.9)],
+				["box", _v(0.42, 0.84), _v(0.06, 0.14), 0.04, Color(0.25, 0.25, 0.35)],
+				["box", _v(0.58, 0.84), _v(0.06, 0.14), 0.04, Color(0.25, 0.25, 0.35)],
+			]
+		"keys":
+			var ink := Color(0.17, 0.11, 0.08)
+			var out: Array = [["box", _v(0.5, 0.52), _v(0.44, 0.28), 0.05, Color(0.85, 0.85, 0.88)]]
+			for y in [0.38, 0.52]:
+				for x in [0.2, 0.35, 0.5, 0.65, 0.8]:
+					out.append(["box", _v(x, y), _v(0.055, 0.045), 0.015, white])
+			out.append(["box", _v(0.5, 0.67), _v(0.24, 0.045), 0.015, white])
+			return out
 		"trophy":
 			var gold := Color(1.0, 0.78, 0.15)
 			return [

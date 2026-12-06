@@ -81,6 +81,9 @@ var schedule: Array = []
 var endless := false
 ## Where the shift is played (districts.gd): "elm", "maple" or "random"; city_seed picks
 ## the random city's streets (a new one each time the New card opens or the dice is tapped).
+## Practice shift (Help, Try it): a new station on an Easy day in Elm Park; nothing of it
+## is saved, and the player's own station comes back in the menu.
+var practice := false
 var district := "elm"
 var city_seed := 1
 var settings := SettingsScript.new()  # volumes, fullscreen, quality, UI size (settings.gd)
@@ -307,6 +310,7 @@ func in_mission() -> bool:
 
 
 func set_menu_state() -> void:
+	_end_practice()
 	_clear_mission()
 	grid = null
 	demo = false
@@ -317,10 +321,29 @@ func set_menu_state() -> void:
 
 ## Main menu: the city runs on behind it (tests and fx-off runs get the empty menu).
 func enter_menu() -> void:
+	_end_practice()
 	if manual_step or not fx_enabled:
 		set_menu_state()
 	else:
 		start_demo()
+
+
+func start_practice() -> void:
+	practice = true
+	bank = D.START_BANK
+	station_vehicles.assign(D.START_VEHICLES)
+	district = "elm"
+	time_of_day = 0
+	endless = false
+	start_mission(0, -1)
+
+
+func _end_practice() -> void:
+	if not practice:
+		return
+	practice = false
+	load_station()
+	restore_picks()
 
 
 func start_demo() -> void:
@@ -1312,6 +1335,8 @@ func load_station() -> void:
 
 
 func save_station() -> void:
+	if practice:
+		return
 	saves.set_values({"station/bank": bank, "station/bays": station_vehicles})  # never from a test run
 
 
@@ -2208,6 +2233,8 @@ func _bank_built_bays() -> void:
 
 
 func _save_best(score: int) -> int:
+	if practice:
+		return 0
 	var key := _best_key(difficulty, endless)
 	var best := int(saves.get_value("best", key, 0))
 	if score > best:

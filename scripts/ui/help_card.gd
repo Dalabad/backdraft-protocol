@@ -1,0 +1,332 @@
+extends PanelContainer
+## Help ("?" / F1): "Show me how", for players who may not read. A small stage where a
+## hand acts out each lesson (tap the truck, tap the fire, ...) on a loop, the lessons
+## as picture buttons (a tick once watched), "All keys" for keyboard players, and from
+## the main menu "Try it": a practice shift that is never saved (main.start_practice).
+##
+## A lesson: name, icon, caption, len (seconds, then it loops), actors (an icon with
+## keyframes [t, x, y] or [t, x, y, scale] in stage pixels; scale 0 hides it), hand
+## (fingertip keyframes [t, x, y]), taps (times the hand taps: a ring pops) and hose
+## ([from, to, t0, t1]: a hose line growing from `from` to `to`).
+
+const Icons = preload("res://scripts/ui/icons.gd")
+
+const STAGE := Vector2(600, 400)
+const ACTOR := 64
+const LESSONS := [
+	{"name": "Drive to a fire", "icon": "engine", "caption": "Tap the truck. Tap the fire.", "len": 5.0,
+		"actors": [
+			{"icon": "engine", "keys": [[0, 120, 300], [2.4, 120, 300], [3.8, 390, 190]]},
+			{"icon": "fire_normal", "keys": [[0, 470, 120]]}],
+		"hand": [[0, 330, 380], [0.8, 120, 300], [1.3, 120, 300], [2.0, 470, 125], [2.6, 470, 125], [3.4, 330, 380]],
+		"taps": [1.0, 2.2]},
+	{"name": "Get water", "icon": "hydrant", "caption": "Water comes from the red hydrant.", "len": 6.0,
+		"actors": [
+			{"icon": "hydrant", "keys": [[0, 110, 300]]},
+			{"icon": "engine", "keys": [[0, 330, 250]]},
+			{"icon": "fire_normal", "keys": [[0, 470, 130, 1.0], [3.0, 470, 130, 1.0], [5.0, 470, 140, 0.3]]},
+			{"icon": "water", "keys": [[0, 340, 240, 0], [2.2, 340, 240, 0], [2.25, 340, 240, 0.6], [2.9, 460, 150, 0.6], [2.95, 460, 150, 0]]},
+			{"icon": "water", "keys": [[0, 340, 240, 0], [3.0, 340, 240, 0], [3.05, 340, 240, 0.6], [3.7, 460, 150, 0.6], [3.75, 460, 150, 0]]},
+			{"icon": "water", "keys": [[0, 340, 240, 0], [3.8, 340, 240, 0], [3.85, 340, 240, 0.6], [4.5, 460, 150, 0.6], [4.55, 460, 150, 0]]}],
+		"hand": [[0, 200, 390], [0.6, 115, 290], [1.8, 115, 290], [2.4, 200, 390]],
+		"taps": [0.8],
+		"hose": [[110, 300], [330, 250], 0.8, 2.0]},
+	{"name": "Save people", "icon": "ambulance", "caption": "Tap the carrier. Tap the person.", "len": 7.0,
+		"actors": [
+			{"icon": "carrier", "keys": [[0, 110, 310], [2.4, 110, 310], [3.6, 390, 230]]},
+			{"icon": "person", "keys": [[0, 460, 160, 1.0], [4.0, 460, 160, 1.0], [5.0, 510, 300, 1.0], [5.1, 510, 300, 0]]},
+			{"icon": "ambulance", "keys": [[0, 520, 320], [5.4, 520, 320], [6.4, 720, 320]]}],
+		"hand": [[0, 300, 390], [0.8, 110, 310], [1.3, 110, 310], [2.0, 460, 165], [2.6, 460, 165], [3.4, 300, 390]],
+		"taps": [1.0, 2.2]},
+	{"name": "Car crash", "icon": "crash", "caption": "Cut them free, then the tow truck clears the road.", "len": 7.4,
+		"actors": [
+			{"icon": "carrier", "keys": [[0, 100, 310], [2.4, 100, 310], [3.6, 320, 290]]},
+			{"icon": "crash", "keys": [[0, 410, 240], [5.6, 410, 240], [6.8, 760, 240]]},
+			{"icon": "tow_truck", "keys": [[0, 720, 240], [4.2, 720, 240], [5.2, 480, 240], [5.6, 480, 240], [6.8, 830, 240]]}],
+		"hand": [[0, 300, 390], [0.8, 100, 310], [1.3, 100, 310], [2.0, 410, 245], [2.6, 410, 245], [3.4, 300, 390]],
+		"taps": [1.0, 2.2]},
+	{"name": "Pick the spray", "icon": "foam", "caption": "Each fire needs its own spray.", "len": 5.6,
+		"actors": [
+			{"icon": "fire_normal", "keys": [[0, 150, 120, 1.0], [1.4, 150, 120, 1.0], [2.0, 150, 130, 0.3]]},
+			{"icon": "fire_oil", "keys": [[0, 300, 120, 1.0], [2.6, 300, 120, 1.0], [3.2, 300, 130, 0.3]]},
+			{"icon": "fire_electric", "keys": [[0, 450, 120, 1.0], [3.8, 450, 120, 1.0], [4.4, 450, 130, 0.3]]},
+			{"icon": "water", "keys": [[0, 150, 270, 0], [1.0, 150, 270, 0], [1.2, 150, 270, 1.0]]},
+			{"icon": "foam", "keys": [[0, 300, 270, 0], [2.2, 300, 270, 0], [2.4, 300, 270, 1.0]]},
+			{"icon": "co2", "keys": [[0, 450, 270, 0], [3.4, 450, 270, 0], [3.6, 450, 270, 1.0]]}],
+		"hand": [[0, 300, 390], [0.8, 150, 275], [1.4, 150, 275], [2.0, 300, 275], [2.6, 300, 275], [3.2, 450, 275], [3.8, 450, 275], [4.6, 300, 390]],
+		"taps": [1.0, 2.2, 3.4]},
+]
+
+var hud: Node
+var game: Node
+var stage: Panel
+var actors: Array[TextureRect] = []
+var hand: TextureRect
+var ring: Panel
+var hose: Line2D
+var caption: Label
+var stage_box: VBoxContainer   # the stage and its caption
+var keys_view: ScrollContainer  # all keys (instead of the stage)
+var lesson_buttons: Array[Button] = []
+var keys_button: Button
+var try_button: Button
+var lesson := 0
+var t := 0.0
+var watched := {}  # lesson index -> true once played to the end
+
+
+func setup(h: Node, g: Node) -> void:
+	hud = h
+	game = g
+	theme = hud._menu_theme()
+	var sb: StyleBoxFlat = hud._menu_box(hud.MENU_CREAM, 24, hud.MENU_RED, 4, hud.MENU_RED_DARK, 8)
+	sb.set_content_margin_all(20)
+	add_theme_stylebox_override("panel", sb)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 12)
+	add_child(v)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 12)
+	v.add_child(head)
+	hud._icon_rect(head, "help", 44)
+	var title: Label = hud._label(head, 32)
+	title.text = "Show me how"
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var close := Button.new()
+	close.icon = Icons.tex("close", 28)
+	close.custom_minimum_size = Vector2(hud.TOUCH_MIN, hud.TOUCH_MIN)
+	close.focus_mode = Control.FOCUS_NONE
+	close.tooltip_text = "Close"
+	close.pressed.connect(hud.toggle_help)
+	head.add_child(close)
+	var body := HBoxContainer.new()
+	body.add_theme_constant_override("separation", 22)
+	v.add_child(body)
+	_build_stage(body)
+	_build_lessons(body)
+
+
+func _build_stage(parent: Control) -> void:
+	var left := VBoxContainer.new()
+	left.add_theme_constant_override("separation", 10)
+	parent.add_child(left)
+	stage_box = VBoxContainer.new()
+	stage_box.add_theme_constant_override("separation", 10)
+	left.add_child(stage_box)
+	stage = Panel.new()
+	stage.custom_minimum_size = STAGE
+	stage.clip_contents = true
+	stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stage.add_theme_stylebox_override("panel", hud._menu_box(Color(0.62, 0.8, 0.5), 18, Color.WHITE, 4, Color(0.9, 0.85, 0.78), 4))
+	stage_box.add_child(stage)
+	# A road across the middle, with its lines.
+	var road := ColorRect.new()
+	road.color = Color(0.42, 0.42, 0.46)
+	road.position = Vector2(0, 200)
+	road.size = Vector2(STAGE.x, 80)
+	road.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stage.add_child(road)
+	for k in 8:
+		var dash := ColorRect.new()
+		dash.color = Color(0.95, 0.95, 0.95)
+		dash.position = Vector2(20 + k * 80, 238)
+		dash.size = Vector2(40, 4)
+		dash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		stage.add_child(dash)
+	hose = Line2D.new()
+	hose.width = 7.0
+	hose.default_color = Color(0.94, 0.77, 0.1)
+	hose.begin_cap_mode = Line2D.LINE_CAP_ROUND
+	hose.end_cap_mode = Line2D.LINE_CAP_ROUND
+	stage.add_child(hose)
+	ring = Panel.new()
+	ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var rs := StyleBoxFlat.new()
+	rs.bg_color = Color(1, 1, 1, 0)
+	rs.border_color = Color.WHITE
+	rs.set_border_width_all(6)
+	rs.set_corner_radius_all(999)
+	ring.add_theme_stylebox_override("panel", rs)
+	ring.size = Vector2(60, 60)
+	ring.pivot_offset = Vector2(30, 30)
+	stage.add_child(ring)
+	hand = TextureRect.new()
+	hand.texture = Icons.tex("hand", 72)
+	hand.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stage.add_child(hand)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	stage_box.add_child(row)
+	var again: Button = hud._square_button(row, "play", func(): t = 0.0)
+	again.tooltip_text = "Play again"
+	caption = hud._label(row, 24)
+	caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	caption.custom_minimum_size = Vector2(500, 0)
+	keys_view = ScrollContainer.new()
+	keys_view.custom_minimum_size = Vector2(STAGE.x, STAGE.y + 78)
+	keys_view.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	keys_view.visible = false
+	left.add_child(keys_view)
+	var kl: Label = hud._label(keys_view, 13)
+	kl.text = hud.HELP_TEXT
+	kl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	kl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+
+func _build_lessons(parent: Control) -> void:
+	var right := VBoxContainer.new()
+	right.add_theme_constant_override("separation", 8)
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent.add_child(right)
+	for k in LESSONS.size():
+		var b := Button.new()
+		b.text = "  " + str(LESSONS[k].name)
+		b.icon = Icons.tex(LESSONS[k].icon, 40)
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.custom_minimum_size = Vector2(0, 62)
+		b.focus_mode = Control.FOCUS_NONE
+		b.add_theme_font_size_override("font_size", 19)
+		b.pressed.connect(play.bind(k))
+		right.add_child(b)
+		lesson_buttons.append(b)
+	keys_button = Button.new()
+	keys_button.text = "  All keys"
+	keys_button.icon = Icons.tex("keys", 40)
+	keys_button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	keys_button.custom_minimum_size = Vector2(0, 62)
+	keys_button.focus_mode = Control.FOCUS_NONE
+	keys_button.add_theme_font_size_override("font_size", 19)
+	keys_button.pressed.connect(show_keys)
+	right.add_child(keys_button)
+	var gap := Control.new()
+	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	right.add_child(gap)
+	try_button = Button.new()
+	try_button.text = "  Try it: practice shift"
+	try_button.icon = Icons.tex("play", 32)
+	try_button.custom_minimum_size = Vector2(0, 72)
+	try_button.focus_mode = Control.FOCUS_NONE
+	try_button.add_theme_font_size_override("font_size", 22)
+	try_button.add_theme_color_override("font_color", Color.WHITE)
+	try_button.add_theme_color_override("font_hover_color", Color.WHITE)
+	var blue := Color(0.18, 0.49, 0.88)
+	for st in ["normal", "hover", "pressed"]:
+		try_button.add_theme_stylebox_override(st, hud._menu_box(blue.lightened(0.1) if st == "hover" else blue, 999, Color.WHITE, 4, Color(0.1, 0.31, 0.58), 3 if st == "pressed" else 6))
+	try_button.pressed.connect(func():
+		hud.toggle_help()
+		game.start_practice())
+	right.add_child(try_button)
+
+
+## Opened from the menu (Try it shown) or during a shift (no Try it).
+func open(from_menu: bool) -> void:
+	try_button.visible = from_menu
+	play(0)
+
+
+func play(k: int) -> void:
+	lesson = clampi(k, 0, LESSONS.size() - 1)
+	t = 0.0
+	stage_box.visible = true
+	keys_view.visible = false
+	for a in actors:
+		a.queue_free()
+	actors.clear()
+	for spec: Dictionary in LESSONS[lesson].actors:
+		var r := TextureRect.new()
+		r.texture = Icons.tex(spec.icon, ACTOR)
+		r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		r.pivot_offset = Vector2(ACTOR, ACTOR) * 0.5
+		stage.add_child(r)
+		stage.move_child(r, hose.get_index())  # under the hose, ring and hand
+		actors.append(r)
+	caption.text = LESSONS[lesson].caption
+	_pose()
+	_refresh_buttons()
+
+
+func show_keys() -> void:
+	stage_box.visible = false
+	keys_view.visible = true
+	_refresh_buttons()
+
+
+func _refresh_buttons() -> void:
+	for k in lesson_buttons.size():
+		var b := lesson_buttons[k]
+		var on := stage_box.visible and k == lesson
+		b.add_theme_stylebox_override("normal", hud._menu_box(
+			Color(1.0, 0.95, 0.93) if on else (Color(0.87, 0.94, 0.88) if watched.has(k) else Color.WHITE),
+			16, hud.MENU_RED if on else Color.WHITE, 4 if on else 0, Color(0, 0, 0, 0), 0))
+		var mark := ""
+		if watched.has(k) and not on:
+			mark = "   ✓"
+		b.text = "  " + str(LESSONS[k].name) + mark
+	keys_button.add_theme_stylebox_override("normal", hud._menu_box(
+		Color(1.0, 0.95, 0.93) if keys_view.visible else Color.WHITE, 16,
+		hud.MENU_RED if keys_view.visible else Color.WHITE, 4 if keys_view.visible else 0, Color(0, 0, 0, 0), 0))
+
+
+func _process(delta: float) -> void:
+	if not visible or not stage_box.visible:
+		return
+	t += delta
+	var length: float = LESSONS[lesson].len
+	if t >= length:
+		t = fmod(t, length)
+		if not watched.has(lesson):
+			watched[lesson] = true
+			_refresh_buttons()
+	_pose()
+
+
+## Everything where it is at time t.
+func _pose() -> void:
+	var L: Dictionary = LESSONS[lesson]
+	for k in actors.size():
+		var at: Vector3 = _at(L.actors[k].keys, t)
+		actors[k].position = Vector2(at.x, at.y) - Vector2(ACTOR, ACTOR) * 0.5
+		actors[k].scale = Vector2.ONE * at.z
+		actors[k].visible = at.z > 0.01
+	var hk: Array = L.hand
+	hand.visible = not hk.is_empty()
+	if hand.visible:
+		var hp: Vector3 = _at(hk, t)
+		hand.position = Vector2(hp.x, hp.y) - Vector2(72 * 0.4, 72 * 0.1)  # fingertip on the point
+	ring.visible = false
+	for tap in L.taps:
+		var dt: float = t - float(tap)
+		if dt >= 0.0 and dt < 0.4:
+			var hp2: Vector3 = _at(hk, float(tap))
+			ring.visible = true
+			ring.position = Vector2(hp2.x, hp2.y) - Vector2(30, 30)
+			ring.scale = Vector2.ONE * lerpf(0.3, 1.5, dt / 0.4)
+			ring.modulate.a = 1.0 - dt / 0.4
+	hose.clear_points()
+	if L.has("hose"):
+		var hz: Array = L.hose
+		var k2 := clampf(inverse_lerp(float(hz[2]), float(hz[3]), t), 0.0, 1.0)
+		if k2 > 0.0:
+			var a := Vector2(hz[0][0], hz[0][1])
+			var b := Vector2(hz[1][0], hz[1][1])
+			hose.add_point(a)
+			hose.add_point(a.lerp(b, k2))
+
+
+## Position (x, y) and scale (z) from keyframes [t, x, y(, scale)], eased between keys.
+static func _at(keys: Array, time: float) -> Vector3:
+	var first: Array = keys[0]
+	if time <= float(first[0]) or keys.size() == 1:
+		return _key(first)
+	for i in range(1, keys.size()):
+		var b: Array = keys[i]
+		if time < float(b[0]):
+			var a: Array = keys[i - 1]
+			var k := smoothstep(0.0, 1.0, (time - float(a[0])) / maxf(float(b[0]) - float(a[0]), 0.001))
+			return _key(a).lerp(_key(b), k)
+	return _key(keys[keys.size() - 1])
+
+
+static func _key(k: Array) -> Vector3:
+	return Vector3(float(k[1]), float(k[2]), float(k[3]) if k.size() > 3 else 1.0)

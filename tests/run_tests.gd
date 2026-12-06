@@ -2541,6 +2541,32 @@ func _save_tests() -> void:
 		and game.load_district() == "maple" and game.grid.map == Districts.layout("maple") and game.bank == D.START_BANK)
 	check("the other saves are untouched", FileAccess.get_file_as_string(sv.slot_path(1)) == slot1_before)
 	game.set_menu_state()
+	# Help: Show me how, and its practice shift that is never saved.
+	game.use_slot(1)
+	var slot1_now := FileAccess.get_file_as_string(sv.slot_path(1))
+	var hp = game.hud.help_panel
+	game.hud.menu_panel.visible = true
+	game.hud.toggle_help()
+	check("Help opens on the first lesson, with Try it in the menu", hp.visible and hp.lesson == 0
+		and hp.try_button.visible and hp.lesson_buttons.size() == 5)
+	hp.play(2)
+	var p0: Vector2 = hp.actors[0].position
+	hp._process(3.0)
+	check("a lesson plays: the carrier drives to the person", hp.actors[0].position.distance_to(p0) > 100.0)
+	hp._process(5.0)
+	check("a lesson watched to the end gets its tick", hp.watched.has(2))
+	hp.show_keys()
+	check("All keys shows the key list", hp.keys_view.visible and not hp.stage_box.visible)
+	hp.try_button.pressed.emit()
+	check("Try it: a practice shift on a new station", game.practice and game.in_mission() and not hp.visible
+		and game.bank == D.START_BANK and game.district == "elm")
+	game.money += 900
+	game.bank = int(game.money)
+	game.save_station()
+	game._save_best(99999)
+	check("practice is never saved", FileAccess.get_file_as_string(sv.slot_path(1)) == slot1_now)
+	game.set_menu_state()
+	check("back in the menu, the player's own station returns", not game.practice and game.bank == 777)
 	game.hud._open_setup(1)
 	game.hud._press_start()
 	check("Start on a used slot asks first", game.hud.setup_start_title.text == "Replace?"
