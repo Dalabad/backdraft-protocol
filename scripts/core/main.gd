@@ -379,25 +379,30 @@ func busy(curve: Array) -> float:
 	return lerpf(float(curve[a]), float(curve[(a + 1) % 24]), hr - floor(hr))
 
 
-func set_time_of_day(k: int) -> void:
+## The setters store the pick in the active slot unless `save` is false (the New card
+## only saves its picks once Start is pressed).
+func set_time_of_day(k: int, save := true) -> void:
 	time_of_day = clampi(k, 0, D.TIME_OF_DAY.size() - 1)
-	saves.set_value("settings", "time_of_day", time_of_day)
+	if save:
+		saves.set_value("settings", "time_of_day", time_of_day)
 	daylight.update(light_time())
 
 
 ## Difficulty picked in the menu (Play starts with it), remembered in the save file.
-func set_difficulty(k: int) -> void:
+func set_difficulty(k: int, save := true) -> void:
 	difficulty = clampi(k, 0, D.DIFFICULTY.size() - 1)
-	saves.set_value("settings", "difficulty", difficulty)
+	if save:
+		saves.set_value("settings", "difficulty", difficulty)
 
 
 func load_difficulty() -> int:
 	return clampi(int(saves.get_value("settings", "difficulty", 1)), 0, D.DIFFICULTY.size() - 1)
 
 
-func set_district(id: String) -> void:
+func set_district(id: String, save := true) -> void:
 	district = Districts.info(id).id
-	saves.set_value("settings", "district", district)
+	if save:
+		saves.set_value("settings", "district", district)
 
 
 func load_district() -> String:
@@ -497,9 +502,10 @@ func _clear_mission() -> void:
 		world = null
 
 
-func set_endless(v: bool) -> void:
+func set_endless(v: bool, save := true) -> void:
 	endless = v
-	saves.set_value("settings", "endless", endless)
+	if save:
+		saves.set_value("settings", "endless", endless)
 
 
 func load_endless() -> bool:
@@ -2214,6 +2220,30 @@ func use_slot(k: int) -> void:
 	difficulty = load_difficulty()
 	endless = load_endless()
 	district = load_district()
+
+
+## Back to the active slot's saved picks (the New card was closed without starting).
+func restore_picks() -> void:
+	time_of_day = load_time_of_day()
+	difficulty = load_difficulty()
+	endless = load_endless()
+	district = load_district()
+	daylight.update(light_time())
+
+
+## A new career in slot k (emptied first if it was used) with the picks made on the
+## New card; it is only now that anything is written.
+func new_game(k: int) -> void:
+	var picks := [time_of_day, difficulty, endless, district]
+	if saves.slot_used(k):
+		saves.delete_slot(k)
+	use_slot(k)
+	set_time_of_day(picks[0])
+	set_difficulty(picks[1])
+	set_endless(picks[2])
+	set_district(picks[3])
+	save_station()
+	start_mission(difficulty, -1)
 
 
 ## Wipe slot k; if it was the active one, that slot starts over as a new station.

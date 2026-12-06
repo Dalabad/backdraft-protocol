@@ -2519,17 +2519,33 @@ func _save_tests() -> void:
 		if not b.is_queued_for_deletion():
 			texts.append((b as Button).text.strip_edges())
 	check("Saves card: three slots, two to play, one new", cards.size() == 3 and texts.count("Play") == 2 and texts.count("New") == 1, ", ".join(texts))
-	# Districts: picked on the New card, kept in the slot, used by the next shift.
+	# New card: a new career. Nothing is saved while choosing; Start goes into a free
+	# slot, and replaces a used one only on a second tap.
 	game.hud._close_cards()
+	var slot1_before := FileAccess.get_file_as_string(sv.slot_path(1))
 	game.hud._open_setup()
 	var db: Dictionary = game.hud.district_buttons
 	check("New card: a picture button per district", db.size() == 3 and (db["elm"] as Button).icon != null
 		and (db["elm"] as Button).custom_minimum_size.y >= 48)
+	check("New card picks the free slot", game.hud.new_slot == 3)
 	(db["maple"] as Button).pressed.emit()
-	check("picking a district keeps it in the slot", game.district == "maple" and game.load_district() == "maple")
-	game.start_mission(0, 7)
-	check("the shift is played in that district", game.grid.map == Districts.layout("maple"))
+	game.set_time_of_day(2, false)
+	check("choosing saves nothing", game.district == "maple" and game.load_district() == "elm"
+		and FileAccess.get_file_as_string(sv.slot_path(1)) == slot1_before and not sv.slot_used(3))
+	game.hud._close_cards()
+	check("closing the New card forgets the picks", game.district == "elm" and game.time_of_day == 2)
+	game.hud._open_setup()
+	(game.hud.district_buttons["maple"] as Button).pressed.emit()
+	game.hud._press_start()
+	check("Start: a new career in the free slot, in that district", sv.active == 3 and sv.slot_used(3)
+		and game.load_district() == "maple" and game.grid.map == Districts.layout("maple") and game.bank == D.START_BANK)
+	check("the other saves are untouched", FileAccess.get_file_as_string(sv.slot_path(1)) == slot1_before)
 	game.set_menu_state()
+	game.hud._open_setup(1)
+	game.hud._press_start()
+	check("Start on a used slot asks first", game.hud.setup_start.text.strip_edges() == "Replace?"
+		and not game.in_mission() and FileAccess.get_file_as_string(sv.slot_path(1)) == slot1_before)
+	game.hud._close_cards()
 	game.use_slot(2)
 	check("another slot has its own district", game.district == "elm")
 	game.use_slot(1)

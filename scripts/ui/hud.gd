@@ -90,6 +90,8 @@ var menu_nav: Control             # the three big buttons
 var setup_panel: PanelContainer   # New: time of day, mode, difficulty
 var setup_box: VBoxContainer      # its choice rows
 var district_buttons: Dictionary = {}  # district id -> its picture button
+var new_slot := 1                 # New card: the slot the new career goes into
+var setup_start: Button           # New card: Start (asks first when it replaces a save)
 var station_panel: PanelContainer # Station: bays, buy / sell
 var _station_open_sig := ""       # station as it was when the panel opened
 const MENU_RED := Color(0.77, 0.12, 0.09)
@@ -97,7 +99,6 @@ const MENU_RED_DARK := Color(0.56, 0.07, 0.05)
 const MENU_INK := Color(0.17, 0.1, 0.07)
 const MENU_CREAM := Color(1.0, 0.97, 0.92)
 const MENU_SHADE := Color(0.79, 0.73, 0.64)
-var menu_best: Label
 var end_panel: PanelContainer
 var end_title: Label
 var end_body: Label
@@ -520,14 +521,14 @@ func _district_row(parent: Control) -> void:
 		b.focus_mode = Control.FOCUS_NONE
 		b.custom_minimum_size = Vector2(176, 196)
 		b.add_theme_font_size_override("font_size", 16)
-		b.pressed.connect(func(): game.set_district(id))
+		b.pressed.connect(func(): game.set_district(id, false))
 		row.add_child(b)
 		district_buttons[id] = b
 	var dice := _square_button(row, "dice", func():
 		game.new_city_seed()
 		(district_buttons["random"] as Button).icon = Districts.preview(Districts.layout("random", game.city_seed), 3)
 		(district_buttons["random"] as Button).button_pressed = true
-		game.set_district("random"))
+		game.set_district("random", false))
 	dice.tooltip_text = "New streets"
 	dice.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 
@@ -536,53 +537,94 @@ func _district_row(parent: Control) -> void:
 func _build_setup_panel() -> void:
 	var made := _menu_card("New game", "fire_normal", 800, 790)
 	setup_panel = made[0]
-	var v: VBoxContainer = made[1]
 	setup_box = VBoxContainer.new()
 	setup_box.add_theme_constant_override("separation", 12)
-	v.add_child(setup_box)
+	(made[1] as VBoxContainer).add_child(setup_box)
 	_fill_setup()
-	var start := Button.new()
-	start.text = "  Start"
-	start.icon = Icons.tex("play", 40)
-	start.custom_minimum_size = Vector2(260, 76)
-	start.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	start.focus_mode = Control.FOCUS_NONE
-	start.add_theme_font_size_override("font_size", 30)
-	start.add_theme_color_override("font_color", Color.WHITE)
-	start.add_theme_color_override("font_hover_color", Color.WHITE)
-	for st in ["normal", "hover", "pressed"]:
-		var c: Color = MENU_RED.lightened(0.1) if st == "hover" else MENU_RED
-		start.add_theme_stylebox_override(st, _menu_box(c, 999, Color.WHITE, 4, MENU_RED_DARK, 3 if st == "pressed" else 7))
-	start.pressed.connect(func(): game.start_mission(game.difficulty, -1))
-	v.add_child(start)
 
 
-## The choice rows, from the active slot's last picks (rebuilt each time the card opens).
+## The choice rows (from the active slot's last picks, nothing saved while choosing),
+## then which slot the new career goes into and Start.
 func _fill_setup() -> void:
 	var v := setup_box
 	for ch in v.get_children():
 		v.remove_child(ch)
 		ch.queue_free()
-	game.time_of_day = game.load_time_of_day()
-	game.endless = game.load_endless()
-	game.difficulty = game.load_difficulty()
-	game.district = game.load_district()
+	game.restore_picks()
 	_district_row(v)
 	var tods: Array = []
 	for k in D.TIME_OF_DAY.size():
 		tods.append([["sun", "sunset", "moon", "day_night"][mini(k, 3)], D.TIME_OF_DAY[k].name])
-	_choice_row(v, tods, game.time_of_day, Callable(game, "set_time_of_day"))
+	_choice_row(v, tods, game.time_of_day, func(k: int): game.set_time_of_day(k, false))
 	_choice_row(v, [["mission", "Mission"], ["endless", "Endless"]], 1 if game.endless else 0,
-		func(k: int):
-			game.set_endless(k == 1)
-			_refresh_menu_best())
+		func(k: int): game.set_endless(k == 1, false))
 	var diffs: Array = []
 	for k in D.DIFFICULTY.size():
 		diffs.append(["diff_%d" % mini(k + 1, 3), D.DIFFICULTY[k].name])
-	_choice_row(v, diffs, game.difficulty, Callable(game, "set_difficulty"))
-	menu_best = _label(v, 14)
-	menu_best.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_refresh_menu_best()
+	_choice_row(v, diffs, game.difficulty, func(k: int): game.set_difficulty(k, false))
+	# Bottom: the slot (a free one unless the player picks another) and Start.
+	var bottom := HBoxContainer.new()
+	bottom.alignment = BoxContainer.ALIGNMENT_CENTER
+	bottom.add_theme_constant_override("separation", 10)
+	v.add_child(bottom)
+	var sv = game.saves
+	var group := ButtonGroup.new()
+	for k in range(1, sv.SLOTS + 1):
+		var info: Dictionary = sv.slot_info(k)
+		var b := Button.new()
+		b.text = "$%d" % info.bank if info.used else "Free"
+		b.icon = Icons.tex("slot_%d" % k, 40)
+		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+		b.toggle_mode = true
+		b.button_group = group
+		b.button_pressed = k == new_slot
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(96, 84)
+		b.add_theme_font_size_override("font_size", 15)
+		b.pressed.connect(func():
+			new_slot = k
+			_confirm_key = ""
+			_refresh_setup_start())
+		bottom.add_child(b)
+	var gap := Control.new()
+	gap.custom_minimum_size = Vector2(16, 0)
+	bottom.add_child(gap)
+	setup_start = Button.new()
+	setup_start.custom_minimum_size = Vector2(260, 76)
+	setup_start.focus_mode = Control.FOCUS_NONE
+	setup_start.add_theme_font_size_override("font_size", 30)
+	setup_start.add_theme_color_override("font_color", Color.WHITE)
+	setup_start.add_theme_color_override("font_hover_color", Color.WHITE)
+	for st in ["normal", "hover", "pressed"]:
+		var c: Color = MENU_RED.lightened(0.1) if st == "hover" else MENU_RED
+		setup_start.add_theme_stylebox_override(st, _menu_box(c, 999, Color.WHITE, 4, MENU_RED_DARK, 3 if st == "pressed" else 7))
+	setup_start.pressed.connect(_press_start)
+	bottom.add_child(setup_start)
+	_refresh_setup_start()
+
+
+## Start: straight away into a free slot; a used one is replaced only on a second tap.
+func _press_start() -> void:
+	var key := "replace%d" % new_slot
+	if game.saves.slot_used(new_slot) and not _confirm_pending(key):
+		_confirm_key = key
+		_confirm_ms = Time.get_ticks_msec()
+		_refresh_setup_start()
+		return
+	_confirm_key = ""
+	game.new_game(new_slot)
+
+
+func _refresh_setup_start() -> void:
+	if setup_start == null:
+		return
+	if _confirm_pending("replace%d" % new_slot):
+		setup_start.text = "  Replace?"
+		setup_start.icon = Icons.tex("trash", 40)
+	else:
+		setup_start.text = "  Start"
+		setup_start.icon = Icons.tex("play", 40)
 
 
 ## Station: the bays, buying and selling between shifts.
@@ -656,10 +698,7 @@ func _refresh_saves() -> void:
 			nb.size_flags_vertical = Control.SIZE_EXPAND_FILL
 			nb.add_theme_font_size_override("font_size", 24)
 			nb.focus_mode = Control.FOCUS_NONE
-			nb.pressed.connect(func():
-				game.use_slot(k)
-				_restart_menu_city()
-				_open_setup())
+			nb.pressed.connect(func(): _open_setup(k))
 			v.add_child(nb)
 			continue
 		var vr := HFlowContainer.new()
@@ -806,8 +845,16 @@ func _restart_menu_city() -> void:
 		game.start_demo()
 
 
-func _open_setup() -> void:
+## New card, for a new career in slot `slot` (default: the first free one, else the active).
+func _open_setup(slot := 0) -> void:
 	_close_cards()
+	if slot <= 0:
+		slot = game.saves.active
+		for k in range(game.saves.SLOTS, 0, -1):
+			if not game.saves.slot_used(k):
+				slot = k
+	new_slot = slot
+	_confirm_key = ""
 	game.new_city_seed()  # a fresh random city each time
 	_fill_setup()
 	setup_panel.visible = true
@@ -829,6 +876,8 @@ func _close_cards() -> void:
 			and _station_open_sig != "%d|%s" % [game.bank, ",".join(game.station_vehicles)]:
 		game.start_demo()
 	if setup_panel:
+		if setup_panel.visible:
+			game.restore_picks()  # closed without Start: nothing chosen there is kept
 		setup_panel.visible = false
 	if station_panel:
 		station_panel.visible = false
@@ -1062,15 +1111,6 @@ func show_menu() -> void:
 	top_bar.visible = false
 	_close_cards()
 	_set_game_ui(false)
-	_refresh_menu_best()
-
-
-## Best scores for the mode picked in the menu.
-func _refresh_menu_best() -> void:
-	var parts: Array[String] = []
-	for k in D.DIFFICULTY.size():
-		parts.append("%s best: %d" % [D.DIFFICULTY[k].name, game.best_score(k, game.endless)])
-	menu_best.text = ("Endless  " if game.endless else "") + "   ".join(parts)
 
 
 func show_game() -> void:
