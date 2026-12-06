@@ -61,9 +61,10 @@ func _make_model() -> Node3D:
 
 
 func _setup_extra() -> void:
-	# Hose + nozzle pointing forward (-Z); scaled to 0 when rolled up.
+	# Hose + nozzle pointing forward (-Z), from the reel to the branch pipe in the nozzle
+	# operator's hands (kit hose_crew: hands at z = -0.82, y = 0.6); scaled to 0 when rolled up.
 	hose = Node3D.new()
-	hose.position = Vector3(0, 0.7, -0.5)
+	hose.position = Vector3(0, 0.6, 0.08)
 	add_child(hose)
 	hose.add_child(UnitKit.make("hose_nozzle", game.make_mat(D.AGENT_COLORS[agent])))
 	label.font_size = 48
@@ -77,6 +78,11 @@ func _setup_extra() -> void:
 		_plan_route()
 	else:
 		st = St.MOVING  # on board the transport until it drops them off
+
+
+## Where the stream leaves the nozzle (world).
+func nozzle_tip() -> Vector3:
+	return hose.global_transform * Vector3(0, 0, -1.0)
 
 
 func _on_dismount() -> void:
@@ -573,7 +579,7 @@ func _fire(delta: float) -> void:
 		_update_label()
 	idle_time = 0.0
 	_face(game.cell_to_world(target))
-	var nozzle := position + Vector3(0, 0.8, 0) - basis.z * 0.9
+	var nozzle := nozzle_tip()
 	if spray_fx:
 		spray_fx.aim(nozzle, game.impact_point(target, cell))
 	game.spray(nozzle, target, agent, D.HANDLINE_FLOW * delta)

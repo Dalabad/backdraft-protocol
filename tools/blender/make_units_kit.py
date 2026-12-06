@@ -17,6 +17,8 @@ Models:
   hose_crew       three firefighters and a hose-reel cart (cart at z = +0.45, like the old layout)  [rigged]
   hose_nozzle     hose line from the origin to z = -1 with a branch pipe (scaled to 0 when rolled up)
   rescue_crew     two rescuers in hi-vis, one with an axe, one with a medical bag  [rigged]
+  attack_crew     two firefighters on a hand line, one behind the other, both gripping the hose
+                  (runtime adds hose_nozzle at (0, 0.6, 0.25): its branch pipe sits in the front hands)  [rigged]
   civilian        standing civilian (mobile victim)
   civilian_wave   civilian with both arms up, calling for help
   victim_down     injured civilian lying on their back, head bandaged, soot on the clothes (needs rescue;
@@ -887,6 +889,18 @@ def rescue_crew(coll):
     return b.finish(coll)
 
 
+def attack_crew(coll):
+    """Hand line team off the engine: the nozzle operator in front, the backup behind.
+    Both hold the line at hip height on x = 0 (front hands at z = -0.67, back at z = -0.2)."""
+    b = Builder("attack_crew")
+    figure(b, (0.0, 0, -0.35), pose="hold", rig=True)
+    figure(b, (0.04, 0, 0.12), pose="hold", rig=True, phase=1.7)
+    # The line behind them: drops from the back hands to the ground and trails off to the engine.
+    b.box("accent", -0.04, 0.04, 0.02, 0.6, 0.21, 0.29)
+    b.box("accent", -0.04, 0.04, 0.0, 0.07, 0.21, 0.75)
+    return b.finish(coll)
+
+
 def hose_crew(coll):
     b = Builder("hose_crew")
     # Positions match the old layout: two at the sides, the nozzle operator at the front.
@@ -1021,7 +1035,7 @@ def main():
     reset_scene()
     coll = bpy.data.collections.new("units")
     bpy.context.scene.collection.children.link(coll)
-    objs = [engine(coll), hose_crew(coll), rescue_crew(coll), civilian(coll, False),
+    objs = [engine(coll), hose_crew(coll), rescue_crew(coll), attack_crew(coll), civilian(coll, False),
             civilian(coll, True), hose_nozzle(coll), victim_down(coll), rescue_carry(coll),
             ambulance(coll), station_bay(coll), street_lamp(coll), crew_van(coll), hospital(coll),
             roller_door(coll), station_office(coll), station_tower(coll), construction_site(coll),

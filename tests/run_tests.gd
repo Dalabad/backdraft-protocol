@@ -2331,6 +2331,18 @@ func _crew_tests() -> void:
 	check("engine carries an attack crew", eng.attack != null and eng.attack.riding == eng and not eng.attack.visible
 		and game.units.has(eng.attack))
 	check("engines start on Water", eng.agent == D.Agent.WATER)
+	# The stream leaves a nozzle held in a firefighter's hands (kit: front hands at hip height).
+	var ac: Node3D = eng.attack
+	var tip_a: Vector3 = ac.to_local(ac.nozzle_tip())
+	check("attack crew holds a hose with the nozzle in the front hands", ac.hose != null and ac.hose.get_child_count() > 0
+		and absf(tip_a.y - 0.6) < 0.08 and tip_a.z < -0.6 and tip_a.z > -0.85, "tip %s" % tip_a)
+	var hcrew: Node3D = HoseCrewScript.new()
+	game.world.add_child(hcrew)
+	hcrew.setup(game, Vector2i(11, 7))
+	hcrew.hose.scale = Vector3.ONE  # laid out, as when spraying
+	var tip_h: Vector3 = hcrew.to_local(hcrew.nozzle_tip())
+	check("hose crew: nozzle tip at the operator's hands", absf(tip_h.y - 0.6) < 0.08 and tip_h.z < -0.8 and tip_h.z > -1.0, "tip %s" % tip_h)
+	hcrew.queue_free()
 	game.select_bay(0)
 	game.cycle_agent()
 	check("C switches the selected engine's agent", eng.agent == D.Agent.FOAM)

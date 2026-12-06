@@ -16,6 +16,8 @@ var target := Vector2i(-1, -1)
 var retarget := 0.0
 var holding := false
 var spray_fx: Node3D
+var hose: Node3D  # hose_nozzle: line and branch pipe in the front firefighter's hands
+const HOSE_AT := Vector3(0, 0.6, 0.25)  # kit attack_crew: front hands at z = -0.67
 var supply_line: MeshInstance3D
 var hose_offset := 0.0
 var _holding_said := -100.0
@@ -34,8 +36,9 @@ func ride_with(g: Node, e: Node3D) -> void:
 	setup(g, e.cell)
 
 
+## Two firefighters on the hand line (Blender kit), helmets in the agent colour.
 func _make_model() -> Node3D:
-	return UnitKit.make_rigged("rescue_crew", game.make_mat(D.AGENT_COLORS[_agent()]))
+	return UnitKit.make_rigged("attack_crew", game.make_mat(D.AGENT_COLORS[_agent()]))
 
 
 func _setup_extra() -> void:
@@ -45,7 +48,17 @@ func _setup_extra() -> void:
 	add_child(supply_line)
 	hose_offset = randf_range(-0.2, 0.2)
 	spray_fx = game.make_spray_fx(self, _agent())
+	# The hand line: runs up from behind the pair, the branch pipe in the front firefighter's hands.
+	hose = Node3D.new()
+	hose.position = HOSE_AT
+	add_child(hose)
+	hose.add_child(UnitKit.make("hose_nozzle", game.make_mat(D.AGENT_COLORS[_agent()])))
 	_update_label()
+
+
+## Where the stream leaves the nozzle (world).
+func nozzle_tip() -> Vector3:
+	return hose.global_transform * Vector3(0, 0, -1.0)
 
 
 func _engine_ok() -> bool:
@@ -62,6 +75,8 @@ func agent_changed() -> void:
 		spray_fx.queue_free()
 	spray_fx = game.make_spray_fx(self, _agent())
 	UnitKit.set_accent(model, game.make_mat(D.AGENT_COLORS[_agent()]))
+	if hose and hose.get_child_count() > 0:
+		UnitKit.set_accent(hose.get_child(0), game.make_mat(D.AGENT_COLORS[_agent()]))
 	target = Vector2i(-1, -1)
 	holding = false
 	_update_label()
@@ -286,7 +301,7 @@ func _fire(delta: float) -> void:
 			return
 	_set_holding(false)
 	_face(game.cell_to_world(target))
-	var nozzle := position + Vector3(0, 0.8, 0) - basis.z * 0.5
+	var nozzle := nozzle_tip()
 	if spray_fx:
 		spray_fx.aim(nozzle, game.impact_point(target, cell))
 	game.spray(nozzle, target, a, D.HANDLINE_FLOW * delta)
