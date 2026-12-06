@@ -70,8 +70,7 @@ func _setup_extra() -> void:
 	add_child(supply_line)
 	# Red and blue light bar on the cab roof (front = -Z), plus coloured glow.
 	light_bar = BeaconsScript.new()
-	add_child(light_bar)
-	light_bar.setup(model as MeshInstance3D)
+	light_bar.setup(model, "engine")  # on the model: turns with it
 	beacons = light_bar.beacons
 	beacon_lights = light_bar.lights
 	# Headlights, on as it gets dark.

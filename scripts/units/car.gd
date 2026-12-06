@@ -8,6 +8,7 @@ extends "res://scripts/units/mobile_unit.gd"
 ## Not selectable and not part of any mission count.
 
 const HeadlightsScript = preload("res://scripts/fx/headlights.gd")
+const BeaconsScript = preload("res://scripts/fx/beacons.gd")
 
 ## GLIDE: scripted move off the tile grid (in/out of a garage, over the map edge).
 ## WORKING: a tow truck at a crash, hooking up a wreck.
@@ -17,6 +18,7 @@ var mgr: Node
 var st: int = St.DRIVING
 var model_name := "car_sedan"
 var body_mat: Material
+var light_bar: Node3D = null # tow truck: amber beacons, on toward a crash and while hooking up
 var headlights: Node3D       # beams: switched by traffic.gd for cars on screen at night
 var end_kind := "exit"       # how the trip ends: "kerb", "garage" or "exit"
 var garage: Dictionary = {}  # traffic.gd garage entry when end_kind == "garage"
@@ -48,6 +50,10 @@ func _setup_extra() -> void:
 	model.add_child(headlights)  # on the model: shifts with it onto the kerb
 	headlights.setup(model as MeshInstance3D, null)
 	headlights.visible = false
+	if model_name == "tow_truck":
+		light_bar = BeaconsScript.new()
+		light_bar.setup(model, "tow_truck")
+		light_bar.active = false
 
 
 func drives() -> bool:
@@ -114,6 +120,9 @@ func _process(_delta: float) -> void:
 func advance(dt: float) -> void:
 	if done:
 		return
+	if light_bar:
+		light_bar.active = service and (st == St.WORKING or (end_kind == "tow" and is_instance_valid(tow_wreck)))
+		light_bar.flash()
 	var want_side := 0.0
 	if st == St.YIELDING:
 		want_side = D.CAR_KERB_SHIFT

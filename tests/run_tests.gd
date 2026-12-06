@@ -1763,6 +1763,7 @@ func _station_tests() -> void:
 		game.select_bay(0)
 		return game.selected == eng).call())
 	check("no buying units: the old shop is gone", not game.has_method("try_spawn_unit") and not game.has_method("try_place_tower"))
+	_beacon_tests()
 
 	# Out of the bay: the door rolls up first, then the engine drives out.
 	var dest := Vector2i(30, 21)
@@ -1843,6 +1844,63 @@ func _station_tests() -> void:
 	check("start over: two bays again", game.bays_built() == 2 and game.bank == D.START_BANK)
 
 	_crew_tests()
+
+
+## Kit-mesh vertices of the lamp parts within 3 cm of box [lo, hi]: their AABB.
+func _lamp_aabb(mesh: Mesh, lo: Vector3, hi: Vector3) -> AABB:
+	var out := AABB()
+	var first := true
+	for s in mesh.get_surface_count():
+		var mat := mesh.surface_get_material(s)
+		if mat == null or not (mat.resource_name in ["light", "ems", "amber"]):
+			continue
+		for v: Vector3 in mesh.surface_get_arrays(s)[Mesh.ARRAY_VERTEX]:
+			if v.clamp(lo, hi).distance_to(v) > 0.03:
+				continue
+			if first:
+				out = AABB(v, Vector3.ZERO)
+				first = false
+			else:
+				out = out.expand(v)
+	return out
+
+
+## Light bars sit on the lamps baked into the kit models, and both lamps flash.
+func _beacon_tests() -> void:
+	var Beacons = load("res://scripts/fx/beacons.gd")
+	for name in ["engine", "crew_van", "ambulance", "tow_truck"]:
+		var model := UnitKitScript.make(name, StandardMaterial3D.new())
+		var bar: Node3D = Beacons.new()
+		bar.setup(model, name)
+		var worst := 0.0
+		for k in 2:
+			var box: Array = Beacons.LAMPS[name]
+			var kit := _lamp_aabb(model.mesh, box[k * 2], box[k * 2 + 1])
+			var d: float = (bar.beacons[k] as MeshInstance3D).position.distance_to(kit.get_center()) if kit.size != Vector3.ZERO else 9.0
+			worst = maxf(worst, d)
+		check("%s: both beacons within 2 cm of the kit's lamps" % name, worst <= 0.02, "%.3f m" % worst)
+		var seen := [false, false]
+		for i in 16:
+			var lit: Array = bar.lit_at(i * Beacons.CYCLE / 16.0)
+			seen[0] = seen[0] or lit[0]
+			seen[1] = seen[1] or lit[1]
+		check("%s: both lamps light up within one cycle" % name, seen[0] and seen[1])
+		model.free()
+	var eng: Node3D = game.bay_vehicle(0)
+	check("engine light bar rides on the model (turns with it)", eng != null and eng.light_bar.get_parent() == eng.model)
+	var tow: Node3D = game.traffic._new_car(game.grid.station_bays[0] + Vector2i(3, 0), "tow_truck")
+	tow.service = true
+	tow.st = tow.St.WORKING
+	tow.advance(0.0)
+	var amber: bool = tow.light_bar != null and (tow.light_bar.mats[0][0] as StandardMaterial3D).emission == Beacons.AMBER \
+		and (tow.light_bar.mats[1][0] as StandardMaterial3D).emission == Beacons.AMBER
+	check("tow truck has an amber light bar, flashing while it hooks up", amber and tow.light_bar.active)
+	tow.st = tow.St.DRIVING
+	tow.end_kind = "exit"
+	tow.advance(0.0)
+	check("tow truck beacons off when it leaves", not tow.light_bar.active)
+	game.traffic.cars.erase(tow)
+	tow.free()
 
 
 ## Crews belong to vehicles: two on an engine, one flexible crew on a troop carrier.

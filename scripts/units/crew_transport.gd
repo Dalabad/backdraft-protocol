@@ -73,8 +73,7 @@ func _make_model() -> Node3D:
 
 func _setup_extra() -> void:
 	light_bar = BeaconsScript.new()
-	add_child(light_bar)
-	light_bar.setup(model as MeshInstance3D, 0.15, 0.15)
+	light_bar.setup(model, "crew_van")  # on the model: turns with it
 	var hl := HeadlightsScript.new()
 	add_child(hl)
 	hl.setup(model as MeshInstance3D, game.daylight)
