@@ -900,37 +900,162 @@ func _refresh_saves() -> void:
 		bh.add_child(del)
 
 
-## Settings: sound (three volume sliders) on the left, picture on the right.
+## Settings: for this device, the same in every save. Three columns (Sound, Screen,
+## Helpers), each row with a name and one line saying what it does; a note at the
+## bottom points to New game for the picks that belong to a save.
+var settings_switches: Dictionary = {}  # setting key -> its switch Button
+
+
 func _build_settings_panel() -> void:
-	var made := _menu_card("Settings", "gear", 940, 500)
+	var made := _menu_card("Settings", "gear", 1180, 600)
 	settings_panel = made[0]
-	var cols := HBoxContainer.new()
-	cols.add_theme_constant_override("separation", 30)
-	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	(made[1] as VBoxContainer).add_child(cols)
+	var v: VBoxContainer = made[1]
+	var head: HBoxContainer = v.get_child(0)
+	var note := _label(head, 16)
+	note.text = "For this device, the same in all three saves"
+	note.add_theme_color_override("font_color", MENU_MUTED)
+	head.move_child(note, 2)
 	var st = game.settings
-	var snd := VBoxContainer.new()
-	snd.add_theme_constant_override("separation", 22)
-	snd.custom_minimum_size = Vector2(380, 0)
-	cols.add_child(snd)
-	_section_head(snd, "sound", "Sound")
-	for row in [["sound", "vol_all"], ["engine", "vol_fx"], ["note", "vol_music"]]:
-		_volume_slider(snd, row[0], row[1])
-	var pic := VBoxContainer.new()
-	pic.add_theme_constant_override("separation", 12)
-	pic.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	cols.add_child(pic)
-	_section_head(pic, "picture", "Picture")
-	_choice_row(pic, [["window", "Window"], ["fullscreen", "Full"]], 1 if st.get_value("fullscreen") else 0,
-		func(k: int): st.set_value("fullscreen", k == 1))
-	var qs: Array = []
+	var cols := HBoxContainer.new()
+	cols.add_theme_constant_override("separation", 16)
+	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(cols)
+	# Sound
+	var snd := _settings_column(cols, "sound", "Sound")
+	for row in [["vol_all", "Everything", "How loud the whole game is"],
+			["vol_fx", "Trucks and fire", "Sirens, engines, water, crackling"],
+			["vol_music", "Music", "The menu tune"]]:
+		_setting_text(snd, row[1], row[2])
+		_volume_slider(snd, "", row[0])
+	# Screen
+	var scr := _settings_column(cols, "picture", "Screen")
+	_setting_text(scr, "Look", "Prettier needs a faster computer")
+	var looks: Array = []
 	for k in st.QUALITY.size():
-		qs.append(["quality_%d" % (k + 1), st.QUALITY[k].name])
-	_choice_row(pic, qs, int(st.get_value("quality")), func(k: int): st.set_value("quality", k))
-	var us: Array = []
-	for k in st.UI_SIZES.size():
-		us.append(["size_%d" % (k + 1), st.UI_SIZES[k].name])
-	_choice_row(pic, us, int(st.get_value("ui_size")), func(k: int): st.set_value("ui_size", k))
+		looks.append(["quality_%d" % (k + 1), ["Fast", "Normal", "Pretty"][k], 15])
+	_tile_row(scr, looks, int(st.get_value("quality")), func(k: int): st.set_value("quality", k))
+	_setting_text(scr, "Button size", "Bigger is easier on a tablet")
+	_tile_row(scr, [["", "Aa", 18], ["", "Aa", 26], ["", "Aa", 34]], int(st.get_value("ui_size")),
+		func(k: int): st.set_value("ui_size", k))
+	_switch_row(scr, "fullscreen", "Full screen", "Hide the window edges")
+	# Helpers
+	var hlp := _settings_column(cols, "hand", "Helpers")
+	_switch_row(hlp, "arrows", "Arrows to fires", "Point to fires off screen")
+	_switch_row(hlp, "labels", "Names on the map", "Numbers over houses and trucks")
+	_switch_row(hlp, "read_aloud", "Read out loud", "Say the radio messages")
+	# Where the other picks live.
+	var foot := PanelContainer.new()
+	var fs := _menu_box(Color(0.92, 0.95, 1.0), 14, Color.WHITE, 0, Color(0, 0, 0, 0), 0)
+	fs.content_margin_left = 14
+	fs.content_margin_right = 14
+	fs.content_margin_top = 6
+	fs.content_margin_bottom = 6
+	foot.add_theme_stylebox_override("panel", fs)
+	v.add_child(foot)
+	var fh := HBoxContainer.new()
+	fh.add_theme_constant_override("separation", 10)
+	foot.add_child(fh)
+	_icon_rect(fh, "help", 26)
+	var fl := _label(fh, 16)
+	fl.text = "Town, day or night and how hard are picked on New game: they belong to one save."
+	fl.add_theme_color_override("font_color", Color(0.11, 0.31, 0.58))
+
+
+func _settings_column(parent: Control, icon: String, title: String) -> VBoxContainer:
+	var box := PanelContainer.new()
+	var sb := _menu_box(Color.WHITE, 18, Color.WHITE, 0, Color(0, 0, 0, 0), 0)
+	sb.set_content_margin_all(16)
+	box.add_theme_stylebox_override("panel", sb)
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent.add_child(box)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 6)
+	box.add_child(v)
+	_section_head(v, icon, title)
+	return v
+
+
+## A setting's name and one line on what it does.
+func _setting_text(parent: Control, title: String, note: String) -> VBoxContainer:
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", -6)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent.add_child(v)
+	var gap := Control.new()
+	gap.custom_minimum_size = Vector2(0, 4)
+	v.add_child(gap)
+	_label(v, 18).text = title
+	var n := _label(v, 14)
+	n.text = note
+	n.add_theme_color_override("font_color", MENU_MUTED)
+	return v
+
+
+## A row of equal tiles (picture and/or text), one picked at a time.
+func _tile_row(parent: Control, items: Array, selected: int, cb: Callable) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	parent.add_child(row)
+	var group := ButtonGroup.new()
+	for k in items.size():
+		var b := Button.new()
+		b.toggle_mode = true
+		b.button_group = group
+		b.button_pressed = k == selected
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(0, 68)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.text = items[k][1]
+		b.add_theme_font_size_override("font_size", items[k][2])
+		if items[k][0] != "":
+			b.icon = Icons.tex(items[k][0], 34)
+			b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+			b.custom_minimum_size = Vector2(0, 80)
+		b.add_theme_stylebox_override("normal", _menu_box(Color.WHITE, 14, MENU_LINE, 2, Color(0, 0, 0, 0), 0))
+		b.add_theme_stylebox_override("hover", _menu_box(Color(1.0, 0.97, 0.92), 14, MENU_LINE, 2, Color(0, 0, 0, 0), 0))
+		var on := _menu_box(MENU_RED.lerp(Color.WHITE, 0.88), 14, MENU_RED, 4, Color(0, 0, 0, 0), 0)
+		b.add_theme_stylebox_override("pressed", on)
+		b.add_theme_stylebox_override("hover_pressed", on)
+		b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+		for c in ["font_pressed_color", "font_hover_pressed_color"]:
+			b.add_theme_color_override(c, MENU_INK)
+		b.pressed.connect(cb.bind(k))
+		row.add_child(b)
+
+
+## Name, what it does, and an on/off switch on the right.
+func _switch_row(parent: Control, key: String, title: String, note: String) -> void:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 10)
+	parent.add_child(h)
+	_setting_text(h, title, note)
+	var sw := Button.new()
+	sw.toggle_mode = true
+	sw.focus_mode = Control.FOCUS_NONE
+	sw.custom_minimum_size = Vector2(88, 52)
+	sw.size_flags_vertical = Control.SIZE_SHRINK_END
+	sw.tooltip_text = title
+	sw.add_theme_stylebox_override("normal", _menu_box(Color(0.88, 0.83, 0.75), 999, Color.WHITE, 0, Color(0, 0, 0, 0), 0))
+	sw.add_theme_stylebox_override("hover", _menu_box(Color(0.85, 0.8, 0.72), 999, Color.WHITE, 0, Color(0, 0, 0, 0), 0))
+	var green := _menu_box(Color(0.18, 0.64, 0.29), 999, Color.WHITE, 0, Color(0, 0, 0, 0), 0)
+	sw.add_theme_stylebox_override("pressed", green)
+	sw.add_theme_stylebox_override("hover_pressed", green)
+	sw.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	var knob := Panel.new()
+	knob.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	knob.add_theme_stylebox_override("panel", _menu_box(Color.WHITE, 999, Color.WHITE, 0, Color(0, 0, 0, 0.2), 2))
+	sw.add_child(knob)
+	var place := func(on: bool):
+		knob.position = Vector2(42 if on else 6, 6)
+		knob.size = Vector2(40, 40)
+	sw.toggled.connect(func(on: bool):
+		place.call(on)
+		game.settings.set_value(key, on))
+	sw.button_pressed = bool(game.settings.get_value(key))
+	place.call(sw.button_pressed)
+	h.add_child(sw)
+	settings_switches[key] = sw
 
 
 func _section_head(parent: Control, icon: String, text: String) -> void:
@@ -946,15 +1071,16 @@ func _volume_slider(parent: Control, icon: String, key: String) -> void:
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 14)
 	parent.add_child(h)
-	var ic := _icon_rect(h, icon, 48)
-	ic.custom_minimum_size = Vector2(56, 56)
+	if icon != "":
+		var ic := _icon_rect(h, icon, 48)
+		ic.custom_minimum_size = Vector2(56, 56)
 	var sl := HSlider.new()
 	sl.min_value = 0.0
 	sl.max_value = 1.0
 	sl.step = 0.05
 	sl.value = float(game.settings.get_value(key))
 	sl.focus_mode = Control.FOCUS_NONE
-	sl.custom_minimum_size = Vector2(0, 64)
+	sl.custom_minimum_size = Vector2(0, 56)
 	sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	sl.add_theme_icon_override("grabber", Icons.tex("knob", 44))

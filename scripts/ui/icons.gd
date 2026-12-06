@@ -17,7 +17,7 @@ const ACTIONS := ["home", "let_go", "build", "crash"]
 const MENU := ["badge", "play", "new", "station", "help", "sound", "muted", "quit", "close",
 	"sun", "sunset", "moon", "day_night", "mission", "endless", "diff_1", "diff_2", "diff_3",
 	"saves", "trophy", "trash", "dice", "gear", "note", "window", "fullscreen",
-	"quality_1", "quality_2", "quality_3", "size_1", "size_2", "size_3", "picture", "knob", "slot_1", "slot_2", "slot_3"]
+	"quality_1", "quality_2", "quality_3", "size_1", "size_2", "size_3", "picture", "knob", "hand", "slot_1", "slot_2", "slot_3"]
 const MENU_ORANGE := Color(1.0, 0.54, 0.12)
 ## Save slot colours (badges, card borders): red, blue, green.
 const SLOT_COLORS := [Color(0.85, 0.15, 0.1), Color(0.18, 0.49, 0.88), Color(0.2, 0.65, 0.3)]
@@ -482,6 +482,16 @@ static func _shapes(name: String) -> Array:
 			return [
 				["circle", _v(0.5, 0.5), 0.46, white],
 				["circle", _v(0.5, 0.5), 0.34, Color(0.85, 0.15, 0.1)],
+			]
+		"hand":
+			var ink := Color(0.17, 0.11, 0.08)
+			return [
+				["box", _v(0.52, 0.66), _v(0.24, 0.22), 0.1, Color(1.0, 0.88, 0.76)],
+				["box", _v(0.4, 0.34), _v(0.07, 0.24), 0.07, Color(1.0, 0.88, 0.76)],
+				["box", _v(0.55, 0.46), _v(0.06, 0.12), 0.06, Color(1.0, 0.88, 0.76)],
+				["box", _v(0.68, 0.48), _v(0.06, 0.1), 0.06, Color(1.0, 0.88, 0.76)],
+				["seg", _v(0.4, 0.14), _v(0.4, 0.56), 0.02, Color(0.85, 0.7, 0.55)],
+				["circle", _v(0.4, 0.13), 0.05, Color(0.98, 0.95, 0.9)],
 			]
 		"trophy":
 			var gold := Color(1.0, 0.78, 0.15)

@@ -2570,6 +2570,21 @@ func _save_tests() -> void:
 	game.use_slot(2)
 	st.setup(game)
 	check("settings are the same in every slot and come back", int(st.get_value("quality")) == 2 and int(st.get_value("ui_size")) == 2)
+	var sw: Dictionary = game.hud.settings_switches
+	check("Helpers: a switch per helper, big enough to tap", sw.size() >= 3 and (sw["labels"] as Button).custom_minimum_size.y >= 48)
+	(sw["labels"] as Button).button_pressed = false
+	game.start_mission(0, 3)
+	check("names on the map can be switched off", not bool(st.get_value("labels")) and (game.camera.cull_mask & D.LABEL_LAYER) == 0)
+	st.set_value("labels", true)
+	check("and on again", (game.camera.cull_mask & D.LABEL_LAYER) != 0)
+	game.grid.ignite(game.grid.building_tiles[0][0], D.Fire.NORMAL, 0.9)
+	game.camera.global_position += Vector3(500, 0, 500)
+	game.hud.fire_indicators._process(0.1)
+	var arrows_on: int = game.hud.fire_indicators.sites.size()
+	st.set_value("arrows", false)
+	game.hud.fire_indicators._process(0.1)
+	check("arrows to fires can be switched off", arrows_on > 0 and game.hud.fire_indicators.sites.is_empty(), "on: %d" % arrows_on)
+	game.set_menu_state()
 	game.use_slot(1)
 	for k in st.DEFAULTS:
 		sv.set_global("settings", k, st.DEFAULTS[k])

@@ -4,6 +4,9 @@ extends RefCounted
 ##   fullscreen                   bool (PC; ignored in test runs)
 ##   quality                      0 low, 1 medium, 2 high (anti-aliasing, shadows, glow)
 ##   ui_size                      0 small, 1 normal, 2 big (scales every 2D control)
+##   arrows                       arrows at the screen edge to fires out of view
+##   labels                       names over buildings, vehicles and people
+##   read_aloud                   radio messages spoken by the system voice
 ## apply() pushes them all to the engine; each setter saves and applies its own.
 
 const MUSIC_BUS := "Music"  # the menu tune comes later; its slider is already there
@@ -13,7 +16,8 @@ const QUALITY := [
 	{"name": "High", "msaa": Viewport.MSAA_4X, "scale": 1.0, "shadows": true, "glow": true, "atlas": 8192},
 ]
 const UI_SIZES := [{"name": "Small", "f": 0.85}, {"name": "Normal", "f": 1.0}, {"name": "Big", "f": 1.1}]
-const DEFAULTS := {"vol_all": 1.0, "vol_fx": 1.0, "vol_music": 0.8, "fullscreen": false, "quality": 1, "ui_size": 1}
+const DEFAULTS := {"vol_all": 1.0, "vol_fx": 1.0, "vol_music": 0.8, "fullscreen": false, "quality": 1, "ui_size": 1,
+	"arrows": true, "labels": true, "read_aloud": false}
 
 var game: Node
 var values := DEFAULTS.duplicate()
@@ -58,6 +62,10 @@ func apply() -> void:
 		game.daylight.sun.shadow_enabled = q.shadows
 		game.daylight.moon.shadow_enabled = q.shadows
 		game.daylight.env.glow_enabled = q.glow
+	if game.has_method("apply_label_layer"):
+		game.apply_label_layer()
+	if not bool(values.read_aloud) and DisplayServer.tts_is_speaking():
+		DisplayServer.tts_stop()
 	var win := game.get_window()
 	if win:
 		win.content_scale_factor = float(UI_SIZES[int(values.ui_size)].f)
@@ -74,3 +82,17 @@ static func _volume(bus: String, v: float) -> void:
 	if i < 0:
 		return
 	AudioServer.set_bus_volume_db(i, linear_to_db(maxf(v, 0.0001)))  # 0 is -80 dB: silent
+
+
+## Speak a radio message (Read out loud). The "Dispatch:" prefix is left out.
+func speak(text: String) -> void:
+	if not bool(values.read_aloud) or game.manual_step or DisplayServer.get_name() == "headless":
+		return
+	var voices := DisplayServer.tts_get_voices_for_language("en")
+	if voices.is_empty():
+		return
+	var t := text
+	var colon := t.find(": ")
+	if colon >= 0 and colon < 16:
+		t = t.substr(colon + 2)
+	DisplayServer.tts_speak(t, voices[0], int(float(values.vol_all) * 100.0))

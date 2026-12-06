@@ -461,7 +461,7 @@ func start_mission(diff: int, seed_value := -1, demo_run := false) -> void:
 	_roll_in_vehicles()
 	state = State.PLAYING
 	hud.clear_callouts()
-	camera.cull_mask = 0xFFFFF & ~D.LABEL_LAYER if demo else 0xFFFFF
+	apply_label_layer()
 	audio.refresh_mute()
 	if demo:
 		cam_zoom = DEMO_ZOOM
@@ -940,12 +940,21 @@ func drop_tiles() -> Dictionary:
 	return out
 
 
+## Names over buildings, vehicles and people: never behind the menu, else as in Settings.
+func apply_label_layer() -> void:
+	if camera == null:
+		return
+	var show := not demo and bool(settings.get_value("labels"))
+	camera.cull_mask = 0xFFFFF if show else 0xFFFFF & ~D.LABEL_LAYER
+
+
 func callout(text: String) -> void:
 	var stamp := "%02d:%02d" % [int(mission_time) / 60, int(mission_time) % 60]
 	if hud:
 		hud.add_callout("[%s] %s" % [stamp, text])
 	if audio and in_mission():
 		audio.radio()
+		settings.speak(text)
 	if manual_step and verbose_callouts:
 		print("  callout [%s] %s" % [stamp, text])
 
