@@ -17,6 +17,11 @@ var running := false
 var done := false
 var leaving := false       # at the end (or cut off): going inside
 var crossing: Array = []   # road tiles of the zebra being crossed now
+var curious := false       # stops to watch a fire on the way
+var films := false         # ... holding up a phone
+var watching := Vector2i(-1, -1)  # fire tile being watched (onlooker), or (-1, -1)
+var phone: MeshInstance3D = null
+var _watch_left := 0.0
 var model: Node3D
 var _fade := 0.0
 var _waited := 0.0
@@ -48,6 +53,14 @@ func advance(dt: float) -> void:
 		return
 	if k >= ids.size():
 		leaving = true
+		return
+	if watching.x >= 0:
+		_watch_left -= dt
+		var f: Vector3 = mgr.game.cell_to_world(watching)
+		f.y = position.y
+		if f.distance_to(position) > 0.05:
+			look_at(f, Vector3.UP)
+		UnitKit.play(model, "idle")
 		return
 	var nxt: int = ids[k]
 	if crossing.is_empty() and k > 0:
@@ -82,13 +95,51 @@ func on_sim_tick() -> void:
 		return  # finish crossing first
 	var here := cell()
 	if not running and mgr.fire_near(here, D.PED_FIRE_FLEE):
+		_stop_watching()
 		running = true
 		_reroute(here)
 		return
+	if watching.x >= 0:
+		if _watch_left <= 0.0 or mgr.fire_dist(here, D.ONLOOK_MAX + 3) < 0:
+			_stop_watching()  # it went out (or seen enough): walk on
+		return
+	if curious and not running:
+		var d: int = mgr.fire_dist(here, D.ONLOOK_MAX)
+		if d >= D.ONLOOK_MIN:
+			watching = mgr.nearest_fire(here, D.ONLOOK_MAX)
+			_watch_left = D.ONLOOK_TIME
+			curious = false  # once per walk
+			if films:
+				_show_phone(true)
+			return
 	for j in range(k, ids.size()):
 		if mgr.disabled.has(ids[j]):
 			_reroute(Vector2i(-1, -1) if not running else here)
 			return
+
+
+func _stop_watching() -> void:
+	watching = Vector2i(-1, -1)
+	_show_phone(false)
+
+
+## A phone held up at face height, screen lit (films the fire).
+func _show_phone(on: bool) -> void:
+	if on and phone == null:
+		phone = MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.05, 0.09, 0.012)
+		phone.mesh = bm
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color(0.7, 0.85, 1.0)
+		m.emission_enabled = true
+		m.emission = Color(0.7, 0.85, 1.0)
+		m.emission_energy_multiplier = 2.5
+		phone.material_override = m
+		phone.position = Vector3(0.08, 0.62 * model.scale.y, -0.16)
+		add_child(phone)
+	if phone:
+		phone.visible = on
 
 
 func _reroute(away: Vector2i) -> void:

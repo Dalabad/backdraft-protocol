@@ -36,7 +36,8 @@ Set `GODOT` to your Godot executable if it is not at the default path in `run_te
 | `scripts/core/` | Fire grid simulation, main game loop, game data |
 | `scripts/units/` | Fire engines, troop carriers, crews, ambulances, victims |
 | `scripts/world/` | Fire station, buildings, vegetation, water points, daylight, outskirts |
-| `scripts/fx/`, `shaders/` | Fire, smoke and steam, fire sound, spray, hoses, beacons, headlights, materials |
+| `scripts/audio/` | Synthesised sounds (`synth.gd`) and the sound manager (`audio.gd`, M mutes) |
+| `scripts/fx/`, `shaders/` | Fire, smoke and steam, fire sound, spray, hoses, beacons, headlights, ambience (clouds, birds, chimneys), materials |
 | `assets/` | Building, unit and vegetation kits (`.glb`) |
 | `tools/blender/` | Blender scripts that generate the `.glb` kits |
 | `tools/fx_lab.gd` | Screenshots of every fire effect, day and night, for tuning |

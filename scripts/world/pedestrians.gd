@@ -180,6 +180,25 @@ func fire_near(c: Vector2i, r: int) -> bool:
 	return false
 
 
+## Chebyshev distance from c to the nearest burning tile within r, or -1.
+func fire_dist(c: Vector2i, r: int) -> int:
+	var f := nearest_fire(c, r)
+	return -1 if f.x < 0 else maxi(absi(f.x - c.x), absi(f.y - c.y))
+
+
+## The nearest burning tile within r of c (Chebyshev), or (-1, -1).
+func nearest_fire(c: Vector2i, r: int) -> Vector2i:
+	for d in r + 1:
+		for y in range(c.y - d, c.y + d + 1):
+			for x in range(c.x - d, c.x + d + 1):
+				if maxi(absi(x - c.x), absi(y - c.y)) != d:
+					continue
+				var n := Vector2i(x, y)
+				if grid.in_bounds(n) and grid.intensity[grid.idx(n)] > 0.0:
+					return n
+	return Vector2i(-1, -1)
+
+
 ## A route from point `from` to a home, preferring ones far from `away` (when given).
 func route_from(from: int, away := Vector2i(-1, -1)) -> PackedInt64Array:
 	var best := PackedInt64Array()
@@ -226,9 +245,12 @@ func _spawn(mid_walk: bool) -> void:
 	_add_walker(ids)
 
 
-func _add_walker(ids: PackedInt64Array) -> void:
+func _add_walker(ids: PackedInt64Array) -> Node3D:
 	var w := PedestrianScript.new()
 	add_child(w)
 	var shirt: Color = SHIRTS[rng.randi() % SHIRTS.size()]
 	w.setup(self, ids, game.make_mat(shirt), rng.randf_range(0.85, 1.15), rng.randi(), rng.randf_range(0.92, 1.08))
+	w.curious = rng.randf() < D.ONLOOK_SHARE
+	w.films = rng.randf() < D.ONLOOK_PHONE
 	walkers.append(w)
+	return w

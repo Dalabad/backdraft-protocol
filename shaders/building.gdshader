@@ -34,6 +34,23 @@ instance uniform float power = 1.0;  // 0 = power cut by a nearby electrical fir
 varying vec3 world_pos;
 varying flat int part;
 
+// Cloud shadows drifting over the city by day (ambient_fx.gd moves them).
+global uniform vec2 cloud_offset;
+global uniform float cloud_amount;
+float cloud_hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float cloud_noise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(cloud_hash(i), cloud_hash(i + vec2(1.0, 0.0)), f.x),
+		mix(cloud_hash(i + vec2(0.0, 1.0)), cloud_hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+float cloud_shade(vec2 p) {
+	vec2 q = (p + cloud_offset) / 13.0;
+	float n = cloud_noise(q) * 0.65 + cloud_noise(q * 2.3 + 5.1) * 0.35;
+	return 1.0 - cloud_amount * smoothstep(0.42, 0.72, n);
+}
+
 void vertex() {
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	part = int(UV2.x + 0.5);
@@ -66,6 +83,12 @@ void fragment() {
 		float flick = 0.65 + 0.35 * sin(TIME * 9.0 + hash(cell) * 30.0);
 		col = mix(glass_dark, glass_lit * 0.8, lit);
 		emit = glass_lit * lit * mix(0.5, 2.2, night);
+		// A few lit windows at night: a TV flickering blue-white.
+		float tvh = hash(cell * 1.7 + vec2(level * 3.0, 9.0));
+		float tv = step(0.9, tvh) * lit * night;
+		float tvf = 0.45 + 0.55 * abs(sin(TIME * 7.0 + tvh * 40.0) * sin(TIME * 2.3 + tvh * 17.0));
+		emit = mix(emit, vec3(0.55, 0.7, 1.0) * 1.6 * tvf, tv);
+		col = mix(col, vec3(0.5, 0.62, 0.9), tv);
 		col = mix(col, fire_glow, heat);
 		emit = mix(emit, fire_glow * 3.0 * flick, heat);
 		rough = 0.15;
@@ -112,7 +135,7 @@ void fragment() {
 		metal = max(metal, 0.35 * pool);
 		emit += fire_glow * pool * heat * 0.5 * flick;
 	}
-	ALBEDO = col;
+	ALBEDO = (col) * cloud_shade(world_pos.xz);
 	ROUGHNESS = rough;
 	METALLIC = metal;
 	EMISSION = emit;

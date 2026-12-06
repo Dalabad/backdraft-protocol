@@ -26,6 +26,9 @@ const AttackCrewScript = preload("res://scripts/units/attack_crew.gd")
 const FireFxScript = preload("res://scripts/fx/fire_fx.gd")
 const FireSoundScript = preload("res://scripts/fx/fire_sound.gd")
 const AudioScript = preload("res://scripts/audio/audio.gd")
+const SignalsScript = preload("res://scripts/world/signals.gd")
+const HelicopterScript = preload("res://scripts/world/helicopter.gd")
+const AmbientFxScript = preload("res://scripts/fx/ambient_fx.gd")
 const NoiseTex = preload("res://scripts/fx/noise_tex.gd")
 const WreckScript = preload("res://scripts/world/wreck.gd")
 
@@ -139,6 +142,10 @@ var building_mat: ShaderMaterial
 var vegetation: Node3D
 var pedestrians: Node3D  # people out walking (pedestrians.gd)
 var traffic: Node3D      # ambient cars (traffic.gd)
+var traffic_lights: Node3D  # signals.gd: lights at the central crossroads
+var helicopter: Node3D = null  # helicopter.gd: the EMS helicopter while one is about
+var heli_left := 0.0           # game seconds until the next one comes
+var hospital_center := Vector3.ZERO
 var doors := {}  # building id -> [tile, face]
 var hover_mesh: MeshInstance3D
 var range_mesh: MeshInstance3D
@@ -350,6 +357,8 @@ func start_mission(diff: int, seed_value := -1) -> void:
 	grid.max_burning = int(cfg.max_tiles)  # raised by built bays in refresh_fire_cap()
 	money = bank
 	mission_time = 0.0
+	helicopter = null
+	heli_left = randf_range(D.HELI_GAP_MIN * 0.25, D.HELI_GAP_MIN)
 	sim_accum = 0.0
 	victims_saved = 0
 	victims_lost = 0
@@ -1941,6 +1950,8 @@ func step(dt: float) -> void:
 		pedestrians.advance(dt)
 	if traffic:
 		traffic.advance(dt)
+	if traffic_lights:
+		traffic_lights.advance(dt)
 	audio.update(dt)
 
 
@@ -1973,6 +1984,7 @@ func _process(delta: float) -> void:
 
 func _tick_mission(delta: float) -> void:
 	mission_time += delta
+	_tick_helicopter(delta)
 	_tick_power(delta)
 	daylight.update(light_time())
 	money += D.MONEY_TRICKLE * delta
@@ -2226,10 +2238,17 @@ func _build_world() -> void:
 	traffic = TrafficScript.new()
 	world.add_child(traffic)
 	traffic.setup(self)
+	traffic_lights = SignalsScript.new()
+	world.add_child(traffic_lights)
+	traffic_lights.setup(self)
 	if not manual_step:  # scenery only: tests skip it
 		var outskirts := OutskirtsScript.new()
 		world.add_child(outskirts)
 		outskirts.setup(self)
+		if fx_enabled:
+			var ambient := AmbientFxScript.new()
+			world.add_child(ambient)
+			ambient.setup(self)
 	hover_mesh = MeshInstance3D.new()
 	var hb := BoxMesh.new()
 	hb.size = Vector3(TILE, 0.15, TILE)
@@ -2255,6 +2274,41 @@ func _build_station() -> void:
 	station.setup(self, bays_built())
 
 
+## Middle of the H on the hospital's roof pad.
+func helipad() -> Vector3:
+	return hospital_center + Vector3(-0.4, 3.52, 0)
+
+
+## Send the EMS helicopter in now (none if one is about already). Purely ambient.
+func spawn_helicopter() -> Node3D:
+	if helicopter != null or grid == null or grid.hospital_tiles.is_empty():
+		return null
+	var mid: Vector3 = cell_to_world(Vector2i(grid.w / 2, grid.h / 2))
+	var r := grid.w * TILE * 0.75
+	var a := randf() * TAU
+	var b := a + PI + randf_range(-1.0, 1.0)
+	var from := mid + Vector3(cos(a), 0, sin(a)) * r + Vector3(0, D.HELI_ALTITUDE, 0)
+	var to := mid + Vector3(cos(b), 0, sin(b)) * r + Vector3(0, D.HELI_ALTITUDE, 0)
+	helicopter = HelicopterScript.new()
+	world.add_child(helicopter)
+	helicopter.setup(self, helipad(), from, to)
+	return helicopter
+
+
+func _tick_helicopter(dt: float) -> void:
+	if helicopter != null:
+		if manual_step:
+			helicopter.advance(dt)
+		if helicopter.done():
+			helicopter.queue_free()
+			helicopter = null
+			heli_left = randf_range(D.HELI_GAP_MIN, D.HELI_GAP_MAX)
+		return
+	heli_left -= dt
+	if heli_left <= 0.0:
+		spawn_helicopter()
+
+
 ## The hospital model on its lot (ambulance bays open east), with a sign and
 ## lights in the bays at night.
 func _build_hospital() -> void:
@@ -2267,6 +2321,7 @@ func _build_hospital() -> void:
 	var hs := UnitKit.make("hospital", make_mat(Color(0.93, 0.93, 0.92)))
 	hs.position = center
 	world.add_child(hs)
+	hospital_center = center
 	for bay in grid.hospital_bays:
 		var inside := OmniLight3D.new()
 		inside.light_color = Color(0.85, 0.92, 1.0)

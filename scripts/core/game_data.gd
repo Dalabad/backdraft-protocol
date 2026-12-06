@@ -158,6 +158,19 @@ const PEDESTRIAN_CURVE := [0.08, 0.04, 0.02, 0.02, 0.03, 0.08, 0.25, 0.6, 0.8, 0
 const TILE_M := 2.0  # tile size in metres (main.TILE)
 ## Ambient cars (traffic.gd): at most MAX_CARS at the busiest hour (D.TRAFFIC_CURVE).
 const MAX_CARS := 22
+## EMS helicopter (ambient): one every HELI_GAP_MIN..MAX game seconds, waits on the
+## hospital pad HELI_WAIT_MIN..MAX s; cruise height (m), speed and climb rate (m/s).
+const HELI_GAP_MIN := 120.0
+const HELI_GAP_MAX := 300.0
+const HELI_WAIT_MIN := 20.0
+const HELI_WAIT_MAX := 30.0
+const HELI_ALTITUDE := 14.0
+const HELI_SPEED := 9.0
+const HELI_CLIMB := 2.2
+## Traffic lights at this many central crossroads; one cycle (s) and the all-red gap per half.
+const SIGNAL_JUNCTIONS := 6
+const SIGNAL_CYCLE := 14.0
+const SIGNAL_ALL_RED := 1.0
 const CAR_SPEED := 2.0          # tiles per second
 const CAR_SPAWN_GAP := 0.7      # seconds between new cars while below the target
 const CAR_GIVE_UP := 12.0       # stuck this long: the car parks up (or tries another way)
@@ -182,6 +195,14 @@ const PED_RUN_SPEED := 1.6
 ## They avoid tiles this close to fire (Chebyshev tiles) and hurry away from it.
 const PED_FIRE_AVOID := 1
 const PED_FIRE_FLEE := 3
+## Onlookers: a share of walkers whose walk passes a fire stop ONLOOK_MIN..ONLOOK_MAX
+## tiles from it (outside the flee radius), face it, some filming on a phone, for up
+## to ONLOOK_TIME s or until it goes out (or comes closer: then they run).
+const ONLOOK_SHARE := 0.6
+const ONLOOK_PHONE := 0.45
+const ONLOOK_MIN := 4
+const ONLOOK_MAX := 5
+const ONLOOK_TIME := 45.0
 
 ## Every CAP_BAYS_PER_SITE bays past the first two allow one more incident at once
 ## (fire sites + crashes), and each such bay CAP_TILES_PER_BAY more burning tiles.

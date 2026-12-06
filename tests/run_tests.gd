@@ -1336,6 +1336,98 @@ func _vehicle_motion_tests() -> void:
 	check("station door signal: green only when the door is fully up", green and not wrong and not st.signal_green(0))
 
 
+## Onlookers, traffic lights, crash tape and the EMS helicopter.
+func _atmosphere_tests() -> void:
+	var g: FireGrid = game.grid
+	var ped = game.pedestrians
+	# Onlooker: a walker on the sidewalk 4-5 tiles from a fire stops there and watches.
+	var spot := -1
+	var fire := Vector2i(-1, -1)
+	for nid in ped.node_cell:
+		var c: Vector2i = ped.node_cell[nid]
+		for b in g.building_names.size():
+			var t: Vector2i = g.building_tiles[b][0]
+			var dd := maxi(absi(t.x - c.x), absi(t.y - c.y))
+			if dd == D.ONLOOK_MIN + 1 and not ped.disabled.has(nid):
+				spot = nid
+				fire = t
+				break
+		if spot >= 0:
+			break
+	var ids: PackedInt64Array = ped.route_from(spot)
+	var w: Node3D = ped._add_walker(ids)
+	w.curious = true
+	w.films = true
+	g.intensity[g.idx(fire)] = 0.6
+	ped.on_sim_tick()
+	var watched: bool = w.watching.x >= 0
+	var d_fire: int = maxi(absi(w.cell().x - fire.x), absi(w.cell().y - fire.y))
+	var at: Vector3 = w.position
+	for i in 20:
+		w.advance(DT)
+	check("onlooker stops outside the flee radius to watch the fire", watched and d_fire > D.PED_FIRE_FLEE
+		and w.position.distance_to(at) < 0.01 and w.phone != null and w.phone.visible, "dist %d" % d_fire)
+	g.intensity[g.idx(fire)] = 0.0
+	ped.on_sim_tick()
+	check("and walks on once it is out", w.watching.x < 0 and not w.phone.visible)
+	ped.walkers.erase(w)
+	w.free()
+	# Traffic lights: a car waits at red; an engine with beacons on goes through.
+	var tl = game.traffic_lights
+	check("traffic lights at %d crossroads" % D.SIGNAL_JUNCTIONS, tl.junctions.size() >= 4, "%d" % tl.junctions.size())
+	var j: Dictionary = tl.junctions[0]
+	var into := Vector2i(-1, -1)
+	var from := Vector2i(-1, -1)
+	for t in j.tiles:
+		var lx: int = g.lane_x[t.y]
+		var a: Vector2i = t - Vector2i(lx, 0)
+		if not tl.at.has(a) and g.is_street(a):
+			into = t
+			from = a
+			break
+	j.t = D.SIGNAL_CYCLE * 0.5 + 1.0  # north-south green: east-west red
+	var tr = game.traffic
+	var car: Node3D = tr._new_car(from)
+	car._face(game.cell_to_world(into))
+	car.start_trip([into] as Array[Vector2i], "exit")
+	for i in 10:
+		car.advance(DT)
+	check("a car waits at a red light", car.cell == from and car.position.distance_to(game.cell_to_world(from)) < 0.05)
+	j.t = 0.5  # east-west green
+	var went := false
+	for i in 20:
+		car.advance(DT)
+		went = went or car.cell == into
+	check("and goes on green", went)
+	tr.cars.erase(car)
+	car.free()
+	j.t = D.SIGNAL_CYCLE * 0.5 + 1.0
+	var eng: Node3D = game.spawn_vehicle("engine")
+	eng.cell = from
+	eng.light_bar.active = false
+	check("an engine with beacons off stops at red", eng.stops_at_red(into))
+	eng.light_bar.active = true
+	check("an engine with beacons on goes through", not eng.stops_at_red(into))
+	game.units.erase(eng)
+	eng.free()
+	# Crash: cones and tape until the tow truck hooks up.
+	game._accident(0, false)
+	var wr: Node3D = game.accidents[game.accidents.size() - 1]
+	check("crash scene taped off", wr.tape != null and wr.tape.get_child_count() >= 8)
+	var tow: Node3D = tr._new_car(from, "tow_truck")
+	wr.hook(0, tow)
+	check("tape comes down when the tow truck hooks up", wr.tape == null)
+	tr.cars.erase(tow)
+	tow.free()
+	# EMS helicopter: lands on the hospital pad, waits, flies off and is gone.
+	var h: Node3D = game.spawn_helicopter()
+	check("helicopter comes in", h != null)
+	var landed := run_until(func(): return h.landed(), 60.0)
+	check("helicopter lands on the hospital pad", landed and h.position.distance_to(game.helipad()) < 0.1,
+		"%s vs %s" % [h.position, game.helipad()])
+	check("helicopter takes off and is gone", run_until(func(): return game.helicopter == null, 120.0))
+
+
 func _city_tests() -> void:
 	var M = game.get_script()
 	check("clock: Day light is 13:00", is_equal_approx(M.hour_at_light(0.0), 13.0))
@@ -1347,6 +1439,7 @@ func _city_tests() -> void:
 	var g: FireGrid = game.grid
 	check("clock text reads 13:00 at the start of a day shift", game.clock_text() == "13:00", game.clock_text())
 	_vehicle_motion_tests()
+	_atmosphere_tests()
 	# Sidewalks run along the roads on the block side only.
 	var sides := g.walk_sides(Vector2i(2, 2))
 	check("block corner tile has sidewalks on both road sides", sides.size() == 2, str(sides))

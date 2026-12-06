@@ -2,7 +2,8 @@ extends SceneTree
 ## FX lab: renders the fire effects for tuning. Lights a normal, an oil and an
 ## electrical building at three heats, a yard fire and a burning crash, then saves
 ## screenshots to the folder given after "--": fx_day (overview), fx_close_0..5
-## (normal, oil, electrical, crash, yard, house), fx_night and fx_night_close.
+## (normal, oil, electrical, crash, yard, house), fx_night, fx_night_close and
+## fx_street_night (a crossroads with traffic lights, the station flag, life at night).
 ##   Godot --path . -s res://tools/fx_lab.gd -- <out dir>
 const D = preload("res://scripts/core/game_data.gd")
 
@@ -108,5 +109,11 @@ func _process(_d: float) -> bool:
 		game.focus_camera(spots[1])
 	if n == 406:
 		root.get_texture().get_image().save_png(out + "/fx_night_close.png")
+		game.camera.size = 14.0
+		var j = game.traffic_lights.junctions[0] if not game.traffic_lights.junctions.is_empty() else null
+		game.focus_camera(j.centre if j else game.station.bay_center(0))
+		game.manual_step = false
+	if n == 470:
+		root.get_texture().get_image().save_png(out + "/fx_street_night.png")
 		quit()
 	return false

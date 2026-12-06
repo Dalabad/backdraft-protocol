@@ -448,6 +448,8 @@ func _move_along(delta: float) -> bool:
 	var next: Vector2i = path[0]
 	if not _door_ready(next):
 		return false
+	if stops_at_red(next):
+		return false
 	if not game.traffic_gate(self, next, delta):
 		return false
 	var target: Vector3 = game.cell_to_world(next)
@@ -462,6 +464,16 @@ func _move_along(delta: float) -> bool:
 		_entered_cell()
 		return path.is_empty()
 	return false
+
+
+## A vehicle about to drive into a junction on red: it waits, unless its beacons are on.
+func stops_at_red(next: Vector2i) -> bool:
+	if not drives() or next == stepping_to or game.traffic_lights == null:
+		return false
+	var lb = get("light_bar")
+	if lb != null and lb.active:
+		return false
+	return game.traffic_lights.red_for(cell, next)
 
 
 ## Going through a station door (in or out): it has to be rolled up first.

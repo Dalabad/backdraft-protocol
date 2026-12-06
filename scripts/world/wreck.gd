@@ -23,6 +23,7 @@ var victims: Array = []
 var spills: Array[Vector2i] = []
 var leak_left := -1.0         # seconds until the leaking wreck lights itself (-1: no)
 var label: Label3D
+var tape: Node3D = null       # cones and police tape round the scene, until a tow truck hooks up
 var _spills_shown := -1       # spills drawn (the ground shader's oil pool) at the last check
 var _charred := false
 var _tows_sent := false
@@ -90,6 +91,65 @@ func setup(g: Node, at: Array[Vector2i], trapped: int, leaking: bool) -> void:
 	add_child(label)
 	label.global_position = centre() + Vector3(0, 2.6, 0)
 	_update_label()
+	_put_up_tape()
+
+
+## Traffic cones on the corners round the wreck tiles, police tape strung between them.
+func _put_up_tape() -> void:
+	tape = Node3D.new()
+	tape.top_level = true
+	add_child(tape)
+	var lo := Vector3(INF, 0, INF)
+	var hi := Vector3(-INF, 0, -INF)
+	for t in tiles:
+		var p: Vector3 = game.cell_to_world(t)
+		lo = Vector3(minf(lo.x, p.x), 0, minf(lo.z, p.z))
+		hi = Vector3(maxf(hi.x, p.x), 0, maxf(hi.z, p.z))
+	var m: float = game.TILE * 0.5 + 0.15
+	var corners := [Vector3(lo.x - m, 0, lo.z - m), Vector3(hi.x + m, 0, lo.z - m),
+		Vector3(hi.x + m, 0, hi.z + m), Vector3(lo.x - m, 0, hi.z + m)]
+	var orange: Material = game.make_mat(Color(1.0, 0.42, 0.05))
+	var white: Material = game.make_mat(Color(0.95, 0.95, 0.95))
+	var yellow := StandardMaterial3D.new()
+	yellow.albedo_color = Color(1.0, 0.85, 0.1)
+	yellow.emission_enabled = true
+	yellow.emission = Color(1.0, 0.85, 0.1)
+	yellow.emission_energy_multiplier = 0.3
+	for k in 4:
+		var c: Vector3 = corners[k]
+		var cone := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.02
+		cm.bottom_radius = 0.12
+		cm.height = 0.42
+		cone.mesh = cm
+		cone.material_override = orange
+		cone.position = c + Vector3(0, 0.21, 0)
+		tape.add_child(cone)
+		var band := MeshInstance3D.new()
+		var bnd := CylinderMesh.new()
+		bnd.top_radius = 0.06
+		bnd.bottom_radius = 0.08
+		bnd.height = 0.07
+		band.mesh = bnd
+		band.material_override = white
+		band.position = c + Vector3(0, 0.24, 0)
+		tape.add_child(band)
+		var n: Vector3 = corners[(k + 1) % 4]
+		var strip := MeshInstance3D.new()
+		var sm := BoxMesh.new()
+		sm.size = Vector3(0.015, 0.06, c.distance_to(n))
+		strip.mesh = sm
+		strip.material_override = yellow
+		strip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		tape.add_child(strip)
+		strip.look_at_from_position((c + n) * 0.5 + Vector3(0, 0.4, 0), n + Vector3(0, 0.4, 0), Vector3.UP)
+
+
+func _take_down_tape() -> void:
+	if tape != null and is_instance_valid(tape):
+		tape.queue_free()
+	tape = null
 
 
 ## Middle of the wreck (world).
@@ -187,6 +247,7 @@ func hook(k: int, tow: Node3D) -> void:
 	var m: Node3D = models[k]
 	if m == null:
 		return
+	_take_down_tape()
 	m.top_level = false
 	m.get_parent().remove_child(m)
 	tow.add_child(m)
