@@ -2525,7 +2525,7 @@ func _save_tests() -> void:
 	var slot1_before := FileAccess.get_file_as_string(sv.slot_path(1))
 	game.hud._open_setup()
 	var db: Dictionary = game.hud.district_buttons
-	check("New card: a picture button per district", db.size() == 3 and (db["elm"] as Button).icon != null
+	check("New card: a picture button per district", db.size() == 3 and (db["elm"] as Button).find_children("*", "TextureRect", true, false).size() > 0
 		and (db["elm"] as Button).custom_minimum_size.y >= 48)
 	check("New card picks the free slot", game.hud.new_slot == 3)
 	(db["maple"] as Button).pressed.emit()
@@ -2543,7 +2543,7 @@ func _save_tests() -> void:
 	game.set_menu_state()
 	game.hud._open_setup(1)
 	game.hud._press_start()
-	check("Start on a used slot asks first", game.hud.setup_start.text.strip_edges() == "Replace?"
+	check("Start on a used slot asks first", game.hud.setup_start_title.text == "Replace?"
 		and not game.in_mission() and FileAccess.get_file_as_string(sv.slot_path(1)) == slot1_before)
 	game.hud._close_cards()
 	game.use_slot(2)

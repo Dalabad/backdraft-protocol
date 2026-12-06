@@ -500,131 +500,271 @@ func _choice_row(parent: Control, items: Array, selected: int, cb: Callable) -> 
 		row.add_child(b)
 
 
-## Where to play: a map picture per district; the random city has a dice for new streets.
-func _district_row(parent: Control) -> void:
-	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 10)
-	parent.add_child(row)
-	var group := ButtonGroup.new()
-	district_buttons.clear()
-	for d in Districts.LIST:
-		var id: String = d.id
-		var b := Button.new()
-		b.text = d.name
-		b.icon = Districts.preview(Districts.layout(id, game.city_seed), 3)
-		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
-		b.toggle_mode = true
-		b.button_group = group
-		b.button_pressed = id == game.district
-		b.focus_mode = Control.FOCUS_NONE
-		b.custom_minimum_size = Vector2(176, 196)
-		b.add_theme_font_size_override("font_size", 16)
-		b.pressed.connect(func(): game.set_district(id, false))
-		row.add_child(b)
-		district_buttons[id] = b
-	var dice := _square_button(row, "dice", func():
-		game.new_city_seed()
-		(district_buttons["random"] as Button).icon = Districts.preview(Districts.layout("random", game.city_seed), 3)
-		(district_buttons["random"] as Button).button_pressed = true
-		game.set_district("random", false))
-	dice.tooltip_text = "New streets"
-	dice.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+## New game: one card, three numbered sections from top to bottom, each saying what it
+## belongs to: (1) the save slot the new fire station goes into, (2) the town, kept in
+## that slot, (3) today's shift (time, mode, difficulty; Play uses them again), then Start.
+## Nothing is saved until Start.
+const MENU_MUTED := Color(0.42, 0.35, 0.28)
+const MENU_LINE := Color(0.9, 0.85, 0.78)
+const DISTRICT_NOTES := {"elm": "The first town", "maple": "Same every time", "random": "New streets"}
+var setup_start_title: Label
+var setup_start_sub: Label
 
 
-## New: where, time of day, mission or endless, difficulty; then the big Start button.
 func _build_setup_panel() -> void:
-	var made := _menu_card("New game", "fire_normal", 800, 790)
+	var made := _menu_card("New game", "fire_normal", 1040, 610)
 	setup_panel = made[0]
 	setup_box = VBoxContainer.new()
 	setup_box.add_theme_constant_override("separation", 12)
 	(made[1] as VBoxContainer).add_child(setup_box)
+	game.restore_picks()
 	_fill_setup()
 
 
-## The choice rows (from the active slot's last picks, nothing saved while choosing),
-## then which slot the new career goes into and Start.
 func _fill_setup() -> void:
 	var v := setup_box
 	for ch in v.get_children():
 		v.remove_child(ch)
 		ch.queue_free()
-	game.restore_picks()
-	_district_row(v)
-	var tods: Array = []
-	for k in D.TIME_OF_DAY.size():
-		tods.append([["sun", "sunset", "moon", "day_night"][mini(k, 3)], D.TIME_OF_DAY[k].name])
-	_choice_row(v, tods, game.time_of_day, func(k: int): game.set_time_of_day(k, false))
-	_choice_row(v, [["mission", "Mission"], ["endless", "Endless"]], 1 if game.endless else 0,
-		func(k: int): game.set_endless(k == 1, false))
-	var diffs: Array = []
-	for k in D.DIFFICULTY.size():
-		diffs.append(["diff_%d" % mini(k + 1, 3), D.DIFFICULTY[k].name])
-	_choice_row(v, diffs, game.difficulty, func(k: int): game.set_difficulty(k, false))
-	# Bottom: the slot (a free one unless the player picks another) and Start.
-	var bottom := HBoxContainer.new()
-	bottom.alignment = BoxContainer.ALIGNMENT_CENTER
-	bottom.add_theme_constant_override("separation", 10)
-	v.add_child(bottom)
 	var sv = game.saves
-	var group := ButtonGroup.new()
+	var slot_col: Color = Icons.SLOT_COLORS[new_slot - 1]
+	# 1 · the save slot
+	var s1 := _setup_section(v, "1", "Where is your fire station saved?")
+	_section_note(s1[0], "Your station, trucks and money live in this slot")
+	var row1 := HBoxContainer.new()
+	row1.add_theme_constant_override("separation", 12)
+	(s1[1] as VBoxContainer).add_child(row1)
 	for k in range(1, sv.SLOTS + 1):
 		var info: Dictionary = sv.slot_info(k)
-		var b := Button.new()
-		b.text = "$%d" % info.bank if info.used else "Free"
-		b.icon = Icons.tex("slot_%d" % k, 40)
-		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
-		b.toggle_mode = true
-		b.button_group = group
-		b.button_pressed = k == new_slot
-		b.focus_mode = Control.FOCUS_NONE
-		b.custom_minimum_size = Vector2(96, 84)
-		b.add_theme_font_size_override("font_size", 15)
+		var trucks := 0
+		for kind in info.bays:
+			if str(kind) != "":
+				trucks += 1
+		var made := _pick_button(row1, k == new_slot, Icons.SLOT_COLORS[k - 1], Vector2(0, 84))
+		var b: Button = made[0]
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_icon_rect(made[1], "slot_%d" % k, 52)
+		var tv := VBoxContainer.new()
+		tv.add_theme_constant_override("separation", -4)
+		tv.alignment = BoxContainer.ALIGNMENT_CENTER
+		tv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		(made[1] as HBoxContainer).add_child(tv)
+		var l1 := _label(tv, 19)
+		var l2 := _label(tv, 15)
+		if info.used:
+			l1.text = "$%d  ·  %d trucks" % [info.bank, trucks]
+			l2.text = "Used: starting here wipes it"
+			l2.add_theme_color_override("font_color", Color(0.63, 0.2, 0.12))
+		else:
+			l1.text = "Empty"
+			l2.text = "A brand-new station"
+			l2.add_theme_color_override("font_color", MENU_MUTED)
 		b.pressed.connect(func():
 			new_slot = k
 			_confirm_key = ""
-			_refresh_setup_start())
-		bottom.add_child(b)
+			_fill_setup())
+	# 2 · the town
+	var s2 := _setup_section(v, "2", "Which town?")
+	_section_chip(s2[0], slot_col, "Kept in slot %d" % new_slot)
+	var row2 := HBoxContainer.new()
+	row2.add_theme_constant_override("separation", 12)
+	(s2[1] as VBoxContainer).add_child(row2)
+	district_buttons.clear()
+	for d in Districts.LIST:
+		var id: String = d.id
+		var made := _pick_button(row2, id == game.district, MENU_RED, Vector2(0, 112))
+		var b: Button = made[0]
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var pic := TextureRect.new()
+		pic.texture = Districts.preview(Districts.layout(id, game.city_seed), 2)
+		pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pic.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+		(made[1] as HBoxContainer).add_child(pic)
+		var tv := VBoxContainer.new()
+		tv.add_theme_constant_override("separation", -4)
+		tv.alignment = BoxContainer.ALIGNMENT_CENTER
+		tv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		(made[1] as HBoxContainer).add_child(tv)
+		_label(tv, 19).text = d.name
+		var sub := _label(tv, 15)
+		sub.text = DISTRICT_NOTES.get(id, "")
+		sub.add_theme_color_override("font_color", MENU_MUTED)
+		if id == "random":
+			var dice := _square_button(made[1], "dice", func():
+				game.new_city_seed()
+				game.set_district("random", false)
+				_fill_setup())
+			dice.tooltip_text = "New streets"
+			dice.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		b.pressed.connect(func():
+			game.set_district(id, false)
+			_fill_setup())
+		district_buttons[id] = b
+	# 3 · today's shift, and Start
+	var s3 := _setup_section(v, "3", "Today's shift")
+	_section_note(s3[0], "Play uses these again next time")
+	var row3 := HBoxContainer.new()
+	row3.add_theme_constant_override("separation", 22)
+	(s3[1] as VBoxContainer).add_child(row3)
+	var tods: Array = []
+	for k in D.TIME_OF_DAY.size():
+		tods.append([["sun", "sunset", "moon", "day_night"][mini(k, 3)], D.TIME_OF_DAY[k].name])
+	_icon_group(row3, "When", tods, game.time_of_day, func(k: int): game.set_time_of_day(k, false))
+	_icon_group(row3, "Until", [["mission", "Mission: a set number of alarms"], ["endless", "Endless: until too much burns"]],
+		1 if game.endless else 0, func(k: int): game.set_endless(k == 1, false))
+	var diffs: Array = []
+	for k in D.DIFFICULTY.size():
+		diffs.append(["diff_%d" % mini(k + 1, 3), D.DIFFICULTY[k].name])
+	_icon_group(row3, "How many fires", diffs, game.difficulty, func(k: int): game.set_difficulty(k, false))
 	var gap := Control.new()
-	gap.custom_minimum_size = Vector2(16, 0)
-	bottom.add_child(gap)
+	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row3.add_child(gap)
 	setup_start = Button.new()
-	setup_start.custom_minimum_size = Vector2(260, 76)
+	setup_start.custom_minimum_size = Vector2(250, 82)
 	setup_start.focus_mode = Control.FOCUS_NONE
-	setup_start.add_theme_font_size_override("font_size", 30)
-	setup_start.add_theme_color_override("font_color", Color.WHITE)
-	setup_start.add_theme_color_override("font_hover_color", Color.WHITE)
+	setup_start.size_flags_vertical = Control.SIZE_SHRINK_END
 	for st in ["normal", "hover", "pressed"]:
 		var c: Color = MENU_RED.lightened(0.1) if st == "hover" else MENU_RED
 		setup_start.add_theme_stylebox_override(st, _menu_box(c, 999, Color.WHITE, 4, MENU_RED_DARK, 3 if st == "pressed" else 7))
 	setup_start.pressed.connect(_press_start)
-	bottom.add_child(setup_start)
+	row3.add_child(setup_start)
+	var sh := HBoxContainer.new()
+	sh.alignment = BoxContainer.ALIGNMENT_CENTER
+	sh.add_theme_constant_override("separation", 12)
+	sh.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	setup_start.add_child(sh)
+	sh.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var sic := _icon_rect(sh, "play", 36)
+	sic.name = "StartIcon"
+	var sv2 := VBoxContainer.new()
+	sv2.alignment = BoxContainer.ALIGNMENT_CENTER
+	sv2.add_theme_constant_override("separation", -8)
+	sv2.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sh.add_child(sv2)
+	setup_start_title = _label(sv2, 30)
+	setup_start_sub = _label(sv2, 15)
+	for l in [setup_start_title, setup_start_sub]:
+		l.add_theme_color_override("font_color", Color.WHITE)
 	_refresh_setup_start()
 
 
-## Start: straight away into a free slot; a used one is replaced only on a second tap.
-func _press_start() -> void:
-	var key := "replace%d" % new_slot
-	if game.saves.slot_used(new_slot) and not _confirm_pending(key):
-		_confirm_key = key
-		_confirm_ms = Time.get_ticks_msec()
-		_refresh_setup_start()
-		return
-	_confirm_key = ""
-	game.new_game(new_slot)
+## A white rounded section: [header row, body]. Header: number dot and title.
+func _setup_section(parent: Control, num: String, title: String) -> Array:
+	var box := PanelContainer.new()
+	var sb := _menu_box(Color.WHITE, 18, Color.WHITE, 0, Color(0, 0, 0, 0), 0)
+	sb.content_margin_left = 16
+	sb.content_margin_right = 16
+	sb.content_margin_top = 10
+	sb.content_margin_bottom = 12
+	box.add_theme_stylebox_override("panel", sb)
+	parent.add_child(box)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 8)
+	box.add_child(v)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 10)
+	v.add_child(head)
+	var dot := PanelContainer.new()
+	dot.custom_minimum_size = Vector2(36, 36)
+	dot.add_theme_stylebox_override("panel", _menu_box(MENU_INK, 999, MENU_INK, 0, Color(0, 0, 0, 0), 0))
+	head.add_child(dot)
+	var dl := _label(dot, 20)
+	dl.text = num
+	dl.add_theme_color_override("font_color", Color.WHITE)
+	dl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	dl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_label(head, 23).text = title
+	return [head, v]
 
 
-func _refresh_setup_start() -> void:
-	if setup_start == null:
-		return
-	if _confirm_pending("replace%d" % new_slot):
-		setup_start.text = "  Replace?"
-		setup_start.icon = Icons.tex("trash", 40)
-	else:
-		setup_start.text = "  Start"
-		setup_start.icon = Icons.tex("play", 40)
+func _section_note(head: Control, text: String) -> void:
+	var l := _label(head, 16)
+	l.text = text
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	l.add_theme_color_override("font_color", MENU_MUTED)
+
+
+## A tinted pill on the right of a section header: a coloured dot and a short text.
+func _section_chip(head: Control, col: Color, text: String) -> void:
+	var gap := Control.new()
+	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(gap)
+	var chip := PanelContainer.new()
+	var sb := _menu_box(col.lerp(Color.WHITE, 0.86), 999, col, 0, Color(0, 0, 0, 0), 0)
+	sb.content_margin_left = 8
+	sb.content_margin_right = 14
+	chip.add_theme_stylebox_override("panel", sb)
+	head.add_child(chip)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 6)
+	chip.add_child(h)
+	var dot := Panel.new()
+	dot.custom_minimum_size = Vector2(18, 18)
+	dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	dot.add_theme_stylebox_override("panel", _menu_box(col, 999, col, 0, Color(0, 0, 0, 0), 0))
+	h.add_child(dot)
+	var l := _label(h, 16)
+	l.text = text
+	l.add_theme_color_override("font_color", col.darkened(0.35))
+
+
+## A big toggle tile with its own content row; picked: tinted and a thick border in `col`.
+## Returns [button, content HBox].
+func _pick_button(parent: Control, picked: bool, col: Color, min_size: Vector2) -> Array:
+	var b := Button.new()
+	b.toggle_mode = true
+	b.button_pressed = picked
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = min_size
+	var off := _menu_box(Color.WHITE, 16, MENU_LINE, 2, Color(0, 0, 0, 0), 0)
+	var hov := _menu_box(Color(1.0, 0.97, 0.92), 16, MENU_LINE, 2, Color(0, 0, 0, 0), 0)
+	var on := _menu_box(col.lerp(Color.WHITE, 0.88), 16, col, 5, Color(0, 0, 0, 0), 0)
+	for st in ["normal", "hover", "pressed", "hover_pressed"]:
+		var sb: StyleBoxFlat = on if picked else (hov if st == "hover" else off)
+		b.add_theme_stylebox_override(st, sb)
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	parent.add_child(b)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 12)
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(h)
+	h.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	h.offset_left = 12
+	h.offset_right = -12
+	return [b, h]
+
+
+## A small caption over a row of picture-only buttons, one pressed at a time (red).
+func _icon_group(parent: Control, caption: String, items: Array, selected: int, cb: Callable) -> void:
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 4)
+	parent.add_child(v)
+	var cap := _label(v, 15)
+	cap.text = caption
+	cap.add_theme_color_override("font_color", MENU_MUTED)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	v.add_child(row)
+	var group := ButtonGroup.new()
+	for k in items.size():
+		var b := Button.new()
+		b.icon = Icons.tex(items[k][0], 38)
+		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.tooltip_text = items[k][1]
+		b.toggle_mode = true
+		b.button_group = group
+		b.button_pressed = k == selected
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(64, 64)
+		b.add_theme_stylebox_override("normal", _menu_box(Color.WHITE, 14, MENU_LINE, 2, Color(0, 0, 0, 0), 0))
+		b.add_theme_stylebox_override("hover", _menu_box(Color(1.0, 0.97, 0.92), 14, MENU_LINE, 2, Color(0, 0, 0, 0), 0))
+		b.add_theme_stylebox_override("pressed", _menu_box(MENU_RED, 14, MENU_RED, 0, Color(0, 0, 0, 0), 0))
+		b.add_theme_stylebox_override("hover_pressed", _menu_box(MENU_RED.lightened(0.1), 14, MENU_RED, 0, Color(0, 0, 0, 0), 0))
+		b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+		b.pressed.connect(cb.bind(k))
+		row.add_child(b)
 
 
 ## Station: the bays, buying and selling between shifts.
@@ -856,9 +996,38 @@ func _open_setup(slot := 0) -> void:
 	new_slot = slot
 	_confirm_key = ""
 	game.new_city_seed()  # a fresh random city each time
+	game.restore_picks()
 	_fill_setup()
 	setup_panel.visible = true
 	_card_shown(true)
+
+
+## Start: straight away into a free slot; a used one is replaced only on a second tap.
+func _press_start() -> void:
+	var key := "replace%d" % new_slot
+	if game.saves.slot_used(new_slot) and not _confirm_pending(key):
+		_confirm_key = key
+		_confirm_ms = Time.get_ticks_msec()
+		_refresh_setup_start()
+		return
+	_confirm_key = ""
+	game.new_game(new_slot)
+
+
+func _refresh_setup_start() -> void:
+	if setup_start == null or setup_start_title == null:
+		return
+	var ic := setup_start.find_child("StartIcon", true, false) as TextureRect
+	if _confirm_pending("replace%d" % new_slot):
+		setup_start_title.text = "Replace?"
+		setup_start_sub.text = "slot %d starts over" % new_slot
+		if ic:
+			ic.texture = Icons.tex("trash", 36)
+	else:
+		setup_start_title.text = "Start"
+		setup_start_sub.text = "in slot %d" % new_slot
+		if ic:
+			ic.texture = Icons.tex("play", 36)
 
 
 func _open_station() -> void:
