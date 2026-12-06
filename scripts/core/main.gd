@@ -31,6 +31,7 @@ const HelicopterScript = preload("res://scripts/world/helicopter.gd")
 const AmbientFxScript = preload("res://scripts/fx/ambient_fx.gd")
 const NoiseTex = preload("res://scripts/fx/noise_tex.gd")
 const WreckScript = preload("res://scripts/world/wreck.gd")
+const Autopilot = preload("res://scripts/core/autopilot.gd")
 
 const TILE := D.TILE_M
 const SIM_TICK := 0.5
@@ -76,6 +77,17 @@ var schedule: Array = []
 ## Endless mode (picked in the main menu, remembered in the save file): alarms
 ## never run out; the shift ends only on losses or when the player ends it.
 var endless := false
+## The city behind the main menu: an Easy shift run by the autopilot (alarms never stop),
+## the camera drifting between the action. Never saves, never ends, takes no input.
+var demo := false
+var _demo_think := 0.0
+var _demo_focus := Vector3.ZERO
+var _demo_focus_left := 0.0
+var _demo_restart := false
+const DEMO_ZOOM := 22.0
+const DEMO_FOCUS_SECS := 14.0   # pick something new to look at this often
+const DEMO_PAN_RATE := 0.35     # how quickly the view glides to it (1/s)
+const DEMO_TURN_RATE := 0.025   # slow orbit (rad/s)
 var alarms_run := 0      # alarms that have gone off this mission
 var endless_wave := 0    # alarms generated beyond D.SCHEDULE
 var victims_saved := 0
@@ -269,13 +281,31 @@ func world_to_cell(p: Vector3) -> Vector2i:
 
 
 func is_in_menu() -> bool:
-	return state == State.MENU
+	return state == State.MENU or demo
+
+
+## A real shift is on (not the city behind the menu).
+func in_mission() -> bool:
+	return state == State.PLAYING and not demo
 
 
 func set_menu_state() -> void:
 	_clear_mission()
 	grid = null
+	demo = false
 	state = State.MENU
+
+
+## Main menu: the city runs on behind it (tests and fx-off runs get the empty menu).
+func enter_menu() -> void:
+	if manual_step or not fx_enabled:
+		set_menu_state()
+	else:
+		start_demo()
+
+
+func start_demo() -> void:
+	start_mission(0, -1, true)
 
 
 func is_playing() -> bool:
@@ -339,14 +369,37 @@ func set_time_of_day(k: int) -> void:
 	daylight.update(light_time())
 
 
+## Difficulty picked in the menu (Play starts with it), remembered in the save file.
+func set_difficulty(k: int) -> void:
+	difficulty = clampi(k, 0, D.DIFFICULTY.size() - 1)
+	if manual_step:
+		return
+	var cfg := ConfigFile.new()
+	cfg.load(SAVE_PATH)
+	cfg.set_value("settings", "difficulty", difficulty)
+	cfg.save(SAVE_PATH)
+
+
+func load_difficulty() -> int:
+	var cfg := ConfigFile.new()
+	cfg.load(SAVE_PATH)
+	return clampi(int(cfg.get_value("settings", "difficulty", 1)), 0, D.DIFFICULTY.size() - 1)
+
+
 func load_time_of_day() -> int:
 	var cfg := ConfigFile.new()
 	cfg.load(SAVE_PATH)
 	return clampi(int(cfg.get_value("settings", "time_of_day", 0)), 0, D.TIME_OF_DAY.size() - 1)
 
 
-func start_mission(diff: int, seed_value := -1) -> void:
+func start_mission(diff: int, seed_value := -1, demo_run := false) -> void:
 	_clear_mission()
+	demo = demo_run
+	if demo:
+		diff = 0  # the menu city is always an Easy shift
+	_demo_restart = false
+	_demo_think = 0.0
+	_demo_focus_left = 0.0
 	difficulty = diff
 	var cfg: Dictionary = D.DIFFICULTY[diff]
 	if seed_value < 0:
@@ -379,8 +432,19 @@ func start_mission(diff: int, seed_value := -1) -> void:
 	_build_world()
 	_roll_in_vehicles()
 	state = State.PLAYING
-	hud.show_game()
 	hud.clear_callouts()
+	camera.cull_mask = 0xFFFFF & ~D.LABEL_LAYER if demo else 0xFFFFF
+	if demo:
+		cam_zoom = DEMO_ZOOM
+		_apply_zoom()
+		focus_camera(cell_to_world(station_bay()))
+		_demo_focus = cam_target
+		_run_schedule()
+		visuals_dirty = true
+		return
+	cam_zoom = CAM_SIZE
+	_apply_zoom()
+	hud.show_game()
 	callout("Dispatch: Fire reported on the block. Read the fire: blue sparks = electrical, heavy black smoke = oil, clean flames = normal.")
 	_run_schedule()
 	visuals_dirty = true
@@ -426,7 +490,7 @@ func load_endless() -> bool:
 ## Endless mode: keep at least two alarms queued, each a little sooner and
 ## (outbreaks) with a few more people inside than the last.
 func _extend_endless() -> void:
-	if not endless:
+	if not (endless or demo):
 		return
 	while schedule.size() < 2:
 		endless_wave += 1
@@ -855,7 +919,7 @@ func callout(text: String) -> void:
 	var stamp := "%02d:%02d" % [int(mission_time) / 60, int(mission_time) % 60]
 	if hud:
 		hud.add_callout("[%s] %s" % [stamp, text])
-	if audio and state == State.PLAYING:
+	if audio and in_mission():
 		audio.radio()
 	if manual_step and verbose_callouts:
 		print("  callout [%s] %s" % [stamp, text])
@@ -1123,7 +1187,7 @@ func bay_build_left(k: int) -> float:
 ## Cost of the next bay, or -1 when the station is complete (or a bay is already going up).
 func next_bay_cost() -> int:
 	var k := bays_built()
-	if k >= mini(D.MAX_BAYS, _bay_slots()) or (state == State.PLAYING and bay_building(k)):
+	if k >= mini(D.MAX_BAYS, _bay_slots()) or (in_mission() and bay_building(k)):
 		return -1
 	return int(D.BAY_COSTS[k])
 
@@ -1143,7 +1207,7 @@ func build_bay() -> bool:
 		return false
 	_spend(cost)
 	var k := bays_built()
-	if state == State.PLAYING and station:
+	if in_mission() and station:
 		station.start_construction(k)
 		callout("Construction of bay %d started: ready in %ds." % [k + 1, int(D.BAY_BUILD_TIME)])
 	else:
@@ -1171,7 +1235,7 @@ func buy_vehicle(k: int, kind: String) -> bool:
 		return false
 	_spend(cost)
 	station_vehicles[k] = kind
-	if state == State.PLAYING:
+	if in_mission():
 		spawn_vehicle(kind, k)
 		callout("New %s delivered to bay %d." % [D.VEHICLE_INFO[kind].name, k + 1])
 	else:
@@ -1181,7 +1245,7 @@ func buy_vehicle(k: int, kind: String) -> bool:
 
 ## Sell the vehicle in bay k (between missions only) for part of its price.
 func sell_vehicle(k: int) -> bool:
-	if state == State.PLAYING or k < 0 or k >= bays_built() or station_vehicles[k] == "":
+	if in_mission() or k < 0 or k >= bays_built() or station_vehicles[k] == "":
 		return false
 	bank += int(int(D.VEHICLE_INFO[station_vehicles[k]].cost) * D.VEHICLE_RESALE)
 	station_vehicles[k] = ""
@@ -1191,11 +1255,11 @@ func sell_vehicle(k: int) -> bool:
 
 ## Money to spend: the mission's purse while playing, else the bank.
 func _cash() -> int:
-	return int(money) if state == State.PLAYING else bank
+	return int(money) if in_mission() else bank
 
 
 func _spend(cost: int) -> void:
-	if state == State.PLAYING:
+	if in_mission():
 		money -= cost
 	else:
 		bank -= cost
@@ -1651,7 +1715,7 @@ func victim_at(c: Vector2i) -> Node3D:
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("help"):
 		hud.toggle_help()
-	if state != State.PLAYING:
+	if state != State.PLAYING or demo:
 		cam_orbiting = false
 		touches.clear()
 		return
@@ -1965,7 +2029,10 @@ func _process(delta: float) -> void:
 	var now := Time.get_ticks_msec()
 	var real_dt := minf((now - _last_real_ms) / 1000.0, 0.1)
 	_last_real_ms = now
-	_update_camera_input(real_dt)
+	if demo:
+		_demo_tick(real_dt)
+	else:
+		_update_camera_input(real_dt)
 	var slow := manual_slow
 	if state != State.PLAYING:
 		Engine.time_scale = 1.0
@@ -2030,6 +2097,8 @@ func _tick_mission(delta: float) -> void:
 
 
 func _check_end() -> void:
+	if demo:
+		return
 	var cfg: Dictionary = D.DIFFICULTY[difficulty]
 	if victims_lost >= int(cfg.max_victims_lost):
 		_end_mission(false, "Too many victims lost.")
@@ -2117,6 +2186,56 @@ func _best_key(diff: int, endless_mode: bool) -> String:
 
 # ---------------------------------------------------------------- view
 
+## Menu city: the autopilot runs the station; the view glides between the action
+## (vehicles on a call, fires, crashes, else the station) and slowly turns.
+func _demo_tick(dt: float) -> void:
+	if _demo_restart:
+		start_demo()
+		return
+	if victims_lost >= 6 or buildings_lost >= 4:
+		_demo_restart = true  # a fresh city next frame
+	_demo_think -= dt
+	if _demo_think <= 0.0:
+		_demo_think = 1.0
+		Autopilot.think(self, false)
+	_demo_focus_left -= dt
+	if _demo_focus_left <= 0.0:
+		_demo_focus_left = DEMO_FOCUS_SECS
+		_demo_focus = _demo_pick_focus()
+	var follow = _demo_followed
+	if follow != null and is_instance_valid(follow) and not follow.at_home:
+		_demo_focus = follow.global_position
+	cam_target = cam_target.lerp(Vector3(_demo_focus.x, 0.0, _demo_focus.z), 1.0 - exp(-DEMO_PAN_RATE * dt))
+	camera.rotation.y = wrapf(camera.rotation.y + DEMO_TURN_RATE * dt, -PI, PI)
+	_update_camera()
+
+
+var _demo_followed: Node3D = null
+
+
+## Something worth watching: a vehicle out on a call (followed while it drives),
+## a fire or a crash, else the station.
+func _demo_pick_focus() -> Vector3:
+	_demo_followed = null
+	var picks: Array = []
+	for u in units + transports + ambulances:
+		if is_instance_valid(u) and u.alive and not u.at_home and not u.path.is_empty():
+			picks.append(u)
+	var spots: Array[Vector3] = []
+	if grid:
+		for i in grid.intensity.size():
+			if grid.intensity[i] > 0.3:
+				spots.append(cell_to_world(grid.cell_of(i)))
+	for w in accidents:
+		spots.append(w.centre())
+	if not picks.is_empty() and (spots.is_empty() or randf() < 0.6):
+		_demo_followed = picks[randi() % picks.size()]
+		return _demo_followed.global_position
+	if not spots.is_empty():
+		return spots[randi() % spots.size()]
+	return cell_to_world(station_bay())
+
+
 func _update_camera_input(dt: float) -> void:
 	var v := Vector2.ZERO
 	if Input.is_action_pressed("cam_left"): v.x -= 1
@@ -2200,6 +2319,7 @@ func _build_world() -> void:
 			side_fx.append(null)
 			side_fx_keys.append("")
 		var l := Label3D.new()
+		l.layers = D.LABEL_LAYER  # hidden in the menu city
 		l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		l.no_depth_test = true
 		l.pixel_size = 0.01
@@ -2214,6 +2334,7 @@ func _build_world() -> void:
 			center += cell_to_world(c)
 		center /= float((grid.building_tiles[b] as Array).size())
 		var l := Label3D.new()
+		l.layers = D.LABEL_LAYER  # hidden in the menu city
 		l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		l.no_depth_test = true
 		l.pixel_size = 0.012
@@ -2334,6 +2455,7 @@ func _build_hospital() -> void:
 		world.add_child(inside)
 		daylight.add_night_light(inside, 1.6)
 	var l := Label3D.new()
+	l.layers = D.LABEL_LAYER  # hidden in the menu city
 	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	l.no_depth_test = true
 	l.pixel_size = 0.012
@@ -2961,7 +3083,7 @@ func _update_hover() -> void:
 		return
 	hover = pick_cell(get_viewport().get_mouse_position())
 	var valid := grid.in_bounds(hover)
-	hover_mesh.visible = valid and state == State.PLAYING
+	hover_mesh.visible = valid and in_mission()
 	range_mesh.visible = false
 	preview_supply = ""
 	hose_preview.clear_line()

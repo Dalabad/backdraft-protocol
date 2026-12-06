@@ -36,7 +36,7 @@ func setup(g: Node) -> void:
 
 func _process(_delta: float) -> void:
 	sites.clear()
-	if game == null or game.grid == null or not game.is_playing() or game.camera == null:
+	if game == null or game.grid == null or not game.in_mission() or game.camera == null:
 		queue_redraw()
 		return
 	var grid = game.grid

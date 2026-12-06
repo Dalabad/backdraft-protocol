@@ -80,6 +80,7 @@ func setup(g: Node, at: Array[Vector2i], trapped: int, leaking: bool) -> void:
 		spills.append(c)
 	game.visuals_dirty = true  # the pools are drawn by the ground shader
 	label = Label3D.new()
+	label.layers = D.LABEL_LAYER  # hidden in the menu city
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	label.no_depth_test = true
 	label.pixel_size = 0.008

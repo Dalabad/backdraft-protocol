@@ -55,6 +55,7 @@ func setup(g: Node, built: int) -> void:
 		add_child(flood)
 		game.daylight.add_night_light(flood, 3.0)
 		label = Label3D.new()
+		label.layers = D.LABEL_LAYER  # hidden in the menu city
 		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		label.no_depth_test = true
 		label.pixel_size = 0.012

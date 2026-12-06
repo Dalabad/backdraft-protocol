@@ -61,6 +61,7 @@ func setup(g: Node, k: int, c: Vector2i) -> void:
 	hurt = kind == Kind.TRAPPED and randf() < 0.5
 	_animate()
 	label = Label3D.new()
+	label.layers = D.LABEL_LAYER  # hidden in the menu city
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	label.no_depth_test = true
 	label.pixel_size = 0.01

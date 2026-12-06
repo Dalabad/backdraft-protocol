@@ -13,7 +13,10 @@ const FIRES := ["fire_normal", "fire_oil", "fire_electric"]
 const VEHICLES := ["engine", "carrier", "ambulance", "tow_truck"]
 const ROLES := ["rescue", "attack"]
 const ACTIONS := ["home", "let_go", "build", "crash"]
-const NAMES := AGENTS + FIRES + VEHICLES + ROLES + ACTIONS
+## Main menu: buttons, the fire badge, times of day, modes and difficulty.
+const MENU := ["badge", "play", "new", "station", "help", "sound", "muted", "quit", "close",
+	"sun", "sunset", "moon", "day_night", "mission", "endless", "diff_1", "diff_2", "diff_3"]
+const NAMES := AGENTS + FIRES + VEHICLES + ROLES + ACTIONS + MENU
 
 const OUTLINE := Color(0.06, 0.06, 0.08)
 const OUTLINE_W := 0.035  # outline width, icon units
@@ -157,6 +160,13 @@ static func _flame(c: Vector2, r: float, outer: Color, inner: Color) -> Array:
 	]
 
 
+static func _polyline(a: Array, w: float, c: Color) -> Array:
+	var out := []
+	for i in range(0, a.size() - 2, 2):
+		out.append(["seg", _v(a[i], a[i + 1]), _v(a[i + 2], a[i + 3]), w, c])
+	return out
+
+
 static func _wheels(xs: Array, y: float, r: float) -> Array:
 	var out := []
 	for x in xs:
@@ -276,6 +286,117 @@ static func _shapes(name: String) -> Array:
 				["seg", _v(0.36, 0.64), _v(0.53, 0.47), 0.075, Color(0.75, 0.76, 0.8)],
 				["seg", _v(0.53, 0.47), _v(0.6, 0.4), 0.05, Color(0.25, 0.25, 0.28)],
 			]
+		"badge":
+			# Fire service cross: red with a gold rim, a gold disc and a flame in the middle.
+			var star: Array = []
+			for k in 4:
+				var a := k * PI / 2.0 - PI / 2.0
+				var d := Vector2(cos(a), sin(a))
+				var n := Vector2(-d.y, d.x)
+				star.append(["poly", PackedVector2Array([_v(0.5, 0.5) + n * 0.13, _v(0.5, 0.5) + d * 0.47 + n * 0.25,
+					_v(0.5, 0.5) + d * 0.38, _v(0.5, 0.5) + d * 0.47 - n * 0.25, _v(0.5, 0.5) - n * 0.13]), Color(1.0, 0.82, 0.25)])
+			var inner: Array = []
+			for k in 4:
+				var a := k * PI / 2.0 - PI / 2.0
+				var d := Vector2(cos(a), sin(a))
+				var n := Vector2(-d.y, d.x)
+				inner.append(["poly", PackedVector2Array([_v(0.5, 0.5) + n * 0.1, _v(0.5, 0.5) + d * 0.43 + n * 0.21,
+					_v(0.5, 0.5) + d * 0.35, _v(0.5, 0.5) + d * 0.43 - n * 0.21, _v(0.5, 0.5) - n * 0.1]), red])
+			return star + inner + [["circle", _v(0.5, 0.5), 0.2, Color(1.0, 0.82, 0.25)]] \
+				+ _flame(_v(0.5, 0.58), 0.085, red, Color(1.0, 0.55, 0.1))
+		"play":
+			return [["poly", _pts([0.3, 0.16, 0.86, 0.5, 0.3, 0.84]), white]]
+		"new":
+			return _flame(_v(0.5, 0.64), 0.22, white, Color(1.0, 0.82, 0.25))
+		"station":
+			return [
+				["box", _v(0.5, 0.62), _v(0.4, 0.3), 0.03, white],
+				["box", _v(0.5, 0.26), _v(0.44, 0.08), 0.03, Color(0.95, 0.82, 0.3)],
+				["box", _v(0.3, 0.7), _v(0.14, 0.22), 0.02, Color(0.25, 0.45, 0.8)],
+				["box", _v(0.7, 0.7), _v(0.14, 0.22), 0.02, Color(0.25, 0.45, 0.8)],
+				["box", _v(0.3, 0.62), _v(0.14, 0.012), 0.0, white],
+				["box", _v(0.7, 0.62), _v(0.14, 0.012), 0.0, white],
+				["box", _v(0.3, 0.76), _v(0.14, 0.012), 0.0, white],
+				["box", _v(0.7, 0.76), _v(0.14, 0.012), 0.0, white],
+			]
+		"help":
+			var ink := Color(0.17, 0.11, 0.08)
+			return [
+				["circle", _v(0.5, 0.84), 0.075, ink],
+			] + _polyline([0.3, 0.36, 0.36, 0.2, 0.5, 0.14, 0.64, 0.2, 0.7, 0.33, 0.62, 0.46, 0.5, 0.53, 0.5, 0.66], 0.065, ink)
+		"sound", "muted":
+			var ink := Color(0.17, 0.11, 0.08)
+			var out := [["poly", _pts([0.1, 0.38, 0.28, 0.38, 0.5, 0.18, 0.5, 0.82, 0.28, 0.62, 0.1, 0.62]), ink]]
+			if name == "sound":
+				out.append(["seg", _v(0.64, 0.36), _v(0.64, 0.64), 0.05, ink])
+				out.append(["seg", _v(0.8, 0.24), _v(0.8, 0.76), 0.05, ink])
+			else:
+				out.append(["seg", _v(0.62, 0.34), _v(0.9, 0.66), 0.06, Color(0.85, 0.15, 0.1)])
+				out.append(["seg", _v(0.9, 0.34), _v(0.62, 0.66), 0.06, Color(0.85, 0.15, 0.1)])
+			return out
+		"quit":
+			var ink := Color(0.17, 0.11, 0.08)
+			return [
+				["box", _v(0.32, 0.5), _v(0.2, 0.36), 0.03, Color(0.85, 0.55, 0.3)],
+				["circle", _v(0.42, 0.52), 0.035, ink],
+				["seg", _v(0.56, 0.5), _v(0.9, 0.5), 0.055, ink],
+				["seg", _v(0.9, 0.5), _v(0.76, 0.36), 0.055, ink],
+				["seg", _v(0.9, 0.5), _v(0.76, 0.64), 0.055, ink],
+			]
+		"close":
+			return [
+				["seg", _v(0.24, 0.24), _v(0.76, 0.76), 0.08, Color(0.17, 0.11, 0.08)],
+				["seg", _v(0.76, 0.24), _v(0.24, 0.76), 0.08, Color(0.17, 0.11, 0.08)],
+			]
+		"sun":
+			var sun := Color(1.0, 0.78, 0.15)
+			var rays: Array = []
+			for k in 8:
+				var d := Vector2.from_angle(k * PI / 4.0)
+				rays.append(["seg", _v(0.5, 0.5) + d * 0.3, _v(0.5, 0.5) + d * 0.42, 0.04, sun])
+			return rays + [["circle", _v(0.5, 0.5), 0.22, sun]]
+		"sunset":
+			return [
+				["box", _v(0.5, 0.86), _v(0.46, 0.12), 0.02, Color(0.55, 0.3, 0.55)],
+				["circle", _v(0.5, 0.66), 0.27, Color(1.0, 0.5, 0.15)],
+				["box", _v(0.5, 0.86), _v(0.44, 0.1), 0.0, Color(0.55, 0.3, 0.55)],
+				["seg", _v(0.5, 0.1), _v(0.5, 0.26), 0.04, Color(1.0, 0.6, 0.2)],
+				["seg", _v(0.18, 0.24), _v(0.27, 0.34), 0.04, Color(1.0, 0.6, 0.2)],
+				["seg", _v(0.82, 0.24), _v(0.73, 0.34), 0.04, Color(1.0, 0.6, 0.2)],
+			]
+		"moon":
+			return [
+				["circle", _v(0.5, 0.5), 0.34, Color(0.95, 0.92, 0.7)],
+				["circle", _v(0.4, 0.4), 0.07, Color(0.82, 0.78, 0.55)],
+				["circle", _v(0.62, 0.6), 0.09, Color(0.82, 0.78, 0.55)],
+				["circle", _v(0.38, 0.66), 0.045, Color(0.82, 0.78, 0.55)],
+			]
+		"day_night":
+			return [
+				["circle", _v(0.34, 0.36), 0.2, Color(1.0, 0.78, 0.15)],
+				["seg", _v(0.2, 0.86), _v(0.8, 0.14), 0.03, Color(0.17, 0.11, 0.08)],
+				["circle", _v(0.68, 0.68), 0.2, Color(0.95, 0.92, 0.7)],
+				["circle", _v(0.62, 0.62), 0.045, Color(0.82, 0.78, 0.55)],
+			]
+		"mission":
+			return [
+				["seg", _v(0.26, 0.1), _v(0.26, 0.92), 0.04, Color(0.35, 0.3, 0.28)],
+				["poly", _pts([0.29, 0.12, 0.86, 0.28, 0.29, 0.46]), Color(0.2, 0.7, 0.3)],
+			]
+		"endless":
+			return [
+				["ring", _v(0.3, 0.5), 0.16, 0.055, Color(0.9, 0.3, 0.15)],
+				["ring", _v(0.7, 0.5), 0.16, 0.055, Color(0.9, 0.3, 0.15)],
+			]
+		"diff_1":
+			return _flame(_v(0.5, 0.68), 0.2, Color(1.0, 0.6, 0.1), Color(1.0, 0.85, 0.3))
+		"diff_2":
+			return _flame(_v(0.3, 0.68), 0.15, Color(1.0, 0.45, 0.1), Color(1.0, 0.85, 0.3)) \
+				+ _flame(_v(0.7, 0.68), 0.15, Color(1.0, 0.45, 0.1), Color(1.0, 0.85, 0.3))
+		"diff_3":
+			return _flame(_v(0.2, 0.72), 0.12, red, Color(1.0, 0.7, 0.2)) \
+				+ _flame(_v(0.8, 0.72), 0.12, red, Color(1.0, 0.7, 0.2)) \
+				+ _flame(_v(0.5, 0.66), 0.15, red, Color(1.0, 0.7, 0.2))
 		"home":
 			return [
 				["box", _v(0.5, 0.66), _v(0.34, 0.26), 0.02, Color(0.75, 0.2, 0.15)],

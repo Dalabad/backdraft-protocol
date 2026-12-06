@@ -77,7 +77,19 @@ var log_label: Label
 var toolbar: PanelContainer
 var info_panel: PanelContainer
 var log_panel: PanelContainer
-var menu_panel: PanelContainer
+var menu_panel: Control           # main menu over the running city (kids' "badge" look)
+var menu_badge: Control           # bobs gently
+var menu_pill: Label              # top right: station summary
+var menu_nav: Control             # the three big buttons
+var menu_mute: Button
+var setup_panel: PanelContainer   # New: time of day, mode, difficulty
+var station_panel: PanelContainer # Station: bays, buy / sell
+var _station_open_sig := ""       # station as it was when the panel opened
+const MENU_RED := Color(0.77, 0.12, 0.09)
+const MENU_RED_DARK := Color(0.56, 0.07, 0.05)
+const MENU_INK := Color(0.17, 0.1, 0.07)
+const MENU_CREAM := Color(1.0, 0.97, 0.92)
+const MENU_SHADE := Color(0.79, 0.73, 0.64)
 var menu_best: Label
 var end_panel: PanelContainer
 var end_title: Label
@@ -199,88 +211,7 @@ func setup(g: Node) -> void:
 	log_label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	log_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
-	menu_panel = _panel(root)
-	_place(menu_panel, 0.5, 0.5, 0.5, 0.5, -620, -330, 620, 330)
-	var cols := HBoxContainer.new()
-	cols.add_theme_constant_override("separation", 24)
-	menu_panel.add_child(cols)
-	var mv := VBoxContainer.new()
-	mv.add_theme_constant_override("separation", 10)
-	mv.custom_minimum_size = Vector2(760, 0)
-	cols.add_child(mv)
-	cols.add_child(VSeparator.new())
-	station_box = VBoxContainer.new()
-	station_box.add_theme_constant_override("separation", 8)
-	station_box.custom_minimum_size = Vector2(400, 0)
-	cols.add_child(station_box)
-	var title := _label(mv, 44)
-	title.text = "BACKDRAFT PROTOCOL"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var sub := _label(mv, 16)
-	sub.text = "Different fires need different solutions. Read the fire, then commit.\nPick a time of day, then a difficulty to start the mission."
-	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	# Time of day: one toggle button per option.
-	var th := HBoxContainer.new()
-	th.alignment = BoxContainer.ALIGNMENT_CENTER
-	th.add_theme_constant_override("separation", 8)
-	mv.add_child(th)
-	var tl := _label(th, 16)
-	tl.text = "Time of day:"
-	var group := ButtonGroup.new()
-	game.time_of_day = game.load_time_of_day()
-	for k in D.TIME_OF_DAY.size():
-		var tb := Button.new()
-		tb.text = D.TIME_OF_DAY[k].name
-		tb.toggle_mode = true
-		tb.button_group = group
-		tb.button_pressed = k == game.time_of_day
-		tb.custom_minimum_size = Vector2(120, TOUCH_MIN)
-		tb.focus_mode = Control.FOCUS_NONE
-		tb.pressed.connect(Callable(game, "set_time_of_day").bind(k))
-		th.add_child(tb)
-	# Mode: standard mission (fixed alarms, ends when all fires are out) or endless.
-	var mh2 := HBoxContainer.new()
-	mh2.alignment = BoxContainer.ALIGNMENT_CENTER
-	mh2.add_theme_constant_override("separation", 8)
-	mv.add_child(mh2)
-	var ml := _label(mh2, 16)
-	ml.text = "Mode:"
-	var mgroup := ButtonGroup.new()
-	game.endless = game.load_endless()
-	for k in 2:
-		var mb := Button.new()
-		mb.text = ["Mission", "Endless"][k]
-		mb.tooltip_text = ["A fixed run of alarms: put out the last fire to win.",
-			"Alarms never stop and come faster: last as long as you can. End the shift any time."][k]
-		mb.toggle_mode = true
-		mb.button_group = mgroup
-		mb.button_pressed = (k == 1) == game.endless
-		mb.custom_minimum_size = Vector2(120, TOUCH_MIN)
-		mb.focus_mode = Control.FOCUS_NONE
-		mb.pressed.connect(func():
-			game.set_endless(k == 1)
-			_refresh_menu_best())
-		mh2.add_child(mb)
-	var dh := HBoxContainer.new()
-	dh.alignment = BoxContainer.ALIGNMENT_CENTER
-	dh.add_theme_constant_override("separation", 12)
-	mv.add_child(dh)
-	for k in D.DIFFICULTY.size():
-		var b := Button.new()
-		b.text = "Start: %s" % D.DIFFICULTY[k].name
-		b.custom_minimum_size = Vector2(170, TOUCH_MIN + 4)
-		b.focus_mode = Control.FOCUS_NONE
-		b.pressed.connect(Callable(game, "start_mission").bind(k, -1))
-		dh.add_child(b)
-	menu_best = _label(mv, 14)
-	menu_best.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	# Help text scrolls (drag it with a finger on a tablet).
-	var hs := ScrollContainer.new()
-	hs.custom_minimum_size = Vector2(0, 300)
-	hs.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	mv.add_child(hs)
-	var mh := _label(hs, 14)
-	mh.text = HELP_TEXT
+	_build_menu()
 
 	end_panel = _panel(root)
 	_place(end_panel, 0.5, 0.5, 0.5, 0.5, -300, -230, 300, 230)
@@ -323,6 +254,340 @@ func setup(g: Node) -> void:
 	hv.add_child(close)
 	help_panel.visible = false
 	show_menu()
+
+
+# ---------------------------------------------------------------- main menu
+
+## Main menu for players who may not read yet: a fire badge on top, three big round
+## picture buttons (New, Play, Station) at the bottom, help / sound / quit in the
+## corners. The city keeps running behind it (main.start_demo).
+func _build_menu() -> void:
+	menu_panel = Control.new()
+	menu_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	menu_panel.theme = _menu_theme()
+	root.add_child(menu_panel)
+	_place(menu_panel, 0, 0, 1, 1, 0, 0, 0, 0)
+	# Warm haze at the bottom so the buttons stand out from the streets.
+	var fade := TextureRect.new()
+	var gt := GradientTexture2D.new()
+	gt.fill_from = Vector2(0, 0)
+	gt.fill_to = Vector2(0, 1)
+	var gr := Gradient.new()
+	gr.offsets = PackedFloat32Array([0.0, 1.0])
+	gr.colors = PackedColorArray([Color(1.0, 0.97, 0.9, 0.0), Color(1.0, 0.95, 0.86, 0.85)])
+	gt.gradient = gr
+	fade.texture = gt
+	fade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	fade.stretch_mode = TextureRect.STRETCH_SCALE
+	fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	menu_panel.add_child(fade)
+	_place(fade, 0, 0.5, 1, 1, 0, 0, 0, 0)
+
+	# Badge and name.
+	var top := VBoxContainer.new()
+	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top.alignment = BoxContainer.ALIGNMENT_BEGIN
+	top.add_theme_constant_override("separation", -10)
+	menu_panel.add_child(top)
+	_place(top, 0.5, 0, 0.5, 0, -400, 28, 400, 300)
+	menu_badge = top
+	var badge := TextureRect.new()
+	badge.texture = Icons.tex("badge", 170)
+	badge.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top.add_child(badge)
+	var pill := PanelContainer.new()
+	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pill.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var psb := _menu_box(Color.WHITE, 999, MENU_RED, 4, MENU_RED_DARK, 6)
+	psb.content_margin_left = 28
+	psb.content_margin_right = 28
+	psb.content_margin_top = 2
+	psb.content_margin_bottom = 2
+	pill.add_theme_stylebox_override("panel", psb)
+	top.add_child(pill)
+	var title := _label(pill, 40)
+	title.text = "BACKDRAFT PROTOCOL"
+	title.add_theme_color_override("font_color", MENU_RED)
+
+	# The three big buttons.
+	var nav := HBoxContainer.new()
+	nav.alignment = BoxContainer.ALIGNMENT_CENTER
+	nav.add_theme_constant_override("separation", 28)
+	nav.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	menu_panel.add_child(nav)
+	_place(nav, 0.5, 1, 0.5, 1, -400, -250, 400, -40)
+	menu_nav = nav
+	_round_button(nav, "new", "New", 112, Color(1.0, 0.54, 0.12), Color(0.72, 0.35, 0.03), _open_setup)
+	_round_button(nav, "play", "Play", 150, MENU_RED, MENU_RED_DARK, play_quick)
+	_round_button(nav, "station", "Station", 112, Color(0.18, 0.49, 0.88), Color(0.1, 0.31, 0.58), _open_station)
+
+	# Corners: help (left); sound and quit (right).
+	var help := _square_button(menu_panel, "help", toggle_help)
+	_place(help, 0, 1, 0, 1, 40, -108, 108, -40)
+	menu_mute = _square_button(menu_panel, "sound", Callable(game, "toggle_mute"))
+	_place(menu_mute, 1, 1, 1, 1, -188, -108, -120, -40)
+	var quit := _square_button(menu_panel, "quit", func(): get_tree().quit())
+	_place(quit, 1, 1, 1, 1, -108, -108, -40, -40)
+
+	# Top right: what the station has.
+	var sp := PanelContainer.new()
+	sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var ssb := _menu_box(Color.WHITE, 999, Color.WHITE, 0, MENU_SHADE, 4)
+	ssb.content_margin_left = 8
+	ssb.content_margin_right = 18
+	ssb.content_margin_top = 6
+	ssb.content_margin_bottom = 6
+	sp.add_theme_stylebox_override("panel", ssb)
+	menu_panel.add_child(sp)
+	_place(sp, 1, 0, 1, 0, -40, 40, -40, 40)
+	sp.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	var sh := HBoxContainer.new()
+	sh.add_theme_constant_override("separation", 10)
+	sp.add_child(sh)
+	_icon_rect(sh, "engine", 40)
+	menu_pill = _label(sh, 18)
+
+	_build_setup_panel()
+	_build_station_panel()
+
+
+## Theme for everything in the menu: rounded white buttons with dark text, a bold
+## rounded font where the system has one.
+func _menu_theme() -> Theme:
+	var th := Theme.new()
+	var f := SystemFont.new()
+	f.font_names = PackedStringArray(["Arial Rounded MT Bold", "Nunito", "Segoe UI Black", "Segoe UI", "Roboto", "Arial"])
+	f.font_weight = 800
+	th.default_font = f
+	th.set_color("font_color", "Label", MENU_INK)
+	for st in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+		var on: bool = st == "pressed" or st == "hover_pressed"
+		var bg: Color = MENU_RED if on else (Color(1.0, 0.93, 0.8) if st == "hover" else Color.WHITE)
+		if st == "disabled":
+			bg = Color(0.92, 0.9, 0.87)
+		var sb := _menu_box(bg, 16, MENU_RED if on else Color(0.9, 0.84, 0.75), 2,
+			MENU_RED_DARK if on else MENU_SHADE, 2 if on else 4)
+		sb.set_content_margin_all(8)
+		th.set_stylebox(st, "Button", sb)
+	th.set_stylebox("focus", "Button", StyleBoxEmpty.new())
+	th.set_color("font_color", "Button", MENU_INK)
+	th.set_color("font_hover_color", "Button", MENU_INK)
+	th.set_color("font_pressed_color", "Button", Color.WHITE)
+	th.set_color("font_hover_pressed_color", "Button", Color.WHITE)
+	th.set_color("font_disabled_color", "Button", Color(0.6, 0.56, 0.52))
+	th.set_font_size("font_size", "Button", 18)
+	return th
+
+
+## Rounded box with a hard drop shadow below it (a chunky, toy-like button or card).
+func _menu_box(bg: Color, radius: int, border: Color, border_w: int, shade: Color, drop: int) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.set_corner_radius_all(radius)
+	sb.set_border_width_all(border_w)
+	sb.border_color = border
+	sb.shadow_color = shade
+	sb.shadow_size = 1 if drop > 0 else 0
+	sb.shadow_offset = Vector2(0, drop)
+	sb.anti_aliasing = true
+	return sb
+
+
+## Big round picture button with its word underneath.
+func _round_button(parent: Control, icon: String, text: String, d: int, col: Color, shade: Color, cb: Callable) -> Button:
+	var v := VBoxContainer.new()
+	v.alignment = BoxContainer.ALIGNMENT_END
+	v.add_theme_constant_override("separation", 8)
+	parent.add_child(v)
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(d, d)
+	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	b.focus_mode = Control.FOCUS_NONE
+	b.icon = Icons.tex(icon, int(d * 0.5))
+	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	b.tooltip_text = text
+	for st in ["normal", "hover", "pressed"]:
+		var c: Color = col.lightened(0.12) if st == "hover" else (col.darkened(0.1) if st == "pressed" else col)
+		b.add_theme_stylebox_override(st, _menu_box(c, d / 2, Color.WHITE, 6 if d > 130 else 5, shade, 3 if st == "pressed" else 8))
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	b.pressed.connect(cb)
+	v.add_child(b)
+	var l := _label(v, 28 if d > 130 else 22)
+	l.text = text
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	return b
+
+
+## White rounded square with just a picture (corner buttons).
+func _square_button(parent: Control, icon: String, cb: Callable) -> Button:
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(68, 68)
+	b.focus_mode = Control.FOCUS_NONE
+	b.icon = Icons.tex(icon, 36)
+	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	b.tooltip_text = icon.capitalize()
+	for st in ["normal", "hover", "pressed"]:
+		var c: Color = Color(1.0, 0.93, 0.8) if st == "hover" else Color.WHITE
+		b.add_theme_stylebox_override(st, _menu_box(c, 20, Color.WHITE, 0, MENU_SHADE, 2 if st == "pressed" else 5))
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	b.pressed.connect(cb)
+	parent.add_child(b)
+	return b
+
+
+## Cream card in the middle of the screen with a title and a close button.
+func _menu_card(title: String, icon: String, w: float, h: float) -> Array:
+	var card := PanelContainer.new()
+	var sb := _menu_box(MENU_CREAM, 24, MENU_RED, 4, MENU_RED_DARK, 8)
+	sb.set_content_margin_all(20)
+	card.add_theme_stylebox_override("panel", sb)
+	menu_panel.add_child(card)
+	_place(card, 0.5, 0.5, 0.5, 0.5, -w / 2, -h / 2, w / 2, h / 2)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 12)
+	card.add_child(v)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 12)
+	v.add_child(head)
+	_icon_rect(head, icon, 48)
+	var t := _label(head, 32)
+	t.text = title
+	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var close := Button.new()
+	close.icon = Icons.tex("close", 28)
+	close.custom_minimum_size = Vector2(TOUCH_MIN, TOUCH_MIN)
+	close.focus_mode = Control.FOCUS_NONE
+	close.tooltip_text = "Close"
+	close.pressed.connect(_close_cards)
+	head.add_child(close)
+	card.visible = false
+	return [card, v]
+
+
+## A row of picture choices (one pressed at a time).
+func _choice_row(parent: Control, items: Array, selected: int, cb: Callable) -> void:
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 10)
+	parent.add_child(row)
+	var group := ButtonGroup.new()
+	for k in items.size():
+		var b := Button.new()
+		b.text = items[k][1]
+		b.icon = Icons.tex(items[k][0], 40)
+		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+		b.toggle_mode = true
+		b.button_group = group
+		b.button_pressed = k == selected
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(118, 92)
+		b.add_theme_font_size_override("font_size", 16)
+		b.pressed.connect(cb.bind(k))
+		row.add_child(b)
+
+
+## New: time of day, mission or endless, difficulty; then the big Start button.
+func _build_setup_panel() -> void:
+	var made := _menu_card("New game", "fire_normal", 760, 560)
+	setup_panel = made[0]
+	var v: VBoxContainer = made[1]
+	game.time_of_day = game.load_time_of_day()
+	game.endless = game.load_endless()
+	game.difficulty = game.load_difficulty()
+	var tods: Array = []
+	for k in D.TIME_OF_DAY.size():
+		tods.append([["sun", "sunset", "moon", "day_night"][mini(k, 3)], D.TIME_OF_DAY[k].name])
+	_choice_row(v, tods, game.time_of_day, Callable(game, "set_time_of_day"))
+	_choice_row(v, [["mission", "Mission"], ["endless", "Endless"]], 1 if game.endless else 0,
+		func(k: int):
+			game.set_endless(k == 1)
+			_refresh_menu_best())
+	var diffs: Array = []
+	for k in D.DIFFICULTY.size():
+		diffs.append(["diff_%d" % mini(k + 1, 3), D.DIFFICULTY[k].name])
+	_choice_row(v, diffs, game.difficulty, Callable(game, "set_difficulty"))
+	menu_best = _label(v, 14)
+	menu_best.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var start := Button.new()
+	start.text = "  Start"
+	start.icon = Icons.tex("play", 40)
+	start.custom_minimum_size = Vector2(260, 76)
+	start.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	start.focus_mode = Control.FOCUS_NONE
+	start.add_theme_font_size_override("font_size", 30)
+	start.add_theme_color_override("font_color", Color.WHITE)
+	start.add_theme_color_override("font_hover_color", Color.WHITE)
+	for st in ["normal", "hover", "pressed"]:
+		var c: Color = MENU_RED.lightened(0.1) if st == "hover" else MENU_RED
+		start.add_theme_stylebox_override(st, _menu_box(c, 999, Color.WHITE, 4, MENU_RED_DARK, 3 if st == "pressed" else 7))
+	start.pressed.connect(func(): game.start_mission(game.difficulty, -1))
+	v.add_child(start)
+
+
+## Station: the bays, buying and selling between shifts.
+func _build_station_panel() -> void:
+	var made := _menu_card("Fire station", "station", 560, 640)
+	station_panel = made[0]
+	var sc := ScrollContainer.new()
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	(made[1] as VBoxContainer).add_child(sc)
+	station_box = VBoxContainer.new()
+	station_box.add_theme_constant_override("separation", 8)
+	station_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc.add_child(station_box)
+
+
+func _open_setup() -> void:
+	_close_cards()
+	_refresh_menu_best()
+	setup_panel.visible = true
+	_card_shown(true)
+
+
+func _open_station() -> void:
+	_close_cards()
+	_station_sig = ""
+	_station_open_sig = "%d|%s" % [game.bank, ",".join(game.station_vehicles)]
+	station_panel.visible = true
+	_card_shown(true)
+	_refresh_station_panel()
+
+
+## Close the cards; if the station changed, the city behind the menu restarts with it.
+func _close_cards() -> void:
+	if station_panel and station_panel.visible and game.demo \
+			and _station_open_sig != "%d|%s" % [game.bank, ",".join(game.station_vehicles)]:
+		game.start_demo()
+	if setup_panel:
+		setup_panel.visible = false
+	if station_panel:
+		station_panel.visible = false
+	help_panel.visible = false
+	_card_shown(false)
+
+
+## While a card is open the badge and the big buttons step aside.
+func _card_shown(v: bool) -> void:
+	if menu_badge:
+		menu_badge.visible = not v
+		menu_nav.visible = not v
+
+
+## Play: straight into a shift with the last settings.
+func play_quick() -> void:
+	game.start_mission(game.load_difficulty(), -1)
+
+
+## Badge bob and the station summary.
+func _refresh_menu() -> void:
+	var t := Time.get_ticks_msec() / 1000.0
+	menu_badge.offset_top = 28 + sin(t * 2.1) * 6.0
+	menu_badge.offset_bottom = menu_badge.offset_top + 272
+	menu_pill.text = "$%d  ·  %d bays" % [game.bank, game.bays_built()]
+	menu_mute.icon = Icons.tex("muted" if game.audio.muted else "sound", 36)
 
 
 func _place(c: Control, al: float, at: float, ar: float, ab: float, ol: float, ot: float, orr: float, ob: float) -> void:
@@ -519,14 +784,13 @@ func _confirm_sig() -> String:
 
 
 func show_menu() -> void:
-	game.set_menu_state()
+	game.enter_menu()
 	menu_panel.visible = true
 	end_panel.visible = false
-	help_panel.visible = false
+	top_bar.visible = false
+	_close_cards()
 	_set_game_ui(false)
 	_refresh_menu_best()
-	_station_sig = ""
-	_refresh_station_panel()
 
 
 ## Best scores for the mode picked in the menu.
@@ -538,8 +802,10 @@ func _refresh_menu_best() -> void:
 
 
 func show_game() -> void:
+	_close_cards()
 	menu_panel.visible = false
 	end_panel.visible = false
+	top_bar.visible = true
 	_set_game_ui(true)
 	end_shift_button.visible = game.endless
 
@@ -567,9 +833,11 @@ func blocking_rects() -> Array[Rect2]:
 
 
 func toggle_help() -> void:
+	var show := not help_panel.visible
 	if menu_panel.visible:
-		return
-	help_panel.visible = not help_panel.visible
+		_close_cards()
+		_card_shown(show)
+	help_panel.visible = show
 
 
 func clear_callouts() -> void:
@@ -631,6 +899,7 @@ func _refresh_log() -> void:
 func refresh() -> void:
 	if game.grid == null or game.is_in_menu():
 		top_label.text = "BACKDRAFT PROTOCOL"
+		_refresh_menu()
 		_refresh_station_panel()
 		return
 	var cfg: Dictionary = D.DIFFICULTY[game.difficulty]
@@ -795,7 +1064,7 @@ func _bay_button(text: String, width: float) -> Button:
 
 ## Main menu: the station between missions. Bays are built at once here.
 func _refresh_station_panel() -> void:
-	if not menu_panel.visible:
+	if not station_panel.visible:
 		return
 	var sig := "%d|%s|%s" % [game.bank, ",".join(game.station_vehicles), _confirm_sig()]
 	if sig == _station_sig:
@@ -803,9 +1072,7 @@ func _refresh_station_panel() -> void:
 	_station_sig = sig
 	for ch in station_box.get_children():
 		ch.queue_free()
-	var t := _label(station_box, 26)
-	t.text = "FIRE STATION"
-	var bank := _label(station_box, 18)
+	var bank := _label(station_box, 22)
 	bank.text = "Bank: $%d" % game.bank
 	var built: int = game.bays_built()
 	for k in built:

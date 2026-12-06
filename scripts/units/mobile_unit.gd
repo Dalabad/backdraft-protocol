@@ -71,6 +71,7 @@ func setup(g: Node, c: Vector2i) -> void:
 	ring.visible = false
 	add_child(ring)
 	label = Label3D.new()
+	label.layers = D.LABEL_LAYER  # hidden in the menu city
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	label.no_depth_test = true
 	label.pixel_size = 0.008
@@ -88,6 +89,7 @@ func set_world_icon(name: String) -> void:
 	world_icon_name = name
 	if world_icon == null:
 		world_icon = Sprite3D.new()
+		world_icon.layers = D.LABEL_LAYER  # hidden in the menu city
 		world_icon.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		world_icon.no_depth_test = true
 		world_icon.render_priority = 10
