@@ -32,7 +32,7 @@ func setup(g: Node, pad_pos: Vector3, from: Vector3, to: Vector3) -> void:
 	_build()
 	_face(pad)
 	if game.audio:
-		game.audio.set_loop(self, "rotor", true, 1.0, 2.0)
+		game.audio.set_loop(self, "rotor", true, 1.0, -4.0)  # -6 dB = half as loud as before
 
 
 func _mat(col: Color, glow := 0.0) -> StandardMaterial3D:
