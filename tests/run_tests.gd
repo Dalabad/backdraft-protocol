@@ -1961,6 +1961,7 @@ func _station_tests() -> void:
 		return game.selected == eng).call())
 	check("no buying units: the old shop is gone", not game.has_method("try_spawn_unit") and not game.has_method("try_place_tower"))
 	_beacon_tests()
+	_audio_tests()
 
 	# Out of the bay: the door rolls up first, then the engine drives out.
 	var dest := Vector2i(30, 21)
@@ -2060,6 +2061,41 @@ func _lamp_aabb(mesh: Mesh, lo: Vector3, hi: Vector3) -> AABB:
 			else:
 				out = out.expand(v)
 	return out
+
+
+## Synthesised sound: every sound renders, nothing plays with fx off, loops follow state.
+func _audio_tests() -> void:
+	var Synth = load("res://scripts/audio/synth.gd")
+	var bad: Array[String] = []
+	for n in Synth.NAMES:
+		var w: AudioStreamWAV = Synth.make(n)
+		if w == null or w.data.size() < 200:
+			bad.append(n)
+	check("every synthesised sound renders", bad.is_empty(), str(bad))
+	check("loops loop", Synth.make("siren").loop_mode == AudioStreamWAV.LOOP_FORWARD and Synth.make("crash").loop_mode == AudioStreamWAV.LOOP_DISABLED)
+	var au = game.audio
+	check("with fx off no players are made", au.pool.is_empty() and au.get_child_count() == 0 and not au.enabled)
+	var eng: Node3D = game.bay_vehicle(0)
+	var was: bool = eng.light_bar.active
+	eng.path = [eng.cell + Vector2i(1, 0)] as Array[Vector2i]
+	eng.light_bar.active = true
+	au.update(0.0)
+	check("siren sounds while the beacons are on and it moves", "siren" in au.active_loops() and "diesel" in au.active_loops())
+	eng.light_bar.active = false
+	au.update(0.0)
+	check("siren stops with the beacons", not ("siren" in au.active_loops()))
+	eng.path.clear()
+	eng.light_bar.active = was
+	au.update(0.0)
+	check("engine quiet in its bay", not ("diesel" in au.active_loops()))
+	var n_before: int = au.played.size()
+	game.on_victim_saved(game.spawn_victim(0, game.grid.station_bays[0] + Vector2i(3, 0)), false)
+	check("a saved victim plays the chime", au.played.size() > n_before and au.played[au.played.size() - 1] == "saved")
+	var m0: bool = au.muted
+	game.toggle_mute()
+	game.hud.refresh()
+	check("M mutes, and the Sound button says so", au.muted != m0 and game.hud.mute_button.text.begins_with("Muted" if au.muted else "Sound"))
+	game.toggle_mute()
 
 
 ## Light bars sit on the lamps baked into the kit models, and both lamps flash.

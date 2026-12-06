@@ -21,7 +21,6 @@ func _ready() -> void:
 	s.buffer_length = 0.15
 	stream = s
 	volume_db = -8.0
-	bus = "Master"
 	play()
 	_gen = get_stream_playback() as AudioStreamGeneratorPlayback
 

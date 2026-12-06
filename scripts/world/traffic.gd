@@ -131,7 +131,10 @@ func advance(dt: float) -> void:
 			cars.erase(c)
 			c.queue_free()
 	for d in doors:
+		var was: float = d.open
 		d.advance(dt)
+		if (was == 0.0 or was == 1.0) and d.open != was and game.audio:
+			game.audio.play_at("door", d.global_position, -12.0, 1.3)
 		if d.visible and grid.fuel[grid.idx(d.tile)] <= 0.0:
 			d.visible = false  # the garage burnt down
 

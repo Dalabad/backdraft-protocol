@@ -25,6 +25,7 @@ const FireStationScript = preload("res://scripts/world/fire_station.gd")
 const AttackCrewScript = preload("res://scripts/units/attack_crew.gd")
 const FireFxScript = preload("res://scripts/fx/fire_fx.gd")
 const FireSoundScript = preload("res://scripts/fx/fire_sound.gd")
+const AudioScript = preload("res://scripts/audio/audio.gd")
 const NoiseTex = preload("res://scripts/fx/noise_tex.gd")
 const WreckScript = preload("res://scripts/world/wreck.gd")
 
@@ -121,6 +122,7 @@ var fire_fx: Array = []       # fire_fx.gd effect per burning tile (or null)
 var fire_fx_keys: Array[String] = []
 var side_fx: Array = []       # flames on exterior walls: 4 slots per tile (one per DIRS face)
 var side_fx_keys: Array[String] = []
+var audio: Node  # audio.gd: every sound but the fire (synthesised), mute
 var fire_sound: AudioStreamPlayer  # fire_sound.gd: the roar and crackle of the fires in view
 var fire_labels: Array = []
 var building_labels: Array = []
@@ -151,12 +153,16 @@ func _ready() -> void:
 	load_station()
 	_setup_input()
 	_setup_scene()
+	audio = AudioScript.new()
+	add_child(audio)
+	audio.setup(self)
 	hud = HudScript.new()
 	add_child(hud)
 	hud.setup(self)
 	if not manual_step:
 		hud.show_menu()
 		fire_sound = FireSoundScript.new()
+		fire_sound.bus = AudioScript.BUS
 		add_child(fire_sound)
 	_last_real_ms = Time.get_ticks_msec()
 
@@ -171,6 +177,7 @@ func _setup_input() -> void:
 		"bay_1": [KEY_1], "bay_2": [KEY_2], "bay_3": [KEY_3], "bay_4": [KEY_4], "bay_5": [KEY_5],
 		"slowmo": [KEY_SPACE], "fast_forward": [KEY_F], "pause": [KEY_P], "cancel": [KEY_ESCAPE],
 		"help": [KEY_F1], "info": [KEY_I], "agent": [KEY_C], "role": [KEY_T], "log": [KEY_L], "return_unit": [KEY_R],
+		"mute": [KEY_M],
 	}
 	for action in binds:
 		if InputMap.has_action(action):
@@ -371,6 +378,8 @@ func start_mission(diff: int, seed_value := -1) -> void:
 
 
 func _clear_mission() -> void:
+	if audio:
+		audio.stop_all()
 	for n in crews + units + victims + ambulances + transports:
 		if is_instance_valid(n):
 			n.queue_free()
@@ -470,6 +479,7 @@ func _run_schedule() -> void:
 		fast_forward = false
 		callout("New alarm: back to normal speed.")
 	alarms_run += 1
+	audio.play_ui("alarm", -2.0)
 	if ev.kind == "outbreak":
 		_outbreak(int(ev.mobile), int(ev.trapped))
 	elif ev.kind == "accident":
@@ -526,6 +536,7 @@ func _accident(trapped: int, fire: bool) -> void:
 		return
 	var w := WreckScript.new()
 	world.add_child(w)
+	audio.play_at("crash", cell_to_world(at[0]))
 	w.setup(self, at, trapped, fire)
 	accidents.append(w)
 	var what := "Two cars" if at.size() > 1 else "A car"
@@ -628,6 +639,7 @@ func on_victim_saved(v: Node3D, rescued: bool) -> void:
 		return
 	v.st = VictimScript.St.SAVED
 	victims_saved += 1
+	audio.play_ui("saved")
 	var reward := D.MONEY_RESCUE if rescued else D.MONEY_ESCAPE
 	money += reward
 	callout("%s Victim safe. +$%d" % ["Crew:" if rescued else "Civilian reached an exit.", reward])
@@ -751,6 +763,7 @@ func on_victim_lost(v: Node3D, why: String) -> void:
 		return
 	v.st = VictimScript.St.LOST
 	victims_lost += 1
+	audio.play_ui("lost")
 	callout("Radio: Victim lost. They %s." % why)
 	victims.erase(v)
 	v.queue_free()
@@ -829,6 +842,8 @@ func callout(text: String) -> void:
 	var stamp := "%02d:%02d" % [int(mission_time) / 60, int(mission_time) % 60]
 	if hud:
 		hud.add_callout("[%s] %s" % [stamp, text])
+	if audio and state == State.PLAYING:
+		audio.radio()
 	if manual_step and verbose_callouts:
 		print("  callout [%s] %s" % [stamp, text])
 
@@ -1663,6 +1678,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			select_bay(k)
 	if event.is_action_pressed("log"):
 		hud.toggle_log()
+	if event.is_action_pressed("mute"):
+		toggle_mute()
 	if event.is_action_pressed("info"):
 		hud.toggle_info()
 	if event.is_action_pressed("fast_forward"):
@@ -1811,6 +1828,10 @@ func zoom_step(dir: int) -> void:
 	_zoom(CAM_ZOOM_STEP * dir)
 
 
+func toggle_mute() -> void:
+	audio.toggle_mute()
+
+
 func toggle_pause() -> void:
 	paused = not paused
 
@@ -1920,6 +1941,7 @@ func step(dt: float) -> void:
 		pedestrians.advance(dt)
 	if traffic:
 		traffic.advance(dt)
+	audio.update(dt)
 
 
 func _process(delta: float) -> void:
@@ -1940,6 +1962,7 @@ func _process(delta: float) -> void:
 		_tick_station(delta)
 	_update_hover()
 	_flicker_sparks()
+	audio.update(delta)
 	if fire_sound and grid:
 		fire_sound.set_level(_fire_loudness() if state == State.PLAYING else 0.0)
 	if visuals_dirty and grid:
@@ -2552,6 +2575,7 @@ func _kit_mesh(i: int) -> Mesh:
 ## A building tile just collapsed: close the walls of its intact neighbours.
 func _on_tile_collapsed(i: int) -> void:
 	var c := grid.cell_of(i)
+	audio.play_at("collapse", cell_to_world(c))
 	for d in FireGrid.DIRS:
 		var n: Vector2i = c + d
 		if not grid.in_bounds(n):
@@ -2607,6 +2631,7 @@ func _refresh_tiles() -> void:
 			l.visible = false
 			if fire_fx_keys[i] != "" and fx_enabled and grid.fuel[i] > 0.0:
 				FireFxScript.steam_puff(world, (fire_fx[i] as Node3D).position)  # put out: a puff of steam
+				audio.play_at("steam", (fire_fx[i] as Node3D).position, -4.0)
 			_set_fire_fx(i, "", Vector3.ZERO)
 			(fire_lights[i] as OmniLight3D).visible = false
 			for k in 4:

@@ -45,6 +45,7 @@ WATER SUPPLY
   Space slow-motion
   P     pause                         F1  toggle this help
   L     show / hide the radio log history (latest messages fade out on their own)
+  M     sound on / off
 
 READ THE FIRE BEFORE YOU COMMIT
   Clean flames            Normal (wood, paper) -> Water. Anything helps.
@@ -90,6 +91,7 @@ var ff_button: Button
 var controls: PanelContainer      # left column: pause, speed, log, help, zoom, turn
 var pause_button: Button
 var slow_button: Button
+var mute_button: Button
 var action_panel: PanelContainer  # bottom right: buttons for the selected unit
 var action_title: Label
 var agent_buttons: Array[Button] = []
@@ -395,6 +397,7 @@ func _build_controls() -> void:
 	_control_button(col, "Log\n[L]", "", toggle_log)
 	_control_button(col, "Info\n[I]", "", toggle_info)
 	_control_button(col, "Help\n[F1]", "", toggle_help)
+	mute_button = _control_button(col, "Sound\n[M]", "toggle_mute")
 	_control_button(col, "Zoom +", "zoom_step", Callable(), [-1])
 	_control_button(col, "Zoom -", "zoom_step", Callable(), [1])
 	_control_button(col, "Turn <", "turn_camera", Callable(), [-1.0])
@@ -642,6 +645,9 @@ func refresh() -> void:
 	ff_button.modulate = Color(0.5, 1.0, 0.6) if game.fast_forward else Color(1, 1, 1)
 	pause_button.modulate = Color(1.0, 0.8, 0.4) if game.paused else Color(1, 1, 1)
 	slow_button.modulate = Color(0.5, 0.8, 1.0) if game.manual_slow else Color(1, 1, 1)
+	var m: bool = game.audio.muted
+	mute_button.text = "Muted\n[M]" if m else "Sound\n[M]"
+	mute_button.modulate = Color(1.0, 0.55, 0.45) if m else Color(1, 1, 1)
 	_refresh_log()
 	info_label.text = _info_text()
 	legend.visible = info_expanded

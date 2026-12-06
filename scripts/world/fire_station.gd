@@ -250,6 +250,8 @@ func advance(dt: float) -> Array[int]:
 		var want := 1.0 if float(b.hold) > 0.0 else 0.0
 		var before: float = b.open
 		b.open = move_toward(float(b.open), want, dt / D.DOOR_TIME)
+		if (before == 0.0 or before == 1.0) and b.open != before and game.audio:
+			game.audio.play_at("door", bay_center(k) + Vector3(DOOR_X, 1.0, 0), -6.0)
 		if b.open != before:
 			_pose_door(k)
 			_pose_signal(k)
