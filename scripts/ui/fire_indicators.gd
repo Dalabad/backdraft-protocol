@@ -1,23 +1,31 @@
 extends Control
-## Arrows on the screen edge pointing at fires outside the current view.
-## One arrow per fire site (burning tiles of one building, or a patch of burning
-## yard), coloured by fire type, with the building name and distance. Click an
-## arrow to centre the camera on that fire. Car crashes get an amber arrow too.
+## Arrows pointing at incidents out of view, or hidden behind the HUD panels.
+## One arrow per fire site (burning tiles of one building, or a patch of burning yard)
+## and per car crash: a round badge with a picture of the fire type (or the crash), a
+## pointer toward it in the fire's colour, the building name and distance, a red "!"
+## with the number of trapped victims, and a ring burst for a few seconds when the
+## incident is new. Overlapping arrows are pushed apart. Tap one to centre the camera there.
 
 const D = preload("res://scripts/core/game_data.gd")
+const Icons = preload("res://scripts/ui/icons.gd")
 
 ## Keep arrows clear of the HUD bars (top bar, toolbar at the bottom).
-const INSET_TOP := 72.0
-const INSET_BOTTOM := 96.0
-const INSET_SIDE := 46.0
-const INSET_LEFT := 136.0  # clear of the control button column on the left
-const ARROW_SIZE := 28.0
-const HIT_RADIUS := 30.0
+const INSET_TOP := 80.0
+const INSET_BOTTOM := 104.0
+const INSET_SIDE := 54.0
+const INSET_LEFT := 144.0  # clear of the control button column on the left
+const ARROW_SIZE := 40.0
+const HIT_RADIUS := 34.0   # tap area: a 68 px circle
+const MIN_GAP := 2.0       # arrows at least this many ARROW_SIZEs apart
+const BURST_MS := 3000     # ring burst on a new incident
 ## Burning tiles within this many tiles of a site's centre join that site.
 const MERGE_TILES := 3.0
 
 var game: Node
-var sites: Array = []  # {pos: Vector3, type: int, name: String, screen: Vector2, angle: float}
+## {pos, type (-1 crash), name, screen, angle, dist, key, born (ms), victims}
+var sites: Array = []
+var _seen := {}       # site key -> ms it was first seen (cleared when it goes out)
+var _grid_ref = null
 
 
 func setup(g: Node) -> void:
@@ -32,6 +40,9 @@ func _process(_delta: float) -> void:
 		queue_redraw()
 		return
 	var grid = game.grid
+	if grid != _grid_ref:
+		_grid_ref = grid
+		_seen.clear()
 	var groups: Array = []  # {sum: Vector3, n: int, heat: float, type: int, b: int}
 	for i in grid.intensity.size():
 		if grid.intensity[i] <= 0.0:
@@ -61,20 +72,38 @@ func _process(_delta: float) -> void:
 		return
 	var centre := inner.get_center()
 	var cam: Camera3D = game.camera
+	var blocked: Array[Rect2] = game.hud.blocking_rects() if game.get("hud") != null else []
 	for w in game.accidents:  # crashes: amber, "Crash"
-		groups.append({"sum": w.centre(), "n": 1, "heat": 0.0, "type": -1, "b": -1, "crash": true})
+		groups.append({"sum": w.centre(), "n": 1, "heat": 0.0, "type": -1, "b": -1, "crash": true,
+			"key": "crash%d" % w.get_instance_id()})
+	var now := Time.get_ticks_msec()
+	var present := {}
 	for gr in groups:
 		var pos: Vector3 = gr.sum / gr.n
+		var key: String = gr.get("key", "")
+		if key == "":
+			key = ("b%d" % gr.b) if gr.b >= 0 else "y%d,%d" % [roundi(pos.x / (game.TILE * 4.0)), roundi(pos.z / (game.TILE * 4.0))]
+		present[key] = true
+		if not _seen.has(key):
+			_seen[key] = now
 		var sp := cam.unproject_position(pos + Vector3(0, 1.0, 0))
+		var at: Vector2
+		var dir: Vector2
 		if inner.has_point(sp) and not cam.is_position_behind(pos):
-			continue  # on screen: the flames speak for themselves
-		var dir := (sp - centre)
-		if dir.length() < 0.001:
-			dir = Vector2.UP
-		# Where the line from the centre towards the fire leaves the inner rect.
-		var half := inner.size * 0.5
-		var t := minf(half.x / maxf(absf(dir.x), 0.001), half.y / maxf(absf(dir.y), 0.001))
-		var at := centre + dir * t
+			if not covered(sp, blocked, 0.0):
+				continue  # in plain view: the flames speak for themselves
+			at = _uncover(sp, centre, blocked)  # behind a panel: point at it from just outside
+			dir = sp - at
+			if dir.length() < 1.0:
+				dir = sp - centre
+		else:
+			dir = sp - centre
+			if dir.length() < 0.001:
+				dir = Vector2.UP
+			# Where the line from the centre towards the fire leaves the inner rect.
+			var half := inner.size * 0.5
+			var t := minf(half.x / maxf(absf(dir.x), 0.001), half.y / maxf(absf(dir.y), 0.001))
+			at = _uncover(centre + dir * t, centre, blocked)
 		var name := ""
 		if gr.get("crash", false):
 			name = "Crash"
@@ -82,28 +111,111 @@ func _process(_delta: float) -> void:
 			name = "Bldg %s" % grid.building_names[gr.b]
 		var metres := Vector2(pos.x, pos.z).distance_to(Vector2(game.cam_target.x, game.cam_target.z))
 		sites.append({"pos": pos, "type": gr.type, "name": name, "screen": at,
-			"angle": dir.angle(), "dist": int(round(metres))})
+			"angle": dir.angle(), "dist": int(round(metres)), "key": key, "born": _seen[key],
+			"victims": _trapped_at(gr, pos)})
+	for k in _seen.keys():
+		if not present.has(k):
+			_seen.erase(k)  # out: if it lights again later, it is news again
+	spread(sites, inner, ARROW_SIZE * MIN_GAP)
 	queue_redraw()
+
+
+## Screen point p lies under one of the rects (grown by `margin`).
+static func covered(p: Vector2, rects: Array[Rect2], margin: float) -> bool:
+	for r in rects:
+		if r.grow(margin).has_point(p):
+			return true
+	return false
+
+
+## Step from p toward `centre` until a whole arrow there clears the HUD panels.
+func _uncover(p: Vector2, centre: Vector2, blocked: Array[Rect2]) -> Vector2:
+	var step := (centre - p).normalized() * 8.0
+	for i in 120:
+		if not covered(p, blocked, ARROW_SIZE * 0.9):
+			return p
+		p += step
+	return p
+
+
+## Push arrows apart until each pair is at least `gap` px apart, keeping them in `bounds`.
+static func spread(list: Array, bounds: Rect2, gap: float) -> void:
+	for it in 12:
+		var moved := false
+		for a in list.size():
+			for b in range(a + 1, list.size()):
+				var pa: Vector2 = list[a].screen
+				var pb: Vector2 = list[b].screen
+				var d := pb - pa
+				var len := d.length()
+				if len >= gap:
+					continue
+				var dir := d / len if len > 0.01 else Vector2.from_angle(float(a + b))
+				var push := (gap - len) * 0.5 + 0.5
+				list[a].screen = (pa - dir * push).clamp(bounds.position, bounds.end)
+				list[b].screen = (pb + dir * push).clamp(bounds.position, bounds.end)
+				moved = true
+		if not moved:
+			return
+
+
+## Trapped victims still waiting at this site (in the building, or pinned in the crash).
+func _trapped_at(gr: Dictionary, pos: Vector3) -> int:
+	var n := 0
+	var grid = game.grid
+	for v in game.victims:
+		if not is_instance_valid(v) or v.st != 0 or v.kind != 1:  # ALIVE, TRAPPED
+			continue
+		if gr.b >= 0:
+			if grid.in_bounds(v.cell) and grid.bld[grid.idx(v.cell)] == gr.b:
+				n += 1
+		elif (v.position as Vector3).distance_to(pos) <= MERGE_TILES * game.TILE:
+			n += 1
+	return n
 
 
 func _draw() -> void:
 	var font := get_theme_default_font()
-	var pulse := 0.75 + 0.25 * sin(Time.get_ticks_msec() * 0.008)
+	var now := Time.get_ticks_msec()
+	var pulse := 0.55 + 0.45 * sin(now * 0.008)
+	var r := ARROW_SIZE * 0.7
 	for s in sites:
-		var col: Color = D.ACCIDENT_COLOR if s.type < 0 else D.FIRE_COLORS[s.type]
+		var crash: bool = s.type < 0
+		var col: Color = D.ACCIDENT_COLOR if crash else D.FIRE_COLORS[s.type]
 		var at: Vector2 = s.screen
 		var fwd := Vector2.from_angle(s.angle)
 		var side := fwd.orthogonal()
-		var tip := at + fwd * ARROW_SIZE * 0.6
-		var pts := PackedVector2Array([tip, at - fwd * ARROW_SIZE * 0.5 + side * ARROW_SIZE * 0.55,
-			at - fwd * ARROW_SIZE * 0.2, at - fwd * ARROW_SIZE * 0.5 - side * ARROW_SIZE * 0.55])
-		draw_circle(at, ARROW_SIZE * 0.95, Color(0.05, 0.05, 0.07, 0.6))
-		draw_colored_polygon(pts, Color(col.r, col.g, col.b, pulse))
-		draw_polyline(pts + PackedVector2Array([tip]), Color(0, 0, 0, 0.8), 2.0)
+		# New incident: rings burst outward for BURST_MS.
+		var age := float(now - int(s.born)) / BURST_MS
+		if age < 1.0:
+			for k in 2:
+				var f := fmod(age * 3.0 + k * 0.5, 1.0)
+				draw_arc(at, r + f * ARROW_SIZE * 1.4, 0.0, TAU, 40, Color(col.r, col.g, col.b, (1.0 - f) * (1.0 - age)), 4.0)
+		# Pointer toward the incident, outside the badge.
+		var pts := PackedVector2Array([at + fwd * ARROW_SIZE * 1.2, at + fwd * r * 0.7 + side * ARROW_SIZE * 0.5,
+			at + fwd * r * 0.7 - side * ARROW_SIZE * 0.5])
+		draw_colored_polygon(pts, Color(col.r, col.g, col.b, 0.5 + 0.5 * pulse))
+		draw_polyline(pts + PackedVector2Array([pts[0]]), Color(1, 1, 1, 0.95), 2.5)
+		# Badge: the fire type (or crash) as a picture, rim pulsing in its colour.
+		draw_circle(at, r, Color(0.05, 0.05, 0.07, 0.8))
+		draw_arc(at, r, 0.0, TAU, 32, Color(col.r, col.g, col.b, pulse), 4.0)
+		draw_arc(at, r + 2.5, 0.0, TAU, 32, Color(1, 1, 1, 0.9), 2.0)
+		var icon := Icons.tex("crash" if crash else Icons.fire(s.type), int(ARROW_SIZE))
+		if icon:
+			draw_texture_rect(icon, Rect2(at - Vector2.ONE * ARROW_SIZE * 0.45, Vector2.ONE * ARROW_SIZE * 0.9), false)
+		# Trapped victims: red "!" with how many.
+		if int(s.victims) > 0:
+			var bp := at + Vector2(r * 0.85, -r * 0.85)
+			var txt := "!" if int(s.victims) == 1 else "!%d" % int(s.victims)
+			var bw := maxf(24.0, font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x + 10.0)
+			var br := Rect2(bp - Vector2(bw * 0.5, 12.0), Vector2(bw, 24.0))
+			draw_rect(br, Color(0.85, 0.08, 0.06))
+			draw_rect(br, Color(1, 1, 1), false, 2.0)
+			draw_string(font, bp + Vector2(-bw * 0.5 + 5.0, 6.0), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color(1, 1, 1))
 		var text: String = "%s  %dm" % [s.name, s.dist] if s.name != "" else "%dm" % s.dist
 		var tsize := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 17)
 		# Label on the inward side of the arrow, so it never runs off screen.
-		var lp := at - fwd * (ARROW_SIZE + 6.0) - Vector2(tsize.x * 0.5, -5.0)
+		var lp := at - fwd * (ARROW_SIZE + 10.0) - Vector2(tsize.x * 0.5, -5.0)
 		lp.x = clampf(lp.x, 4.0, get_viewport_rect().size.x - tsize.x - 4.0)
 		draw_string_outline(font, lp, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, 5, Color(0, 0, 0, 0.9))
 		draw_string(font, lp, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color(1, 0.95, 0.85))
@@ -115,7 +227,9 @@ func _has_point(point: Vector2) -> bool:
 
 
 func _gui_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+	var tap: bool = (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT) \
+		or (event is InputEventScreenTouch and event.pressed)
+	if tap:
 		var s = _site_at(event.position)
 		if s != null:
 			game.focus_camera(s.pos)

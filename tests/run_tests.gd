@@ -381,7 +381,84 @@ func _yard_next_to(b: int) -> Vector2i:
 	return Vector2i(-1, -1)
 
 
+## Fewer fire lights (one per cluster of 3 tiles), an incident cap that grows with the
+## station (crashes count), and arrows for fires behind the HUD, kept apart.
+func _fire_load_tests() -> void:
+	_quiet_start()
+	var g: FireGrid = game.grid
+	var row: Array[Vector2i] = []
+	for y in g.h:
+		for x in g.w - 6:
+			var ok := true
+			for k in 6:
+				var c := Vector2i(x + k, y)
+				ok = ok and g.bld[g.idx(c)] < 0 and not g.blocked_set.has(c)
+			if ok:
+				for k in 6:
+					row.append(Vector2i(x + k, y))
+				break
+		if not row.is_empty():
+			break
+	for c in row:
+		g.intensity[g.idx(c)] = 0.6
+		g.ftype[g.idx(c)] = D.Fire.NORMAL
+	game._refresh_tiles()
+	check("6 burning tiles in a row light 2 fire lights", game.fire_light_count() == 2, "%d" % game.fire_light_count())
+	for c in row:
+		g.intensity[g.idx(c)] = 0.0
+	game._refresh_tiles()
+	check("lights go out with the fire", game.fire_light_count() == 0)
+	var cfg: Dictionary = D.DIFFICULTY[game.difficulty]
+	var base_cap: int = game.incident_cap()
+	var saved: Array = game.station_vehicles.duplicate()
+	game.station_vehicles.append_array(["", ""])
+	game.refresh_fire_cap()
+	check("two more bays: one more incident at once, more burning tiles", game.incident_cap() == base_cap + 1
+		and g.max_burning == int(cfg.max_tiles) + 2 * D.CAP_TILES_PER_BAY, "%d / %d" % [game.incident_cap(), g.max_burning])
+	game.station_vehicles = saved
+	game.refresh_fire_cap()
+	check("back to two bays: base cap", game.incident_cap() == base_cap and g.max_burning == int(cfg.max_tiles))
+	var before: int = game.incidents()
+	game._accident(0, false)
+	check("a crash counts toward the incident cap", game.incidents() == before + 1, "%d -> %d" % [before, game.incidents()])
+	# Arrows: a fire hidden behind the bay bar gets one.
+	_quiet_start()
+	g = game.grid
+	var ind = game.hud.fire_indicators
+	game.hud.show_game()
+	var bar: Rect2 = game.hud.toolbar.get_global_rect()
+	var cam: Camera3D = game.camera
+	var hit := Vector2i(-1, -1)
+	for dx in [0, -200, 200, -400, 400]:
+		var sp := bar.get_center() + Vector2(dx, 0)
+		var o := cam.project_ray_origin(sp)
+		var n := cam.project_ray_normal(sp)
+		var w := o + n * ((1.0 - o.y) / n.y)  # where the arrow aims (1 m up)
+		var c: Vector2i = game.world_to_cell(w)
+		if g.in_bounds(c) and g.bld[g.idx(c)] >= 0 and bar.has_point(cam.unproject_position(game.cell_to_world(c) + Vector3(0, 1, 0))):
+			hit = c
+			break
+	if hit.x >= 0:
+		g.intensity[g.idx(hit)] = 0.5
+		ind._process(0.0)
+		var found := false
+		for s in ind.sites:
+			found = found or (s.pos as Vector3).distance_to(game.cell_to_world(hit)) < game.TILE * 3.0
+		check("a fire behind the bay bar gets an arrow", found, "%d arrows" % ind.sites.size())
+		g.intensity[g.idx(hit)] = 0.0
+	else:
+		check("a fire behind the bay bar gets an arrow (no building under the bar)", false, "bar %s" % bar)
+	var list := [{"screen": Vector2(400, 300)}, {"screen": Vector2(400, 300)}, {"screen": Vector2(410, 305)}]
+	ind.spread(list, Rect2(0, 0, 1600, 900), 80.0)
+	var worst := 9999.0
+	for a in 3:
+		for b in range(a + 1, 3):
+			worst = minf(worst, (list[a].screen as Vector2).distance_to(list[b].screen))
+	check("overlapping arrows are pushed 2 sizes apart", worst >= 79.0, "%.1f px" % worst)
+
+
 func _mission_tests() -> void:
+	_fire_load_tests()
 	# Time of day picked in the menu: fixed options hold, "Day to night" moves on.
 	var saved_tod: int = game.load_time_of_day()
 	game.set_time_of_day(2)  # Night
@@ -817,6 +894,8 @@ func _mission_tests() -> void:
 			game.grid.intensity[i] = 0.0
 		for v in game.victims.duplicate():
 			game.on_victim_saved(v, false)
+		for w in game.accidents.duplicate():
+			game.on_accident_cleared(w)  # crashes count toward the incident cap too
 		game.step(1.0)
 		t_end += 1.0
 		queued_ok = queued_ok and game.schedule.size() >= 1

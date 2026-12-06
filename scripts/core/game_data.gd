@@ -183,6 +183,15 @@ const PED_RUN_SPEED := 1.6
 const PED_FIRE_AVOID := 1
 const PED_FIRE_FLEE := 3
 
+## Every CAP_BAYS_PER_SITE bays past the first two allow one more incident at once
+## (fire sites + crashes), and each such bay CAP_TILES_PER_BAY more burning tiles.
+const CAP_BAYS_PER_SITE := 2
+const CAP_TILES_PER_BAY := 4
+## One fire light per cluster of up to FIRE_LIGHT_TILES burning tiles; its range and
+## energy follow the summed heat, capped at FIRE_LIGHT_HEAT_CAP (1 = one tile ablaze).
+const FIRE_LIGHT_TILES := 3
+const FIRE_LIGHT_HEAT_CAP := 1.8
+
 const DIFFICULTY := [
 	# max_sites: buildings allowed to burn at once (new alarms wait until one is out).
 	# max_tiles: hard cap on burning tiles; spread stalls at the cap.

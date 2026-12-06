@@ -340,7 +340,7 @@ func start_mission(diff: int, seed_value := -1) -> void:
 	rng.seed = seed_value
 	grid = FireGrid.new()
 	grid.setup(seed_value, cfg.spread)
-	grid.max_burning = int(cfg.max_tiles)
+	grid.max_burning = int(cfg.max_tiles)  # raised by built bays in refresh_fire_cap()
 	money = bank
 	mission_time = 0.0
 	sim_accum = 0.0
@@ -434,6 +434,26 @@ func end_shift() -> void:
 		_end_mission(true, "Shift ended. %d alarms answered." % alarms_run)
 
 
+## Incidents going on now: fire sites plus car crashes.
+func incidents() -> int:
+	return grid.fire_sites() + accidents.size()
+
+
+## How many incidents may run at once: the difficulty's base, one more for every
+## D.CAP_BAYS_PER_SITE bays past the first two (a bigger station takes on more).
+func incident_cap() -> int:
+	var cfg: Dictionary = D.DIFFICULTY[difficulty]
+	return int(cfg.max_sites) + maxi(0, bays_built() - 2) / D.CAP_BAYS_PER_SITE
+
+
+## The burning-tile cap grows with the station too.
+func refresh_fire_cap() -> void:
+	if grid == null:
+		return
+	var cfg: Dictionary = D.DIFFICULTY[difficulty]
+	grid.max_burning = int(cfg.max_tiles) + D.CAP_TILES_PER_BAY * maxi(0, bays_built() - 2)
+
+
 ## Runs due alarms, but never more fire sites at once than the difficulty allows:
 ## a due alarm waits until a site is put out. Keeps the fire load affordable.
 func _run_schedule() -> void:
@@ -441,7 +461,8 @@ func _run_schedule() -> void:
 	if schedule.is_empty() or mission_time < float(schedule[0].t):
 		return
 	var cfg: Dictionary = D.DIFFICULTY[difficulty]
-	if grid.fire_sites() >= int(cfg.max_sites) or grid.burning_count() >= grid.max_burning:
+	refresh_fire_cap()
+	if incidents() >= incident_cap() or grid.burning_count() >= grid.max_burning:
 		alarm_waiting = true
 		return
 	var ev: Dictionary = schedule.pop_front()
@@ -1107,6 +1128,7 @@ func build_bay() -> bool:
 func _on_bay_built(k: int) -> void:
 	while station_vehicles.size() <= k:
 		station_vehicles.append("")
+	refresh_fire_cap()
 	callout("Bay %d is ready. Buy a vehicle for it." % (k + 1))
 
 
@@ -2552,6 +2574,7 @@ func _tile_top(i: int) -> float:
 func _refresh_tiles() -> void:
 	if world == null:
 		return
+	var lit_pos := {}  # burning tile -> flame base position (fire lights)
 	for i in grid.mat.size():
 		var m := grid.mat[i]
 		var burnt := grid.fuel[i] <= 0.0
@@ -2597,9 +2620,11 @@ func _refresh_tiles() -> void:
 		var variant := _fire_variant(i)
 		_set_fire_fx(i, "%s|%d" % [variant, t], base_pos, heat)
 		_link_fire(i, variant, top)
-		_set_fire_light(i, heat, base_pos, t)
+		(fire_lights[i] as OmniLight3D).visible = false
+		lit_pos[i] = base_pos
 		_refresh_side_fire(i, heat, top, on_roof)
 		l.visible = false
+	_place_fire_lights(lit_pos)
 	if vegetation:
 		vegetation.refresh()
 	for b in grid.building_names.size():
@@ -2693,6 +2718,54 @@ func _flicker_sparks() -> void:
 		if fl.visible:
 			var base: float = fl.get_meta("base", 1.0)
 			fl.light_energy = base * (0.8 + 0.12 * sin(now * 13.0 + k) + 0.08 * sin(now * 31.0 + k * 2.3))
+
+
+## One glow per cluster of up to D.FIRE_LIGHT_TILES burning tiles on the same surface
+## (as _link_fire joins flames): at the cluster's centre, sized by its summed heat,
+## coloured by the type most of its heat burns with. Keeps the light count down.
+func _place_fire_lights(lit_pos: Dictionary) -> void:
+	var taken := {}
+	for i: int in lit_pos:
+		if taken.has(i):
+			continue
+		var variant := _fire_variant(i)
+		var group: Array[int] = [i]
+		taken[i] = true
+		var k := 0
+		while k < group.size() and group.size() < D.FIRE_LIGHT_TILES:
+			var c := grid.cell_of(group[k])
+			for d in FireGrid.DIRS:
+				var n: Vector2i = c + d
+				if group.size() >= D.FIRE_LIGHT_TILES or not grid.in_bounds(n):
+					continue
+				var j := grid.idx(n)
+				if taken.has(j) or not lit_pos.has(j) or _fire_variant(j) != variant \
+						or (variant == "roof" and grid.bld[j] != grid.bld[i]):
+					continue
+				group.append(j)
+				taken[j] = true
+			k += 1
+		var heat := 0.0
+		var pos := Vector3.ZERO
+		var votes := [0.0, 0.0, 0.0]
+		for j in group:
+			heat += grid.intensity[j]
+			pos += lit_pos[j]
+			votes[grid.ftype[j]] += grid.intensity[j]
+		var t := 0
+		for f in 3:
+			if votes[f] > votes[t]:
+				t = f
+		_set_fire_light(i, minf(heat, D.FIRE_LIGHT_HEAT_CAP), pos / group.size(), t)
+
+
+## Visible fire lights (one per cluster of burning tiles).
+func fire_light_count() -> int:
+	var n := 0
+	for fl in fire_lights:
+		if (fl as OmniLight3D).visible:
+			n += 1
+	return n
 
 
 ## Glow of a burning tile: bigger and brighter the hotter it is, lighting the walls,

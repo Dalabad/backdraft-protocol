@@ -67,6 +67,7 @@ const INFO_ICON := 36
 var game: Node
 var fire_indicators: Control  # arrows to fires outside the view
 var root: Control
+var top_bar: PanelContainer
 var top_label: Label
 var info_label: Label
 var info_icon: TextureRect   # fire type of the tile under the cursor / last tap
@@ -123,9 +124,9 @@ func setup(g: Node) -> void:
 	root.add_child(fire_indicators)
 	fire_indicators.setup(game)
 
-	var top := _panel(root)
-	_place(top, 0, 0, 1, 0, 8, 6, -8, 44)
-	top_label = _label(top, 20)
+	top_bar = _panel(root)
+	_place(top_bar, 0, 0, 1, 0, 8, 6, -8, 44)
+	top_label = _label(top_bar, 20)
 
 	toolbar = _panel(root)
 	_place(toolbar, 0, 1, 1, 1, 8, -80, -8, -6)
@@ -550,6 +551,16 @@ func show_end(victory: bool, reason: String, score: int, best: int, lines: Array
 	end_title.modulate = Color(0.4, 1, 0.5) if victory else Color(1, 0.4, 0.3)
 	end_body.text = "%s\n\n%s\n\nSCORE: %d     Best (%s): %d" % [
 		reason, "\n".join(lines), score, game._best_key(game.difficulty, game.endless), best]
+
+
+## Screen rects the HUD covers during play (top bar, bay bar, left column, log, action
+## panel): a fire behind one of these counts as out of view and gets an arrow.
+func blocking_rects() -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	for p: Control in [top_bar, toolbar, controls, log_panel, action_panel]:
+		if p != null and p.is_visible_in_tree():
+			out.append(p.get_global_rect())
+	return out
 
 
 func toggle_help() -> void:
