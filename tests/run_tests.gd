@@ -18,6 +18,7 @@ const BuildingKitScript = preload("res://scripts/world/building_kit.gd")
 const UnitKitScript = preload("res://scripts/world/unit_kit.gd")
 
 const Autopilot = preload("res://scripts/core/autopilot.gd")
+const Districts = preload("res://scripts/core/districts.gd")
 const DT := 0.1
 
 var game: Node
@@ -135,6 +136,7 @@ func _fresh(hazard: int) -> Array:
 
 
 func _grid_tests() -> void:
+	_district_tests()
 	# Hydrants stand on the kerb: every one is on a road tile beside a yard or building
 	# (never on a junction, where it would end up in the middle of the crossing).
 	var gq := FireGrid.new()
@@ -2428,6 +2430,50 @@ func _crew_tests() -> void:
 		and run_until(func(): return car.at_home and car.loaded, 150.0))
 
 
+# ------------------------------------------------------------------ districts
+
+## Generated cities: same street grid and size as Elm Park, a working station and
+## hospital, hydrants on kerbs only, every building next to something you can walk on.
+func _district_tests() -> void:
+	var elm := FireGrid.new()
+	elm.setup(1, 1.0)
+	check("same seed, same city", Districts.layout("random", 42) == Districts.layout("random", 42))
+	check("other seed, other city", Districts.layout("random", 42) != Districts.layout("random", 43))
+	check("Maple Hill is not Elm Park", Districts.layout("maple") != FireGrid.MAP)
+	var bad: Array[String] = []
+	for sd in [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 1234, 99999]:
+		var g := FireGrid.new()
+		g.map = Districts.layout("random", sd)
+		g.setup(1, 1.0)
+		if g.w != elm.w or g.h != elm.h:
+			bad.append("%d size" % sd)
+		if g.station_bays.size() != elm.station_bays.size() or g.hospital_bays.size() != elm.hospital_bays.size():
+			bad.append("%d bays" % sd)
+		if g.lane_x != elm.lane_x or g.lane_y != elm.lane_y:
+			bad.append("%d lanes" % sd)
+		var hyd := 0
+		for c in g.water_at:
+			if g.water_at[c] != D.Src.HYDRANT:
+				continue
+			hyd += 1
+			if g.lane_x[c.y] != 0 and g.lane_y[c.x] != 0:
+				bad.append("%d hydrant in a junction %s" % [sd, c])
+		if hyd < 20:
+			bad.append("%d only %d hydrants" % [sd, hyd])
+		if g.building_names.size() < elm.building_names.size() - 12:
+			bad.append("%d only %d buildings" % [sd, g.building_names.size()])
+		for b in g.building_names.size():
+			var open := false
+			for c: Vector2i in g.building_tiles[b]:
+				for d in FireGrid.DIRS:
+					var n: Vector2i = c + d
+					if g.in_bounds(n) and g.mat[g.idx(n)] != D.Mat.BUILDING and not g.lake_set.has(n) and not g.lot_set.has(n):
+						open = true
+			if not open:
+				bad.append("%d building %s walled in" % [sd, g.building_names[b]])
+	check("random cities are playable (12 seeds)", bad.is_empty(), ", ".join(bad.slice(0, 5)))
+
+
 # ------------------------------------------------------------------ saves
 
 ## Save slots, in a scratch folder (the player's own saves are never touched).
@@ -2471,6 +2517,20 @@ func _save_tests() -> void:
 		if not b.is_queued_for_deletion():
 			texts.append((b as Button).text.strip_edges())
 	check("Saves card: three slots, two to play, one new", cards.size() == 3 and texts.count("Play") == 2 and texts.count("New") == 1, ", ".join(texts))
+	# Districts: picked on the New card, kept in the slot, used by the next shift.
+	game.hud._close_cards()
+	game.hud._open_setup()
+	var db: Dictionary = game.hud.district_buttons
+	check("New card: a picture button per district", db.size() == 3 and (db["elm"] as Button).icon != null
+		and (db["elm"] as Button).custom_minimum_size.y >= 48)
+	(db["maple"] as Button).pressed.emit()
+	check("picking a district keeps it in the slot", game.district == "maple" and game.load_district() == "maple")
+	game.start_mission(0, 7)
+	check("the shift is played in that district", game.grid.map == Districts.layout("maple"))
+	game.set_menu_state()
+	game.use_slot(2)
+	check("another slot has its own district", game.district == "elm")
+	game.use_slot(1)
 	game.delete_slot(2)
 	check("deleting a slot empties it", not sv.slot_used(2) and sv.slot_used(1))
 	game.delete_slot(1)
@@ -2481,6 +2541,7 @@ func _save_tests() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(tdir))
 	sv.dir = sv.DEFAULT_DIR
 	sv.active = 1
+	game.district = "elm"
 	game.reset_station()
 
 
@@ -2512,6 +2573,27 @@ func _balance_tests() -> void:
 			check("bot wins most Normal runs", wins >= runs - 1, txt)
 		else:
 			print("INFO Hard: " + txt)
+	# Other districts: the bot wins Easy in Maple Hill and in random cities too.
+	var dnotes: Array[String] = []
+	var dwins := 0
+	var runs_d := [["maple", 0], ["random", 11], ["random", 22], ["random", 33]]
+	for r in runs_d:
+		game.district = r[0]
+		game.city_seed = r[1]
+		game.start_mission(0, 2000 + int(r[1]))
+		var t := 0.0
+		var next_think := 0.0
+		while game.is_playing() and t < 1500.0:
+			if t >= next_think:
+				next_think = t + 1.0
+				_bot_step()
+			game.step(DT)
+			t += DT
+		if game.won:
+			dwins += 1
+		dnotes.append("%s/%d %s v-%d b-%d" % [r[0], r[1], "W" if game.won else "L", game.victims_lost, game.buildings_lost])
+	game.district = "elm"
+	check("bot wins Easy in other districts", dwins == runs_d.size(), ", ".join(dnotes))
 
 
 func _bot_step() -> void:

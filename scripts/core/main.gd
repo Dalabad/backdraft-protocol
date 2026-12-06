@@ -33,6 +33,7 @@ const NoiseTex = preload("res://scripts/fx/noise_tex.gd")
 const WreckScript = preload("res://scripts/world/wreck.gd")
 const Autopilot = preload("res://scripts/core/autopilot.gd")
 const SavesScript = preload("res://scripts/core/saves.gd")
+const Districts = preload("res://scripts/core/districts.gd")
 
 const TILE := D.TILE_M
 const SIM_TICK := 0.5
@@ -77,6 +78,10 @@ var schedule: Array = []
 ## Endless mode (picked in the main menu, remembered in the save file): alarms
 ## never run out; the shift ends only on losses or when the player ends it.
 var endless := false
+## Where the shift is played (districts.gd): "elm", "maple" or "random"; city_seed picks
+## the random city's streets (a new one each time the New card opens or the dice is tapped).
+var district := "elm"
+var city_seed := 1
 var saves := SavesScript.new()  # save slots and global settings (saves.gd)
 ## The city behind the main menu: an Easy shift run by the autopilot (alarms never stop),
 ## the camera drifting between the action. Never saves, never ends, takes no input.
@@ -177,6 +182,8 @@ var _last_real_ms := 0
 func _ready() -> void:
 	saves.setup(self)
 	load_station()
+	district = load_district()
+	new_city_seed()
 	_setup_input()
 	_setup_scene()
 	audio = AudioScript.new()
@@ -385,6 +392,19 @@ func load_difficulty() -> int:
 	return clampi(int(saves.get_value("settings", "difficulty", 1)), 0, D.DIFFICULTY.size() - 1)
 
 
+func set_district(id: String) -> void:
+	district = Districts.info(id).id
+	saves.set_value("settings", "district", district)
+
+
+func load_district() -> String:
+	return Districts.info(str(saves.get_value("settings", "district", "elm"))).id
+
+
+func new_city_seed() -> void:
+	city_seed = randi_range(1, 99999)
+
+
 func load_time_of_day() -> int:
 	return clampi(int(saves.get_value("settings", "time_of_day", 0)), 0, D.TIME_OF_DAY.size() - 1)
 
@@ -405,6 +425,7 @@ func start_mission(diff: int, seed_value := -1, demo_run := false) -> void:
 		seed_value = randi()
 	rng.seed = seed_value
 	grid = FireGrid.new()
+	grid.map = Districts.layout(district, city_seed)
 	grid.setup(seed_value, cfg.spread)
 	grid.max_burning = int(cfg.max_tiles)  # raised by built bays in refresh_fire_cap()
 	money = bank
@@ -2189,6 +2210,7 @@ func use_slot(k: int) -> void:
 	time_of_day = load_time_of_day()
 	difficulty = load_difficulty()
 	endless = load_endless()
+	district = load_district()
 
 
 ## Wipe slot k; if it was the active one, that slot starts over as a new station.

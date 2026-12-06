@@ -76,6 +76,8 @@ const STATION_DOOR := Vector2i(1, 0)
 
 var w := 0
 var h := 0
+## The layout this grid is built from (MAP, or a district from districts.gd); same size.
+var map: Array = MAP
 var mat := PackedInt32Array()
 var bld := PackedInt32Array()        # building id, -1 if none
 var fuel := PackedFloat32Array()
@@ -129,8 +131,8 @@ var max_burning := 9999  # hard cap on simultaneously burning tiles
 func setup(seed_value: int, spread_multiplier: float) -> void:
 	rng.seed = seed_value
 	spread_mult = spread_multiplier
-	h = MAP.size()
-	w = (MAP[0] as String).length()
+	h = map.size()
+	w = (map[0] as String).length()
 	var n := w * h
 	mat.resize(n)
 	bld.resize(n)
@@ -147,7 +149,7 @@ func setup(seed_value: int, spread_multiplier: float) -> void:
 	var comps: Array = []  # [{ch, house}]
 	for y0 in h:
 		for x0 in w:
-			var ch0: String = (MAP[y0] as String)[x0]
+			var ch0: String = (map[y0] as String)[x0]
 			if ch0 in ".,;HWS#G~+" or comp_of.has(Vector2i(x0, y0)):
 				continue
 			var k0 := comps.size()
@@ -159,7 +161,7 @@ func setup(seed_value: int, spread_multiplier: float) -> void:
 				for d in DIRS:
 					var nb: Vector2i = c + d
 					if nb.x >= 0 and nb.y >= 0 and nb.x < w and nb.y < h and not comp_of.has(nb) \
-							and (MAP[nb.y] as String)[nb.x] == ch0:
+							and (map[nb.y] as String)[nb.x] == ch0:
 						comp_of[nb] = k0
 						stack.append(nb)
 	var order := comps.duplicate()
@@ -181,8 +183,8 @@ func setup(seed_value: int, spread_multiplier: float) -> void:
 		building_tiles.append([])
 		building_is_house.append(cp.house)
 	for y in h:
-		var row: String = MAP[y]
-		assert(row.length() == w, "MAP row %d has wrong length" % y)
+		var row: String = map[y]
+		assert(row.length() == w, "map row %d has wrong length" % y)
 		for x in w:
 			var i := y * w + x
 			var ch := row[x]

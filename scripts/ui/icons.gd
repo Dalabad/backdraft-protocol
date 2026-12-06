@@ -16,7 +16,7 @@ const ACTIONS := ["home", "let_go", "build", "crash"]
 ## Main menu: buttons, the fire badge, times of day, modes and difficulty.
 const MENU := ["badge", "play", "new", "station", "help", "sound", "muted", "quit", "close",
 	"sun", "sunset", "moon", "day_night", "mission", "endless", "diff_1", "diff_2", "diff_3",
-	"saves", "trophy", "trash", "slot_1", "slot_2", "slot_3"]
+	"saves", "trophy", "trash", "dice", "slot_1", "slot_2", "slot_3"]
 ## Save slot colours (badges, card borders): red, blue, green.
 const SLOT_COLORS := [Color(0.85, 0.15, 0.1), Color(0.18, 0.49, 0.88), Color(0.2, 0.65, 0.3)]
 const NAMES := AGENTS + FIRES + VEHICLES + ROLES + ACTIONS + MENU
@@ -406,6 +406,12 @@ static func _shapes(name: String) -> Array:
 				["box", _v(0.5, 0.5), _v(0.22, 0.22), 0.05, SLOT_COLORS[1]],
 				["box", _v(0.66, 0.64), _v(0.22, 0.22), 0.05, SLOT_COLORS[2]],
 			]
+		"dice":
+			var pip := Color(0.17, 0.11, 0.08)
+			var out: Array = [["box", _v(0.5, 0.5), _v(0.36, 0.36), 0.1, white]]
+			for p in [[0.32, 0.32], [0.68, 0.32], [0.5, 0.5], [0.32, 0.68], [0.68, 0.68]]:
+				out.append(["circle", _v(p[0], p[1]), 0.07, pip])
+			return out
 		"trophy":
 			var gold := Color(1.0, 0.78, 0.15)
 			return [

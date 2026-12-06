@@ -59,6 +59,7 @@ Win: survive the outbreaks and put every fire out.
 Lose: too many victims lost or buildings collapsed."""
 
 const FireIndicatorsScript = preload("res://scripts/ui/fire_indicators.gd")
+const Districts = preload("res://scripts/core/districts.gd")
 const Icons = preload("res://scripts/ui/icons.gd")
 ## Icon sizes (px): action buttons, bay cards, info box.
 const ACTION_ICON := 40
@@ -86,6 +87,7 @@ var _saves_sig := ""
 var menu_nav: Control             # the three big buttons
 var setup_panel: PanelContainer   # New: time of day, mode, difficulty
 var setup_box: VBoxContainer      # its choice rows
+var district_buttons: Dictionary = {}  # district id -> its picture button
 var station_panel: PanelContainer # Station: bays, buy / sell
 var _station_open_sig := ""       # station as it was when the panel opened
 const MENU_RED := Color(0.77, 0.12, 0.09)
@@ -489,9 +491,42 @@ func _choice_row(parent: Control, items: Array, selected: int, cb: Callable) -> 
 		row.add_child(b)
 
 
-## New: time of day, mission or endless, difficulty; then the big Start button.
+## Where to play: a map picture per district; the random city has a dice for new streets.
+func _district_row(parent: Control) -> void:
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 10)
+	parent.add_child(row)
+	var group := ButtonGroup.new()
+	district_buttons.clear()
+	for d in Districts.LIST:
+		var id: String = d.id
+		var b := Button.new()
+		b.text = d.name
+		b.icon = Districts.preview(Districts.layout(id, game.city_seed), 3)
+		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+		b.toggle_mode = true
+		b.button_group = group
+		b.button_pressed = id == game.district
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(176, 196)
+		b.add_theme_font_size_override("font_size", 16)
+		b.pressed.connect(func(): game.set_district(id))
+		row.add_child(b)
+		district_buttons[id] = b
+	var dice := _square_button(row, "dice", func():
+		game.new_city_seed()
+		(district_buttons["random"] as Button).icon = Districts.preview(Districts.layout("random", game.city_seed), 3)
+		(district_buttons["random"] as Button).button_pressed = true
+		game.set_district("random"))
+	dice.tooltip_text = "New streets"
+	dice.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+
+
+## New: where, time of day, mission or endless, difficulty; then the big Start button.
 func _build_setup_panel() -> void:
-	var made := _menu_card("New game", "fire_normal", 760, 560)
+	var made := _menu_card("New game", "fire_normal", 800, 790)
 	setup_panel = made[0]
 	var v: VBoxContainer = made[1]
 	setup_box = VBoxContainer.new()
@@ -523,6 +558,8 @@ func _fill_setup() -> void:
 	game.time_of_day = game.load_time_of_day()
 	game.endless = game.load_endless()
 	game.difficulty = game.load_difficulty()
+	game.district = game.load_district()
+	_district_row(v)
 	var tods: Array = []
 	for k in D.TIME_OF_DAY.size():
 		tods.append([["sun", "sunset", "moon", "day_night"][mini(k, 3)], D.TIME_OF_DAY[k].name])
@@ -684,6 +721,7 @@ func _restart_menu_city() -> void:
 
 func _open_setup() -> void:
 	_close_cards()
+	game.new_city_seed()  # a fresh random city each time
 	_fill_setup()
 	setup_panel.visible = true
 	_card_shown(true)
