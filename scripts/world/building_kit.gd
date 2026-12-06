@@ -12,6 +12,7 @@ const PARTS := ["wall", "trim", "glass", "door", "roof", "metal", "rubble", "pli
 const PART_WALL := 0
 const PART_TRIM := 1
 const PART_METAL := 5
+const PART_RUBBLE := 6  # near-black: also the inside of an open garage
 const PART_TILES := 8  # pitched house roof (made here, not in the Blender kit)
 ## Pitched house roofs: rise per metre across the ridge, and eave overhang.
 const ROOF_PITCH := 0.5
@@ -163,21 +164,24 @@ static func _gable(top: float, ridge_x: bool, a0: float, a1: float, half: float,
 	return [tiles, wall, trim]
 
 
-## One storey of garage wall facing +Z; with_door: a roll-up door in it.
+## Garage door opening in a +Z garage face: half width, and height as a share of the storey.
+const GARAGE_DOOR_W := 0.72
+const GARAGE_DOOR_H := 0.8
+
+
+## One storey of garage wall facing +Z; with_door: a dark opening for the roll-up door
+## (the door itself is a separate node that rolls up, scripts/world/garage_door.gd).
 static func _garage_face(floor_h: float, with_door: bool) -> Array:
 	var wall := _surface(PART_WALL)
-	var metal := _surface(PART_METAL)
+	var dark := _surface(PART_RUBBLE)
 	var trim := _surface(PART_TRIM)
 	_poly(wall, [Vector3(-1, 0, 1), Vector3(1, 0, 1), Vector3(1, floor_h, 1), Vector3(-1, floor_h, 1)])
 	if with_door:
-		var w := 0.72
-		var top := floor_h * 0.8
-		_poly(metal, [Vector3(-w, 0, 1.01), Vector3(w, 0, 1.01), Vector3(w, top, 1.01), Vector3(-w, top, 1.01)])
-		for k in range(1, 5):
-			var y := top * k / 5.0
-			_poly(trim, [Vector3(-w, y - 0.015, 1.02), Vector3(w, y - 0.015, 1.02), Vector3(w, y + 0.015, 1.02), Vector3(-w, y + 0.015, 1.02)])
+		var w := GARAGE_DOOR_W
+		var top := floor_h * GARAGE_DOOR_H
+		_poly(dark, [Vector3(-w, 0, 1.01), Vector3(w, 0, 1.01), Vector3(w, top, 1.01), Vector3(-w, top, 1.01)])
 		_poly(trim, [Vector3(-w - 0.06, top, 1.02), Vector3(w + 0.06, top, 1.02), Vector3(w + 0.06, top + 0.07, 1.02), Vector3(-w - 0.06, top + 0.07, 1.02)])
-	return [wall, metal, trim]
+	return [wall, dark, trim]
 
 
 static func _surface(part: int) -> Dictionary:

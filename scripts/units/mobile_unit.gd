@@ -40,6 +40,11 @@ var backing := 0
 var _turn_left := 0.0
 var _still_for := 0.0
 var _last_pos := Vector3.ZERO
+## Vehicles: the body (model) eases round to the node's heading at D.VEHICLE_TURN_RATE
+## (the node itself turns at once; logic and tests rely on that), and swings out
+## sideways (model x, metres) to pass a car stopped at the kerb.
+var model_yaw := NAN
+var pass_side := 0.0
 
 var model: Node3D  # Blender kit model (crews: rigged, see UnitKit.make_rigged)
 var ring: MeshInstance3D
@@ -383,6 +388,9 @@ func _animate_walk(delta: float) -> void:
 func advance(delta: float) -> void:
 	if not alive or not game.is_playing() or riding != null:
 		return
+	if drives() and model != null:
+		_ease_model(delta)
+		_pass_kerb_cars(delta)
 	if backing > 0:
 		_back_in(delta)
 		return
@@ -392,6 +400,44 @@ func advance(delta: float) -> void:
 	if _move_along(delta):
 		_arrived()
 	_after_step()
+
+
+## Swing the body round toward the node's heading at no more than D.VEHICLE_TURN_RATE.
+func _ease_model(delta: float) -> void:
+	var want := rotation.y
+	if is_nan(model_yaw):
+		model_yaw = want
+	var diff := wrapf(want - model_yaw, -PI, PI)
+	model_yaw = wrapf(model_yaw + clampf(diff, -D.VEHICLE_TURN_RATE * delta, D.VEHICLE_TURN_RATE * delta), -PI, PI)
+	model.rotation.y = wrapf(model_yaw - want, -PI, PI)
+
+
+## Snap the body to the node's heading (placed, not driven there).
+func snap_model() -> void:
+	model_yaw = rotation.y
+	if model:
+		model.rotation.y = 0.0
+
+
+## A car parked or pulled over at the kerb on this tile or the next: ease the body
+## sideways, away from it, far enough to keep D.PASS_CLEARANCE; back into line after.
+func _pass_kerb_cars(delta: float) -> void:
+	var want := 0.0
+	var tr = game.traffic
+	if tr != null and (not path.is_empty() or pass_side != 0.0):
+		var car: Node3D = tr.kerb_car_near(cell)
+		if car == null and not path.is_empty():
+			car = tr.kerb_car_near(path[0])
+		if car != null:
+			var kerb: Vector3 = car.global_transform.basis.x  # the car's kerb side
+			var side := global_transform.basis.x
+			var away := -signf(kerb.dot(side))
+			if away == 0.0:
+				away = -1.0
+			var need: float = UnitKit.half_width(model) + UnitKit.half_width(car.model) + D.PASS_CLEARANCE - absf(car._side)
+			want = away * clampf(need, 0.0, D.PASS_SHIFT_MAX)
+	pass_side = move_toward(pass_side, want, delta * 1.5)
+	model.position.x = pass_side
 
 
 ## Move one frame along `path` at _move_speed(), waiting for traffic.

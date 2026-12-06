@@ -26,6 +26,7 @@ var done := false            # gone (inside a garage / off the map): traffic.gd 
 var glide: Array = []        # world points still to pass in St.GLIDE
 var glide_back := false      # reversing (nose points away from the way it moves)
 var glide_then := ""         # after the glide: "drive" on along `path`, or "gone"
+var glide_door: Node3D = null  # garage door this glide goes through (waits for it to roll up)
 var service := false         # tow truck: not ambient traffic (not counted, never parks)
 var tow_wreck: Node3D = null # crash (wreck.gd) this tow truck is for, and which car of it
 var tow_k := -1
@@ -103,14 +104,17 @@ func park_now(c: Vector2i, lane_dir: Vector2i) -> void:
 	st = St.PARKED
 	_side = D.CAR_PARK_SHIFT
 	model.position.x = _side
+	snap_model()
 
 
 ## Move through world points `pts` off the grid, then "drive" on or be "gone".
-func start_glide(pts: Array, backwards: bool, then: String) -> void:
+## Through a garage `door`: it rolls up first.
+func start_glide(pts: Array, backwards: bool, then: String, door: Node3D = null) -> void:
 	st = St.GLIDE
 	glide = pts
 	glide_back = backwards
 	glide_then = then
+	glide_door = door
 
 
 func _process(_delta: float) -> void:
@@ -120,6 +124,7 @@ func _process(_delta: float) -> void:
 func advance(dt: float) -> void:
 	if done:
 		return
+	_ease_model(dt)
 	if light_bar:
 		light_bar.active = service and (st == St.WORKING or (end_kind == "tow" and is_instance_valid(tow_wreck)))
 		light_bar.flash()
@@ -175,6 +180,12 @@ func advance(dt: float) -> void:
 
 
 func _glide_step(dt: float) -> void:
+	if glide_door != null:
+		glide_door.want()
+		if not glide_door.is_open():
+			return
+		if glide.is_empty():
+			glide_door = null  # through: it rolls down D.DOOR_HOLD after
 	if glide.is_empty():
 		if glide_then == "gone":
 			done = true
@@ -203,7 +214,7 @@ func _arrive() -> void:
 			else:
 				mgr.new_goal(self)
 		"garage":
-			start_glide(garage.pts.duplicate(), false, "gone")
+			start_glide(garage.pts.duplicate(), false, "gone", garage.get("door"))
 			stepping_to = Vector2i(-1, -1)
 		"tow":
 			if not is_instance_valid(tow_wreck):

@@ -1173,6 +1173,90 @@ func _facing(u: Node3D) -> Vector3:
 
 
 ## Clock, sidewalks and people out walking.
+## Fire service vehicles swing out round cars at the kerb, bodies ease round corners,
+## garage doors roll up for cars, and the station's door signals show green only when open.
+func _vehicle_motion_tests() -> void:
+	var g: FireGrid = game.grid
+	var tr = game.traffic
+	# A car parked at a kerb, an engine driving past it in the same lane.
+	var k: Dictionary = {}
+	for kk in tr.kerbs:
+		var ld: Vector2i = tr.lane_dir(kk.road)
+		if g.is_street(kk.road - ld) and g.is_street(kk.road + ld) and not tr.car_on(kk.road) and not tr._parked_at(kk.road):
+			k = kk
+			break
+	var lane: Vector2i = tr.lane_dir(k.road)
+	var parked: Node3D = tr._new_car(k.road)
+	parked.park_now(k.road, lane)
+	var eng: Node3D = game.spawn_vehicle("engine")
+	eng.cell = k.road - lane
+	eng.position = game.cell_to_world(eng.cell)
+	eng.path = [k.road, k.road + lane] as Array[Vector2i]
+	eng._face(game.cell_to_world(k.road))
+	eng.snap_model()
+	for i in 20:
+		eng._pass_kerb_cars(DT)
+	var across: Vector3 = parked.global_transform.basis.x
+	var gap: float = absf((eng.model.global_position - parked.model.global_position).dot(across)) \
+		- UnitKitScript.half_width(eng.model) - UnitKitScript.half_width(parked.model)
+	check("engine keeps 0.4 m clear of a parked car as it passes", gap >= D.PASS_CLEARANCE - 0.01, "gap %.2f m" % gap)
+	eng.path.clear()
+	eng.cell = k.road + lane * 3
+	for i in 20:
+		eng._pass_kerb_cars(DT)
+	check("and swings back into line after", absf(eng.pass_side) < 0.01, "%.2f" % eng.pass_side)
+	tr.cars.erase(parked)
+	parked.free()
+	# Turning: the node faces the new way at once, the body follows at D.VEHICLE_TURN_RATE.
+	eng._face(eng.position + Vector3(1, 0, 0))
+	eng.snap_model()
+	eng._face(eng.position + Vector3(0, 0, 1))
+	eng._ease_model(DT)
+	var body_yaw: float = eng.model.global_rotation.y
+	var lag := absf(wrapf(eng.rotation.y - body_yaw, -PI, PI))
+	check("node turns at once, the body eases round", absf(_facing(eng).dot(Vector3(0, 0, 1))) > 0.99 and lag > 0.9, "lag %.2f" % lag)
+	for i in 10:
+		eng._ease_model(DT)
+	check("body catches up with the heading", absf(eng.model.rotation.y) < 0.01, "%.2f" % eng.model.rotation.y)
+	game.units.erase(eng)
+	eng.free()
+	# Garage: the door rolls up before the car drives in and down after.
+	var gg: Dictionary = tr.garages[0]
+	var car: Node3D = tr._new_car(gg.road)
+	car.end_kind = "garage"
+	car.garage = gg
+	car._arrive()
+	var door: Node3D = gg.door
+	var start: Vector3 = car.position
+	var moved_shut := false
+	var open_seen := false
+	for i in 80:
+		car.advance(DT)
+		door.advance(DT)
+		if car.position.distance_to(start) > 0.01 and not door.is_open():
+			moved_shut = true
+		open_seen = open_seen or door.is_open()
+		if car.done:
+			break
+	check("garage door is up while the car drives in", car.done and open_seen and not moved_shut)
+	for i in 40:
+		door.advance(DT)
+	check("and shut again after", door.open == 0.0)
+	tr.cars.erase(car)
+	car.free()
+	# Station door signal: green only when the door is fully up.
+	var st = game.station
+	var wrong := false
+	var green := false
+	for i in 30:
+		if i < 10:
+			st.want_door(0)
+		st.advance(DT)
+		wrong = wrong or st.signal_green(0) != st.door_open(0)
+		green = green or st.signal_green(0)
+	check("station door signal: green only when the door is fully up", green and not wrong and not st.signal_green(0))
+
+
 func _city_tests() -> void:
 	var M = game.get_script()
 	check("clock: Day light is 13:00", is_equal_approx(M.hour_at_light(0.0), 13.0))
@@ -1183,6 +1267,7 @@ func _city_tests() -> void:
 	_quiet_start()
 	var g: FireGrid = game.grid
 	check("clock text reads 13:00 at the start of a day shift", game.clock_text() == "13:00", game.clock_text())
+	_vehicle_motion_tests()
 	# Sidewalks run along the roads on the block side only.
 	var sides := g.walk_sides(Vector2i(2, 2))
 	check("block corner tile has sidewalks on both road sides", sides.size() == 2, str(sides))

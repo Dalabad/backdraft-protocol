@@ -9,6 +9,8 @@ extends Node3D
 
 const D = preload("res://scripts/core/game_data.gd")
 const CarScript = preload("res://scripts/units/car.gd")
+const GarageDoorScript = preload("res://scripts/world/garage_door.gd")
+const BuildingKit = preload("res://scripts/world/building_kit.gd")
 
 const COLORS := [Color(0.75, 0.75, 0.78), Color(0.15, 0.15, 0.17), Color(0.93, 0.93, 0.92),
 	Color(0.55, 0.12, 0.12), Color(0.15, 0.3, 0.55), Color(0.3, 0.45, 0.35), Color(0.82, 0.65, 0.25),
@@ -19,7 +21,8 @@ var grid
 var cars: Array = []
 var kerbs: Array = []    # [{road: Vector2i, side: Vector2i (toward the sidewalk), point: int}]
 var kerb_at := {}        # road tile -> its kerbs entry
-var garages: Array = []  # [{road: Vector2i, pts: [world points from the road into the garage]}]
+var garages: Array = []  # [{road: Vector2i, pts: [world points from the road into the garage], door}]
+var doors: Array = []    # garage_door.gd, one per garage
 var no_stop := {}        # road tiles in front of the fire station / hospital lots: never stop there
 var entries: Array[Vector2i] = []  # map edge tiles where a lane comes in
 var exits := {}                    # map edge tiles where a lane goes out
@@ -53,20 +56,30 @@ func setup(g: Node) -> void:
 			var k := {"road": r, "side": -d, "point": nid}
 			kerbs.append(k)
 			kerb_at[r] = k
+	var door_mat: Material = g.make_mat(Color(0.82, 0.84, 0.86))
+	var slat_mat: Material = g.make_mat(Color(0.6, 0.62, 0.66))
 	for gt in g.garage_doors:
-		var front: Vector2i = gt + g.garage_doors[gt]
+		var dir: Vector2i = g.garage_doors[gt]
+		var door := GarageDoorScript.new()
+		door.tile = gt
+		var blk: MeshInstance3D = g.block_meshes[grid.idx(gt)]
+		var base: Transform3D = blk.transform if blk else Transform3D(Basis(), g.cell_to_world(gt))
+		door.setup(base * Transform3D(Basis(Vector3.UP, BuildingKit.DIR_ROT[dir]), Vector3.ZERO), g.FLOOR_HEIGHT, door_mat, slat_mat)
+		add_child(door)
+		doors.append(door)
+		var front: Vector2i = gt + dir
 		if not grid.in_bounds(front):
 			continue
 		if grid.is_street(front):
 			if grid.crossing(front) == 0:
-				garages.append({"road": front, "pts": [g.cell_to_world(gt)]})
+				garages.append({"road": front, "pts": [g.cell_to_world(gt)], "door": door})
 			continue
 		if grid.bld[grid.idx(front)] >= 0:
 			continue
 		for dd in grid.DIRS:  # a driveway across the yard / sidewalk tile in front
 			var r: Vector2i = front + dd
 			if grid.in_bounds(r) and grid.is_street(r) and grid.crossing(r) == 0:
-				garages.append({"road": r, "pts": [g.cell_to_world(front), g.cell_to_world(gt)]})
+				garages.append({"road": r, "pts": [g.cell_to_world(front), g.cell_to_world(gt)], "door": door})
 				break
 	for y in grid.h:
 		for x in grid.w:
@@ -117,6 +130,10 @@ func advance(dt: float) -> void:
 		if c.done:
 			cars.erase(c)
 			c.queue_free()
+	for d in doors:
+		d.advance(dt)
+		if d.visible and grid.fuel[grid.idx(d.tile)] <= 0.0:
+			d.visible = false  # the garage burnt down
 
 
 func on_sim_tick() -> void:
@@ -207,6 +224,15 @@ func parked_ahead(car: Node3D) -> bool:
 		if o != car and o.st == o.St.PARKED and (o.cell == car.cell or o.cell == nxt):
 			return true
 	return false
+
+
+## A car parked or pulled over at the kerb of road tile c (fire service vehicles swing
+## out to pass it), or null.
+func kerb_car_near(c: Vector2i) -> Node3D:
+	for car in cars:
+		if car.cell == c and (car.st == car.St.PARKED or car.st == car.St.YIELDING) and absf(car._side) > 0.1:
+			return car
+	return null
 
 
 func _parked_at(c: Vector2i) -> bool:
@@ -435,7 +461,7 @@ func _start_a_trip() -> void:
 		car.position = pts[0]  # inside the garage, out of sight
 		pts.remove_at(0)
 		pts.append(game.cell_to_world(gg.road))
-		car.start_glide(pts, true, "drive")
+		car.start_glide(pts, true, "drive", gg.door)
 		if not plan_trip(car):
 			car.path.clear()
 			car.end_kind = "garage"

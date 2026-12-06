@@ -160,6 +160,12 @@ static func move_anim(model: Node3D, anim: String, mps: float) -> void:
 	play(model, anim, mps / (RUN_CYCLE_M if anim == "run" else WALK_CYCLE_M))
 
 
+## Half the width (x) of a kit model's mesh, metres.
+static func half_width(model: Node3D) -> float:
+	var mi := mesh_of(model)
+	return mi.mesh.get_aabb().size.x * 0.5 if mi and mi.mesh else 0.5
+
+
 ## Recolour the accent part (agent change, victim status).
 static func set_accent(model: Node3D, accent: Material) -> void:
 	var mi := mesh_of(model)

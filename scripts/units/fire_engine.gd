@@ -75,7 +75,7 @@ func _setup_extra() -> void:
 	beacon_lights = light_bar.lights
 	# Headlights, on as it gets dark.
 	var hl := HeadlightsScript.new()
-	add_child(hl)
+	model.add_child(hl)  # turns with the body
 	hl.setup(model as MeshInstance3D, game.daylight)
 	set_agent(agent)
 

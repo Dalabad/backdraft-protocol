@@ -17,7 +17,8 @@ const DOOR_ROLLED := 0.06  # scale of a rolled-up door
 
 var game: Node
 var grid  # FireGrid
-## Per bay index: {built, build_left, module, door, site, light, open (0 shut .. 1 up), hold}
+## Per bay index: {built, build_left, module, door, site, light, open (0 shut .. 1 up), hold,
+## signal: {red, green (lamp meshes), glow (OmniLight3D)} on a post beside the door}
 var bays: Array = []
 var annex: Node3D = null  # second office storey over bays 3 and 4
 var label: Label3D
@@ -29,7 +30,7 @@ func setup(g: Node, built: int) -> void:
 	var red: Material = game.make_mat(Color(0.8, 0.08, 0.06))
 	for k in grid.station_bays.size():
 		var b := {"built": false, "build_left": 0.0, "module": null, "door": null, "site": null,
-			"light": null, "open": 0.0, "hold": 0.0}
+			"light": null, "open": 0.0, "hold": 0.0, "signal": {}}
 		bays.append(b)
 		var site := UnitKit.make("construction_site", red)
 		site.position = bay_center(k)
@@ -137,8 +138,72 @@ func _finish(k: int) -> void:
 	add_child(inside)
 	game.daylight.add_night_light(inside, 1.6)
 	b.light = inside
+	_add_signal(k)
 	grid.open_bay(k)
 	_update_annex()
+
+
+## Door signal: a post on the apron beside bay k's door, red over green. Green only
+## while the door is all the way up; brighter at night (a small glow light).
+func _add_signal(k: int) -> void:
+	var at := bay_center(k) + Vector3(DOOR_X + 0.25, 0, game.TILE * 0.5 - 0.12)
+	var post := MeshInstance3D.new()
+	var pm := BoxMesh.new()
+	pm.size = Vector3(0.06, 1.3, 0.06)
+	post.mesh = pm
+	post.material_override = game.make_mat(Color(0.2, 0.2, 0.22))
+	post.position = at + Vector3(0, 0.65, 0)
+	add_child(post)
+	var head := MeshInstance3D.new()
+	var hm := BoxMesh.new()
+	hm.size = Vector3(0.14, 0.32, 0.14)
+	head.mesh = hm
+	head.material_override = game.make_mat(Color(0.08, 0.08, 0.09))
+	head.position = at + Vector3(0, 1.38, 0)
+	add_child(head)
+	var sig := {}
+	for name in ["red", "green"]:
+		var col := Color(1.0, 0.12, 0.08) if name == "red" else Color(0.15, 1.0, 0.3)
+		var lamp := MeshInstance3D.new()
+		var lm := SphereMesh.new()
+		lm.radius = 0.05
+		lm.height = 0.1
+		lamp.mesh = lm
+		var on := StandardMaterial3D.new()
+		on.albedo_color = col
+		on.emission_enabled = true
+		on.emission = col
+		on.emission_energy_multiplier = 4.0
+		var off := StandardMaterial3D.new()
+		off.albedo_color = col.darkened(0.8)
+		lamp.set_meta("mats", [on, off])
+		lamp.material_override = off
+		lamp.position = at + Vector3(0.07, 1.46 if name == "red" else 1.3, 0)
+		add_child(lamp)
+		sig[name] = lamp
+	var glow := OmniLight3D.new()
+	glow.omni_range = 1.6
+	glow.position = at + Vector3(0.3, 1.38, 0)
+	add_child(glow)
+	game.daylight.add_night_light(glow, 0.8)
+	sig.glow = glow
+	bays[k].signal = sig
+	_pose_signal(k)
+
+
+## Bay k's signal shows green: the door is all the way up.
+func signal_green(k: int) -> bool:
+	return is_built(k) and not (bays[k].signal as Dictionary).is_empty() and (bays[k].signal.green as MeshInstance3D).material_override == bays[k].signal.green.get_meta("mats")[0]
+
+
+func _pose_signal(k: int) -> void:
+	var sig: Dictionary = bays[k].signal
+	if sig.is_empty():
+		return
+	var go := door_open(k)
+	sig.red.material_override = sig.red.get_meta("mats")[1 if go else 0]
+	sig.green.material_override = sig.green.get_meta("mats")[0 if go else 1]
+	(sig.glow as OmniLight3D).light_color = Color(0.2, 1.0, 0.35) if go else Color(1.0, 0.15, 0.1)
 
 
 ## The second office storey goes up once bays 3 and 4 both stand.
@@ -187,6 +252,7 @@ func advance(dt: float) -> Array[int]:
 		b.open = move_toward(float(b.open), want, dt / D.DOOR_TIME)
 		if b.open != before:
 			_pose_door(k)
+			_pose_signal(k)
 	return done
 
 

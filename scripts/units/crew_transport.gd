@@ -75,7 +75,7 @@ func _setup_extra() -> void:
 	light_bar = BeaconsScript.new()
 	light_bar.setup(model, "crew_van")  # on the model: turns with it
 	var hl := HeadlightsScript.new()
-	add_child(hl)
+	model.add_child(hl)  # turns with the body
 	hl.setup(model as MeshInstance3D, game.daylight)
 	label.visible = false
 	if st != St.HOME:
