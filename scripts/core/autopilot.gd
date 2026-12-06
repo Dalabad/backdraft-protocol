@@ -112,7 +112,8 @@ static func _site_agent(game: Node, tiles: Array) -> int:
 
 ## Road or yard tile in deck-gun range of most of the site's tiles, near enough to hit
 ## them, preferring one with a water source in hose reach.
-static func _engine_spot(game: Node, tiles: Array) -> Vector2i:
+## Tiles in `avoid` are skipped (a second engine parks elsewhere).
+static func _engine_spot(game: Node, tiles: Array, avoid: Array = []) -> Vector2i:
 	var g: FireGrid = game.grid
 	var cands: Array = []
 	for i in g.mat.size():
@@ -133,6 +134,9 @@ static func _engine_spot(game: Node, tiles: Array) -> Vector2i:
 		cands.append([cov * 10.0 - near + road, c])
 	cands.sort_custom(func(a, b): return a[0] > b[0])
 	for cand in cands.slice(0, 12):
-		if not game.find_supply(cand[1], null, true).is_empty():
+		if not (cand[1] in avoid) and not game.find_supply(cand[1], null, true).is_empty():
 			return cand[1]
-	return cands[0][1] if not cands.is_empty() else Vector2i(-1, -1)
+	for cand in cands:
+		if not (cand[1] in avoid):
+			return cand[1]
+	return Vector2i(-1, -1)

@@ -81,7 +81,6 @@ var menu_panel: Control           # main menu over the running city (kids' "badg
 var menu_badge: Control           # bobs gently
 var menu_pill: Label              # top right: station summary
 var menu_nav: Control             # the three big buttons
-var menu_mute: Button
 var setup_panel: PanelContainer   # New: time of day, mode, difficulty
 var station_panel: PanelContainer # Station: bays, buy / sell
 var _station_open_sig := ""       # station as it was when the panel opened
@@ -259,8 +258,8 @@ func setup(g: Node) -> void:
 # ---------------------------------------------------------------- main menu
 
 ## Main menu for players who may not read yet: a fire badge on top, three big round
-## picture buttons (New, Play, Station) at the bottom, help / sound / quit in the
-## corners. The city keeps running behind it (main.start_demo).
+## picture buttons (New, Play, Station) at the bottom, help and quit in the
+## corners (no sound button: the menu is silent). The city keeps running behind it (main.start_demo).
 func _build_menu() -> void:
 	menu_panel = Control.new()
 	menu_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -322,11 +321,9 @@ func _build_menu() -> void:
 	_round_button(nav, "play", "Play", 150, MENU_RED, MENU_RED_DARK, play_quick)
 	_round_button(nav, "station", "Station", 112, Color(0.18, 0.49, 0.88), Color(0.1, 0.31, 0.58), _open_station)
 
-	# Corners: help (left); sound and quit (right).
+	# Corners: help (left), quit (right).
 	var help := _square_button(menu_panel, "help", toggle_help)
 	_place(help, 0, 1, 0, 1, 40, -108, 108, -40)
-	menu_mute = _square_button(menu_panel, "sound", Callable(game, "toggle_mute"))
-	_place(menu_mute, 1, 1, 1, 1, -188, -108, -120, -40)
 	var quit := _square_button(menu_panel, "quit", func(): get_tree().quit())
 	_place(quit, 1, 1, 1, 1, -108, -108, -40, -40)
 
@@ -587,7 +584,6 @@ func _refresh_menu() -> void:
 	menu_badge.offset_top = 28 + sin(t * 2.1) * 6.0
 	menu_badge.offset_bottom = menu_badge.offset_top + 272
 	menu_pill.text = "$%d  ·  %d bays" % [game.bank, game.bays_built()]
-	menu_mute.icon = Icons.tex("muted" if game.audio.muted else "sound", 36)
 
 
 func _place(c: Control, al: float, at: float, ar: float, ab: float, ol: float, ot: float, orr: float, ob: float) -> void:

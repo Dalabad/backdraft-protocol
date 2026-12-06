@@ -449,7 +449,7 @@ func start_mission(diff: int, seed_value := -1, demo_run := false) -> void:
 		_apply_zoom()
 		focus_camera(cell_to_world(station_bay()))
 		_demo_focus = cam_target
-		_run_schedule()
+		_demo_opening()
 		visuals_dirty = true
 		return
 	cam_zoom = CAM_SIZE
@@ -1306,11 +1306,31 @@ func reset_station() -> void:
 	save_station()
 
 
+## What stands in each bay this run: the player's station; the menu city shows at
+## least two engines and a carrier (extra bays only on the map, never saved).
+func fleet() -> Array[String]:
+	var f: Array[String] = station_vehicles.duplicate()
+	if not demo:
+		return f
+	for want in ["engine", "engine", "carrier"]:
+		var have := f.count(want)
+		var need := (2 if want == "engine" else 1) - have
+		if need <= 0:
+			continue
+		var k := f.find("")
+		if k >= 0:
+			f[k] = want
+		elif f.size() < D.MAX_BAYS:
+			f.append(want)
+	return f
+
+
 ## Mission start: every vehicle stands in its bay.
 func _roll_in_vehicles() -> void:
-	for k in station_vehicles.size():
-		if station_vehicles[k] != "":
-			spawn_vehicle(station_vehicles[k], k)
+	var f := fleet()
+	for k in f.size():
+		if f[k] != "":
+			spawn_vehicle(f[k], k)
 
 
 ## A vehicle of `kind` parked in bay k (-1: no bay of its own; it stands in the first
@@ -2220,11 +2240,65 @@ func _demo_tick(dt: float) -> void:
 
 
 var _demo_followed: Node3D = null
+var _demo_convoy: Array = []  # [engine, spot, seconds left] still to set off
+
+
+## The menu city opens on a whole apartment block well alight, a few blocks from the
+## station: the first engine rolls out at once, the second follows right behind it.
+func _demo_opening() -> void:
+	schedule.pop_front()  # this fire is the first alarm
+	for ev in schedule:
+		ev.t = float(ev.t) + 60.0
+	var st := station_bay()
+	var best := -1
+	var best_score := INF
+	for b in grid.building_names.size():
+		var tl: Array = grid.building_tiles[b]
+		if tl.size() < 4:
+			continue
+		var d := Vector2((tl[0] as Vector2i) - st).length()
+		var score := absf(d - 13.0) + (0.0 if grid.building_hazard[b] == D.Fire.NORMAL else 4.0)
+		if d >= 9.0 and score < best_score:
+			best_score = score
+			best = b
+	if best < 0:
+		_run_schedule()
+		return
+	var tiles: Array = grid.building_tiles[best]
+	for c in tiles:
+		grid.ignite(c, -1, 0.8, false, false, true)
+	alarms_run += 1
+	_demo_alarms_seen = alarms_run
+	_demo_hold = 12.0  # the autopilot keeps out of the opening
+	var engines: Array = units.filter(func(u): return u.kind == MobileUnitScript.Kind.ENGINE and u.at_home)
+	var used: Array = []
+	_demo_convoy.clear()
+	for k in mini(2, engines.size()):
+		var spot := Autopilot._engine_spot(self, tiles, used)
+		if spot.x < 0:
+			break
+		used.append(spot)
+		engines[k].set_agent(Autopilot._site_agent(self, tiles))
+		_demo_convoy.append([engines[k], spot, 2.5 * k])
+	if not _demo_convoy.is_empty():
+		_demo_followed = _demo_convoy[0][0]
+		_demo_focus_left = DEMO_FOCUS_SECS * 2.0
+	_demo_send_convoy(0.0)
+
+
+func _demo_send_convoy(dt: float) -> void:
+	for item in _demo_convoy.duplicate():
+		item[2] -= dt
+		if item[2] <= 0.0:
+			_demo_convoy.erase(item)
+			if is_instance_valid(item[0]):
+				item[0].order_move(item[1])
 
 
 ## The autopilot, once a second, but only DEMO_RESPONSE_DELAY after each new alarm
 ## (so the fire gets going before the trucks roll).
 func demo_think(dt: float) -> void:
+	_demo_send_convoy(dt)
 	if alarms_run != _demo_alarms_seen:
 		_demo_alarms_seen = alarms_run
 		_demo_hold = DEMO_RESPONSE_DELAY
@@ -2418,7 +2492,7 @@ func _build_station() -> void:
 		return
 	station = FireStationScript.new()
 	world.add_child(station)
-	station.setup(self, bays_built())
+	station.setup(self, fleet().size())
 
 
 ## Middle of the H on the hospital's roof pad.

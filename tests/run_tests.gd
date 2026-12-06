@@ -928,7 +928,11 @@ func _mission_tests() -> void:
 	var vehicles0: Array = game.station_vehicles.duplicate()
 	game.start_mission(1, 7, true)
 	check("menu city: counts as the menu, not a mission", game.is_in_menu() and not game.in_mission() and game.difficulty == 0)
-	var left_at := -1.0
+	var engines0: Array = game.units.filter(func(u): return u.kind == MobileUnitScript.Kind.ENGINE)
+	check("menu city: shows at least two engines and a carrier", engines0.size() >= 2 and game.transports.size() >= 1,
+		"%d engines, %d carriers" % [engines0.size(), game.transports.size()])
+	check("menu city: opens on a block already well alight", game.grid.burning_count() >= 4, "%d tiles" % game.grid.burning_count())
+	var left: Array = [-1.0, -1.0]
 	var burn_secs := 0.0
 	var dt_run := 0.0
 	while dt_run < 400.0:
@@ -937,10 +941,11 @@ func _mission_tests() -> void:
 		dt_run += DT
 		if game.grid.burning_count() > 0:
 			burn_secs += DT
-		for u in game.units:
-			if left_at < 0.0 and is_instance_valid(u) and u.kind == MobileUnitScript.Kind.ENGINE and not u.at_home and not u.path.is_empty():
-				left_at = dt_run
-	check("menu city: the autopilot sends an engine out, after a pause", left_at >= game.DEMO_RESPONSE_DELAY, "at %.0fs" % left_at)
+		for k in mini(2, engines0.size()):
+			if left[k] < 0.0 and not engines0[k].at_home:
+				left[k] = dt_run
+	check("menu city: the first engine rolls out at once", left[0] >= 0.0 and left[0] < 2.0, "at %.1fs" % left[0])
+	check("menu city: the second follows right behind", left[1] > left[0] + 1.5 and left[1] < left[0] + 6.0, "at %.1fs" % left[1])
 	check("menu city: something is burning at least half the time", burn_secs > 0.5 * dt_run, "%.0f of %.0fs, %d lost" % [burn_secs, dt_run, game.buildings_lost])
 	check("menu city: alarms keep coming and it never ends", game.alarms_run >= 3 and game.is_playing(), "%d alarms" % game.alarms_run)
 	check("menu city: the station is left alone", game.bank == bank0 and game.station_vehicles == vehicles0)
