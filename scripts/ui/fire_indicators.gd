@@ -11,7 +11,7 @@ const Icons = preload("res://scripts/ui/icons.gd")
 
 ## Keep arrows clear of the HUD bars (top bar, toolbar at the bottom).
 const INSET_TOP := 80.0
-const INSET_BOTTOM := 104.0
+const INSET_BOTTOM := 232.0  # clear of the job bar
 const INSET_SIDE := 54.0
 const INSET_LEFT := 100.0  # clear of the menu button top left
 const ARROW_SIZE := 40.0
@@ -44,27 +44,7 @@ func _process(_delta: float) -> void:
 	if grid != _grid_ref:
 		_grid_ref = grid
 		_seen.clear()
-	var groups: Array = []  # {sum: Vector3, n: int, heat: float, type: int, b: int}
-	for i in grid.intensity.size():
-		if grid.intensity[i] <= 0.0:
-			continue
-		var p: Vector3 = game.cell_to_world(grid.cell_of(i))
-		var b: int = grid.bld[i]
-		var grp = null
-		for gr in groups:
-			if (b >= 0 and gr.b == b) or (gr.sum / gr.n).distance_to(p) <= MERGE_TILES * game.TILE:
-				grp = gr
-				break
-		if grp == null:
-			grp = {"sum": Vector3.ZERO, "n": 0, "heat": 0.0, "type": grid.ftype[i], "b": b}
-			groups.append(grp)
-		grp.sum += p
-		grp.n += 1
-		if grid.intensity[i] > grp.heat:
-			grp.heat = grid.intensity[i]
-			grp.type = grid.ftype[i]
-		if grp.b < 0 and b >= 0:
-			grp.b = b
+	var groups: Array = group_fires(game)
 	var rect := get_viewport_rect()
 	var inner := Rect2(Vector2(INSET_LEFT, INSET_TOP),
 		rect.size - Vector2(INSET_LEFT + INSET_SIDE, INSET_TOP + INSET_BOTTOM))
@@ -83,7 +63,7 @@ func _process(_delta: float) -> void:
 		var pos: Vector3 = gr.sum / gr.n
 		var key: String = gr.get("key", "")
 		if key == "":
-			key = ("b%d" % gr.b) if gr.b >= 0 else "y%d,%d" % [roundi(pos.x / (game.TILE * 4.0)), roundi(pos.z / (game.TILE * 4.0))]
+			key = fire_key(game, gr)
 		present[key] = true
 		if not _seen.has(key):
 			_seen[key] = now
@@ -119,6 +99,40 @@ func _process(_delta: float) -> void:
 			_seen.erase(k)  # out: if it lights again later, it is news again
 	spread(sites, inner, ARROW_SIZE * MIN_GAP)
 	queue_redraw()
+
+
+## Burning tiles as fire sites: one per building, or per patch of yard within MERGE_TILES.
+## Each: {sum: Vector3, n: int, heat: float, type: int (hottest tile's fire type), b: building or -1}.
+static func group_fires(game: Node) -> Array:
+	var grid = game.grid
+	var groups: Array = []
+	for i in grid.intensity.size():
+		if grid.intensity[i] <= 0.0:
+			continue
+		var p: Vector3 = game.cell_to_world(grid.cell_of(i))
+		var b: int = grid.bld[i]
+		var grp = null
+		for gr in groups:
+			if (b >= 0 and gr.b == b) or (gr.sum / gr.n).distance_to(p) <= MERGE_TILES * game.TILE:
+				grp = gr
+				break
+		if grp == null:
+			grp = {"sum": Vector3.ZERO, "n": 0, "heat": 0.0, "type": grid.ftype[i], "b": b}
+			groups.append(grp)
+		grp.sum += p
+		grp.n += 1
+		if grid.intensity[i] > grp.heat:
+			grp.heat = grid.intensity[i]
+			grp.type = grid.ftype[i]
+		if grp.b < 0 and b >= 0:
+			grp.b = b
+	return groups
+
+
+## Stable key of a fire site (as group_fires gives it), the same while it burns.
+static func fire_key(game: Node, gr: Dictionary) -> String:
+	var pos: Vector3 = gr.sum / gr.n
+	return ("b%d" % gr.b) if gr.b >= 0 else "y%d,%d" % [roundi(pos.x / (game.TILE * 4.0)), roundi(pos.z / (game.TILE * 4.0))]
 
 
 ## Screen point p lies under one of the rects (grown by `margin`).

@@ -2100,7 +2100,7 @@ func _icon_tests(eng: Node3D) -> void:
 	hud.refresh()
 	var cards := 0
 	var iconed := 0
-	for b in hud.bay_box.get_children():
+	for b in hud.bar_buttons():
 		if b is Button and not b.is_queued_for_deletion():
 			cards += 1
 			iconed += 1 if b.icon != null else 0
@@ -2185,7 +2185,7 @@ func _touch_tests() -> void:
 	hud._bay_sig = ""
 	hud.refresh()
 	var build_btn: Button = null
-	for b in hud.bay_box.get_children():
+	for b in hud.bar_buttons():
 		if b is Button and (b as Button).text.begins_with("Build bay"):
 			build_btn = b
 	check("bay bar offers a new bay", build_btn != null)
@@ -2194,7 +2194,7 @@ func _touch_tests() -> void:
 		check("first tap on Build only asks to confirm", not game.bay_building(2))
 		hud.refresh()
 		var again: Button = null
-		for b in hud.bay_box.get_children():
+		for b in hud.bar_buttons():
 			if b is Button and (b as Button).text.begins_with("Tap again"):
 				again = b
 		check("button now says tap again to confirm", again != null)

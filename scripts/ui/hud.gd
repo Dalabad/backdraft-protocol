@@ -62,6 +62,9 @@ const FireIndicatorsScript = preload("res://scripts/ui/fire_indicators.gd")
 const Districts = preload("res://scripts/core/districts.gd")
 const Icons = preload("res://scripts/ui/icons.gd")
 const HelpCardScript = preload("res://scripts/ui/help_card.gd")
+const JobBarScript = preload("res://scripts/ui/job_bar.gd")
+## The job bar's height (px at the 1600x900 base size): panels above it sit this high.
+const BAR_H := 214.0
 ## Icon sizes (px): action buttons, bay cards, info box.
 const ACTION_ICON := 40
 const BAY_ICON := 48
@@ -75,7 +78,9 @@ var info_label: Label
 var info_icon: TextureRect   # fire type of the tile under the cursor / last tap
 var legend: HBoxContainer    # fire type -> agent, as pictures (details view)
 var log_label: Label
-var toolbar: PanelContainer
+var toolbar: PanelContainer       # the job bar along the bottom (job_bar.gd)
+var job_bar: PanelContainer
+var shop_panel: PanelContainer    # opens from the bar's Shop button: buy vehicles, build bays
 var info_panel: PanelContainer
 var log_panel: PanelContainer
 var menu_panel: Control           # main menu over the running city (kids' "badge" look)
@@ -119,8 +124,8 @@ var guide_panel: PanelContainer   # practice shift: the step to do now
 var guide_label: Label
 var guide_dots: Array[Panel] = []
 var guide_hand: TextureRect       # points at what to tap
-var bay_box: HBoxContainer        # one card per bay
-var _bay_sig := ""                # rebuild the cards only when something changed
+var shop_box: VBoxContainer       # the shop's buttons
+var _bay_sig := ""                # rebuild the shop only when something changed
 var station_box: VBoxContainer    # station panel in the main menu
 var _station_sig := ""
 var ff_button: Button
@@ -172,15 +177,13 @@ func setup(g: Node) -> void:
 
 	_build_top_bar()
 
-	toolbar = _panel(root)
-	_place(toolbar, 0, 1, 1, 1, 8, -80, -8, -6)
-	var hb := HBoxContainer.new()
-	hb.alignment = BoxContainer.ALIGNMENT_CENTER
-	hb.add_theme_constant_override("separation", 8)
-	toolbar.add_child(hb)
-	bay_box = HBoxContainer.new()
-	bay_box.add_theme_constant_override("separation", 6)
-	hb.add_child(bay_box)
+	job_bar = JobBarScript.new()
+	root.add_child(job_bar)
+	job_bar.setup(self, game)
+	_place(job_bar, 0, 1, 1, 1, 0, 0, 0, 0)
+	job_bar.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	toolbar = job_bar
+	_build_shop()
 
 	info_panel = _panel(root)
 	_place(info_panel, 1, 0, 1, 0, -8, 54, -8, 54)
@@ -232,7 +235,7 @@ func setup(g: Node) -> void:
 	log_panel.add_theme_stylebox_override("panel", lsb)
 	root.add_child(log_panel)
 	# Anchored to the bottom-left above the toolbar, grows upward only as far as its text.
-	_place(log_panel, 0, 1, 0, 1, 22, -90, 560, -90)
+	_place(log_panel, 0, 1, 0, 1, 22, -BAR_H - 14, 560, -BAR_H - 14)
 	log_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	log_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE  # clicks go through to the map
 	var lh := HBoxContainer.new()
@@ -1294,6 +1297,8 @@ func _label(parent: Control, size: int) -> Label:
 
 func _set_game_ui(v: bool) -> void:
 	toolbar.visible = v
+	shop_panel.visible = false
+	job_bar.dirty()
 	info_panel.visible = v
 	log_panel.visible = v
 	controls.visible = v
@@ -1512,78 +1517,70 @@ func _toggle_hud_menu() -> void:
 	hud_menu.visible = not hud_menu.visible
 
 
-## Bottom right, above the bay bar: what the selected unit can do (agent, crew type,
-## back to the station, let go), the same as keys C, T, R and Esc.
+## Bottom right, above the job bar: what the selected unit can do, as round picture
+## buttons (agent, crew type, back to the station, let go), the same as keys C, T, R, Esc.
+## The one that is on wears a gold rim.
 func _build_action_panel() -> void:
-	action_panel = _panel(root)
-	_place(action_panel, 1, 1, 1, 1, -8, -90, -8, -90)
+	action_panel = PanelContainer.new()
+	var sb := _menu_box(HUD_NAVY, 24, HUD_GOLD, 3, HUD_DEEP, 6)
+	sb.content_margin_left = 16
+	sb.content_margin_right = 16
+	sb.content_margin_top = 10
+	sb.content_margin_bottom = 12
+	action_panel.add_theme_stylebox_override("panel", sb)
+	root.add_child(action_panel)
+	_place(action_panel, 1, 1, 1, 1, -16, -BAR_H - 14, -16, -BAR_H - 14)
 	action_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	action_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 6)
+	v.add_theme_constant_override("separation", 8)
 	action_panel.add_child(v)
-	action_title = _label(v, 15)
+	action_title = _hud_label(v, 22, Color.WHITE)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 12)
+	v.add_child(h)
 	var agents := HBoxContainer.new()
-	agents.add_theme_constant_override("separation", 6)
-	v.add_child(agents)
+	agents.add_theme_constant_override("separation", 10)
+	h.add_child(agents)
+	var agent_bg := [Color(0.6, 0.83, 1.0), Color(0.82, 0.95, 0.76), Color(0.9, 0.92, 0.96)]
 	for a in D.AGENT_NAMES.size():
-		var b := _action_button(agents, "%s" % D.AGENT_NAMES[a], 96)
-		_set_icon(b, Icons.tex(Icons.agent(a), ACTION_ICON), true)
-		b.toggle_mode = true
-		b.add_theme_color_override("font_pressed_color", D.AGENT_COLORS[a].lightened(0.4))
-		b.pressed.connect(Callable(game, "set_selected_agent").bind(a))
+		var b := _hud_round(agents, Icons.agent(a), 64, agent_bg[a], Callable(game, "set_selected_agent").bind(a), D.AGENT_NAMES[a])
 		agent_buttons.append(b)
 	var roles := HBoxContainer.new()
-	roles.add_theme_constant_override("separation", 6)
-	v.add_child(roles)
+	roles.add_theme_constant_override("separation", 10)
+	h.add_child(roles)
 	for r in ["rescue", "attack"]:
-		var b := _action_button(roles, r.capitalize() + " [T]", 146)
-		_set_icon(b, Icons.tex(r, ACTION_ICON), true)
-		b.toggle_mode = true
-		b.pressed.connect(Callable(game, "set_selected_role").bind(r))
+		var b := _hud_round(roles, r, 64, Color(1.0, 0.93, 0.8), Callable(game, "set_selected_role").bind(r), r.capitalize() + " [T]")
 		role_buttons.append(b)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 6)
-	v.add_child(row)
-	var home := _action_button(row, "To station [R]", 196)
-	_set_icon(home, Icons.tex("home", 32))
-	home.pressed.connect(Callable(game, "return_selected"))
-	var let_go := _action_button(row, "Let go [Esc]", 96)
-	_set_icon(let_go, Icons.tex("let_go", 32))
-	let_go.pressed.connect(Callable(game, "deselect"))
+	var line := ColorRect.new()
+	line.color = Color(HUD_GOLD.r, HUD_GOLD.g, HUD_GOLD.b, 0.4)
+	line.custom_minimum_size = Vector2(2, 0)
+	h.add_child(line)
+	_hud_round(h, "home", 60, MENU_RED, Callable(game, "return_selected"), "To station [R]")
+	_hud_round(h, "let_go", 52, HUD_NAVY_LIGHT, Callable(game, "deselect"), "Let go [Esc]")
 	action_panel.visible = false
 
 
-func _action_button(parent: Control, text: String, width: float) -> Button:
-	var b := Button.new()
-	b.text = text
-	b.focus_mode = Control.FOCUS_NONE
-	b.custom_minimum_size = Vector2(width, TOUCH_MIN)
-	b.add_theme_font_size_override("font_size", 14)
-	parent.add_child(b)
-	return b
-
-
-## Show the action panel for the current selection (rebuilt only when it changes).
+## Show the action panel for the current selection (restyled only when it changes).
 func _refresh_actions() -> void:
 	var act: Dictionary = game.selection_actions()
 	var sel = game.selected if game.selected and is_instance_valid(game.selected) else null
-	var sig := "%s|%d|%s|%d" % [act.kind, act.agent, act.role, sel.get_instance_id() if sel else 0]
+	var sig := "%s|%d|%s|%d|%s" % [act.kind, act.agent, act.role, sel.get_instance_id() if sel else 0, shop_panel.visible]
 	if sig == _action_sig:
 		return
 	_action_sig = sig
-	action_panel.visible = sel != null
+	action_panel.visible = sel != null and not shop_panel.visible  # the shop opens in the same corner
 	if sel == null:
 		return
-	action_title.text = sel.display_name()
+	action_title.text = sel.display_name().get_slice(" (", 0)
 	var show_agents: bool = act.kind == "engine" or act.kind == "carrier"
+	agent_buttons[0].get_parent().visible = show_agents
 	for a in agent_buttons.size():
-		agent_buttons[a].get_parent().visible = show_agents
-		agent_buttons[a].set_pressed_no_signal(a == int(act.agent))
-		agent_buttons[a].text = D.AGENT_NAMES[a] + (" [C]" if a == (int(act.agent) + 1) % agent_buttons.size() and int(act.agent) >= 0 else "")
+		_hud_ring(agent_buttons[a], a == int(act.agent))
+		agent_buttons[a].tooltip_text = D.AGENT_NAMES[a] + (" [C]" if a == (int(act.agent) + 1) % agent_buttons.size() and int(act.agent) >= 0 else "")
 	role_buttons[0].get_parent().visible = act.kind == "carrier"
-	role_buttons[0].set_pressed_no_signal(act.role == "rescue")
-	role_buttons[1].set_pressed_no_signal(act.role == "attack")
+	_hud_ring(role_buttons[0], act.role == "rescue")
+	_hud_ring(role_buttons[1], act.role == "attack")
 
 
 ## A buy / build / sell button that needs a second tap: the first turns it into
@@ -1632,6 +1629,7 @@ func show_game() -> void:
 func show_end(victory: bool, reason: String, score: int, best: int, lines: Array[String]) -> void:
 	end_panel.visible = true
 	toolbar.visible = false
+	shop_panel.visible = false
 	if game.endless:
 		end_title.text = "SHIFT OVER" if victory else "SHIFT LOST"
 	else:
@@ -1645,7 +1643,7 @@ func show_end(victory: bool, reason: String, score: int, best: int, lines: Array
 ## panel): a fire behind one of these counts as out of view and gets an arrow.
 func blocking_rects() -> Array[Rect2]:
 	var out: Array[Rect2] = []
-	for p: Control in [top_bar, toolbar, menu_button, hud_menu, log_panel, action_panel]:
+	for p: Control in [top_bar, toolbar, shop_panel, menu_button, hud_menu, log_panel, action_panel]:
 		if p != null and p.is_visible_in_tree():
 			out.append(p.get_global_rect())
 	return out
@@ -1791,7 +1789,8 @@ func refresh() -> void:
 		_refresh_station_panel()
 		return
 	_refresh_top()
-	_refresh_bays()
+	job_bar.refresh()
+	_refresh_shop()
 	_refresh_actions()
 	var m: bool = game.audio.muted
 	var mt := "Muted" if m else "Sound"
@@ -1877,50 +1876,92 @@ func _info_short() -> String:
 
 # ---------------------------------------------------------------- station
 
-## Bay cards along the bottom: each built bay shows its vehicle and status (click to
-## select it), an empty bay offers the vehicles, the next plot offers a new bay.
-func _refresh_bays() -> void:
-	var sig := "%d|%d|%s" % [int(game.money) / 10, game.selected.get_instance_id() if game.selected and is_instance_valid(game.selected) else 0, _confirm_sig()]
+## The shop (Shop button on the job bar): every empty bay offers the vehicles, a bay being
+## built shows its time left, the next plot offers a new bay. Buying takes a second tap.
+func _build_shop() -> void:
+	shop_panel = PanelContainer.new()
+	shop_panel.theme = _menu_theme()
+	var sb := _menu_box(MENU_CREAM, 22, HUD_INK, 3, HUD_DEEP, 6)
+	sb.set_content_margin_all(14)
+	shop_panel.add_theme_stylebox_override("panel", sb)
+	root.add_child(shop_panel)
+	_place(shop_panel, 1, 1, 1, 1, -16, -BAR_H - 14, -16, -BAR_H - 14)
+	shop_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	shop_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 10)
+	shop_panel.add_child(v)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 8)
+	v.add_child(head)
+	_icon_rect(head, "build", 32).custom_minimum_size = Vector2(36, 36)
+	var t := _hud_label(head, 26, MENU_RED)
+	t.text = "Shop"
+	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var close := Button.new()
+	close.icon = Icons.tex("close", 24)
+	close.custom_minimum_size = Vector2(TOUCH_MIN, TOUCH_MIN)
+	close.focus_mode = Control.FOCUS_NONE
+	close.pressed.connect(toggle_shop)
+	head.add_child(close)
+	shop_box = VBoxContainer.new()
+	shop_box.add_theme_constant_override("separation", 8)
+	v.add_child(shop_box)
+	shop_panel.visible = false
+
+
+func toggle_shop() -> void:
+	shop_panel.visible = not shop_panel.visible
+	_bay_sig = ""
+
+
+## Every button on the bar and in the shop (tests, touch checks).
+func bar_buttons() -> Array[Button]:
+	var out: Array[Button] = job_bar.buttons()
+	for b in shop_box.get_children():
+		if b is Button and not b.is_queued_for_deletion():
+			out.append(b)
+	return out
+
+
+func _refresh_shop() -> void:
+	var sig := "%d|%s" % [int(game.money) / 10, _confirm_sig()]
 	for k in D.MAX_BAYS:
-		sig += "|" + game.bay_status(k) + game.bay_setting(k)
+		sig += "|" + game.bay_status(k)
 	if sig == _bay_sig:
 		return
 	_bay_sig = sig
-	for ch in bay_box.get_children():
+	for ch in shop_box.get_children():
 		ch.queue_free()
 	var built: int = game.bays_built()
+	var offered := false
 	for k in D.MAX_BAYS:
 		if k < built:
-			var kind: String = game.station_vehicles[k]
-			if kind == "":
-				for vk in D.VEHICLE_INFO:
-					var info: Dictionary = D.VEHICLE_INFO[vk]
-					var bb := _bay_button("Bay %d: buy %s\n$%d" % [k + 1, info.name, info.cost], 150)
-					_set_icon(bb, Icons.tex(vk, BAY_ICON))
-					bb.disabled = game.money < int(info.cost)
-					_confirm_button(bb, "buy%d%s" % [k, vk], func(): game.buy_vehicle(k, vk))
+			if game.station_vehicles[k] != "":
 				continue
-			var v: Node3D = game.bay_vehicle(k)
-			var setting: String = game.bay_setting(k)
-			var b := _bay_button("[%d] %s%s\n%s" % [k + 1, D.VEHICLE_INFO[kind].name,
-				(" (%s)" % setting) if setting != "" else "", game.bay_status(k)], 210)
-			_set_icon(b, Icons.badge(kind, _setting_icon(v), BAY_ICON) if v != null else Icons.tex(kind, BAY_ICON))
-			b.disabled = v == null
-			if v != null and v == game.selected:
-				b.modulate = Color(0.5, 1.0, 0.6)
-			b.pressed.connect(Callable(game, "select_bay").bind(k))
+			for vk in D.VEHICLE_INFO:
+				var info: Dictionary = D.VEHICLE_INFO[vk]
+				var bb := _bay_button("Bay %d: buy %s\n$%d" % [k + 1, info.name, info.cost], 300)
+				_set_icon(bb, Icons.tex(vk, BAY_ICON))
+				bb.disabled = game.money < int(info.cost)
+				_confirm_button(bb, "buy%d%s" % [k, vk], func(): game.buy_vehicle(k, vk))
+				offered = true
 		elif game.bay_building(k):
-			var lb := _bay_button("Bay %d\n%s" % [k + 1, game.bay_status(k)], 150)
+			var lb := _bay_button("Bay %d\n%s" % [k + 1, game.bay_status(k)], 300)
 			_set_icon(lb, Icons.tex("build", BAY_ICON))
 			lb.disabled = true
 		elif k == built:
 			var cost: int = game.next_bay_cost()
 			if cost >= 0:
-				var nb := _bay_button("Build bay %d\n$%d (%ds)" % [k + 1, cost, int(D.BAY_BUILD_TIME)], 150)
+				var nb := _bay_button("Build bay %d\n$%d (%ds)" % [k + 1, cost, int(D.BAY_BUILD_TIME)], 300)
 				_set_icon(nb, Icons.tex("build", BAY_ICON))
 				nb.disabled = game.money < cost
 				_confirm_button(nb, "bay", func(): game.build_bay())
+				offered = true
 			break
+	if not offered:
+		var l := _label(shop_box, 16)
+		l.text = "Every bay has a vehicle."
 
 
 ## Badge for a bay card: the engine's agent, or the carrier crew's role (attack: its agent).
@@ -1937,9 +1978,10 @@ func _bay_button(text: String, width: float) -> Button:
 	var b := Button.new()
 	b.text = text
 	b.focus_mode = Control.FOCUS_NONE
-	b.custom_minimum_size = Vector2(width, TOUCH_MIN + 4)
-	b.add_theme_font_size_override("font_size", 14)
-	bay_box.add_child(b)
+	b.custom_minimum_size = Vector2(width, TOUCH_MIN + 8)
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.add_theme_font_size_override("font_size", 16)
+	shop_box.add_child(b)
 	return b
 
 

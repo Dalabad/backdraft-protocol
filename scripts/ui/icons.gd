@@ -18,7 +18,7 @@ const MENU := ["badge", "play", "new", "station", "help", "sound", "muted", "qui
 	"sun", "sunset", "moon", "day_night", "mission", "endless", "diff_1", "diff_2", "diff_3",
 	"saves", "trophy", "trash", "dice", "gear", "note", "window", "fullscreen",
 	"quality_1", "quality_2", "quality_3", "size_1", "size_2", "size_3", "picture", "knob", "hand", "hydrant", "person", "keys", "slot_1", "slot_2", "slot_3",
-	"pause", "slow", "fast", "coin", "radio", "info", "menu"]
+	"pause", "slow", "fast", "coin", "radio", "info", "menu", "hospital", "wrench"]
 const MENU_ORANGE := Color(1.0, 0.54, 0.12)
 ## Save slot colours (badges, card borders): red, blue, green.
 const SLOT_COLORS := [Color(0.85, 0.15, 0.1), Color(0.18, 0.49, 0.88), Color(0.2, 0.65, 0.3)]
@@ -351,6 +351,12 @@ static func _shapes(name: String) -> Array:
 			var ink2 := Color(0.1, 0.06, 0.12)
 			return [["seg", _v(0.24, 0.3), _v(0.76, 0.3), 0.06, ink2], ["seg", _v(0.24, 0.5), _v(0.76, 0.5), 0.06, ink2],
 				["seg", _v(0.24, 0.7), _v(0.76, 0.7), 0.06, ink2]]
+		"hospital":
+			return [["box", _v(0.5, 0.5), _v(0.4, 0.4), 0.1, white], ["box", _v(0.5, 0.5), _v(0.08, 0.26), 0.0, red],
+				["box", _v(0.5, 0.5), _v(0.26, 0.08), 0.0, red]]
+		"wrench":
+			var steel := Color(1.0, 0.81, 0.23)
+			return [["seg", _v(0.24, 0.78), _v(0.58, 0.44), 0.08, steel], ["ring", _v(0.66, 0.34), 0.15, 0.07, steel]]
 		"play":
 			return [["poly", _pts([0.3, 0.16, 0.86, 0.5, 0.3, 0.84]), white]]
 		"new":
