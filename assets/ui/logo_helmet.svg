@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" viewBox="0 0 200 200">
+  <!-- Main menu emblem: glossy fire helmet with a gold shield, flames behind. -->
+  <defs>
+    <linearGradient id="red" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff5a45"/><stop offset="1" stop-color="#a3140c"/></linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff4a8"/><stop offset=".5" stop-color="#ffcf3a"/><stop offset="1" stop-color="#d98a0b"/></linearGradient>
+    <linearGradient id="fire" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe066"/><stop offset=".55" stop-color="#ff8a1f"/><stop offset="1" stop-color="#e2430c"/></linearGradient>
+  </defs>
+  <g stroke="#1a1020" stroke-width="4" stroke-linejoin="round">
+    <path d="M40 120 C30 90 44 70 56 58 C56 76 64 82 70 82 C66 56 78 36 92 18 C104 40 112 50 118 40 C134 56 160 76 160 116 Z" fill="url(#fire)"/>
+    <path d="M16 146 Q100 186 188 136 Q194 154 170 166 Q100 192 22 166 Q8 158 16 146 Z" fill="#8f130d"/>
+    <path d="M34 148 Q32 70 100 62 Q168 70 166 148 Q100 166 34 148 Z" fill="url(#red)"/>
+    <path d="M92 58 Q100 52 108 58 L112 152 Q100 156 88 152 Z" fill="url(#gold)"/>
+    <path d="M66 90 H134 L130 124 Q100 146 70 124 Z" fill="url(#gold)"/>
+    <path d="M76 98 H124 L121 121 Q100 136 79 121 Z" fill="#c41e16" stroke-width="3"/>
+  </g>
+  <path d="M100 100c5 7 10 10 10 17a10 10 0 0 1-20 0c0-4 2-6 4-8 0 3 2 5 3 5 0-6-1-9 3-14z" fill="#ffd23f" stroke="#1a1020" stroke-width="2.5"/>
+  <path d="M50 120 Q50 86 82 74" stroke="#fff" stroke-opacity=".75" stroke-width="7" stroke-linecap="round" fill="none"/>
+  <path d="M30 156 Q90 178 150 162" stroke="#c41e16" stroke-width="3" fill="none"/>
+</svg>

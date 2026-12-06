@@ -2561,6 +2561,22 @@ func _save_tests() -> void:
 	hp.try_button.pressed.emit()
 	check("Try it: a practice shift on a new station", game.practice and game.in_mission() and not hp.visible
 		and game.bank == D.START_BANK and game.district == "elm")
+	check("practice opens with a small fire and the guide: tap the engine", game.practice_step == 1
+		and game.practice_fire.size() == 1 and game.hud.guide_panel.visible and game.practice_target() != null)
+	var peng: Node3D = game.practice_engine
+	game._set_selected(peng)
+	game.step(0.1)
+	check("guide: engine picked, now tap the fire", game.practice_step == 2)
+	peng.order_move(game.practice_fire[0])
+	game.step(0.1)
+	check("guide: on its way, the crew gets water", game.practice_step >= 3)
+	for i in 1200:
+		game.step(0.1)
+		if game.practice_step >= 5 or game.practice_step == 0:
+			break
+	check("guide: the engine puts the fire out, well done", game.practice_step >= 4 and game.practice_fire_out(),
+		"step %d" % game.practice_step)
+	check("no other alarm while the guide runs", game.alarms_run == 1, "alarms %d" % game.alarms_run)
 	game.money += 900
 	game.bank = int(game.money)
 	game.save_station()

@@ -293,9 +293,14 @@ func order_move(c: Vector2i) -> bool:
 		return order_return()  # back into its bay
 	if backing > 0:
 		return false  # finish parking first
-	if game.grid.bld[game.grid.idx(c)] >= 0:
-		game.callout("Engine can't drive into buildings. Park it next to the fire.")
-		return false
+	var b: int = game.grid.bld[game.grid.idx(c)]
+	if b >= 0:
+		# A tap on a building: park where the hose reaches it (the autopilot's pick).
+		var spot: Vector2i = game.Autopilot._engine_spot(game, game.grid.building_tiles[b])
+		if spot.x < 0:
+			game.callout("No room to park next to that building.")
+			return false
+		c = spot
 	if game.grid.blocked_set.has(c):
 		game.callout("Engine can't park on the wreck. Park it next to the crash.")
 		return false

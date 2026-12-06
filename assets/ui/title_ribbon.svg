@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="48" viewBox="0 0 240 48">
+  <!-- Red ribbon under the BACKDRAFT title; the word PROTOCOL is a Label on top. -->
+  <defs>
+    <linearGradient id="red" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff5a45"/><stop offset="1" stop-color="#a3140c"/></linearGradient>
+  </defs>
+  <path d="M20 8 H220 L236 25 L220 42 H20 L4 25 Z" fill="#4a0805"/>
+  <path d="M20 3 H220 L236 20 L220 37 H20 L4 20 Z" fill="url(#red)" stroke="#4a0805" stroke-width="3" stroke-linejoin="round"/>
+</svg>

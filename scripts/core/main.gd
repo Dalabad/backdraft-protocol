@@ -84,6 +84,16 @@ var endless := false
 ## Practice shift (Help, Try it): a new station on an Easy day in Elm Park; nothing of it
 ## is saved, and the player's own station comes back in the menu.
 var practice := false
+## The practice shift opens with a guide (hud: a hand points at what to tap, a banner
+## says it): a small fire in a house near the station, nothing else until it is out.
+##   1 tap the engine, 2 tap the fire, 3 wait for water, 4 put it out, 5 well done.
+const PRACTICE_STEPS := ["", "Tap the fire engine.", "Now tap the fire.",
+	"The crew gets water. Wait a moment...", "Spraying! Keep going until the fire is out.",
+	"Well done! You put out the fire."]
+var practice_step := 0
+var practice_fire: Array = []      # the tiles of the guided fire
+var practice_engine: Node3D = null
+var _practice_done_left := 0.0
 var district := "elm"
 var city_seed := 1
 var settings := SettingsScript.new()  # volumes, fullscreen, quality, UI size (settings.gd)
@@ -336,9 +346,103 @@ func start_practice() -> void:
 	time_of_day = 0
 	endless = false
 	start_mission(0, -1)
+	_practice_opening()
+
+
+## A small fire in a house 6 to 12 tiles from the station; the first alarm waits.
+func _practice_opening() -> void:
+	callout("Dispatch: Practice! A small fire near the station.")
+	for ev in schedule:
+		ev.t = float(ev.t) + 30.0  # and the guide keeps pushing them back while it runs
+	var st := station_bay()
+	var best := -1
+	var best_score := INF
+	for b in grid.building_names.size():
+		if not grid.building_is_house[b]:
+			continue
+		var tl: Array = grid.building_tiles[b]
+		var d := Vector2((tl[0] as Vector2i) - st).length()
+		var score := absf(d - 9.0) + (0.0 if grid.building_hazard[b] == D.Fire.NORMAL else 20.0)
+		if d >= 6.0 and score < best_score:
+			best_score = score
+			best = b
+	practice_engine = bay_vehicle(0)
+	if best < 0 or practice_engine == null:
+		practice_step = 0
+		return
+	grid.building_hazard[best] = D.Fire.NORMAL  # water works on it
+	var tiles: Array = grid.building_tiles[best]
+	practice_fire = [tiles[0]]
+	grid.ignite(tiles[0], D.Fire.NORMAL, 0.4, true, true, true)
+	alarms_run += 1
+	_set_practice_step(1)
+	focus_camera((cell_to_world(st) + cell_to_world(tiles[0])) * 0.5)
+
+
+func _set_practice_step(k: int) -> void:
+	practice_step = k
+	if k > 0:
+		settings.speak(PRACTICE_STEPS[k])
+	if hud:
+		hud.refresh_guide()
+
+
+## Moves the guide on as the player does each step; other alarms wait meanwhile.
+func _practice_tick(dt: float) -> void:
+	if not practice or practice_step == 0:
+		return
+	for ev in schedule:
+		ev.t = float(ev.t) + dt
+	var eng := practice_engine
+	if eng == null or not is_instance_valid(eng):
+		_set_practice_step(0)
+		return
+	match practice_step:
+		1:
+			if selected == eng:
+				_set_practice_step(2)
+		2:
+			if not eng.at_home:
+				_set_practice_step(3)
+			elif selected != eng:
+				_set_practice_step(1)
+		3:
+			if eng.wet or eng.tank < D.ENGINE_TANK - 0.3:
+				_set_practice_step(4)
+	if practice_step in [2, 3, 4] and practice_fire_out():
+		_practice_done_left = 6.0
+		_set_practice_step(5)
+	elif practice_step == 5:
+		_practice_done_left -= dt
+		if _practice_done_left <= 0.0:
+			_set_practice_step(0)
+
+
+func practice_fire_out() -> bool:
+	for c in practice_fire:
+		if grid.intensity[grid.idx(c)] > 0.0:
+			return false
+	return true
+
+
+## Where the guide's hand points (world), or null: the engine, then the fire.
+func practice_target() -> Variant:
+	if not practice or practice_engine == null or not is_instance_valid(practice_engine):
+		return null
+	match practice_step:
+		1:
+			return practice_engine.global_position
+		2:
+			return cell_to_world(practice_fire[0])
+	return null
 
 
 func _end_practice() -> void:
+	practice_step = 0
+	practice_fire.clear()
+	practice_engine = null
+	if hud:
+		hud.refresh_guide()
 	if not practice:
 		return
 	practice = false
@@ -442,6 +546,8 @@ func load_time_of_day() -> int:
 
 func start_mission(diff: int, seed_value := -1, demo_run := false) -> void:
 	_clear_mission()
+	practice_step = 0  # the practice guide only runs from start_practice
+	practice_fire.clear()
 	demo = demo_run
 	if demo:
 		diff = 0  # the menu city is always an Easy shift
@@ -497,6 +603,9 @@ func start_mission(diff: int, seed_value := -1, demo_run := false) -> void:
 	cam_zoom = CAM_SIZE
 	_apply_zoom()
 	hud.show_game()
+	if practice:
+		visuals_dirty = true
+		return  # _practice_opening sets the scene; the alarms wait for the guide
 	callout("Dispatch: Fire reported on the block. Read the fire: blue sparks = electrical, heavy black smoke = oil, clean flames = normal.")
 	_run_schedule()
 	visuals_dirty = true
@@ -2127,6 +2236,7 @@ func _process(delta: float) -> void:
 
 
 func _tick_mission(delta: float) -> void:
+	_practice_tick(delta)
 	mission_time += delta
 	_tick_helicopter(delta)
 	_tick_power(delta)

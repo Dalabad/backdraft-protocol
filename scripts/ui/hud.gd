@@ -100,10 +100,19 @@ const MENU_RED_DARK := Color(0.56, 0.07, 0.05)
 const MENU_INK := Color(0.17, 0.1, 0.07)
 const MENU_CREAM := Color(1.0, 0.97, 0.92)
 const MENU_SHADE := Color(0.79, 0.73, 0.64)
+## Main menu logo: helmet emblem, BACKDRAFT title in Lilita One, PROTOCOL ribbon.
+const LOGO_HELMET := preload("res://assets/ui/logo_helmet.svg")
+const TITLE_RIBBON := preload("res://assets/ui/title_ribbon.svg")
+const LOGO_FONT := preload("res://assets/fonts/LilitaOne-Regular.ttf")
+const MENU_LOGO_H := 330  # helmet + title + ribbon, px
 var end_panel: PanelContainer
 var end_title: Label
 var end_body: Label
 var help_panel: PanelContainer   # Show me how (help_card.gd)
+var guide_panel: PanelContainer   # practice shift: the step to do now
+var guide_label: Label
+var guide_dots: Array[Panel] = []
+var guide_hand: TextureRect       # points at what to tap
 var bay_box: HBoxContainer        # one card per bay
 var _bay_sig := ""                # rebuild the cards only when something changed
 var station_box: VBoxContainer    # station panel in the main menu
@@ -245,6 +254,7 @@ func setup(g: Node) -> void:
 	menu.pressed.connect(show_menu)
 	eh.add_child(menu)
 
+	_build_guide()
 	help_panel = HelpCardScript.new()
 	root.add_child(help_panel)
 	help_panel.setup(self, game)
@@ -286,26 +296,47 @@ func _build_menu() -> void:
 	top.alignment = BoxContainer.ALIGNMENT_BEGIN
 	top.add_theme_constant_override("separation", -10)
 	menu_panel.add_child(top)
-	_place(top, 0.5, 0, 0.5, 0, -400, 28, 400, 300)
+	_place(top, 0.5, 0, 0.5, 0, -400, 28, 400, 28 + MENU_LOGO_H)
 	menu_badge = top
 	var badge := TextureRect.new()
-	badge.texture = Icons.tex("badge", 170)
-	badge.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	badge.texture = LOGO_HELMET
+	badge.custom_minimum_size = Vector2(190, 190)
+	badge.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	badge.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top.add_child(badge)
-	var pill := PanelContainer.new()
-	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	pill.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	var psb := _menu_box(Color.WHITE, 999, MENU_RED, 4, MENU_RED_DARK, 6)
-	psb.content_margin_left = 28
-	psb.content_margin_right = 28
-	psb.content_margin_top = 2
-	psb.content_margin_bottom = 2
-	pill.add_theme_stylebox_override("panel", psb)
-	top.add_child(pill)
-	var title := _label(pill, 40)
-	title.text = "BACKDRAFT PROTOCOL"
-	title.add_theme_color_override("font_color", MENU_RED)
+	# Title: white BACKDRAFT with a red outline and a dark 3D edge, PROTOCOL on a red ribbon.
+	var title := _label(top, 76)
+	title.text = "BACKDRAFT"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_override("font", LOGO_FONT)
+	title.add_theme_color_override("font_color", Color(1.0, 0.98, 0.95))
+	title.add_theme_color_override("font_outline_color", MENU_RED)
+	title.add_theme_color_override("font_shadow_color", Color(0.29, 0.03, 0.02))
+	title.add_theme_constant_override("outline_size", 16)
+	title.add_theme_constant_override("shadow_outline_size", 18)
+	title.add_theme_constant_override("shadow_offset_x", 0)
+	title.add_theme_constant_override("shadow_offset_y", 8)
+	var ribbon := TextureRect.new()
+	ribbon.texture = TITLE_RIBBON
+	ribbon.custom_minimum_size = Vector2(240, 48)
+	ribbon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	ribbon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ribbon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	ribbon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top.add_child(ribbon)
+	var sub := Label.new()
+	sub.text = "PROTOCOL"
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var spaced := FontVariation.new()
+	spaced.base_font = LOGO_FONT
+	spaced.spacing_glyph = 6
+	sub.add_theme_font_override("font", spaced)
+	sub.add_theme_font_size_override("font_size", 25)
+	sub.add_theme_color_override("font_color", Color(1.0, 0.82, 0.25))
+	ribbon.add_child(sub)
+	_place(sub, 0, 0, 1, 1, 0, 0, 0, -5)
 
 	# The three big buttons.
 	var nav := HBoxContainer.new()
@@ -1189,7 +1220,7 @@ func play_quick() -> void:
 func _refresh_menu() -> void:
 	var t := Time.get_ticks_msec() / 1000.0
 	menu_badge.offset_top = 28 + sin(t * 2.1) * 6.0
-	menu_badge.offset_bottom = menu_badge.offset_top + 272
+	menu_badge.offset_bottom = menu_badge.offset_top + MENU_LOGO_H
 	menu_pill.icon = Icons.tex("slot_%d" % game.saves.active, 44)
 	menu_pill.text = "  $%d  ·  %d bays" % [game.bank, game.bays_built()]
 	_refresh_saves()
@@ -1428,6 +1459,73 @@ func blocking_rects() -> Array[Rect2]:
 	return out
 
 
+## Practice guide: a cream banner under the top bar (four step dots and what to do)
+## and a big hand that bobs over the thing to tap.
+func _build_guide() -> void:
+	guide_panel = PanelContainer.new()
+	guide_panel.theme = _menu_theme()
+	guide_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sb := _menu_box(MENU_CREAM, 999, MENU_RED, 4, MENU_RED_DARK, 5)
+	sb.content_margin_left = 18
+	sb.content_margin_right = 26
+	sb.content_margin_top = 6
+	sb.content_margin_bottom = 6
+	guide_panel.add_theme_stylebox_override("panel", sb)
+	root.add_child(guide_panel)
+	_place(guide_panel, 0.5, 0, 0.5, 0, -360, 64, 360, 130)
+	guide_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 10)
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	guide_panel.add_child(h)
+	for k in 4:
+		var d := Panel.new()
+		d.custom_minimum_size = Vector2(18, 18)
+		d.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		d.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		h.add_child(d)
+		guide_dots.append(d)
+	guide_label = _label(h, 24)
+	guide_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	guide_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	guide_panel.visible = false
+	guide_hand = TextureRect.new()
+	guide_hand.texture = Icons.tex("hand", 96)
+	guide_hand.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	guide_hand.visible = false
+	root.add_child(guide_hand)
+
+
+func refresh_guide() -> void:
+	if guide_panel == null:
+		return
+	var k: int = game.practice_step
+	guide_panel.visible = k > 0
+	if k <= 0:
+		guide_hand.visible = false
+		return
+	guide_label.text = game.PRACTICE_STEPS[k]
+	for i in guide_dots.size():
+		var c: Color = Color(0.18, 0.64, 0.29) if i + 1 < k or k == 5 else (MENU_RED if i + 1 == k else Color(0.88, 0.83, 0.75))
+		guide_dots[i].add_theme_stylebox_override("panel", _menu_box(c, 999, c, 0, Color(0, 0, 0, 0), 0))
+
+
+## The hand over its target, bobbing; at the screen edge when the target is out of view.
+func _update_guide() -> void:
+	if guide_hand == null:
+		return
+	var target = game.practice_target() if game.practice_step > 0 else null
+	guide_hand.visible = target != null and game.camera != null and not help_panel.visible
+	if not guide_hand.visible:
+		return
+	var p: Vector2 = game.camera.unproject_position(target)
+	var vp := root.size
+	p.x = clampf(p.x, 40.0, vp.x - 80.0)
+	p.y = clampf(p.y, 150.0, vp.y - 120.0)
+	var bob := absf(sin(Time.get_ticks_msec() / 1000.0 * 4.0)) * 18.0
+	guide_hand.position = p - Vector2(96 * 0.4, 96 * 0.1) + Vector2(0, bob)
+
+
 func toggle_help() -> void:
 	var show := not help_panel.visible
 	if menu_panel.visible:
@@ -1495,6 +1593,7 @@ func _refresh_log() -> void:
 
 
 func refresh() -> void:
+	_update_guide()
 	if game.grid == null or game.is_in_menu():
 		top_label.text = "BACKDRAFT PROTOCOL"
 		_refresh_menu()
