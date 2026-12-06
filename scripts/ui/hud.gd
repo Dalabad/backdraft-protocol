@@ -82,6 +82,8 @@ var menu_panel: Control           # main menu over the running city (kids' "badg
 var menu_badge: Control           # bobs gently
 var menu_pill: Button             # top right: active save slot and its station (opens Saves)
 var saves_panel: PanelContainer   # Saves: the three slots
+var settings_panel: PanelContainer  # Settings: sound and picture
+var settings_sliders: Dictionary = {}  # setting key -> HSlider
 var saves_row: HBoxContainer
 var _saves_sig := ""
 var menu_nav: Control             # the three big buttons
@@ -327,6 +329,11 @@ func _build_menu() -> void:
 	_round_button(nav, "play", "Play", 150, MENU_RED, MENU_RED_DARK, play_quick)
 	_round_button(nav, "station", "Station", 112, Color(0.18, 0.49, 0.88), Color(0.1, 0.31, 0.58), _open_station)
 
+	# Top left: settings.
+	var gear := _square_button(menu_panel, "gear", _open_settings)
+	gear.tooltip_text = "Settings"
+	_place(gear, 0, 0, 0, 0, 40, 40, 108, 108)
+
 	# Corners: help (left), quit (right).
 	var help := _square_button(menu_panel, "help", toggle_help)
 	_place(help, 0, 1, 0, 1, 40, -108, 108, -40)
@@ -353,6 +360,7 @@ func _build_menu() -> void:
 	_build_setup_panel()
 	_build_station_panel()
 	_build_saves_panel()
+	_build_settings_panel()
 
 
 ## Theme for everything in the menu: rounded white buttons with dark text, a bold
@@ -713,6 +721,85 @@ func _refresh_saves() -> void:
 		bh.add_child(del)
 
 
+## Settings: sound (three volume sliders) on the left, picture on the right.
+func _build_settings_panel() -> void:
+	var made := _menu_card("Settings", "gear", 940, 500)
+	settings_panel = made[0]
+	var cols := HBoxContainer.new()
+	cols.add_theme_constant_override("separation", 30)
+	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	(made[1] as VBoxContainer).add_child(cols)
+	var st = game.settings
+	var snd := VBoxContainer.new()
+	snd.add_theme_constant_override("separation", 22)
+	snd.custom_minimum_size = Vector2(380, 0)
+	cols.add_child(snd)
+	_section_head(snd, "sound", "Sound")
+	for row in [["sound", "vol_all"], ["engine", "vol_fx"], ["note", "vol_music"]]:
+		_volume_slider(snd, row[0], row[1])
+	var pic := VBoxContainer.new()
+	pic.add_theme_constant_override("separation", 12)
+	pic.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cols.add_child(pic)
+	_section_head(pic, "picture", "Picture")
+	_choice_row(pic, [["window", "Window"], ["fullscreen", "Full"]], 1 if st.get_value("fullscreen") else 0,
+		func(k: int): st.set_value("fullscreen", k == 1))
+	var qs: Array = []
+	for k in st.QUALITY.size():
+		qs.append(["quality_%d" % (k + 1), st.QUALITY[k].name])
+	_choice_row(pic, qs, int(st.get_value("quality")), func(k: int): st.set_value("quality", k))
+	var us: Array = []
+	for k in st.UI_SIZES.size():
+		us.append(["size_%d" % (k + 1), st.UI_SIZES[k].name])
+	_choice_row(pic, us, int(st.get_value("ui_size")), func(k: int): st.set_value("ui_size", k))
+
+
+func _section_head(parent: Control, icon: String, text: String) -> void:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 8)
+	parent.add_child(h)
+	_icon_rect(h, icon, 36)
+	_label(h, 22).text = text
+
+
+## A big touch slider (0..1) with a picture of what it sets.
+func _volume_slider(parent: Control, icon: String, key: String) -> void:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 14)
+	parent.add_child(h)
+	var ic := _icon_rect(h, icon, 48)
+	ic.custom_minimum_size = Vector2(56, 56)
+	var sl := HSlider.new()
+	sl.min_value = 0.0
+	sl.max_value = 1.0
+	sl.step = 0.05
+	sl.value = float(game.settings.get_value(key))
+	sl.focus_mode = Control.FOCUS_NONE
+	sl.custom_minimum_size = Vector2(0, 64)
+	sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	sl.add_theme_icon_override("grabber", Icons.tex("knob", 44))
+	sl.add_theme_icon_override("grabber_highlight", Icons.tex("knob", 48))
+	var track := _menu_box(Color(0.88, 0.82, 0.74), 999, Color.WHITE, 0, Color(0, 0, 0, 0), 0)
+	track.content_margin_top = 8
+	track.content_margin_bottom = 8
+	sl.add_theme_stylebox_override("slider", track)
+	var fill := _menu_box(MENU_RED, 999, Color.WHITE, 0, Color(0, 0, 0, 0), 0)
+	fill.content_margin_top = 8
+	fill.content_margin_bottom = 8
+	sl.add_theme_stylebox_override("grabber_area", fill)
+	sl.add_theme_stylebox_override("grabber_area_highlight", fill)
+	sl.value_changed.connect(func(v: float): game.settings.set_value(key, v))
+	h.add_child(sl)
+	settings_sliders[key] = sl
+
+
+func _open_settings() -> void:
+	_close_cards()
+	settings_panel.visible = true
+	_card_shown(true)
+
+
 ## The menu city shows the active slot's station.
 func _restart_menu_city() -> void:
 	if game.demo:
@@ -747,6 +834,8 @@ func _close_cards() -> void:
 		station_panel.visible = false
 	if saves_panel:
 		saves_panel.visible = false
+	if settings_panel:
+		settings_panel.visible = false
 	help_panel.visible = false
 	_card_shown(false)
 

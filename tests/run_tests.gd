@@ -52,6 +52,8 @@ func _run_all() -> void:
 			suites = a.trim_prefix("--suite=").split(",")
 	var t0 := Time.get_ticks_msec()
 	game.endless = false  # the menu loads the saved mode; tests start in mission mode
+	game.district = "elm"  # nor the player's district: tests are written for Elm Park
+	game.time_of_day = 0
 	game.reset_station()  # tests start from a new station (never saved in test runs)
 	if "grid" in suites:
 		_suite("grid rules", _grid_tests)
@@ -2535,6 +2537,27 @@ func _save_tests() -> void:
 	check("deleting a slot empties it", not sv.slot_used(2) and sv.slot_used(1))
 	game.delete_slot(1)
 	check("deleting the active slot starts it over", not sv.slot_used(1) and game.bank == D.START_BANK)
+	# Settings: shared by every slot, applied at once, kept for next time.
+	var st = game.settings
+	game.hud._close_cards()
+	game.hud._open_settings()
+	check("Settings card opens with three volume sliders", game.hud.settings_panel.visible and game.hud.settings_sliders.size() == 3)
+	(game.hud.settings_sliders["vol_fx"] as HSlider).value = 0.5
+	check("a volume slider sets its bus", absf(AudioServer.get_bus_volume_db(AudioServer.get_bus_index("Master")) - linear_to_db(float(st.get_value("vol_all")))) < 0.01
+		and absf(float(st.get_value("vol_fx")) - 0.5) < 0.01 and absf(float(sv.get_global("settings", "vol_fx", 1.0)) - 0.5) < 0.01)
+	st.set_value("quality", 0)
+	check("Low quality: no shadows, no anti-aliasing", not game.daylight.sun.shadow_enabled and game.get_viewport().msaa_3d == Viewport.MSAA_DISABLED)
+	st.set_value("quality", 2)
+	check("High quality: shadows, 4x anti-aliasing", game.daylight.sun.shadow_enabled and game.get_viewport().msaa_3d == Viewport.MSAA_4X)
+	st.set_value("ui_size", 2)
+	check("Big UI scales the controls", is_equal_approx(game.get_window().content_scale_factor, 1.1))
+	game.use_slot(2)
+	st.setup(game)
+	check("settings are the same in every slot and come back", int(st.get_value("quality")) == 2 and int(st.get_value("ui_size")) == 2)
+	game.use_slot(1)
+	for k in st.DEFAULTS:
+		sv.set_global("settings", k, st.DEFAULTS[k])
+	st.setup(game)
 	game.hud._close_cards()
 	for f in DirAccess.get_files_at(tdir):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(tdir.path_join(f)))
@@ -2542,6 +2565,9 @@ func _save_tests() -> void:
 	sv.dir = sv.DEFAULT_DIR
 	sv.active = 1
 	game.district = "elm"
+	sv.set_global("settings", "quality", 0)
+	check("test runs never write the player's settings", not FileAccess.file_exists(sv.global_path())
+		or int(sv.get_global("settings", "quality", -1)) != 0)
 	game.reset_station()
 
 

@@ -16,7 +16,9 @@ const ACTIONS := ["home", "let_go", "build", "crash"]
 ## Main menu: buttons, the fire badge, times of day, modes and difficulty.
 const MENU := ["badge", "play", "new", "station", "help", "sound", "muted", "quit", "close",
 	"sun", "sunset", "moon", "day_night", "mission", "endless", "diff_1", "diff_2", "diff_3",
-	"saves", "trophy", "trash", "dice", "slot_1", "slot_2", "slot_3"]
+	"saves", "trophy", "trash", "dice", "gear", "note", "window", "fullscreen",
+	"quality_1", "quality_2", "quality_3", "size_1", "size_2", "size_3", "picture", "knob", "slot_1", "slot_2", "slot_3"]
+const MENU_ORANGE := Color(1.0, 0.54, 0.12)
 ## Save slot colours (badges, card borders): red, blue, green.
 const SLOT_COLORS := [Color(0.85, 0.15, 0.1), Color(0.18, 0.49, 0.88), Color(0.2, 0.65, 0.3)]
 const NAMES := AGENTS + FIRES + VEHICLES + ROLES + ACTIONS + MENU
@@ -412,6 +414,75 @@ static func _shapes(name: String) -> Array:
 			for p in [[0.32, 0.32], [0.68, 0.32], [0.5, 0.5], [0.32, 0.68], [0.68, 0.68]]:
 				out.append(["circle", _v(p[0], p[1]), 0.07, pip])
 			return out
+		"gear":
+			var grey := Color(0.45, 0.5, 0.58)
+			var out: Array = []
+			for k in 8:
+				var a := TAU * k / 8.0
+				out.append(["circle", _v(0.5 + cos(a) * 0.33, 0.5 + sin(a) * 0.33), 0.09, grey])
+			out.append(["circle", _v(0.5, 0.5), 0.32, grey])
+			out.append(["circle", _v(0.5, 0.5), 0.12, white])
+			return out
+		"note":
+			var ink := Color(0.17, 0.11, 0.08)
+			return [
+				["circle", _v(0.34, 0.74), 0.12, ink],
+				["circle", _v(0.74, 0.64), 0.12, ink],
+				["seg", _v(0.44, 0.74), _v(0.44, 0.22), 0.05, ink],
+				["seg", _v(0.84, 0.64), _v(0.84, 0.14), 0.05, ink],
+				["poly", _pts([0.41, 0.2, 0.87, 0.1, 0.87, 0.24, 0.41, 0.34]), ink],
+			]
+		"window", "fullscreen", "picture":
+			var ink := Color(0.17, 0.11, 0.08)
+			var sky := Color(0.45, 0.72, 0.95)
+			if name == "window":
+				return [
+					["box", _v(0.5, 0.48), _v(0.36, 0.28), 0.04, ink],
+					["box", _v(0.5, 0.52), _v(0.32, 0.22), 0.02, sky],
+					["box", _v(0.5, 0.86), _v(0.16, 0.04), 0.02, ink],
+				]
+			if name == "picture":
+				return [
+					["box", _v(0.5, 0.5), _v(0.4, 0.32), 0.04, ink],
+					["box", _v(0.5, 0.5), _v(0.36, 0.28), 0.02, sky],
+					["circle", _v(0.68, 0.36), 0.07, Color(1.0, 0.8, 0.2)],
+					["poly", _pts([0.14, 0.78, 0.4, 0.44, 0.62, 0.78]), Color(0.3, 0.6, 0.3)],
+				]
+			var out: Array = [["box", _v(0.5, 0.5), _v(0.44, 0.36), 0.03, sky]]
+			for c in [[0.14, 0.22, 1, 1], [0.86, 0.22, -1, 1], [0.14, 0.78, 1, -1], [0.86, 0.78, -1, -1]]:
+				out.append(["seg", _v(c[0], c[1]), _v(c[0] + c[2] * 0.16, c[1]), 0.045, ink])
+				out.append(["seg", _v(c[0], c[1]), _v(c[0], c[1] + c[3] * 0.16), 0.045, ink])
+			return out
+		"quality_1", "quality_2", "quality_3":
+			var n := int(name.right(1))
+			var gold := Color(1.0, 0.78, 0.15)
+			var out: Array = []
+			var big: float = [0.3, 0.22, 0.17][n - 1]  # 1, 2 or 3 stars, as big as fit
+			for k in n:
+				var cx := 0.5 + (k - (n - 1) / 2.0) * big * 1.9
+				var cy := 0.54 if n != 3 or k == 1 else 0.6
+				if n == 3 and k == 1:
+					cy = 0.4
+				var pts: Array = []
+				for j in 10:
+					var a := -PI / 2 + TAU * j / 10.0
+					var r := big if j % 2 == 0 else big * 0.45
+					pts.append(cx + cos(a) * r)
+					pts.append(cy + sin(a) * r)
+				out.append(["poly", _pts(pts), gold])
+			return out
+		"size_1", "size_2", "size_3":
+			var n := int(name.right(1))
+			var r: float = [0.18, 0.27, 0.38][n - 1]
+			return [
+				["box", _v(0.5, 0.5), _v(r, r), r * 0.3, MENU_ORANGE],
+				["box", _v(0.5, 0.5), _v(r * 0.55, r * 0.12), 0.0, white],
+			]
+		"knob":
+			return [
+				["circle", _v(0.5, 0.5), 0.46, white],
+				["circle", _v(0.5, 0.5), 0.34, Color(0.85, 0.15, 0.1)],
+			]
 		"trophy":
 			var gold := Color(1.0, 0.78, 0.15)
 			return [

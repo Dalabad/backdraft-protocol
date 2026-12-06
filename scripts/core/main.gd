@@ -34,6 +34,7 @@ const WreckScript = preload("res://scripts/world/wreck.gd")
 const Autopilot = preload("res://scripts/core/autopilot.gd")
 const SavesScript = preload("res://scripts/core/saves.gd")
 const Districts = preload("res://scripts/core/districts.gd")
+const SettingsScript = preload("res://scripts/core/settings.gd")
 
 const TILE := D.TILE_M
 const SIM_TICK := 0.5
@@ -82,6 +83,7 @@ var endless := false
 ## the random city's streets (a new one each time the New card opens or the dice is tapped).
 var district := "elm"
 var city_seed := 1
+var settings := SettingsScript.new()  # volumes, fullscreen, quality, UI size (settings.gd)
 var saves := SavesScript.new()  # save slots and global settings (saves.gd)
 ## The city behind the main menu: an Easy shift run by the autopilot (alarms never stop),
 ## the camera drifting between the action. Never saves, never ends, takes no input.
@@ -189,6 +191,7 @@ func _ready() -> void:
 	audio = AudioScript.new()
 	add_child(audio)
 	audio.setup(self)
+	settings.setup(self)
 	hud = HudScript.new()
 	add_child(hud)
 	hud.setup(self)

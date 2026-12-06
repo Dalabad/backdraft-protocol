@@ -1,0 +1,76 @@
+extends RefCounted
+## Player settings, shared by every save slot (kept in the global save.cfg [settings]):
+##   vol_all, vol_fx, vol_music   0..1 (Master, Game and Music buses)
+##   fullscreen                   bool (PC; ignored in test runs)
+##   quality                      0 low, 1 medium, 2 high (anti-aliasing, shadows, glow)
+##   ui_size                      0 small, 1 normal, 2 big (scales every 2D control)
+## apply() pushes them all to the engine; each setter saves and applies its own.
+
+const MUSIC_BUS := "Music"  # the menu tune comes later; its slider is already there
+const QUALITY := [
+	{"name": "Low", "msaa": Viewport.MSAA_DISABLED, "scale": 0.75, "shadows": false, "glow": false, "atlas": 2048},
+	{"name": "Medium", "msaa": Viewport.MSAA_2X, "scale": 1.0, "shadows": true, "glow": true, "atlas": 4096},
+	{"name": "High", "msaa": Viewport.MSAA_4X, "scale": 1.0, "shadows": true, "glow": true, "atlas": 8192},
+]
+const UI_SIZES := [{"name": "Small", "f": 0.85}, {"name": "Normal", "f": 1.0}, {"name": "Big", "f": 1.1}]
+const DEFAULTS := {"vol_all": 1.0, "vol_fx": 1.0, "vol_music": 0.8, "fullscreen": false, "quality": 1, "ui_size": 1}
+
+var game: Node
+var values := DEFAULTS.duplicate()
+
+
+func setup(g: Node) -> void:
+	game = g
+	for k in DEFAULTS:
+		values[k] = game.saves.get_global("settings", k, DEFAULTS[k])
+	values.quality = clampi(int(values.quality), 0, QUALITY.size() - 1)
+	values.ui_size = clampi(int(values.ui_size), 0, UI_SIZES.size() - 1)
+	if AudioServer.get_bus_index(MUSIC_BUS) < 0:
+		AudioServer.add_bus()
+		var i := AudioServer.bus_count - 1
+		AudioServer.set_bus_name(i, MUSIC_BUS)
+		AudioServer.set_bus_send(i, "Master")
+	apply()
+
+
+func get_value(key: String) -> Variant:
+	return values[key]
+
+
+## Store and apply one setting (saved for every slot; never from a test run).
+func set_value(key: String, v: Variant) -> void:
+	values[key] = v
+	game.saves.set_global("settings", key, v)
+	apply()
+
+
+func apply() -> void:
+	_volume("Master", float(values.vol_all))
+	_volume("Game", float(values.vol_fx))
+	_volume(MUSIC_BUS, float(values.vol_music))
+	var q: Dictionary = QUALITY[int(values.quality)]
+	var vp: Viewport = game.get_viewport()
+	if vp:
+		vp.msaa_3d = q.msaa
+		vp.scaling_3d_scale = q.scale
+	RenderingServer.directional_shadow_atlas_set_size(int(q.atlas), true)
+	if game.daylight and game.daylight.sun:
+		game.daylight.sun.shadow_enabled = q.shadows
+		game.daylight.moon.shadow_enabled = q.shadows
+		game.daylight.env.glow_enabled = q.glow
+	var win := game.get_window()
+	if win:
+		win.content_scale_factor = float(UI_SIZES[int(values.ui_size)].f)
+	if not game.manual_step and DisplayServer.get_name() != "headless":
+		var full := bool(values.fullscreen)
+		var mode := DisplayServer.window_get_mode()
+		var is_full := mode == DisplayServer.WINDOW_MODE_FULLSCREEN or mode == DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN
+		if full != is_full:
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if full else DisplayServer.WINDOW_MODE_WINDOWED)
+
+
+static func _volume(bus: String, v: float) -> void:
+	var i := AudioServer.get_bus_index(bus)
+	if i < 0:
+		return
+	AudioServer.set_bus_volume_db(i, linear_to_db(maxf(v, 0.0001)))  # 0 is -80 dB: silent
