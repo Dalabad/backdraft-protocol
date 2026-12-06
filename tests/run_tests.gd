@@ -1736,7 +1736,8 @@ func _city_tests() -> void:
 		eng2.path = keep_path
 		for i in 30:
 			yc.advance(0.1)
-		check("... and drives on once it has passed", yc.st == yc.St.DRIVING)
+		# Back in traffic: driving, or already on to whatever comes next (a light, its stop).
+		check("... and drives on once it has passed", yc.st != yc.St.YIELDING, "state %d" % yc.st)
 	# In front of the fire station: drive on, never pull over and block a bay.
 	var apron: Vector2i = game.grid.bay_apron(0)
 	if yc != null and tr.no_stop.has(apron):

@@ -15,6 +15,6 @@ for a in "$@"; do
   elif [ "$a" = "all" ]; then SUITES="grid,station,touch,city,accident,mission,balance"
   else SUITES="$a"; fi
 done
-"$GODOT" --headless --path "$PROJ" -s res://tests/run_tests.gd -- "--suite=$SUITES" 2>&1 \
+"$GODOT" --headless --audio-driver Dummy --path "$PROJ" -s res://tests/run_tests.gd -- "--suite=$SUITES" 2>&1 \
   | grep -vE "^\s*$|\.NET Sdk|GodotTools|C# backtrace|^\s+\[[0-9]+\]|^\s+at: void|Godot Engine v"
 exit "${PIPESTATUS[0]}"
