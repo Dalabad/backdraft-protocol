@@ -414,7 +414,13 @@ func _fire_load_tests() -> void:
 	game.station_vehicles.append_array(["", ""])
 	game.refresh_fire_cap()
 	check("two more bays: one more incident at once, more burning tiles", game.incident_cap() == base_cap + 1
-		and g.max_burning == int(cfg.max_tiles) + 2 * D.CAP_TILES_PER_BAY, "%d / %d" % [game.incident_cap(), g.max_burning])
+		and g.max_burning == int(cfg.max_tiles) + 2 * int(cfg.tiles_per_bay), "%d / %d" % [game.incident_cap(), g.max_burning])
+	var diff0: int = game.difficulty
+	game.difficulty = 0
+	game.station_vehicles.append("")
+	check("Easy: a full station still means one incident at a time", game.incident_cap() == 1, "%d" % game.incident_cap())
+	game.station_vehicles.pop_back()
+	game.difficulty = diff0
 	game.station_vehicles = saved
 	game.refresh_fire_cap()
 	check("back to two bays: base cap", game.incident_cap() == base_cap and g.max_burning == int(cfg.max_tiles))
@@ -1305,6 +1311,13 @@ func _vehicle_motion_tests() -> void:
 	car.end_kind = "garage"
 	car.garage = gg
 	car._arrive()
+	var car2: Node3D = tr._new_car(gg.road)
+	car2.end_kind = "garage"
+	car2.garage = gg
+	car2._arrive()
+	check("only one car at a time goes through a garage door", car.st == car.St.GLIDE and car2.st != car2.St.GLIDE)
+	tr.cars.erase(car2)
+	car2.free()
 	var door: Node3D = gg.door
 	var start: Vector3 = car.position
 	var moved_shut := false
@@ -1410,10 +1423,59 @@ func _atmosphere_tests() -> void:
 	check("an engine with beacons on goes through", not eng.stops_at_red(into))
 	game.units.erase(eng)
 	eng.free()
+	# Each lane coming in has its own light beside it: the nearest one shows its axis.
+	var wrong_pole := 0
+	var approaches := 0
+	for jj in tl.junctions:
+		for t in jj.tiles:
+			for d in g.DIRS:
+				var a: Vector2i = t - d
+				if tl.at.has(a) or not g.is_street(a) or tr.lane_dir(a) != d:
+					continue
+				approaches += 1
+				var best = null
+				var best_d := INF
+				for h in jj.heads:
+					var dd: float = (h.red as Node3D).position.distance_to(game.cell_to_world(a))
+					if dd < best_d:
+						best_d = dd
+						best = h
+				if best == null or best.horizontal != (d.x != 0):
+					wrong_pole += 1
+	check("the light beside each lane is that lane's light", approaches > 0 and wrong_pole == 0,
+		"%d of %d wrong" % [wrong_pole, approaches])
 	# Crash: cones and tape until the tow truck hooks up.
 	game._accident(0, false)
 	var wr: Node3D = game.accidents[game.accidents.size() - 1]
 	check("crash scene taped off", wr.tape != null and wr.tape.get_child_count() >= 8)
+	# The ambulance never routes through the wreck, and victims are put down clear of it.
+	var next_to := false
+	for t in wr.tiles:
+		for d in g.DIRS:
+			next_to = next_to or game.is_drop_tile(t + d)
+	check("no victim is put down right next to a crash", not next_to)
+	var far_side := Vector2i(-1, -1)
+	var t0: Vector2i = wr.tiles[0]
+	var ld: Vector2i = tr.lane_dir(t0)
+	for k in range(2, 6):
+		if game.is_drop_tile(t0 + ld * k):
+			far_side = t0 + ld * k
+			break
+	if far_side.x >= 0:
+		var v: Node3D = game.spawn_victim(0, far_side)
+		v.put_down(far_side)
+		var amb: Node3D = load("res://scripts/units/ambulance.gd").new()
+		game.world.add_child(amb)
+		amb.dispatch(game, game.hospital_bay(), v)
+		game.ambulances.append(amb)
+		var through := false
+		for c in amb.path:
+			through = through or g.blocked_set.has(c)
+		check("ambulance routes round a crash to its patient", not amb.path.is_empty() and not through)
+		game.ambulances.erase(amb)
+		amb.free()
+		game.victims.erase(v)
+		v.free()
 	var tow: Node3D = tr._new_car(from, "tow_truck")
 	wr.hook(0, tow)
 	check("tape comes down when the tow truck hooks up", wr.tape == null)

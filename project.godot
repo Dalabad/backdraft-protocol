@@ -23,10 +23,6 @@ window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 window/handheld/orientation=4
 
-[input_devices]
-
-pointing/emulate_mouse_from_touch=true
-
 [dotnet]
 
 project/assembly_name="Backdraft Protocol"

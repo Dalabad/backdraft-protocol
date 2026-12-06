@@ -46,13 +46,35 @@ func setup(g: Node) -> void:
 
 # ---------------------------------------------------------------- build
 
+var _smoke_material: StandardMaterial3D = null
+
+
+## Soft round puff: a radial gradient texture (dense middle, feathered edge), lit so
+## it shades with the sun, drawn as particle billboards.
 func _smoke_mat() -> StandardMaterial3D:
+	if _smoke_material:
+		return _smoke_material
+	var grad := Gradient.new()
+	grad.set_color(0, Color(1, 1, 1, 1))
+	grad.add_point(0.35, Color(1, 1, 1, 0.75))
+	grad.add_point(0.7, Color(1, 1, 1, 0.25))
+	grad.set_color(grad.get_point_count() - 1, Color(1, 1, 1, 0))
+	var tex := GradientTexture2D.new()
+	tex.gradient = grad
+	tex.fill = GradientTexture2D.FILL_RADIAL
+	tex.fill_from = Vector2(0.5, 0.5)
+	tex.fill_to = Vector2(1.0, 0.5)
+	tex.width = 128
+	tex.height = 128
 	var m := StandardMaterial3D.new()
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	m.vertex_color_use_as_albedo = true
-	m.albedo_color = Color(0.75, 0.75, 0.77, 0.45)
+	m.albedo_texture = tex
+	m.albedo_color = Color(0.82, 0.82, 0.84, 0.55)
+	m.roughness = 1.0
+	m.disable_receive_shadows = true
+	_smoke_material = m
 	return m
 
 
@@ -80,32 +102,38 @@ func _build_chimneys() -> void:
 		ch.position = base + Vector3(0, top - 0.1, 0)
 		add_child(ch)
 		var p := GPUParticles3D.new()
-		p.amount = 10
-		p.lifetime = 4.5
-		p.preprocess = 4.0
+		p.amount = 28
+		p.lifetime = 5.0
+		p.preprocess = 5.0
 		var pm := ParticleProcessMaterial.new()
 		pm.direction = Vector3(0.3, 1, 0.1)
 		pm.spread = 12.0
 		pm.initial_velocity_min = 0.35
 		pm.initial_velocity_max = 0.55
 		pm.gravity = Vector3(0.12, 0.02, 0.05)
-		pm.scale_min = 0.6
-		pm.scale_max = 1.0
+		pm.scale_min = 0.7
+		pm.scale_max = 1.1
+		pm.angle_min = -180.0
+		pm.angle_max = 180.0
+		pm.angular_velocity_min = -12.0
+		pm.angular_velocity_max = 12.0
 		var curve := Curve.new()
-		curve.add_point(Vector2(0, 0.35))
-		curve.add_point(Vector2(1, 1.6))
+		curve.add_point(Vector2(0, 0.25))
+		curve.add_point(Vector2(0.4, 0.9))
+		curve.add_point(Vector2(1, 1.7))
 		var ct := CurveTexture.new()
 		ct.curve = curve
 		pm.scale_curve = ct
 		var grad := Gradient.new()
-		grad.set_color(0, Color(1, 1, 1, 0.55))
-		grad.set_color(1, Color(1, 1, 1, 0.0))
+		grad.set_color(0, Color(1, 1, 1, 0.0))
+		grad.add_point(0.12, Color(1, 1, 1, 0.6))
+		grad.set_color(grad.get_point_count() - 1, Color(1, 1, 1, 0.0))
 		var gt := GradientTexture1D.new()
 		gt.gradient = grad
 		pm.color_ramp = gt
 		p.process_material = pm
 		var q := QuadMesh.new()
-		q.size = Vector2(0.45, 0.45)
+		q.size = Vector2(0.5, 0.5)
 		q.material = _smoke_mat()
 		p.draw_pass_1 = q
 		p.position = base + Vector3(0, top + 0.4, 0)

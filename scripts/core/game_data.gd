@@ -204,10 +204,6 @@ const ONLOOK_MIN := 4
 const ONLOOK_MAX := 5
 const ONLOOK_TIME := 45.0
 
-## Every CAP_BAYS_PER_SITE bays past the first two allow one more incident at once
-## (fire sites + crashes), and each such bay CAP_TILES_PER_BAY more burning tiles.
-const CAP_BAYS_PER_SITE := 2
-const CAP_TILES_PER_BAY := 4
 ## One fire light per cluster of up to FIRE_LIGHT_TILES burning tiles; its range and
 ## energy follow the summed heat, capped at FIRE_LIGHT_HEAT_CAP (1 = one tile ablaze).
 const FIRE_LIGHT_TILES := 3
@@ -216,9 +212,15 @@ const FIRE_LIGHT_HEAT_CAP := 1.8
 const DIFFICULTY := [
 	# max_sites: buildings allowed to burn at once (new alarms wait until one is out).
 	# max_tiles: hard cap on burning tiles; spread stalls at the cap.
-	{"name": "Easy", "spread": 0.6, "max_victims_lost": 5, "max_buildings_lost": 3, "max_sites": 1, "max_tiles": 10},
-	{"name": "Normal", "spread": 0.85, "max_victims_lost": 3, "max_buildings_lost": 2, "max_sites": 2, "max_tiles": 14},
-	{"name": "Hard", "spread": 1.0, "max_victims_lost": 2, "max_buildings_lost": 2, "max_sites": 3, "max_tiles": 18},
+	# bays_per_site: every this many bays past the first two allow one more incident at once
+	#   (fire sites + crashes); 0 = never (Easy stays one thing at a time, however big the station).
+	# tiles_per_bay: each bay past the first two allows this many more burning tiles.
+	{"name": "Easy", "spread": 0.6, "max_victims_lost": 5, "max_buildings_lost": 3, "max_sites": 1, "max_tiles": 10,
+		"bays_per_site": 0, "tiles_per_bay": 0},
+	{"name": "Normal", "spread": 0.85, "max_victims_lost": 3, "max_buildings_lost": 2, "max_sites": 2, "max_tiles": 14,
+		"bays_per_site": 2, "tiles_per_bay": 4},
+	{"name": "Hard", "spread": 1.0, "max_victims_lost": 2, "max_buildings_lost": 2, "max_sites": 3, "max_tiles": 18,
+		"bays_per_site": 1, "tiles_per_bay": 5},
 ]
 
 ## Mission timeline (game seconds). Finite, so "all fires out" can end the mission.

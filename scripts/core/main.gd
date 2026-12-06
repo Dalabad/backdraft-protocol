@@ -457,11 +457,12 @@ func incidents() -> int:
 	return grid.fire_sites() + accidents.size()
 
 
-## How many incidents may run at once: the difficulty's base, one more for every
-## D.CAP_BAYS_PER_SITE bays past the first two (a bigger station takes on more).
+## How many incidents may run at once: the difficulty's base, plus one for every
+## `bays_per_site` bays past the first two (a bigger station takes on more; not on Easy).
 func incident_cap() -> int:
 	var cfg: Dictionary = D.DIFFICULTY[difficulty]
-	return int(cfg.max_sites) + maxi(0, bays_built() - 2) / D.CAP_BAYS_PER_SITE
+	var per: int = int(cfg.bays_per_site)
+	return int(cfg.max_sites) + (maxi(0, bays_built() - 2) / per if per > 0 else 0)
 
 
 ## The burning-tile cap grows with the station too.
@@ -469,7 +470,7 @@ func refresh_fire_cap() -> void:
 	if grid == null:
 		return
 	var cfg: Dictionary = D.DIFFICULTY[difficulty]
-	grid.max_burning = int(cfg.max_tiles) + D.CAP_TILES_PER_BAY * maxi(0, bays_built() - 2)
+	grid.max_burning = int(cfg.max_tiles) + int(cfg.tiles_per_bay) * maxi(0, bays_built() - 2)
 
 
 ## Runs due alarms, but never more fire sites at once than the difficulty allows:
@@ -822,6 +823,9 @@ func is_drop_tile(c: Vector2i) -> bool:
 		return false
 	if vehicle_on(c):
 		return false
+	for d in FireGrid.DIRS:  # not right at a crash: the ambulance would park in the tow trucks' way
+		if grid.blocked_set.has(c + d):
+			return false
 	var r := D.DROP_CLEAR_RADIUS
 	for y in range(c.y - r, c.y + r + 1):
 		for x in range(c.x - r, c.x + r + 1):

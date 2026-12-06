@@ -15,6 +15,7 @@ const BUS := "Game"
 const POOL := 16
 const RADIO_GAP_MS := 1500   # radio blips at most this often
 const SPRAY := ["spray_water", "spray_foam", "spray_co2"]
+const BIRD_GAP := Vector2(7.0, 22.0)  # seconds between birdsong phrases by day
 
 var game: Node
 var enabled := false
@@ -26,6 +27,7 @@ var amb: Array[AudioStreamPlayer] = []   # day, night
 var played: Array[String] = []          # last sounds asked for (even when disabled), newest last
 var _loops := {}                        # "id:name" -> {owner, name, player}
 var _radio_ms := -100000
+var _bird_left := 5.0
 
 
 func setup(g: Node) -> void:
@@ -60,12 +62,13 @@ func setup(g: Node) -> void:
 		amb.append(a)
 
 
-func _player3d() -> AudioStreamPlayer3D:
+## `far`: heard from much further off (the helicopter).
+func _player3d(far := false) -> AudioStreamPlayer3D:
 	var p := AudioStreamPlayer3D.new()
 	p.bus = BUS
 	p.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
-	p.unit_size = 10.0
-	p.max_distance = 80.0
+	p.unit_size = 30.0 if far else 10.0
+	p.max_distance = 200.0 if far else 80.0
 	return p
 
 
@@ -131,7 +134,7 @@ func set_loop(owner: Node3D, name: String, on: bool, pitch := 1.0, vol_db := 0.0
 	if not _loops.has(key):
 		var e := {"owner": owner, "name": name, "player": null}
 		if enabled:
-			var p := _player3d()
+			var p := _player3d(name == "rotor")
 			p.stream = Synth.make(name)
 			owner.add_child(p)
 			p.play()
@@ -175,8 +178,6 @@ func update(_dt: float) -> void:
 		var moving: bool = u.alive and u.riding == null and (not u.path.is_empty() or u.backing > 0)
 		var lb = u.get("light_bar")
 		var siren: bool = moving and lb != null and lb.active
-		if u.kind == M.Kind.AMBULANCE:
-			siren = siren and u.st == u.St.RETURNING  # with the patient on board
 		set_loop(u, "siren", siren, 1.0, -6.0)
 		set_loop(u, "diesel", moving, 0.85 + 0.25 * minf(1.0, u._move_speed() / 3.0), -10.0)
 		_spray_loops(u)
@@ -212,6 +213,13 @@ func _process(_delta: float) -> void:
 	if amb.size() == 2:
 		amb[0].volume_db = linear_to_db(maxf(0.0005, (1.0 - night) * level))
 		amb[1].volume_db = linear_to_db(maxf(0.0005, night * level))
+	# Now and then a bird sings somewhere near the middle of the view (by day only).
+	_bird_left -= _delta
+	if _bird_left <= 0.0:
+		_bird_left = randf_range(BIRD_GAP.x, BIRD_GAP.y)
+		if night < 0.4 and game.is_playing():
+			var at: Vector3 = game.cam_target + Vector3(randf_range(-15, 15), 4.0, randf_range(-15, 15))
+			play_at(["bird_a", "bird_b", "bird_c"][randi() % 3], at, -14.0, randf_range(0.9, 1.15))
 
 
 # ---------------------------------------------------------------- mute

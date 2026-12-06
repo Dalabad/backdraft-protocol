@@ -214,6 +214,10 @@ func _arrive() -> void:
 			else:
 				mgr.new_goal(self)
 		"garage":
+			if mgr.garage_busy(garage):
+				mgr.new_goal(self)  # someone is going in or out there: drive on somewhere else
+				return
+			garage.user = self
 			start_glide(garage.pts.duplicate(), false, "gone", garage.get("door"))
 			stepping_to = Vector2i(-1, -1)
 		"tow":

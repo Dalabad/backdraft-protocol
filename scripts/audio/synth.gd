@@ -7,7 +7,8 @@ extends RefCounted
 const RATE := 22050
 const LOOPS := ["siren", "diesel", "spray_water", "spray_foam", "spray_co2", "cutter", "tow_beeper",
 	"rotor", "amb_day", "amb_night"]
-const SHOTS := ["door", "crash", "collapse", "steam", "radio", "alarm", "saved", "lost", "ui"]
+const SHOTS := ["door", "crash", "collapse", "steam", "radio", "alarm", "saved", "lost", "ui",
+	"bird_a", "bird_b", "bird_c"]
 const NAMES := LOOPS + SHOTS
 
 static var _cache := {}
@@ -98,6 +99,8 @@ static func _render(name: String, rng: RandomNumberGenerator) -> PackedFloat32Ar
 			return _tones([[392.0, 0.22], [311.0, 0.22], [262.0, 0.45]], 0.35, 0.02, false)
 		"ui":
 			return _tones([[1600.0, 0.035]], 0.3, 0.003, false)
+		"bird_a", "bird_b", "bird_c":
+			return _bird(rng, ["bird_a", "bird_b", "bird_c"].find(name))
 	return PackedFloat32Array()
 
 
@@ -195,16 +198,25 @@ static func _ambience(rng: RandomNumberGenerator, night: bool) -> PackedFloat32A
 					if s0 + i < out.size():
 						out[s0 + i] += sin(TAU * 4300.0 * i / RATE) * 0.08 * sin(PI * i / (RATE * 0.035))
 			t0 += rng.randf_range(0.5, 0.9)
-	else:
-		for b in 5:  # birdsong: quick falling whistles
-			var s0 := int(rng.randf_range(0.0, secs - 0.5) * RATE)
-			var ph := 0.0
-			var n := int(RATE * 0.18)
-			for i in n:
-				var k := float(i) / n
-				ph += lerpf(3200.0, 2200.0, k) / RATE
-				if s0 + i < out.size():
-					out[s0 + i] += sin(TAU * ph) * 0.06 * sin(PI * k)
+	return out  # birds by day are one-shots (bird_a..c), played now and then by audio.gd
+
+
+## A short birdsong phrase: 2-5 whistles, each its own sweep; three different birds.
+static func _bird(rng: RandomNumberGenerator, kind: int) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	var notes := rng.randi_range(2, 5)
+	for nt in notes:
+		var n := int(RATE * [0.09, 0.14, 0.06][kind])
+		var f0: float = [3400.0, 2600.0, 4200.0][kind] * rng.randf_range(0.92, 1.08)
+		var f1: float = f0 * [0.7, 1.25, 0.85][kind]
+		var ph := 0.0
+		for i in n:
+			var k := float(i) / n
+			ph += lerpf(f0, f1, k) / RATE
+			var trill := 1.0 if kind != 2 else 0.6 + 0.4 * sin(TAU * 60.0 * i / RATE)
+			out.append(sin(TAU * ph) * 0.22 * sin(PI * k) * trill)
+		for i in int(RATE * rng.randf_range(0.04, 0.12)):
+			out.append(0.0)
 	return out
 
 

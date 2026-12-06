@@ -59,9 +59,11 @@ func drives() -> bool:
 	return true
 
 
+## Never through a crash: wreck tiles are blocked (grid.blocked_set) until towed away.
 func passable(c: Vector2i) -> bool:
 	var i: int = game.grid.idx(c)
-	return game.grid.mat[i] != D.Mat.BUILDING and game.grid.intensity[i] < D.ENGINE_MAX_HEAT
+	return game.grid.mat[i] != D.Mat.BUILDING and game.grid.intensity[i] < D.ENGINE_MAX_HEAT \
+		and not game.grid.blocked_set.has(c)
 
 
 func _victim_ok() -> bool:
@@ -70,7 +72,9 @@ func _victim_ok() -> bool:
 
 ## Park next to the patient (or on their tile if nothing next to it is free).
 func _pickup_goals() -> Dictionary:
-	var goals := {victim.cell: true}
+	var goals := {}
+	if passable(victim.cell):
+		goals[victim.cell] = true
 	for d in game.grid.DIRS:
 		var n: Vector2i = victim.cell + d
 		if game.grid.in_bounds(n) and passable(n):

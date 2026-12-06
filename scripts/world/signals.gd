@@ -3,8 +3,8 @@ extends Node3D
 ## the map). Each junction lets one axis go at a time: east-west green, all red, north-
 ## south green, all red (D.SIGNAL_CYCLE). Ambient cars wait at a red light before they
 ## enter the junction; fire service vehicles do too unless their beacons are on.
-## Four poles per junction, on the corners: two show the east-west light, two the
-## north-south one.
+## One pole per lane coming in, at the kerb on the driver's right before the junction,
+## showing that lane's light.
 
 const D = preload("res://scripts/core/game_data.gd")
 
@@ -13,6 +13,7 @@ var grid
 ## {tiles: Array[Vector2i], centre: Vector3, t: float, heads: [{red, green, horizontal}]}
 var junctions: Array = []
 var at := {}  # junction tile -> index into junctions
+var approach := {}  # lane tile just before a junction (the zebra) -> [junction index, horizontal]
 var _mats := {}
 
 
@@ -67,11 +68,16 @@ func green(j: Dictionary, horizontal: bool) -> bool:
 	return t < g if horizontal else (t >= half and t < half + g)
 
 
-## Moving from tile `from` into tile `to` runs a red light.
+## Moving from tile `from` into tile `to` runs a red light. The stop line is before the
+## zebra in front of the junction, so waiting cars leave the crossing free for walkers;
+## a car already on the zebra when it turns red waits there.
 func red_for(from: Vector2i, to: Vector2i) -> bool:
-	if not at.has(to) or at.has(from):
-		return false
-	return not green(junctions[at[to]], to.x != from.x)
+	if at.has(to) and not at.has(from):
+		return not green(junctions[at[to]], to.x != from.x)
+	if approach.has(to) and not approach.has(from) and not at.has(from):
+		var a: Array = approach[to]
+		return not green(junctions[a[0]], a[1])
+	return false
 
 
 func advance(dt: float) -> void:
@@ -101,12 +107,20 @@ func _mat(name: String, col: Color, on: bool) -> Material:
 	return _mats[key]
 
 
+## One light per lane coming into junction j: on a pole at the kerb on the driver's
+## right, at the stop line before the zebra, so each driver's light is the one beside them.
 func _build_poles(j: Dictionary) -> void:
 	var dark: Material = game.make_mat(Color(0.15, 0.15, 0.17))
-	var off: float = game.TILE + 0.55
-	for sx in [-1.0, 1.0]:
-		for sz in [-1.0, 1.0]:
-			var base: Vector3 = j.centre + Vector3(sx * off, 0, sz * off)
+	var half: float = game.TILE * 0.5
+	for t: Vector2i in j.tiles:
+		for d: Vector2i in grid.DIRS:
+			var a: Vector2i = t - d  # the approach tile, driving in along d
+			if not grid.in_bounds(a) or at.has(a) or not grid.is_street(a) or game.traffic.lane_dir(a) != d:
+				continue
+			approach[a] = [junctions.find(j), d.x != 0]
+			var fwd := Vector3(d.x, 0, d.y)
+			var right := Vector3(-d.y, 0, d.x)  # keep right: the kerb side of the lane
+			var base: Vector3 = game.cell_to_world(a) + right * (half + 0.45) - fwd * (half - 0.15)  # at the stop line
 			var pole := MeshInstance3D.new()
 			var pm := BoxMesh.new()
 			pm.size = Vector3(0.07, 1.6, 0.07)
@@ -121,15 +135,15 @@ func _build_poles(j: Dictionary) -> void:
 			box.material_override = dark
 			box.position = base + Vector3(0, 1.7, 0)
 			add_child(box)
-			var head := {"horizontal": sx * sz > 0.0}
+			var head := {"horizontal": d.x != 0}
 			for name in ["red", "green"]:
 				var lamp := MeshInstance3D.new()
 				var lm := SphereMesh.new()
-				lm.radius = 0.055
-				lm.height = 0.11
+				lm.radius = 0.06
+				lm.height = 0.12
 				lamp.mesh = lm
-				lamp.position = base + Vector3(0, 1.79 if name == "red" else 1.61, 0)
-				lamp.scale = Vector3(1.6, 1, 1.6)  # pokes out of the box on every side
+				# Faces the oncoming driver (toward -fwd), poking out of the box.
+				lamp.position = base + Vector3(0, 1.79 if name == "red" else 1.61, 0) - fwd * 0.07
 				add_child(lamp)
 				head[name] = lamp
 			(j.heads as Array).append(head)

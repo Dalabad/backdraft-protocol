@@ -229,6 +229,13 @@ func parked_ahead(car: Node3D) -> bool:
 	return false
 
 
+## Garage entry gg has a car going in or out right now (one at a time: two cars in
+## the same doorway would drive into each other).
+func garage_busy(gg: Dictionary) -> bool:
+	var u = gg.get("user")
+	return u != null and is_instance_valid(u) and not u.done and u.st == u.St.GLIDE
+
+
 ## A car parked or pulled over at the kerb of road tile c (fire service vehicles swing
 ## out to pass it), or null.
 func kerb_car_near(c: Vector2i) -> Node3D:
@@ -456,9 +463,10 @@ func _start_a_trip() -> void:
 			return
 	if roll < 0.75 and not garages.is_empty():
 		var gg: Dictionary = garages[rng.randi() % garages.size()]
-		if not _free_road(gg.road):
+		if not _free_road(gg.road) or garage_busy(gg):
 			return
 		var car := _new_car(gg.road)
+		gg.user = car
 		var pts: Array = gg.pts.duplicate()
 		pts.reverse()
 		car.position = pts[0]  # inside the garage, out of sight
