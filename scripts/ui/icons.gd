@@ -1,0 +1,305 @@
+extends RefCounted
+## Icons drawn in code (no asset files), for players who can't read the labels yet:
+## agents, fire types, vehicles, crew roles and a few actions. Each icon is a list of
+## shapes (signed distance functions in 0..1 icon space, y down), rasterised with
+## anti-aliasing and a dark outline into an ImageTexture once per size, then cached.
+##   Icons.tex("water", 40)        -> Texture2D
+##   Icons.badge("engine", "foam")  -> vehicle icon with a small agent / role badge
+
+const D = preload("res://scripts/core/game_data.gd")
+
+const AGENTS := ["water", "foam", "co2"]
+const FIRES := ["fire_normal", "fire_oil", "fire_electric"]
+const VEHICLES := ["engine", "carrier", "ambulance", "tow_truck"]
+const ROLES := ["rescue", "attack"]
+const ACTIONS := ["home", "let_go", "build", "crash"]
+const NAMES := AGENTS + FIRES + VEHICLES + ROLES + ACTIONS
+
+const OUTLINE := Color(0.06, 0.06, 0.08)
+const OUTLINE_W := 0.035  # outline width, icon units
+
+static var _cache := {}  # "name@size" -> Texture2D
+
+
+static func agent(a: int) -> String:
+	return AGENTS[clampi(a, 0, 2)]
+
+
+static func fire(f: int) -> String:
+	return FIRES[clampi(f, 0, 2)]
+
+
+## The icon `name` at `size` px square (null for an unknown name).
+static func tex(name: String, size := 64) -> Texture2D:
+	var key := "%s@%d" % [name, size]
+	if _cache.has(key):
+		return _cache[key]
+	var shapes := _shapes(name)
+	if shapes.is_empty():
+		return null
+	var t := ImageTexture.create_from_image(_render(shapes, size))
+	_cache[key] = t
+	return t
+
+
+## Vehicle icon with a small round badge (agent or role) in the bottom-right corner.
+static func badge(base: String, small: String, size := 48) -> Texture2D:
+	var key := "%s+%s@%d" % [base, small, size]
+	if _cache.has(key):
+		return _cache[key]
+	var img := _render(_shapes(base), size)
+	var bs := int(size * 0.5)
+	var bg := _render([["circle", Vector2(0.5, 0.5), 0.5, Color(0.12, 0.13, 0.16)]], bs)
+	var at := Vector2i(size - bs, size - bs)
+	img.blend_rect(bg, Rect2i(Vector2i.ZERO, bg.get_size()), at)
+	var sm := _render(_shapes(small), bs - 4)
+	img.blend_rect(sm, Rect2i(Vector2i.ZERO, sm.get_size()), at + Vector2i(2, 2))
+	var t := ImageTexture.create_from_image(img)
+	_cache[key] = t
+	return t
+
+
+# ---------------------------------------------------------------- raster
+
+static func _render(shapes: Array, size: int) -> Image:
+	var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
+	var px := 1.0 / size
+	for y in size:
+		for x in size:
+			var p := Vector2((x + 0.5) * px, (y + 0.5) * px)
+			var rgb := Vector3.ZERO  # premultiplied
+			var a := 0.0
+			var ds: Array[float] = []
+			var md := 9.0
+			for s in shapes:
+				var d := _sdf(s, p)
+				ds.append(d)
+				md = minf(md, d)
+			var oc := clampf(0.5 - (md - OUTLINE_W) / px, 0.0, 1.0)
+			if oc <= 0.0:
+				continue
+			rgb = Vector3(OUTLINE.r, OUTLINE.g, OUTLINE.b) * oc
+			a = oc
+			for k in shapes.size():
+				var cov := clampf(0.5 - ds[k] / px, 0.0, 1.0)
+				if cov <= 0.0:
+					continue
+				var c: Color = shapes[k][shapes[k].size() - 1]
+				var la := cov * c.a
+				rgb = Vector3(c.r, c.g, c.b) * la + rgb * (1.0 - la)
+				a = la + a * (1.0 - la)
+			img.set_pixel(x, y, Color(rgb.x / a, rgb.y / a, rgb.z / a, a))
+	return img
+
+
+static func _sdf(s: Array, p: Vector2) -> float:
+	match s[0]:
+		"circle":
+			return p.distance_to(s[1]) - s[2]
+		"ring":
+			return absf(p.distance_to(s[1]) - s[2]) - s[3]
+		"box":
+			var q: Vector2 = (p - s[1]).abs() - s[2] + Vector2(s[3], s[3])
+			return q.max(Vector2.ZERO).length() + minf(maxf(q.x, q.y), 0.0) - s[3]
+		"seg":
+			var a: Vector2 = s[1]
+			var ba: Vector2 = s[2] - a
+			var h := clampf((p - a).dot(ba) / ba.dot(ba), 0.0, 1.0)
+			return (p - a - ba * h).length() - s[3]
+		"poly":
+			return _poly(s[1], p)
+	return 9.0
+
+
+## Signed distance to a closed polygon (negative inside), any winding, convex or not.
+static func _poly(v: PackedVector2Array, p: Vector2) -> float:
+	var d := (p - v[0]).length_squared()
+	var sgn := 1.0
+	var j := v.size() - 1
+	for i in v.size():
+		var e := v[j] - v[i]
+		var w := p - v[i]
+		var b := w - e * clampf(w.dot(e) / e.dot(e), 0.0, 1.0)
+		d = minf(d, b.length_squared())
+		var c1 := p.y >= v[i].y
+		var c2 := p.y < v[j].y
+		var c3 := e.x * w.y > e.y * w.x
+		if (c1 and c2 and c3) or (not c1 and not c2 and not c3):
+			sgn = -sgn
+		j = i
+	return sgn * sqrt(d)
+
+
+# ---------------------------------------------------------------- shapes
+
+static func _v(x: float, y: float) -> Vector2:
+	return Vector2(x, y)
+
+
+static func _pts(a: Array) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for i in range(0, a.size(), 2):
+		out.append(Vector2(a[i], a[i + 1]))
+	return out
+
+
+## A flame: a drop with an inner yellow core. c = centre of the round bottom, r = its radius.
+static func _flame(c: Vector2, r: float, outer: Color, inner: Color) -> Array:
+	var tip := c + Vector2(0, -r * 2.3)
+	var ci := c + Vector2(0, r * 0.25)
+	var ri := r * 0.55
+	return [
+		["poly", PackedVector2Array([tip, c + Vector2(-r * 0.97, -r * 0.2), c + Vector2(r * 0.97, -r * 0.2)]), outer],
+		["poly", PackedVector2Array([c + Vector2(r * 0.25, -r * 1.6), c + Vector2(r * 0.95, -r * 1.0), c + Vector2(r * 0.6, -r * 0.4)]), outer],
+		["circle", c, r, outer],
+		["poly", PackedVector2Array([ci + Vector2(0, -ri * 2.4), ci + Vector2(-ri * 0.97, -ri * 0.2), ci + Vector2(ri * 0.97, -ri * 0.2)]), inner],
+		["circle", ci, ri, inner],
+	]
+
+
+static func _wheels(xs: Array, y: float, r: float) -> Array:
+	var out := []
+	for x in xs:
+		out.append(["circle", _v(x, y), r, Color(0.1, 0.1, 0.11)])
+		out.append(["circle", _v(x, y), r * 0.42, Color(0.72, 0.73, 0.76)])
+	return out
+
+
+static func _shapes(name: String) -> Array:
+	var white := Color(0.96, 0.96, 0.96)
+	var glass := Color(0.62, 0.82, 0.96)
+	var red := Color(0.85, 0.1, 0.08)
+	match name:
+		"water":
+			var blue: Color = D.AGENT_COLORS[0]
+			return [
+				["poly", _pts([0.5, 0.06, 0.25, 0.56, 0.75, 0.56]), blue],
+				["circle", _v(0.5, 0.64), 0.25, blue],
+				["seg", _v(0.37, 0.58), _v(0.4, 0.74), 0.04, Color(1, 1, 1, 0.85)],
+			]
+		"foam":
+			var cream := Color(0.97, 0.97, 0.9)
+			var rim := Color(0.55, 0.72, 0.9)
+			return [
+				["circle", _v(0.32, 0.64), 0.21, cream], ["ring", _v(0.32, 0.64), 0.17, 0.014, rim],
+				["circle", _v(0.68, 0.62), 0.22, cream], ["ring", _v(0.68, 0.62), 0.18, 0.014, rim],
+				["circle", _v(0.5, 0.32), 0.21, cream], ["ring", _v(0.5, 0.32), 0.17, 0.014, rim],
+				["circle", _v(0.26, 0.57), 0.05, Color(1, 1, 1)],
+				["circle", _v(0.44, 0.25), 0.05, Color(1, 1, 1)],
+				["circle", _v(0.62, 0.55), 0.05, Color(1, 1, 1)],
+			]
+		"co2":
+			var body: Color = D.AGENT_COLORS[2]
+			var ice := Color(0.85, 0.96, 1.0)
+			var out := [
+				["seg", _v(0.56, 0.22), _v(0.74, 0.15), 0.035, Color(0.15, 0.15, 0.17)],
+				["poly", _pts([0.7, 0.12, 0.86, 0.07, 0.88, 0.25]), Color(0.15, 0.15, 0.17)],
+				["box", _v(0.46, 0.6), _v(0.19, 0.32), 0.08, body],
+				["box", _v(0.46, 0.24), _v(0.08, 0.05), 0.02, Color(0.25, 0.25, 0.28)],
+			]
+			for k in 3:
+				var d := Vector2.from_angle(k * PI / 3.0) * 0.12
+				out.append(["seg", _v(0.46, 0.62) - d, _v(0.46, 0.62) + d, 0.025, ice])
+			return out
+		"fire_normal":
+			return _flame(_v(0.5, 0.66), 0.27, Color(1.0, 0.45, 0.08), Color(1.0, 0.88, 0.25))
+		"fire_oil":
+			var smoke := Color(0.2, 0.2, 0.22)
+			return [
+				["circle", _v(0.3, 0.27), 0.16, smoke], ["circle", _v(0.52, 0.18), 0.17, smoke],
+				["circle", _v(0.72, 0.28), 0.15, smoke], ["box", _v(0.5, 0.33), _v(0.3, 0.08), 0.06, smoke],
+			] + _flame(_v(0.5, 0.74), 0.2, Color(1.0, 0.45, 0.08), Color(1.0, 0.88, 0.25))
+		"fire_electric":
+			var spark := Color(0.45, 0.85, 1.0)
+			return [
+				["poly", _pts([0.6, 0.04, 0.24, 0.56, 0.47, 0.56, 0.36, 0.96, 0.78, 0.4, 0.55, 0.4, 0.7, 0.04]), Color(1.0, 0.9, 0.2)],
+				["circle", _v(0.2, 0.28), 0.05, spark], ["circle", _v(0.84, 0.7), 0.05, spark],
+				["circle", _v(0.86, 0.16), 0.035, spark], ["circle", _v(0.18, 0.78), 0.035, spark],
+			]
+		"engine":
+			return [
+				["box", _v(0.42, 0.56), _v(0.36, 0.17), 0.03, red],
+				["box", _v(0.84, 0.6), _v(0.12, 0.13), 0.04, red],
+				["box", _v(0.48, 0.62), _v(0.44, 0.022), 0.0, white],
+				["box", _v(0.87, 0.53), _v(0.07, 0.05), 0.01, glass],
+				["box", _v(0.42, 0.34), _v(0.33, 0.035), 0.01, white],
+				["box", _v(0.42, 0.34), _v(0.3, 0.012), 0.0, Color(0.5, 0.5, 0.52)],
+				["box", _v(0.8, 0.44), _v(0.05, 0.03), 0.01, Color(0.2, 0.45, 1.0)],
+			] + _wheels([0.22, 0.56, 0.84], 0.77, 0.09)
+		"carrier":
+			return [
+				["box", _v(0.5, 0.52), _v(0.4, 0.22), 0.06, red],
+				["box", _v(0.5, 0.6), _v(0.4, 0.025), 0.0, white],
+				["box", _v(0.28, 0.43), _v(0.08, 0.06), 0.01, glass],
+				["box", _v(0.52, 0.43), _v(0.08, 0.06), 0.01, glass],
+				["box", _v(0.8, 0.43), _v(0.07, 0.06), 0.01, glass],
+				["box", _v(0.68, 0.27), _v(0.08, 0.03), 0.01, Color(0.2, 0.45, 1.0)],
+			] + _wheels([0.26, 0.74], 0.77, 0.1)
+		"ambulance":
+			return [
+				["box", _v(0.42, 0.5), _v(0.34, 0.25), 0.04, white],
+				["box", _v(0.84, 0.6), _v(0.11, 0.15), 0.04, white],
+				["box", _v(0.87, 0.53), _v(0.06, 0.05), 0.01, glass],
+				["box", _v(0.42, 0.48), _v(0.13, 0.045), 0.0, red],
+				["box", _v(0.42, 0.48), _v(0.045, 0.13), 0.0, red],
+				["box", _v(0.84, 0.4), _v(0.05, 0.03), 0.01, Color(0.2, 0.45, 1.0)],
+			] + _wheels([0.24, 0.76], 0.78, 0.09)
+		"tow_truck":
+			var hivis := Color(1.0, 0.78, 0.08)
+			var dark := Color(0.2, 0.2, 0.22)
+			return [
+				["box", _v(0.38, 0.68), _v(0.3, 0.05), 0.01, dark],
+				["seg", _v(0.42, 0.62), _v(0.14, 0.3), 0.04, hivis],
+				["seg", _v(0.14, 0.3), _v(0.14, 0.5), 0.013, dark],
+				["ring", _v(0.14, 0.54), 0.035, 0.013, dark],
+				["box", _v(0.75, 0.55), _v(0.16, 0.21), 0.05, hivis],
+				["box", _v(0.8, 0.46), _v(0.08, 0.07), 0.01, glass],
+				["box", _v(0.72, 0.31), _v(0.08, 0.03), 0.01, Color(1.0, 0.55, 0.05)],
+			] + _wheels([0.26, 0.76], 0.78, 0.09)
+		"rescue":
+			return [
+				["seg", _v(0.2, 0.68), _v(0.2, 0.84), 0.022, Color(0.55, 0.56, 0.6)],
+				["seg", _v(0.8, 0.68), _v(0.8, 0.84), 0.022, Color(0.55, 0.56, 0.6)],
+				["box", _v(0.5, 0.67), _v(0.42, 0.035), 0.01, white],
+				["circle", _v(0.2, 0.52), 0.09, Color(0.9, 0.7, 0.55)],
+				["seg", _v(0.34, 0.56), _v(0.82, 0.56), 0.08, Color(0.3, 0.5, 0.9)],
+				["circle", _v(0.64, 0.24), 0.19, white],
+				["box", _v(0.64, 0.24), _v(0.13, 0.045), 0.0, red],
+				["box", _v(0.64, 0.24), _v(0.045, 0.13), 0.0, red],
+			]
+		"attack":
+			var spray: Color = D.AGENT_COLORS[0]
+			return [
+				["poly", _pts([0.58, 0.4, 0.74, 0.1, 0.9, 0.25, 0.62, 0.44]), spray],
+				["circle", _v(0.86, 0.43), 0.035, spray], ["circle", _v(0.58, 0.13), 0.035, spray],
+				["seg", _v(0.12, 0.88), _v(0.36, 0.64), 0.065, Color(0.7, 0.12, 0.08)],
+				["seg", _v(0.36, 0.64), _v(0.53, 0.47), 0.075, Color(0.75, 0.76, 0.8)],
+				["seg", _v(0.53, 0.47), _v(0.6, 0.4), 0.05, Color(0.25, 0.25, 0.28)],
+			]
+		"home":
+			return [
+				["box", _v(0.5, 0.66), _v(0.34, 0.26), 0.02, Color(0.75, 0.2, 0.15)],
+				["poly", _pts([0.5, 0.1, 0.06, 0.44, 0.94, 0.44]), Color(0.3, 0.3, 0.34)],
+				["box", _v(0.5, 0.74), _v(0.2, 0.18), 0.01, Color(0.85, 0.86, 0.88)],
+				["box", _v(0.5, 0.66), _v(0.2, 0.012), 0.0, Color(0.55, 0.56, 0.6)],
+				["box", _v(0.5, 0.78), _v(0.2, 0.012), 0.0, Color(0.55, 0.56, 0.6)],
+			]
+		"let_go":
+			return [
+				["seg", _v(0.22, 0.22), _v(0.78, 0.78), 0.08, Color(0.95, 0.3, 0.25)],
+				["seg", _v(0.78, 0.22), _v(0.22, 0.78), 0.08, Color(0.95, 0.3, 0.25)],
+			]
+		"build":
+			return [
+				["seg", _v(0.5, 0.16), _v(0.5, 0.84), 0.09, Color(0.35, 0.85, 0.4)],
+				["seg", _v(0.16, 0.5), _v(0.84, 0.5), 0.09, Color(0.35, 0.85, 0.4)],
+			]
+		"crash":
+			var body := Color(0.55, 0.6, 0.7)
+			return [
+				["poly", _pts([0.08, 0.72, 0.12, 0.5, 0.3, 0.42, 0.5, 0.44, 0.56, 0.58, 0.58, 0.72]), body],
+				["poly", _pts([0.94, 0.72, 0.9, 0.5, 0.74, 0.4, 0.6, 0.5, 0.58, 0.72]), Color(0.9, 0.3, 0.2)],
+				["poly", _pts([0.5, 0.06, 0.56, 0.24, 0.72, 0.18, 0.62, 0.32, 0.76, 0.4, 0.56, 0.38, 0.5, 0.5,
+					0.44, 0.38, 0.26, 0.38, 0.4, 0.3, 0.3, 0.16, 0.45, 0.24]), Color(1.0, 0.75, 0.1)],
+			] + _wheels([0.24, 0.8], 0.76, 0.08)
+	return []

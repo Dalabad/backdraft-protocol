@@ -23,6 +23,7 @@ func _make_model() -> Node3D:
 
 func _setup_extra() -> void:
 	label.text = "Crew"
+	set_world_icon("rescue")
 
 
 ## The stretcher team while carrying a victim, the plain crew otherwise.

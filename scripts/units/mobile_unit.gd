@@ -9,6 +9,7 @@ extends Node3D
 
 const D = preload("res://scripts/core/game_data.gd")
 const UnitKit = preload("res://scripts/world/unit_kit.gd")
+const Icons = preload("res://scripts/ui/icons.gd")
 
 enum Kind { ENGINE, CREW, HOSE_CREW, AMBULANCE, TRANSPORT, ATTACK, CAR }
 
@@ -43,6 +44,8 @@ var _last_pos := Vector3.ZERO
 var model: Node3D  # Blender kit model (crews: rigged, see UnitKit.make_rigged)
 var ring: MeshInstance3D
 var label: Label3D
+var world_icon: Sprite3D = null  # picture above the unit (agent or crew role), for players who can't read
+var world_icon_name := ""
 
 
 ## Start at tile c (a fire station bay), facing out of the bay.
@@ -71,6 +74,23 @@ func setup(g: Node, c: Vector2i) -> void:
 	label.position.y = 2.2
 	add_child(label)
 	_setup_extra()
+
+
+## Show icon `name` (scripts/ui/icons.gd) above the unit, above its label; "" hides it.
+func set_world_icon(name: String) -> void:
+	if name == world_icon_name:
+		return
+	world_icon_name = name
+	if world_icon == null:
+		world_icon = Sprite3D.new()
+		world_icon.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		world_icon.no_depth_test = true
+		world_icon.render_priority = 10
+		world_icon.pixel_size = 0.009
+		world_icon.position.y = (label.position.y if label else 2.0) + 0.8
+		add_child(world_icon)
+	world_icon.texture = Icons.tex(name, 64) if name != "" else null
+	world_icon.visible = name != ""
 
 
 # ---------------------------------------------------------------- overridden per unit

@@ -240,6 +240,7 @@ func _pack_step(delta: float) -> void:
 
 
 func _update_label() -> void:
+	set_world_icon(Icons.agent(agent))
 	var txt: String = D.AGENT_NAMES[agent]
 	if at_home:
 		txt += "\nin bay"

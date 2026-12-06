@@ -58,12 +58,19 @@ Win: survive the outbreaks and put every fire out.
 Lose: too many victims lost or buildings collapsed."""
 
 const FireIndicatorsScript = preload("res://scripts/ui/fire_indicators.gd")
+const Icons = preload("res://scripts/ui/icons.gd")
+## Icon sizes (px): action buttons, bay cards, info box.
+const ACTION_ICON := 40
+const BAY_ICON := 48
+const INFO_ICON := 36
 
 var game: Node
 var fire_indicators: Control  # arrows to fires outside the view
 var root: Control
 var top_label: Label
 var info_label: Label
+var info_icon: TextureRect   # fire type of the tile under the cursor / last tap
+var legend: HBoxContainer    # fire type -> agent, as pictures (details view)
 var log_label: Label
 var toolbar: PanelContainer
 var info_panel: PanelContainer
@@ -142,10 +149,35 @@ func setup(g: Node) -> void:
 	info_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	(info_panel.get_theme_stylebox("panel") as StyleBoxFlat).bg_color.a = 0.6
 	(info_panel.get_theme_stylebox("panel") as StyleBoxFlat).set_content_margin_all(6)
-	info_label = _label(info_panel, 14)
+	var iv := VBoxContainer.new()
+	iv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	info_panel.add_child(iv)
+	var ih := HBoxContainer.new()
+	ih.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ih.add_theme_constant_override("separation", 6)
+	iv.add_child(ih)
+	info_icon = TextureRect.new()
+	info_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	info_icon.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	info_icon.custom_minimum_size = Vector2(INFO_ICON, INFO_ICON)
+	info_icon.visible = false
+	ih.add_child(info_icon)
+	info_label = _label(ih, 14)
 	info_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	info_label.custom_minimum_size = Vector2(260, 0)
 	info_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	# Legend: flames -> water, black smoke -> foam, sparks -> CO2.
+	legend = HBoxContainer.new()
+	legend.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	legend.add_theme_constant_override("separation", 4)
+	iv.add_child(legend)
+	for f in 3:
+		_icon_rect(legend, Icons.fire(f), INFO_ICON)
+		_label(legend, 16).text = ">"
+		_icon_rect(legend, Icons.agent(f), INFO_ICON)
+		if f < 2:
+			legend.add_child(VSeparator.new())
+	legend.visible = false
 
 	_build_controls()
 	_build_action_panel()
@@ -312,6 +344,24 @@ func _panel(parent: Control) -> PanelContainer:
 	return p
 
 
+func _icon_rect(parent: Control, name: String, size: int) -> TextureRect:
+	var t := TextureRect.new()
+	t.texture = Icons.tex(name, size)
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	t.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	parent.add_child(t)
+	return t
+
+
+## Picture on a button: above the text (`top`) or left of it.
+func _set_icon(b: Button, tex: Texture2D, top := false) -> void:
+	b.icon = tex
+	b.expand_icon = false
+	if top:
+		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+
+
 func _label(parent: Control, size: int) -> Label:
 	var l := Label.new()
 	l.add_theme_font_size_override("font_size", size)
@@ -381,6 +431,7 @@ func _build_action_panel() -> void:
 	v.add_child(agents)
 	for a in D.AGENT_NAMES.size():
 		var b := _action_button(agents, "%s" % D.AGENT_NAMES[a], 96)
+		_set_icon(b, Icons.tex(Icons.agent(a), ACTION_ICON), true)
 		b.toggle_mode = true
 		b.add_theme_color_override("font_pressed_color", D.AGENT_COLORS[a].lightened(0.4))
 		b.pressed.connect(Callable(game, "set_selected_agent").bind(a))
@@ -390,14 +441,19 @@ func _build_action_panel() -> void:
 	v.add_child(roles)
 	for r in ["rescue", "attack"]:
 		var b := _action_button(roles, r.capitalize() + " [T]", 146)
+		_set_icon(b, Icons.tex(r, ACTION_ICON), true)
 		b.toggle_mode = true
 		b.pressed.connect(Callable(game, "set_selected_role").bind(r))
 		role_buttons.append(b)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
 	v.add_child(row)
-	_action_button(row, "To station [R]", 196).pressed.connect(Callable(game, "return_selected"))
-	_action_button(row, "X  Let go [Esc]", 96).pressed.connect(Callable(game, "deselect"))
+	var home := _action_button(row, "To station [R]", 196)
+	_set_icon(home, Icons.tex("home", 32))
+	home.pressed.connect(Callable(game, "return_selected"))
+	var let_go := _action_button(row, "Let go [Esc]", 96)
+	_set_icon(let_go, Icons.tex("let_go", 32))
+	let_go.pressed.connect(Callable(game, "deselect"))
 	action_panel.visible = false
 
 
@@ -577,6 +633,12 @@ func refresh() -> void:
 	slow_button.modulate = Color(0.5, 0.8, 1.0) if game.manual_slow else Color(1, 1, 1)
 	_refresh_log()
 	info_label.text = _info_text()
+	legend.visible = info_expanded
+	var c: Vector2i = game.hover
+	var burning: bool = game.grid.in_bounds(c) and game.grid.intensity[game.grid.idx(c)] > 0.0
+	info_icon.visible = burning
+	if burning:
+		info_icon.texture = Icons.tex(Icons.fire(game.grid.ftype[game.grid.idx(c)]), INFO_ICON)
 
 
 ## Compact by default: one line for the tile under the cursor / last tap (fire, victim,
@@ -667,6 +729,7 @@ func _refresh_bays() -> void:
 				for vk in D.VEHICLE_INFO:
 					var info: Dictionary = D.VEHICLE_INFO[vk]
 					var bb := _bay_button("Bay %d: buy %s\n$%d" % [k + 1, info.name, info.cost], 150)
+					_set_icon(bb, Icons.tex(vk, BAY_ICON))
 					bb.disabled = game.money < int(info.cost)
 					_confirm_button(bb, "buy%d%s" % [k, vk], func(): game.buy_vehicle(k, vk))
 				continue
@@ -674,20 +737,33 @@ func _refresh_bays() -> void:
 			var setting: String = game.bay_setting(k)
 			var b := _bay_button("[%d] %s%s\n%s" % [k + 1, D.VEHICLE_INFO[kind].name,
 				(" (%s)" % setting) if setting != "" else "", game.bay_status(k)], 210)
+			_set_icon(b, Icons.badge(kind, _setting_icon(v), BAY_ICON) if v != null else Icons.tex(kind, BAY_ICON))
 			b.disabled = v == null
 			if v != null and v == game.selected:
 				b.modulate = Color(0.5, 1.0, 0.6)
 			b.pressed.connect(Callable(game, "select_bay").bind(k))
 		elif game.bay_building(k):
 			var lb := _bay_button("Bay %d\n%s" % [k + 1, game.bay_status(k)], 150)
+			_set_icon(lb, Icons.tex("build", BAY_ICON))
 			lb.disabled = true
 		elif k == built:
 			var cost: int = game.next_bay_cost()
 			if cost >= 0:
-				var nb := _bay_button("+ Build bay %d\n$%d (%ds)" % [k + 1, cost, int(D.BAY_BUILD_TIME)], 150)
+				var nb := _bay_button("Build bay %d\n$%d (%ds)" % [k + 1, cost, int(D.BAY_BUILD_TIME)], 150)
+				_set_icon(nb, Icons.tex("build", BAY_ICON))
 				nb.disabled = game.money < cost
 				_confirm_button(nb, "bay", func(): game.build_bay())
 			break
+
+
+## Badge for a bay card: the engine's agent, or the carrier crew's role (attack: its agent).
+func _setting_icon(v: Node3D) -> String:
+	if not ("dropped" in v):
+		return Icons.agent(v.agent)  # engine
+	var c = v.dropped
+	if c != null and is_instance_valid(c) and game.carrier_role(v) == "attack":
+		return Icons.agent(c.agent)
+	return "rescue"
 
 
 func _bay_button(text: String, width: float) -> Button:
@@ -720,13 +796,16 @@ func _refresh_station_panel() -> void:
 		row.add_theme_constant_override("separation", 6)
 		station_box.add_child(row)
 		var kind: String = game.station_vehicles[k]
+		var ic := _icon_rect(row, kind if kind != "" else "build", 40)
+		ic.custom_minimum_size = Vector2(44, 44)
 		var l := _label(row, 15)
-		l.custom_minimum_size = Vector2(170, 0)
+		l.custom_minimum_size = Vector2(130, 0)
 		l.text = "Bay %d: %s" % [k + 1, D.VEHICLE_INFO[kind].name if kind != "" else "empty"]
 		if kind == "":
 			for vk in D.VEHICLE_INFO:
 				var info: Dictionary = D.VEHICLE_INFO[vk]
 				var b := _station_button(row, "%s $%d" % [info.name, info.cost])
+				_set_icon(b, Icons.tex(vk, 32))
 				b.disabled = game.bank < int(info.cost)
 				_confirm_button(b, "sbuy%d%s" % [k, vk], func(): game.buy_vehicle(k, vk))
 		else:
@@ -735,6 +814,7 @@ func _refresh_station_panel() -> void:
 	var cost: int = game.next_bay_cost()
 	if cost >= 0:
 		var nb := _station_button(station_box, "Build bay %d  $%d" % [built + 1, cost])
+		_set_icon(nb, Icons.tex("build", 32))
 		nb.disabled = game.bank < cost
 		_confirm_button(nb, "sbay", func(): game.build_bay())
 	else:

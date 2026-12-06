@@ -1649,6 +1649,38 @@ func _screen_of(p: Vector3) -> Vector2:
 
 
 ## Tablets: every action works by touch (taps, drags, on-screen buttons), no keys or right-click.
+## Pictures for players who can't read: every choice has an icon.
+func _icon_tests(eng: Node3D) -> void:
+	var Icons = load("res://scripts/ui/icons.gd")
+	var missing: Array[String] = []
+	for n in Icons.AGENTS + Icons.ROLES + Icons.VEHICLES + Icons.FIRES:
+		var t: Texture2D = Icons.tex(n, 32)
+		if t == null or t.get_width() != 32:
+			missing.append(n)
+	check("every agent, role, vehicle and fire icon draws", missing.is_empty(), str(missing))
+	var hud = game.hud
+	var all_icons := true
+	for b: Button in hud.agent_buttons + hud.role_buttons:
+		all_icons = all_icons and b.icon != null
+	check("agent and role buttons carry a picture", all_icons)
+	hud._bay_sig = ""
+	hud.refresh()
+	var cards := 0
+	var iconed := 0
+	for b in hud.bay_box.get_children():
+		if b is Button and not b.is_queued_for_deletion():
+			cards += 1
+			iconed += 1 if b.icon != null else 0
+	check("every bay card carries a vehicle picture", cards >= 2 and iconed == cards, "%d of %d" % [iconed, cards])
+	check("engine shows its agent above it", eng.world_icon != null and eng.world_icon.visible
+		and eng.world_icon_name == Icons.agent(eng.agent), eng.world_icon_name)
+	var before: Texture2D = eng.world_icon.texture
+	eng.set_agent((eng.agent + 1) % 3)
+	check("switching the agent changes the engine's picture", eng.world_icon.texture != before
+		and eng.world_icon_name == Icons.agent(eng.agent))
+	eng.set_agent(D.Agent.WATER)
+
+
 func _touch_tests() -> void:
 	game.reset_station()
 	_quiet_start()
@@ -1663,6 +1695,7 @@ func _touch_tests() -> void:
 	check("tap on an engine selects it", game.selected == eng, "selected %s" % game.selected)
 	hud.refresh()
 	check("action panel shows for the selection", hud.action_panel.visible)
+	_icon_tests(eng)
 	var dest := Vector2i(30, 21)  # a street near the station (as in the station tests)
 	game.focus_camera(game.cell_to_world(dest))
 	var before_cam: Vector3 = game.cam_target
@@ -1720,7 +1753,7 @@ func _touch_tests() -> void:
 	hud.refresh()
 	var build_btn: Button = null
 	for b in hud.bay_box.get_children():
-		if b is Button and (b as Button).text.begins_with("+ Build bay"):
+		if b is Button and (b as Button).text.begins_with("Build bay"):
 			build_btn = b
 	check("bay bar offers a new bay", build_btn != null)
 	if build_btn:

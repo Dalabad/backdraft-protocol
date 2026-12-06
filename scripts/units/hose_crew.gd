@@ -369,6 +369,8 @@ func _can_drag_to(c: Vector2i) -> bool:
 
 
 func _update_label() -> void:
+	if van != null:
+		set_world_icon(Icons.agent(agent))  # a troop carrier's attack crew (engine crews: the engine shows it)
 	var txt: String = D.AGENT_NAMES[agent]
 	if dragging:
 		label.text = txt + "\nmoving with hose"
