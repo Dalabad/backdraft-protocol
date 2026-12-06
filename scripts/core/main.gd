@@ -88,6 +88,11 @@ const DEMO_ZOOM := 22.0
 const DEMO_FOCUS_SECS := 14.0   # pick something new to look at this often
 const DEMO_PAN_RATE := 0.35     # how quickly the view glides to it (1/s)
 const DEMO_TURN_RATE := 0.025   # slow orbit (rad/s)
+## The menu city is for watching: fires burn a while, crews take their time.
+const DEMO_SPRAY_MULT := 0.35   # streams knock fires down this much slower
+const DEMO_RESPONSE_DELAY := 20.0  # seconds after an alarm before the station reacts
+var _demo_alarms_seen := 0
+var _demo_hold := 0.0
 var alarms_run := 0      # alarms that have gone off this mission
 var endless_wave := 0    # alarms generated beyond D.SCHEDULE
 var victims_saved := 0
@@ -294,6 +299,8 @@ func set_menu_state() -> void:
 	grid = null
 	demo = false
 	state = State.MENU
+	if audio:
+		audio.refresh_mute()
 
 
 ## Main menu: the city runs on behind it (tests and fx-off runs get the empty menu).
@@ -400,6 +407,8 @@ func start_mission(diff: int, seed_value := -1, demo_run := false) -> void:
 	_demo_restart = false
 	_demo_think = 0.0
 	_demo_focus_left = 0.0
+	_demo_alarms_seen = 0
+	_demo_hold = 0.0
 	difficulty = diff
 	var cfg: Dictionary = D.DIFFICULTY[diff]
 	if seed_value < 0:
@@ -434,6 +443,7 @@ func start_mission(diff: int, seed_value := -1, demo_run := false) -> void:
 	state = State.PLAYING
 	hud.clear_callouts()
 	camera.cull_mask = 0xFFFFF & ~D.LABEL_LAYER if demo else 0xFFFFF
+	audio.refresh_mute()
 	if demo:
 		cam_zoom = DEMO_ZOOM
 		_apply_zoom()
@@ -927,6 +937,8 @@ func callout(text: String) -> void:
 
 ## Called by crews and engines.
 func spray(from: Vector3, target: Vector2i, agent: int, power: float) -> void:
+	if demo:
+		power *= DEMO_SPRAY_MULT
 	var r := grid.apply_agent(target, agent, power)
 	if not r.hit:
 		return
@@ -2194,10 +2206,7 @@ func _demo_tick(dt: float) -> void:
 		return
 	if victims_lost >= 6 or buildings_lost >= 4:
 		_demo_restart = true  # a fresh city next frame
-	_demo_think -= dt
-	if _demo_think <= 0.0:
-		_demo_think = 1.0
-		Autopilot.think(self, false)
+	demo_think(dt)
 	_demo_focus_left -= dt
 	if _demo_focus_left <= 0.0:
 		_demo_focus_left = DEMO_FOCUS_SECS
@@ -2211,6 +2220,19 @@ func _demo_tick(dt: float) -> void:
 
 
 var _demo_followed: Node3D = null
+
+
+## The autopilot, once a second, but only DEMO_RESPONSE_DELAY after each new alarm
+## (so the fire gets going before the trucks roll).
+func demo_think(dt: float) -> void:
+	if alarms_run != _demo_alarms_seen:
+		_demo_alarms_seen = alarms_run
+		_demo_hold = DEMO_RESPONSE_DELAY
+	_demo_hold -= dt
+	_demo_think -= dt
+	if _demo_think <= 0.0 and _demo_hold <= 0.0:
+		_demo_think = 1.0
+		Autopilot.think(self, false)
 
 
 ## Something worth watching: a vehicle out on a call (followed while it drives),

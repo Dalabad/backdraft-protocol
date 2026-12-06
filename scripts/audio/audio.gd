@@ -96,8 +96,6 @@ func play_at(name: String, pos: Vector3, vol_db := 0.0, pitch := 1.0) -> void:
 
 ## Interface / radio sound, not placed in the world.
 func play_ui(name: String, vol_db := -4.0) -> void:
-	if game != null and game.demo:
-		return  # the menu city: no alarms, chimes or radio blips
 	_log(name)
 	if not enabled:
 		return
@@ -179,7 +177,7 @@ func update(_dt: float) -> void:
 			continue
 		var moving: bool = u.alive and u.riding == null and (not u.path.is_empty() or u.backing > 0)
 		var lb = u.get("light_bar")
-		var siren: bool = moving and lb != null and lb.active and not game.demo  # no sirens behind the menu
+		var siren: bool = moving and lb != null and lb.active
 		set_loop(u, "siren", siren, 1.0, -6.0)
 		set_loop(u, "diesel", moving, 0.85 + 0.25 * minf(1.0, u._move_speed() / 3.0), -10.0)
 		_spray_loops(u)
@@ -236,10 +234,15 @@ func toggle_mute() -> void:
 	_apply_mute()
 
 
+## Silent behind the main menu (a menu tune comes later); else the player's mute.
 func _apply_mute() -> void:
 	var i := AudioServer.get_bus_index(BUS)
 	if i >= 0:
-		AudioServer.set_bus_mute(i, muted)
+		AudioServer.set_bus_mute(i, muted or game.demo)
+
+
+func refresh_mute() -> void:
+	_apply_mute()
 
 
 func _load_mute() -> bool:

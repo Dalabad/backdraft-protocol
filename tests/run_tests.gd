@@ -928,17 +928,20 @@ func _mission_tests() -> void:
 	var vehicles0: Array = game.station_vehicles.duplicate()
 	game.start_mission(1, 7, true)
 	check("menu city: counts as the menu, not a mission", game.is_in_menu() and not game.in_mission() and game.difficulty == 0)
-	var left_bay := false
+	var left_at := -1.0
+	var burn_secs := 0.0
 	var dt_run := 0.0
-	while dt_run < 240.0:
-		if fmod(dt_run, 1.0) < DT * 0.5:
-			Autopilot.think(game, false)
+	while dt_run < 400.0:
+		game.demo_think(DT)
 		game.step(DT)
 		dt_run += DT
+		if game.grid.burning_count() > 0:
+			burn_secs += DT
 		for u in game.units:
-			if is_instance_valid(u) and u.kind == MobileUnitScript.Kind.ENGINE and not u.at_home and not u.path.is_empty():
-				left_bay = true
-	check("menu city: the autopilot sends an engine out", left_bay)
+			if left_at < 0.0 and is_instance_valid(u) and u.kind == MobileUnitScript.Kind.ENGINE and not u.at_home and not u.path.is_empty():
+				left_at = dt_run
+	check("menu city: the autopilot sends an engine out, after a pause", left_at >= game.DEMO_RESPONSE_DELAY, "at %.0fs" % left_at)
+	check("menu city: something is burning at least half the time", burn_secs > 0.5 * dt_run, "%.0f of %.0fs, %d lost" % [burn_secs, dt_run, game.buildings_lost])
 	check("menu city: alarms keep coming and it never ends", game.alarms_run >= 3 and game.is_playing(), "%d alarms" % game.alarms_run)
 	check("menu city: the station is left alone", game.bank == bank0 and game.station_vehicles == vehicles0)
 	game.demo = false
