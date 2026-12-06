@@ -8,7 +8,7 @@ const HELP_TEXT := """CONTROLS (TOUCH: every key also has a button on screen)
   Tap a vehicle or crew to select it, then tap where it should go (a tile, a victim, a fire,
   its bay to send it home). Tap another unit to select that one; tap the selected one again
   (or X) to let go. A crew tapping its parked van gets in. Drag one finger to pan,
-  pinch to zoom; the buttons on the left turn the view and zoom too.
+  pinch to zoom, twist two fingers to turn the view.
   WASD / arrows   pan camera        Mouse wheel / + -   zoom
   Hold middle mouse + drag sideways   turn the camera to see other sides
   Arrows on the screen edge point to fires out of view: click one to jump there
@@ -71,7 +71,6 @@ var game: Node
 var fire_indicators: Control  # arrows to fires outside the view
 var root: Control
 var top_bar: PanelContainer
-var top_label: Label
 var info_label: Label
 var info_icon: TextureRect   # fire type of the tile under the cursor / last tap
 var legend: HBoxContainer    # fire type -> agent, as pictures (details view)
@@ -105,6 +104,13 @@ const LOGO_HELMET := preload("res://assets/ui/logo_helmet.svg")
 const TITLE_RIBBON := preload("res://assets/ui/title_ribbon.svg")
 const LOGO_FONT := preload("res://assets/fonts/LilitaOne-Regular.ttf")
 const MENU_LOGO_H := 330  # helmet + title + ribbon, px
+## In-game HUD (A2): navy panels with a gold rim, dark outlines, cream bubbles.
+const HUD_NAVY := Color(0.11, 0.16, 0.33)
+const HUD_NAVY_LIGHT := Color(0.2, 0.28, 0.52)
+const HUD_GOLD := Color(1.0, 0.81, 0.23)
+const HUD_INK := Color(0.1, 0.06, 0.12)
+const HUD_DEEP := Color(0.04, 0.06, 0.14)
+const HUD_CREAM := Color(1.0, 0.97, 0.93)
 var end_panel: PanelContainer
 var end_title: Label
 var end_body: Label
@@ -118,7 +124,15 @@ var _bay_sig := ""                # rebuild the cards only when something change
 var station_box: VBoxContainer    # station panel in the main menu
 var _station_sig := ""
 var ff_button: Button
-var controls: PanelContainer      # left column: pause, speed, log, help, zoom, turn
+var controls: Control             # top left: the menu button and its sheet
+var menu_button: Button           # yellow round button, opens hud_menu
+var hud_menu: PanelContainer      # radio log, info, help, sound, end shift; how to zoom and turn
+var money_label: Label            # top bar chips
+var clock_label: Label
+var clock_icon: TextureRect
+var saved_label: Label
+var fires_label: Label
+var alarm_label: Label            # red tag under the top bar
 var pause_button: Button
 var slow_button: Button
 var mute_button: Button
@@ -156,9 +170,7 @@ func setup(g: Node) -> void:
 	root.add_child(fire_indicators)
 	fire_indicators.setup(game)
 
-	top_bar = _panel(root)
-	_place(top_bar, 0, 0, 1, 0, 8, 6, -8, 44)
-	top_label = _label(top_bar, 20)
+	_build_top_bar()
 
 	toolbar = _panel(root)
 	_place(toolbar, 0, 1, 1, 1, 8, -80, -8, -6)
@@ -169,12 +181,6 @@ func setup(g: Node) -> void:
 	bay_box = HBoxContainer.new()
 	bay_box.add_theme_constant_override("separation", 6)
 	hb.add_child(bay_box)
-	end_shift_button = Button.new()
-	end_shift_button.text = "End shift"
-	end_shift_button.focus_mode = Control.FOCUS_NONE
-	end_shift_button.custom_minimum_size = Vector2(140, TOUCH_MIN)
-	end_shift_button.pressed.connect(Callable(game, "end_shift"))
-	hb.add_child(end_shift_button)
 
 	info_panel = _panel(root)
 	_place(info_panel, 1, 0, 1, 0, -8, 54, -8, 54)
@@ -212,19 +218,32 @@ func setup(g: Node) -> void:
 			legend.add_child(VSeparator.new())
 	legend.visible = false
 
-	_build_controls()
+	_build_hud_menu()
 	_build_action_panel()
 
-	log_panel = _panel(root)
+	# Radio messages: a cream speech bubble with a walkie-talkie, bottom left above the bar.
+	log_panel = PanelContainer.new()
+	var lsb := _menu_box(HUD_CREAM, 18, HUD_INK, 3, HUD_DEEP, 5)
+	lsb.corner_radius_bottom_left = 4
+	lsb.content_margin_left = 10
+	lsb.content_margin_right = 16
+	lsb.content_margin_top = 8
+	lsb.content_margin_bottom = 8
+	log_panel.add_theme_stylebox_override("panel", lsb)
+	root.add_child(log_panel)
 	# Anchored to the bottom-left above the toolbar, grows upward only as far as its text.
-	_place(log_panel, 0, 1, 0, 1, 96, -90, 588, -90)
+	_place(log_panel, 0, 1, 0, 1, 22, -90, 560, -90)
 	log_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	log_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE  # clicks go through to the map
-	var lsb := log_panel.get_theme_stylebox("panel") as StyleBoxFlat
-	lsb.bg_color.a = 0.55
-	lsb.set_content_margin_all(6)
-	log_label = _label(log_panel, 14)
-	log_label.custom_minimum_size = Vector2(480, 0)
+	var lh := HBoxContainer.new()
+	lh.add_theme_constant_override("separation", 10)
+	lh.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	log_panel.add_child(lh)
+	var radio := _icon_rect(lh, "radio", 40)
+	radio.size_flags_vertical = Control.SIZE_SHRINK_END
+	log_label = _label(lh, 17)
+	log_label.add_theme_color_override("font_color", MENU_INK)
+	log_label.custom_minimum_size = Vector2(460, 0)
 	log_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	log_label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	log_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1278,46 +1297,219 @@ func _set_game_ui(v: bool) -> void:
 	info_panel.visible = v
 	log_panel.visible = v
 	controls.visible = v
+	top_bar.visible = v
+	hud_menu.visible = false
 	action_panel.visible = false
 	_action_sig = ""
 
 
-## Left column: every global key as a button (pause, slow-mo, fast-forward, log, help,
-## zoom, turn the view), so a tablet needs no keyboard.
-func _build_controls() -> void:
-	controls = _panel(root)
-	_place(controls, 0, 0, 0, 0, 8, 54, 88, 54)
-	var sb := controls.get_theme_stylebox("panel") as StyleBoxFlat
-	sb.set_content_margin_all(6)
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 6)
-	controls.add_child(col)
-	pause_button = _control_button(col, "Pause\n[P]", "toggle_pause")
-	slow_button = _control_button(col, "Slow\n[Space]", "toggle_slowmo")
-	ff_button = _control_button(col, "Fast\n[F]", "toggle_fast_forward")
-	_control_button(col, "Log\n[L]", "", toggle_log)
-	_control_button(col, "Info\n[I]", "", toggle_info)
-	_control_button(col, "Help\n[F1]", "", toggle_help)
-	mute_button = _control_button(col, "Sound\n[M]", "toggle_mute")
-	_control_button(col, "Zoom +", "zoom_step", Callable(), [-1])
-	_control_button(col, "Zoom -", "zoom_step", Callable(), [1])
-	_control_button(col, "Turn <", "turn_camera", Callable(), [-1.0])
-	_control_button(col, "Turn >", "turn_camera", Callable(), [1.0])
+## Top bar (A2 look): pause, then a navy chip strip with a gold rim (money, clock,
+## people saved, fires), then slow and fast; the shift's alarm count on a red tag below.
+func _build_top_bar() -> void:
+	top_bar = PanelContainer.new()
+	top_bar.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	top_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(top_bar)
+	_place(top_bar, 0.5, 0, 0.5, 0, 0, 12, 0, 12)
+	top_bar.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 6)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top_bar.add_child(v)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(row)
+	pause_button = _hud_round(row, "pause", 62, MENU_RED, Callable(game, "toggle_pause"), "Pause [P]")
+	var chips := PanelContainer.new()
+	var csb := _menu_box(HUD_NAVY, 20, HUD_GOLD, 3, HUD_DEEP, 6)
+	csb.content_margin_left = 4
+	csb.content_margin_right = 4
+	csb.content_margin_top = 2
+	csb.content_margin_bottom = 2
+	chips.add_theme_stylebox_override("panel", csb)
+	chips.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	chips.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(chips)
+	var ch := HBoxContainer.new()
+	ch.add_theme_constant_override("separation", 0)
+	ch.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	chips.add_child(ch)
+	money_label = _hud_chip(ch, "coin", HUD_GOLD, false)[1]
+	var clk: Array = _hud_chip(ch, "moon", Color.WHITE, false)
+	clock_icon = clk[0]
+	clock_label = clk[1]
+	saved_label = _hud_chip(ch, "person", Color(0.62, 0.94, 0.6), false)[1]
+	fires_label = _hud_chip(ch, "fire_normal", Color(1.0, 0.7, 0.35), true)[1]
+	slow_button = _hud_round(row, "slow", 52, HUD_NAVY_LIGHT, Callable(game, "toggle_slowmo"), "Slow [Space]")
+	ff_button = _hud_round(row, "fast", 52, HUD_NAVY_LIGHT, Callable(game, "toggle_fast_forward"), "Fast [F]")
+	var tag := PanelContainer.new()
+	var tsb := _menu_box(MENU_RED, 999, HUD_INK, 3, Color(0.29, 0.03, 0.02), 4)
+	tsb.content_margin_left = 18
+	tsb.content_margin_right = 18
+	tag.add_theme_stylebox_override("panel", tsb)
+	tag.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(tag)
+	alarm_label = _hud_label(tag, 19, HUD_GOLD)
 
 
-func _control_button(parent: Control, text: String, method: String, cb := Callable(), args := []) -> Button:
+## One chip of the top bar: a picture and a number, a thin gold line after it.
+func _hud_chip(parent: Control, icon: String, col: Color, last: bool) -> Array:
+	var m := MarginContainer.new()
+	m.add_theme_constant_override("margin_left", 12)
+	m.add_theme_constant_override("margin_right", 14)
+	m.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(m)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 6)
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	m.add_child(h)
+	var ic := _icon_rect(h, icon, 30)
+	ic.custom_minimum_size = Vector2(30, 46)
+	var l := _hud_label(h, 28, col)
+	l.custom_minimum_size.x = 24
+	if not last:
+		var line := ColorRect.new()
+		line.color = Color(HUD_GOLD.r, HUD_GOLD.g, HUD_GOLD.b, 0.3)
+		line.custom_minimum_size = Vector2(2, 0)
+		line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		parent.add_child(line)
+	return [ic, l]
+
+
+## A label in the title font (Lilita One).
+func _hud_label(parent: Control, size: int, col: Color) -> Label:
+	var l := _label(parent, size)
+	l.add_theme_font_override("font", LOGO_FONT)
+	l.add_theme_color_override("font_color", col)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return l
+
+
+## Round in-game button: a picture on a coloured disc with a dark rim and a drop shadow.
+## A gold rim marks it as on (_hud_ring).
+func _hud_round(parent: Control, icon: String, d: int, col: Color, cb: Callable, tip := "") -> Button:
 	var b := Button.new()
-	b.text = text
+	b.custom_minimum_size = Vector2(d, d)
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	b.focus_mode = Control.FOCUS_NONE
-	b.custom_minimum_size = Vector2(76, TOUCH_MIN)
-	b.add_theme_font_size_override("font_size", 13)
-	if method != "":
-		cb = Callable(game, method)
-	if not args.is_empty():
-		cb = cb.bindv(args)
+	b.icon = Icons.tex(icon, int(d * 0.52))
+	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	b.tooltip_text = tip if tip != "" else icon.capitalize()
+	b.set_meta("col", col)
+	_hud_round_styles(b, false)
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	b.pressed.connect(cb)
 	parent.add_child(b)
 	return b
+
+
+func _hud_round_styles(b: Button, on: bool) -> void:
+	var col: Color = b.get_meta("col")
+	var d := int(b.custom_minimum_size.x)
+	for st in ["normal", "hover", "pressed", "hover_pressed"]:
+		var c: Color = col.lightened(0.12) if st == "hover" else (col.darkened(0.1) if st.begins_with("pressed") or st == "hover_pressed" else col)
+		b.add_theme_stylebox_override(st, _menu_box(c, d / 2, HUD_GOLD if on else HUD_INK, 5 if on else 3, HUD_DEEP, 2 if st == "pressed" else 4))
+
+
+## Gold rim on (pause, slow or fast is active); only restyles when it changes.
+func _hud_ring(b: Button, on: bool) -> void:
+	if b.get_meta("on", false) == on:
+		return
+	b.set_meta("on", on)
+	_hud_round_styles(b, on)
+
+
+func _refresh_top() -> void:
+	money_label.text = "$%d" % int(game.money)
+	clock_label.text = game.clock_text()
+	var hr: float = fmod(game.clock_hour(), 24.0)
+	var sky := "moon" if hr < 6.5 or hr >= 20.5 else ("sunset" if hr >= 18.0 else "sun")
+	if clock_icon.get_meta("sky", "") != sky:
+		clock_icon.set_meta("sky", sky)
+		clock_icon.texture = Icons.tex(sky, 30)
+	saved_label.text = str(game.victims_saved)
+	fires_label.text = str(game.grid.burning_count())
+	var alarms := ("ENDLESS  ·  ALARM %d" % game.alarms_run) if game.endless else ("ALARMS LEFT  %d" % game.schedule.size())
+	if game.alarm_waiting:
+		alarms += "  ·  PUT A FIRE OUT FIRST"
+	alarm_label.text = alarms
+	var paused: bool = game.paused
+	if not pause_button.has_meta("paused") or pause_button.get_meta("paused") != paused:
+		pause_button.set_meta("paused", paused)
+		pause_button.icon = Icons.tex("play" if paused else "pause", 32)
+	_hud_ring(pause_button, paused)
+	_hud_ring(slow_button, game.manual_slow)
+	_hud_ring(ff_button, game.fast_forward)
+
+
+## Top left: one menu button. Its sheet holds what the old left column did (radio log,
+## info, help, sound) plus End shift; zoom and turn are finger gestures (pinch, twist),
+## shown as a reminder at the bottom of the sheet.
+func _build_hud_menu() -> void:
+	controls = Control.new()
+	controls.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(controls)
+	_place(controls, 0, 0, 0, 0, 0, 0, 0, 0)
+	menu_button = _hud_round(controls, "menu", 66, HUD_GOLD, _toggle_hud_menu, "Menu")
+	menu_button.position = Vector2(18, 14)
+	hud_menu = PanelContainer.new()
+	var sb := _menu_box(HUD_NAVY, 22, HUD_GOLD, 3, HUD_DEEP, 6)
+	sb.set_content_margin_all(12)
+	hud_menu.add_theme_stylebox_override("panel", sb)
+	hud_menu.custom_minimum_size = Vector2(270, 0)
+	hud_menu.position = Vector2(18, 96)
+	controls.add_child(hud_menu)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 8)
+	hud_menu.add_child(v)
+	_hud_menu_row(v, "radio", "Radio log", toggle_log)
+	_hud_menu_row(v, "info", "Info", toggle_info)
+	_hud_menu_row(v, "help", "Help", toggle_help)
+	mute_button = _hud_menu_row(v, "sound", "Sound", Callable(game, "toggle_mute"))
+	var line := ColorRect.new()
+	line.color = Color(HUD_GOLD.r, HUD_GOLD.g, HUD_GOLD.b, 0.4)
+	line.custom_minimum_size = Vector2(0, 2)
+	v.add_child(line)
+	end_shift_button = _hud_menu_row(v, "home", "End shift", Callable(game, "end_shift"), Color(0.77, 0.12, 0.09, 0.45))
+	var hint := HBoxContainer.new()
+	hint.add_theme_constant_override("separation", 10)
+	v.add_child(hint)
+	_icon_rect(hint, "hand", 40).custom_minimum_size = Vector2(44, 44)
+	var hl := _label(hint, 15)
+	hl.add_theme_color_override("font_color", Color(0.85, 0.83, 0.78))
+	hl.text = "Pinch: zoom\nTwist two fingers: turn"
+	hud_menu.visible = false
+
+
+func _hud_menu_row(parent: Control, icon: String, text: String, cb: Callable, bg := Color(1, 1, 1, 0.08)) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.icon = Icons.tex(icon, 36)
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(0, TOUCH_MIN)
+	b.add_theme_font_size_override("font_size", 20)
+	b.add_theme_constant_override("h_separation", 12)
+	for st in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color"]:
+		b.add_theme_color_override(st, Color.WHITE)
+	for st in ["normal", "hover", "pressed"]:
+		var c: Color = bg if st == "normal" else Color(bg.r, bg.g, bg.b, bg.a + 0.12)
+		var rsb := _menu_box(c, 14, c, 0, Color(0, 0, 0, 0), 0)
+		rsb.set_content_margin_all(6)
+		b.add_theme_stylebox_override(st, rsb)
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	b.pressed.connect(func():
+		hud_menu.visible = false
+		cb.call())
+	parent.add_child(b)
+	return b
+
+
+func _toggle_hud_menu() -> void:
+	hud_menu.visible = not hud_menu.visible
 
 
 ## Bottom right, above the bay bar: what the selected unit can do (agent, crew type,
@@ -1449,11 +1641,11 @@ func show_end(victory: bool, reason: String, score: int, best: int, lines: Array
 		reason, "\n".join(lines), score, game._best_key(game.difficulty, game.endless), best]
 
 
-## Screen rects the HUD covers during play (top bar, bay bar, left column, log, action
+## Screen rects the HUD covers during play (top bar, bay bar, menu, log, action
 ## panel): a fire behind one of these counts as out of view and gets an arrow.
 func blocking_rects() -> Array[Rect2]:
 	var out: Array[Rect2] = []
-	for p: Control in [top_bar, toolbar, controls, log_panel, action_panel]:
+	for p: Control in [top_bar, toolbar, menu_button, hud_menu, log_panel, action_panel]:
 		if p != null and p.is_visible_in_tree():
 			out.append(p.get_global_rect())
 	return out
@@ -1595,25 +1787,17 @@ func _refresh_log() -> void:
 func refresh() -> void:
 	_update_guide()
 	if game.grid == null or game.is_in_menu():
-		top_label.text = "BACKDRAFT PROTOCOL"
 		_refresh_menu()
 		_refresh_station_panel()
 		return
-	var cfg: Dictionary = D.DIFFICULTY[game.difficulty]
-	var speed := "PAUSED" if game.paused else ("SLOW-MO" if game.manual_slow else ("FAST x4" if game.fast_forward else "1x"))
-	var t := int(game.mission_time)
-	var alarms := ("ENDLESS: alarm %d" % game.alarms_run) if game.endless else ("Alarms left %d" % game.schedule.size())
-	top_label.text = "$%d   |   %s  (%02d:%02d)   |   Saved %d   |   Lost %d/%d   |   Buildings lost %d/%d   |   Fires %d   |   %s%s   |   %s" % [
-		int(game.money), game.clock_text(), t / 60, t % 60, game.victims_saved, game.victims_lost, cfg.max_victims_lost,
-		game.buildings_lost, cfg.max_buildings_lost, game.grid.burning_count(), alarms, " (holding: clear a fire)" if game.alarm_waiting else "", speed]
+	_refresh_top()
 	_refresh_bays()
 	_refresh_actions()
-	ff_button.modulate = Color(0.5, 1.0, 0.6) if game.fast_forward else Color(1, 1, 1)
-	pause_button.modulate = Color(1.0, 0.8, 0.4) if game.paused else Color(1, 1, 1)
-	slow_button.modulate = Color(0.5, 0.8, 1.0) if game.manual_slow else Color(1, 1, 1)
 	var m: bool = game.audio.muted
-	mute_button.text = "Muted\n[M]" if m else "Sound\n[M]"
-	mute_button.modulate = Color(1.0, 0.55, 0.45) if m else Color(1, 1, 1)
+	var mt := "Muted" if m else "Sound"
+	if mute_button.text != mt:
+		mute_button.text = mt
+		mute_button.icon = Icons.tex("muted" if m else "sound", 36)
 	_refresh_log()
 	info_label.text = _info_text()
 	legend.visible = info_expanded

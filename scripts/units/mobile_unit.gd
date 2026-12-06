@@ -97,7 +97,13 @@ func set_world_icon(name: String) -> void:
 		world_icon.position.y = (label.position.y if label else 2.0) + 0.8
 		add_child(world_icon)
 	world_icon.texture = Icons.tex(name, 64) if name != "" else null
-	world_icon.visible = name != ""
+	sync_world_icon()
+
+
+## The icon floats over units out on the map; parked in a bay it would poke out of the roof.
+func sync_world_icon() -> void:
+	if world_icon:
+		world_icon.visible = world_icon_name != "" and not at_home
 
 
 # ---------------------------------------------------------------- overridden per unit
@@ -365,6 +371,7 @@ func _check_route_ahead() -> void:
 
 
 func _process(delta: float) -> void:
+	sync_world_icon()
 	if not game.manual_step:
 		advance(delta)
 		_frame()

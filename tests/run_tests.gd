@@ -1940,6 +1940,21 @@ func _accident_tests() -> void:
 	parked_eng.cell = keep_cell
 	check("a vehicle driving through spilt fuel can spark it", sparks > 0)
 
+	print("  --- icons over parked vehicles")
+	_quiet_start()
+	var parked_ok := true
+	for k in 2:
+		var pv: Node3D = game.bay_vehicle(k)
+		pv.sync_world_icon()
+		if pv.world_icon and pv.world_icon.visible:
+			parked_ok = false
+	check("vehicles in their bays show no icon over the roof", parked_ok)
+	var out_v: Node3D = game.bay_vehicle(0)
+	out_v.order_move(game.station_bay() + Vector2i(3, 0))
+	run_until(func(): return not out_v.at_home, 20.0)
+	out_v.sync_world_icon()
+	check("... out on the map it shows again", out_v.world_icon != null and out_v.world_icon.visible)
+
 	print("  --- tapping the crashed car sends the rescue crew")
 	_quiet_start()
 	g = game.grid

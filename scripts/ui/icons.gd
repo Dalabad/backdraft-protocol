@@ -17,7 +17,8 @@ const ACTIONS := ["home", "let_go", "build", "crash"]
 const MENU := ["badge", "play", "new", "station", "help", "sound", "muted", "quit", "close",
 	"sun", "sunset", "moon", "day_night", "mission", "endless", "diff_1", "diff_2", "diff_3",
 	"saves", "trophy", "trash", "dice", "gear", "note", "window", "fullscreen",
-	"quality_1", "quality_2", "quality_3", "size_1", "size_2", "size_3", "picture", "knob", "hand", "hydrant", "person", "keys", "slot_1", "slot_2", "slot_3"]
+	"quality_1", "quality_2", "quality_3", "size_1", "size_2", "size_3", "picture", "knob", "hand", "hydrant", "person", "keys", "slot_1", "slot_2", "slot_3",
+	"pause", "slow", "fast", "coin", "radio", "info", "menu"]
 const MENU_ORANGE := Color(1.0, 0.54, 0.12)
 ## Save slot colours (badges, card borders): red, blue, green.
 const SLOT_COLORS := [Color(0.85, 0.15, 0.1), Color(0.18, 0.49, 0.88), Color(0.2, 0.65, 0.3)]
@@ -309,6 +310,47 @@ static func _shapes(name: String) -> Array:
 					_v(0.5, 0.5) + d * 0.35, _v(0.5, 0.5) + d * 0.43 - n * 0.21, _v(0.5, 0.5) - n * 0.1]), red])
 			return star + inner + [["circle", _v(0.5, 0.5), 0.2, Color(1.0, 0.82, 0.25)]] \
 				+ _flame(_v(0.5, 0.58), 0.085, red, Color(1.0, 0.55, 0.1))
+		"pause":
+			return [["box", _v(0.35, 0.5), _v(0.09, 0.3), 0.04, white], ["box", _v(0.65, 0.5), _v(0.09, 0.3), 0.04, white]]
+		"slow":  # a turtle
+			var shell := Color(0.35, 0.72, 0.3)
+			var skin := Color(0.62, 0.86, 0.45)
+			var dome := [0.12, 0.66]
+			for k in 9:
+				var a := PI + k * PI / 8.0
+				dome += [0.44 + cos(a) * 0.32, 0.66 + sin(a) * 0.36]
+			return [
+				["circle", _v(0.84, 0.56), 0.1, skin],
+				["box", _v(0.26, 0.72), _v(0.06, 0.08), 0.03, skin],
+				["box", _v(0.62, 0.72), _v(0.06, 0.08), 0.03, skin],
+				["poly", _pts(dome), shell],
+				["seg", _v(0.3, 0.48), _v(0.58, 0.48), 0.025, Color(0.2, 0.46, 0.18)],
+				["seg", _v(0.44, 0.34), _v(0.44, 0.64), 0.025, Color(0.2, 0.46, 0.18)],
+			]
+		"fast":
+			return [["poly", _pts([0.14, 0.22, 0.5, 0.5, 0.14, 0.78]), white], ["poly", _pts([0.5, 0.22, 0.86, 0.5, 0.5, 0.78]), white]]
+		"coin":
+			var brown := Color(0.55, 0.32, 0.0)
+			return [["circle", _v(0.5, 0.5), 0.43, Color(1.0, 0.81, 0.23)], ["ring", _v(0.5, 0.5), 0.31, 0.03, Color(0.85, 0.54, 0.04)],
+				["seg", _v(0.5, 0.22), _v(0.5, 0.78), 0.03, brown]] \
+				+ _polyline([0.63, 0.36, 0.5, 0.3, 0.37, 0.36, 0.39, 0.46, 0.61, 0.54, 0.63, 0.64, 0.5, 0.7, 0.37, 0.64], 0.045, brown)
+		"radio":
+			var ink := Color(0.1, 0.06, 0.12)
+			return [
+				["seg", _v(0.62, 0.32), _v(0.62, 0.06), 0.045, ink],
+				["box", _v(0.5, 0.6), _v(0.24, 0.34), 0.08, Color(1.0, 0.81, 0.23)],
+				["box", _v(0.5, 0.46), _v(0.15, 0.08), 0.02, Color(0.12, 0.17, 0.35)],
+				["seg", _v(0.39, 0.46), _v(0.61, 0.46), 0.02, Color(0.5, 0.88, 0.48)],
+				["seg", _v(0.38, 0.66), _v(0.62, 0.66), 0.025, ink],
+				["seg", _v(0.38, 0.76), _v(0.62, 0.76), 0.025, ink],
+			]
+		"info":
+			return [["circle", _v(0.5, 0.5), 0.42, Color(0.18, 0.49, 0.88)], ["circle", _v(0.5, 0.3), 0.065, white],
+				["seg", _v(0.5, 0.46), _v(0.5, 0.72), 0.06, white]]
+		"menu":
+			var ink2 := Color(0.1, 0.06, 0.12)
+			return [["seg", _v(0.24, 0.3), _v(0.76, 0.3), 0.06, ink2], ["seg", _v(0.24, 0.5), _v(0.76, 0.5), 0.06, ink2],
+				["seg", _v(0.24, 0.7), _v(0.76, 0.7), 0.06, ink2]]
 		"play":
 			return [["poly", _pts([0.3, 0.16, 0.86, 0.5, 0.3, 0.84]), white]]
 		"new":

@@ -2022,7 +2022,7 @@ func tap(screen: Vector2) -> void:
 
 
 ## Fingers on the map: one finger taps (on release, if it did not move) or drags the
-## view; two fingers pinch to zoom and move together to pan.
+## view; two fingers pinch to zoom, twist to turn and move together to pan.
 func _touch_input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		var t := event as InputEventScreenTouch
@@ -2050,6 +2050,10 @@ func _touch_input(event: InputEvent) -> void:
 		var d1 := d.position.distance_to(other)
 		if d0 > 1.0 and d1 > 1.0:
 			_zoom_by(d1 / d0)
+			# Twist: the view turns with the fingers.
+			var da := wrapf((d.position - other).angle() - (before - other).angle(), -PI, PI)
+			if absf(da) > 0.0005:
+				turn_camera(da / CAM_TURN_STEP)
 		pan_screen((d.position - before) * 0.5)  # the midpoint moves half as far
 	else:
 		if not _touch_dragged and d.position.distance_to(_touch_start) > TOUCH_DRAG_PX:
