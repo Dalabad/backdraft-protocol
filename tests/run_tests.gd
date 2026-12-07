@@ -81,12 +81,20 @@ func _suite(name: String, fn: Callable) -> void:
 	print("    (%.2fs)" % ((Time.get_ticks_msec() - t) / 1000.0))
 
 
+var _last_check_ms := 0
+
+
 func check(name: String, ok: bool, detail := "") -> void:
 	if ok:
 		passed += 1
 	else:
 		failed += 1
-	print("%s %s %s" % ["PASS" if ok else "FAIL", name, detail])
+	var now := Time.get_ticks_msec()
+	var slow := ""
+	if _last_check_ms > 0 and now - _last_check_ms > 3000:
+		slow = "  [slow: %.1fs]" % ((now - _last_check_ms) / 1000.0)  # time since the check before
+	_last_check_ms = now
+	print("%s %s %s%s" % ["PASS" if ok else "FAIL", name, detail, slow])
 
 
 ## Step the game until cond is true or max_seconds of game time pass.
@@ -1009,17 +1017,22 @@ func _water_reach() -> void:
 	var g := _scenario("every building can be fought")
 	# Every building can be fought: a placeable tile within crew range and hose reach.
 	var bad: Array[String] = []
+	var supplied := {}  # tile -> a crew there can be placed and supplied (find_supply is slow: once per tile)
 	for b in g.building_names.size():
 		var ok := false
 		for i in g.mat.size():
 			var c := g.cell_of(i)
-			if not game.can_deploy_crew(c) or game.find_supply(c).is_empty():
-				continue
+			var near := false
 			for bt in g.building_tiles[b]:
 				if Vector2(c - (bt as Vector2i)).length() <= D.HANDLINE_RANGE - 0.5:
-					ok = true
+					near = true
 					break
-			if ok:
+			if not near:
+				continue
+			if not supplied.has(c):
+				supplied[c] = game.can_deploy_crew(c) and not game.find_supply(c).is_empty()
+			if supplied[c]:
+				ok = true
 				break
 		if not ok:
 			bad.append(g.building_names[b])
@@ -1542,6 +1555,7 @@ func _atmosphere_tests() -> void:
 	check("the light beside each lane is that lane's light", approaches > 0 and wrong_pole == 0,
 		"%d of %d wrong" % [wrong_pole, approaches])
 	_test_junction_kinds(g, tl, tr)
+	_test_road_looks(g, tl)
 	# Crash: cones and tape until the tow truck hooks up.
 	game._accident(0, false)
 	var wr: Node3D = game.accidents[game.accidents.size() - 1]
@@ -1555,7 +1569,6 @@ func _atmosphere_tests() -> void:
 	var far_side := Vector2i(-1, -1)
 	var t0: Vector2i = wr.tiles[0]
 	var ld: Vector2i = tr.lane_dir(t0)
-	_test_road_looks(g, tl)
 	for k in range(2, 6):
 		if game.is_drop_tile(t0 + ld * k):
 			far_side = t0 + ld * k
