@@ -28,6 +28,8 @@ const SIGN_DECAL_GAP := 0.008
 ## Two signs closer than this (m) go on one pole, the second this much lower.
 const SIGN_SHARE_DIST := 0.8
 const SIGN_STACK := 0.62  # two plates (up to 0.29 + 0.23 m from their centres) never touch
+## Sign plates stand this far in front of their pole's centre (pole half 0.03 + plate half).
+const SIGN_OFF := 0.03 + SIGN_PLATE * 0.5 + 0.005
 ## Signs on poles of their own keep at least this far apart (m).
 const SIGN_CLEAR := 1.3
 
@@ -623,8 +625,8 @@ func _kerb_tile(ends: Array[Vector2i], d: Vector2i) -> Vector2i:
 
 ## A sign's pole on `post` (tagged, so a shared pole can drop it).
 func _pole(post: Node3D, mat: Material) -> void:
-	# Just behind the plate (the plate's back is at -SIGN_PLATE / 2), not through it.
-	_box(Vector3(0.06, 1.5, 0.06), Vector3(0, 0.75, -SIGN_PLATE * 0.5 - 0.005 - 0.03), mat, post).set_meta("pole", true)
+	# At the post's centre; _share_poles moves the plates forward off it (SIGN_OFF).
+	_box(Vector3(0.06, 1.5, 0.06), Vector3(0, 0.75, 0), mat, post).set_meta("pole", true)
 
 
 ## Signs standing at (nearly) the same spot share one pole: the first keeps its pole and
@@ -635,6 +637,11 @@ func _share_poles() -> void:
 	for n in get_children():
 		if n.has_meta("sign"):
 			posts.append(n)
+			# Plates in front of the pole, so a pole shared by signs facing different
+			# ways is behind every one of them.
+			for c in n.get_children():
+				if not c.has_meta("pole"):
+					(c as Node3D).position.z += SIGN_OFF
 	var taken := {}
 	for i in posts.size():
 		if taken.has(i):
