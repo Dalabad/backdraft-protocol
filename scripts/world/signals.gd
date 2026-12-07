@@ -8,6 +8,9 @@ extends Node3D
 ##   STOP      junctions among apartment blocks: every car stops at the line
 ##             (D.STOP_WAIT), then goes when the junction is clear.
 ##   QUIET     junctions with only houses around: no signs, cars just slow down.
+## A junction at either end of a one-way street gets no signs on the road it meets:
+## where the one-way street ends, its traffic gives way (GIVE_WAY, the one-way arm
+## only); where it starts, QUIET.
 ## Fire service vehicles obey all of them unless their beacons are on. Nobody waits
 ## longer than D.JUNCTION_MAX_WAIT for a gap. Lights and signs stand on a pole at the
 ## kerb on the driver's right, before the junction.
@@ -26,7 +29,8 @@ const SIGN_DECAL_GAP := 0.008
 var game: Node
 var grid
 ## Every crossroads: {tiles: Array[Vector2i], centre: Vector3, kind: Kind, main_h: bool
-## (GIVE_WAY: the east-west road has priority), entries: Array[[tile, dir]]}
+## (GIVE_WAY: the east-west road has priority; see yields()), minor: {lane tile: true}
+## (GIVE_WAY at a one-way street's end: only these arms give way), entries: Array[[tile, dir]]}
 var groups: Array = []
 var group_at := {}  # junction tile -> index into groups
 var entry_at := {}  # lane tile just before a junction, driving into it -> index into groups
@@ -91,7 +95,16 @@ func plan(g: Node) -> void:
 		for t: Vector2i in j.tiles:
 			on_row = on_row or absi(t.y - main_row) <= 1 and _row_lane[t.y] != 0 and _same_road_y(t.y, main_row)
 			on_col = on_col or absi(t.x - main_col) <= 1 and _col_lane[t.x] != 0 and _same_road_x(t.x, main_col)
-		if lights < D.SIGNAL_JUNCTIONS and (j.tiles as Array).size() >= 4:
+		var out_of_one_way := _one_way_arms(j)
+		if _touches_one_way(j):
+			# A one-way street's end: no signs on the crossing road. Traffic coming out of
+			# the one-way street gives way; where it starts, nothing (its blue sign says it).
+			if out_of_one_way.is_empty():
+				j.kind = Kind.QUIET
+			else:
+				j.kind = Kind.GIVE_WAY
+				j.minor = out_of_one_way
+		elif lights < D.SIGNAL_JUNCTIONS and (j.tiles as Array).size() >= 4:
 			j.kind = Kind.LIGHTS
 			lights += 1
 		elif on_row != on_col:
@@ -126,7 +139,7 @@ func plan(g: Node) -> void:
 					Kind.STOP:
 						_edge(a, di, 1.0)
 					Kind.GIVE_WAY:
-						if (d.x != 0) != j.main_h:
+						if yields(j, a, d):
 							_edge(a, di, 2.0)
 		if j.kind == Kind.LIGHTS:
 			for t: Vector2i in j.tiles:
@@ -154,6 +167,34 @@ func setup(g: Node) -> void:
 		else:
 			_build_signs(j)
 	_build_one_way_signs()
+
+
+## At give-way junction j, traffic driving in from lane tile a along d gives way: the
+## side road (not along main_h), or, where a one-way street ends, the one-way street.
+func yields(j: Dictionary, a: Vector2i, d: Vector2i) -> bool:
+	if j.has("minor"):
+		return (j.minor as Dictionary).has(a)
+	return (d.x != 0) != j.main_h
+
+
+## Junction j is at an end of a one-way street.
+func _touches_one_way(j: Dictionary) -> bool:
+	for t: Vector2i in j.tiles:
+		for d in grid.DIRS:
+			if grid.one_way.has(t + d):
+				return true
+	return false
+
+
+## The lane tiles of one-way streets that drive into junction j: {tile: true}.
+func _one_way_arms(j: Dictionary) -> Dictionary:
+	var out := {}
+	for t: Vector2i in j.tiles:
+		for d in grid.DIRS:
+			var a: Vector2i = t - d
+			if grid.one_way.has(a) and grid.one_way[a] == d:
+				out[a] = true
+	return out
 
 
 func _is_junction(c: Vector2i) -> bool:
@@ -255,7 +296,7 @@ func must_wait(u: Node, from: Vector2i, to: Vector2i, dt: float) -> bool:
 	var j: Dictionary = groups[group_at[to]]
 	if j.kind != Kind.STOP and j.kind != Kind.GIVE_WAY:
 		return false
-	if j.kind == Kind.GIVE_WAY and (to.x != from.x) == j.main_h:
+	if j.kind == Kind.GIVE_WAY and not yields(j, from, to - from):
 		return false  # on the main road
 	if u.get_meta("jw_cell", Vector2i(-1, -1)) != from:
 		u.set_meta("jw_cell", from)
@@ -281,7 +322,7 @@ func _busy(j: Dictionary, u: Node) -> bool:
 func _main_coming(j: Dictionary, u: Node) -> bool:
 	for e in j.entries:
 		var d: Vector2i = e[1]
-		if (d.x != 0) != j.main_h:
+		if yields(j, e[0], d):
 			continue
 		for back in 2:
 			var c: Vector2i = e[0] - d * back
@@ -366,8 +407,9 @@ func _build_poles(j: Dictionary) -> void:
 		(j.heads as Array).append(head)
 
 
-## Stop signs (red octagon, white bar) on every arm; give-way signs (white triangle,
-## red rim, point down) on the side road. Pictures, no words.
+## Stop signs (red octagon, white rim, STOP) on every arm; give-way signs (white triangle,
+## red rim, point down) on the side road. Pictures; STOP is the one word, read as part
+## of the picture (it is how everyone knows the sign).
 func _build_signs(j: Dictionary) -> void:
 	if j.kind != Kind.STOP and j.kind != Kind.GIVE_WAY:
 		return
@@ -378,7 +420,7 @@ func _build_signs(j: Dictionary) -> void:
 	for e in j.entries:
 		var a: Vector2i = e[0]
 		var d: Vector2i = e[1]
-		if j.kind == Kind.GIVE_WAY and (d.x != 0) == j.main_h or not _at_kerb(a, d):
+		if j.kind == Kind.GIVE_WAY and not yields(j, a, d) or not _at_kerb(a, d):
 			continue
 		var fwd := Vector3(d.x, 0, d.y)
 		var right := Vector3(-d.y, 0, d.x)
@@ -389,18 +431,23 @@ func _build_signs(j: Dictionary) -> void:
 		post.transform = Transform3D(Basis.looking_at(fwd, Vector3.UP), base)  # +Z faces the driver
 		_box(Vector3(0.06, 1.5, 0.06), Vector3(0, 0.75, -0.03), pole_mat, post)
 		if j.kind == Kind.STOP:
-			var oct := MeshInstance3D.new()
-			var cm := CylinderMesh.new()
-			cm.top_radius = 0.24
-			cm.bottom_radius = 0.24
-			cm.height = 0.03
-			cm.radial_segments = 8
-			cm.rings = 0
-			oct.mesh = cm
-			oct.material_override = red
-			oct.transform = Transform3D(Basis(Vector3.FORWARD, PI / 8.0) * Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, 1.62, 0))
-			post.add_child(oct)
-			_box(Vector3(0.3, 0.08, SIGN_DECAL), Vector3(0, 1.62, SIGN_PLATE * 0.5 + SIGN_DECAL_GAP), white, post)
+			# Like the real thing, so nobody takes it for no entry (a round disc with a
+			# bar): grey back plate, white rim, red octagon, STOP in white letters.
+			var front := SIGN_PLATE * 0.5
+			_octagon(post, 0.29, SIGN_PLATE, 0.0, pole_mat)
+			_octagon(post, 0.29, SIGN_DECAL, front + SIGN_DECAL_GAP, white)
+			_octagon(post, 0.255, SIGN_DECAL, front + SIGN_DECAL_GAP * 2.0, red)
+			var word := Label3D.new()
+			word.text = "STOP"
+			word.font_size = 64
+			word.outline_size = 0
+			word.pixel_size = 0.0021
+			word.modulate = Color(0.98, 0.98, 0.96)
+			word.alpha_cut = Label3D.ALPHA_CUT_DISCARD
+			word.double_sided = false
+			word.uppercase = true
+			word.position = Vector3(0, 1.62, front + SIGN_DECAL_GAP * 3.0)
+			post.add_child(word)
 		else:
 			var outer := MeshInstance3D.new()
 			var pm := PrismMesh.new()
@@ -502,6 +549,21 @@ func _kerb_tile(ends: Array[Vector2i], d: Vector2i) -> Vector2i:
 		if _at_kerb(t, d):
 			return t
 	return ends[0]
+
+
+## A flat octagon (flat top and bottom) facing the post's +Z, `depth` thick, at `z`.
+func _octagon(post: Node3D, radius: float, depth: float, z: float, mat: Material) -> void:
+	var oct := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = radius
+	cm.bottom_radius = radius
+	cm.height = depth
+	cm.radial_segments = 8
+	cm.rings = 0
+	oct.mesh = cm
+	oct.material_override = mat
+	oct.transform = Transform3D(Basis(Vector3.FORWARD, PI / 8.0) * Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, 1.62, z))
+	post.add_child(oct)
 
 
 func _pose(j: Dictionary) -> void:

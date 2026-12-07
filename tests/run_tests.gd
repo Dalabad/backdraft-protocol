@@ -2928,7 +2928,7 @@ func _test_junction_kinds(g, tl, tr) -> void:
 	var want := 0
 	for j in tl.groups:
 		for e in j.entries:
-			if (j.kind == tl.Kind.STOP or (j.kind == tl.Kind.GIVE_WAY and (e[1].x != 0) != j.main_h)) and tl._at_kerb(e[0], e[1]):
+			if (j.kind == tl.Kind.STOP or (j.kind == tl.Kind.GIVE_WAY and tl.yields(j, e[0], e[1]))) and tl._at_kerb(e[0], e[1]):
 				want += 1
 	check("a sign on every stop and give-way arm", signs == want and want > 0, "%d of %d" % [signs, want])
 	var painted := 0
@@ -2989,7 +2989,7 @@ func _test_junction_kinds(g, tl, tr) -> void:
 		var j: Dictionary = tl.groups[tl.entry_at[side[0]]]
 		var main_e = null
 		for e in j.entries:
-			if (e[1].x != 0) == j.main_h:
+			if not tl.yields(j, e[0], e[1]):
 				main_e = e
 				break
 		var a: Vector2i = side[0]
@@ -3036,7 +3036,7 @@ func _entry_of(tl, kind: int, side_road: bool):
 		if j.kind != kind:
 			continue
 		for e in j.entries:
-			if side_road and (e[1].x != 0) == j.main_h:
+			if side_road and not tl.yields(j, e[0], e[1]):
 				continue
 			if not game.tile_taken(e[0], null) and not game.tile_taken(e[0] + e[1], null):
 				return e
@@ -3087,6 +3087,25 @@ func _test_one_way_city(g, tl) -> void:
 		if g.one_way.has(k.road):
 			bad.append(k.road)
 	check("one-way streets: no parking (it would block the one lane)", bad.is_empty(), "%s" % [bad])
+	# Their junctions: no signs on the road they meet. Coming out of a one-way street you
+	# give way (a sign on the one-way arm only); where it starts, no signs at all.
+	var sign_bad := []
+	for n in tl.get_children():
+		if not n.has_meta("sign") or not (n.get_meta("sign") is int):
+			continue
+		var p: Vector3 = n.global_position
+		for ow in g.one_ways:
+			for t: Vector2i in ow.tiles:
+				var tp: Vector3 = game.cell_to_world(t)
+				if Vector2(p.x - tp.x, p.z - tp.z).length() < game.TILE * 2.5 and not (n.get_meta("sign") == tl.Kind.GIVE_WAY and _near_one_way_exit(g, p)):
+					sign_bad.append(game.world_to_cell(p))
+	check("one-way ends: only a give-way sign on the one-way arm, none on the crossing road", sign_bad.is_empty(), "%s" % [sign_bad])
+	var minor_ok := true
+	for j in tl.groups:
+		if j.has("minor"):
+			for a in j.minor:
+				minor_ok = minor_ok and g.one_way.has(a)
+	check("give way at a one-way street's end is for traffic coming out of it", minor_ok)
 	check("the one-way streets are in the old town", game.road_style.style[g.idx(Vector2i(40, 4))] == 2)  # RoadStyle.Style.OLD
 	var arrows := 0
 	for t in g.one_way:
@@ -3115,6 +3134,19 @@ func _test_one_way_city(g, tl) -> void:
 		tr.cars.erase(car)
 		car.free()
 	check("ambient cars never plan the wrong way down a one-way street", trips > 20 and wrong == 0, "%d wrong in %d trips" % [wrong, trips])
+
+
+## A point near the last tile of a one-way street (where its traffic comes out).
+func _near_one_way_exit(g, p: Vector3) -> bool:
+	for ow in g.one_ways:
+		var d: Vector2i = ow.dir
+		for t: Vector2i in ow.tiles:
+			if g.one_way.has(t + d):
+				continue  # not the last tile
+			var tp: Vector3 = game.cell_to_world(t)
+			if Vector2(p.x - tp.x, p.z - tp.z).length() < game.TILE * 1.2:
+				return true
+	return false
 
 
 func _test_road_looks(g, tl) -> void:
