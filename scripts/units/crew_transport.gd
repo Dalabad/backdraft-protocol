@@ -32,6 +32,7 @@ var park_pos := Vector3.ZERO
 var park_dir := Vector3.ZERO
 var light_bar: Node3D
 var loaded := false          # a crew is on board
+var helmets: MeshInstance3D  # the crew's helmets in the windows (kit crew_van_crew)
 var home_after_board := false  # the crew boarding now is going back to the station
 var pending_dest := Vector2i(-1, -1)  # player move waiting for the crew to get back in
 
@@ -77,9 +78,19 @@ func _setup_extra() -> void:
 	var hl := HeadlightsScript.new()
 	model.add_child(hl)  # turns with the body
 	hl.setup(model as MeshInstance3D, game.daylight)
+	helmets = UnitKit.make("crew_van_crew", game.make_mat(Color(0.95, 0.95, 0.95)))
+	helmets.name = "Helmets"
+	model.add_child(helmets)  # carrier space, turns with the body
 	label.visible = false
 	if st != St.HOME:
 		_plan()
+
+
+## The crew's helmets show in the windows while a crew is aboard.
+func sync_helmets() -> void:
+	if helmets:
+		var c = dropped
+		helmets.visible = loaded or (c != null and is_instance_valid(c) and c.alive and c.riding == self)
 
 
 func _frame() -> void:
@@ -87,6 +98,7 @@ func _frame() -> void:
 	# The crew on board is hidden: the carrier shows its picture (rescue, or the attack agent).
 	var c = dropped
 	var aboard: bool = c != null and is_instance_valid(c) and c.alive and c.riding == self
+	sync_helmets()
 	set_world_icon("" if not aboard else (Icons.agent(c.agent) if game.carrier_role(self) == "attack" else "rescue"))
 
 

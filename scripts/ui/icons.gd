@@ -264,7 +264,7 @@ static func _vehicle(name: String) -> Array:
 				for w in [[2.2, _INK], [1.0, Color(0.6, 0.63, 0.67)]]:
 					out += [_gseg(14, 17, 8, 17, w[0], w[1]), _gseg(8, 17, 8, 29, w[0], w[1]), _gseg(8, 29, 14, 29, w[0], w[1])]
 		"carrier":
-			# Tall red crew truck: rescue board on the roof, a row of yellow helmets.
+			# Tall red crew truck: rescue board on the roof, yellow helmets of the driver and crew.
 			var yellow := Color(1.0, 0.81, 0.23)
 			out += _rect(12, 3, 30, 4, Color(1.0, 0.69, 0.0))
 			out += _gpoly([5, 7, 58, 7, 62, 8, 65, 9.6, 67, 12, 76, 23, 76, 34, 5, 34], Color(0.88, 0.15, 0.11))
@@ -274,7 +274,7 @@ static func _vehicle(name: String) -> Array:
 			for x in [9, 22, 35]:
 				out += _rect(x, 12, 10, 9, glass)
 			out += _rect(48, 12, 9, 9, glass)
-			for x in [14, 27, 40, 52.5]:
+			for x in [40, 52.5]:  # the driver (first window) and one of the two crew, like the 3D truck
 				out.append(["circle", _g(x, 18), 3.3 / _K, _INK])
 				out.append(["circle", _g(x, 18), 2.8 / _K, yellow])
 			out += _rect(53, 2, 6, 4.5, beacon_r) + _rect(59, 2, 6, 4.5, beacon_b)

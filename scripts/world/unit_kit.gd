@@ -19,7 +19,7 @@ const PART_COLORS := {
 	"ems": Color(0.1, 0.35, 0.85), "soot": Color(0.15, 0.13, 0.12), "door": Color(0.8, 0.82, 0.84),
 	"hair_blond": Color(0.72, 0.58, 0.32), "hair_grey": Color(0.62, 0.6, 0.58),
 	"jeans": Color(0.3, 0.42, 0.6), "khaki": Color(0.5, 0.45, 0.33),
-	"amber": Color(1.0, 0.55, 0.05),
+	"amber": Color(1.0, 0.55, 0.05), "board": Color(1.0, 0.45, 0.05),
 }
 ## Rigged civilians (pedestrians and victims): one person each, three looks. Besides idle and
 ## walk they have run, wait (at the kerb), wave (calling for help), cough (walking out of smoke)

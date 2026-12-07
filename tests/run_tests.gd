@@ -2312,9 +2312,13 @@ func _station_tests() -> void:
 		and run_until(func(): return car.crew == null and car.st == car.St.PARKED, 90.0))
 	var crew: Node3D = car.dropped
 	run_until(func(): return crew.path.is_empty(), 20.0)
+	car.sync_helmets()
+	check("the crew's helmets leave the carrier's windows when they get out", car.helmets != null and not car.helmets.visible)
 	check("R on the carrier calls its crew back in, then it backs into its bay", car.order_return()
 		and run_until(func(): return car.at_home and car.loaded, 150.0) and car.cell == g.station_bays[1] and crew.riding == car,
 		"carrier at %s st %d loaded %s" % [car.cell, car.st, car.loaded])
+	car.sync_helmets()
+	check("... and are back in the windows once aboard", car.helmets.visible and car.helmets.get_parent() == car.model)
 
 	# Growing the station mid-mission: pay, wait, then buy a vehicle for it.
 	game.money = 400.0

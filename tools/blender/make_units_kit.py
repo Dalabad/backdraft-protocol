@@ -39,8 +39,10 @@ rigidly on one bone): "<name>.root", and per figure k "<name>.f<k>.body" / ".leg
 ".arm.R" (L = the figure's own left, Godot -X when facing -Z). Animations (actions) "<name>_idle" and
 "<name>_walk" loop; one walk cycle (two steps) is 1 s at 24 fps.
   ambulance       ambulance van, ~1.0 x 1.25 x 2.0, rear doors at +Z
-  crew_van        crew transport (brings hose and rescue crews out), ~1.04 x 1.2 x 2.0, red with a
-                  white stripe, sliding side door on the right (+X), light bar on the roof
+  crew_van        crew transport / troop carrier, ~1.04 x 1.25 x 2.0, red with a yellow and a white
+                  stripe, sliding side door on the right (+X), orange rescue board on the roof rack,
+                  light bar over the cab, the driver's helmet in the first window on the left
+  crew_van_crew   the carrier's two crew helmets (one each side) in its windows, in crew_van space (hidden while they are out)
   street_lamp     lamp post, ~2.3 m, arm reaching toward -Z; the bulb is the accent part (lit at night)
   station_bay     one fire station bay, 4 x 2 m (2 x 1 tiles), door opening to Godot +X; the station
                   is built from these, one per bay, so it grows as bays are added
@@ -72,6 +74,7 @@ PARTS = {
     "gear": (0.72, 0.58, 0.3, 1),
     "reflect": (0.85, 0.9, 0.55, 1),
     "hivis": (1.0, 0.78, 0.08, 1),
+    "board": (1.0, 0.45, 0.05, 1),
     "skin": (0.86, 0.66, 0.5, 1),
     "hair": (0.2, 0.14, 0.1, 1),
     "pants": (0.2, 0.25, 0.38, 1),
@@ -602,9 +605,21 @@ def ambulance(coll):
     return b.finish(coll)
 
 
+def crew_van_crew(coll):
+    """The troop carrier's two-person crew seen through its side windows: one yellow helmet
+    on each side, in the second window, in crew_van space. Shown while the crew is aboard,
+    hidden while they are out (like the HUD icon)."""
+    b = Builder("crew_van_crew")
+    w = 0.52
+    for sx in (-1, 1):
+        b.sphere("hivis", (sx * (w - 0.06), 0.8, -0.22 + 0.16), 0.115, sy=0.8)
+    return b.finish(coll)
+
+
 def crew_van(coll):
-    """Crew transport facing -Z: red crew-cab van with a white stripe, side windows for the crew,
-    a sliding door on the right (+X, the kerb side when parked), a roof rack and a light bar."""
+    """Crew transport (troop carrier) facing -Z: red crew-cab truck with a yellow and a white
+    stripe, side windows with the crew's yellow helmets, a sliding door on the right (+X, the
+    kerb side when parked), an orange rescue board on the roof rack and a light bar over the cab."""
     b = Builder("crew_van")
     w = 0.52
     for z in (-0.62, 0.62):
@@ -621,11 +636,16 @@ def crew_van(coll):
     for sx in (-1, 1):
         b.box("lamp", sx * 0.37 - 0.07, sx * 0.37 + 0.07, 0.4, 0.5, -1.01, -0.99)
         b.box("chrome", sx * (w + 0.04) - 0.02, sx * (w + 0.04) + 0.02, 0.66, 0.8, -0.7, -0.66)
-        # White stripe along both sides and a row of crew windows above it.
-        b.box("white", sx * w - 0.012, sx * w + 0.012, 0.46, 0.54, -1.0, 1.0)
+        # Yellow and white stripes along both sides and a row of crew windows above them
+        # (the crew's helmets in them are crew_van_crew, shown while they are aboard).
+        b.box("hivis", sx * w - 0.014, sx * w + 0.014, 0.36, 0.44, -1.0, 1.0)
+        b.box("white", sx * w - 0.012, sx * w + 0.012, 0.47, 0.52, -1.0, 1.0)
         for z0 in (-0.62, -0.22, 0.18, 0.58):
             b.box("glass", sx * w - 0.012, sx * w + 0.012, 0.66, 0.96, z0, z0 + 0.32)
         b.box("light", sx * 0.44 - 0.05, sx * 0.44 + 0.05, 0.8, 0.94, 1.0, 1.015)  # tail lights
+    # The driver's helmet in the first window on the left (driver's side): the driver
+    # stays with the truck, so it is part of the carrier, not of crew_van_crew.
+    b.sphere("hivis", (-(w - 0.06), 0.8, -0.46), 0.115, sy=0.8)
     # Sliding side door outline on the right.
     b.box("dark", w - 0.01, w + 0.016, 0.26, 1.0, -0.26, -0.24)
     b.box("dark", w - 0.01, w + 0.016, 0.26, 1.0, 0.24, 0.26)
@@ -640,6 +660,13 @@ def crew_van(coll):
     for k in range(6):
         z = -0.25 + k * 0.23
         b.box("metal", -0.36, 0.36, 1.18, 1.2, z - 0.015, z + 0.015)
+    # Orange rescue board strapped on the rack, with hand holes and two black straps.
+    b.box("board", -0.24, 0.24, 1.2, 1.25, -0.2, 0.9)
+    for z in (-0.1, 0.35, 0.8):
+        for sx in (-1, 1):
+            b.box("dark", sx * 0.19 - 0.025, sx * 0.19 + 0.025, 1.25, 1.252, z - 0.04, z + 0.04)
+    for z in (0.12, 0.6):
+        b.box("dark", -0.25, 0.25, 1.2, 1.258, z - 0.02, z + 0.02)
     b.box("dark", -0.36, 0.36, 1.14, 1.16, -0.66, -0.54)
     b.box("light", -0.34, -0.03, 1.16, 1.22, -0.65, -0.55)
     b.box("light", 0.03, 0.34, 1.16, 1.22, -0.65, -0.55)
@@ -1058,7 +1085,7 @@ def main():
             ambulance(coll), station_bay(coll), street_lamp(coll), crew_van(coll), hospital(coll),
             roller_door(coll), station_office(coll), station_tower(coll), construction_site(coll),
             civ_rig(coll, "civ_a"), civ_rig(coll, "civ_b"), civ_rig(coll, "civ_c"),
-            car(coll, "car_sedan", False), car(coll, "car_hatch", True), tow_truck(coll), engine_reel(coll)]
+            car(coll, "car_sedan", False), car(coll, "car_hatch", True), tow_truck(coll), engine_reel(coll), crew_van_crew(coll)]
     if OUT_GLB:
         bpy.ops.object.select_all(action="DESELECT")
         for ob in objs:
