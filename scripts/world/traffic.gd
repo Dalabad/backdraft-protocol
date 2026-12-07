@@ -220,6 +220,14 @@ func car_blocks(c: Vector2i) -> bool:
 	return false
 
 
+## A car on tile c that is waiting to step onto `from` (head-on with whoever is there).
+func car_head_on(c: Vector2i, from: Vector2i) -> bool:
+	for car in cars:
+		if car.in_traffic() and car.cell == c and not car.path.is_empty() and car.path[0] == from:
+			return true
+	return false
+
+
 ## A parked car on `car`'s tile or the next one on its route: swing out a little to pass.
 func parked_ahead(car: Node3D) -> bool:
 	var nxt: Vector2i = car.path[0] if not car.path.is_empty() else car.cell

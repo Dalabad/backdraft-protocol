@@ -27,7 +27,9 @@ const SIGN_DECAL := 0.004
 const SIGN_DECAL_GAP := 0.008
 ## Two signs closer than this (m) go on one pole, the second this much lower.
 const SIGN_SHARE_DIST := 0.8
-const SIGN_STACK := 0.5
+const SIGN_STACK := 0.62  # two plates (up to 0.29 + 0.23 m from their centres) never touch
+## Signs on poles of their own keep at least this far apart (m).
+const SIGN_CLEAR := 1.3
 
 var game: Node
 var grid
@@ -435,6 +437,7 @@ func _build_signs(j: Dictionary) -> void:
 		post.set_meta("sign", j.kind)
 		add_child(post)
 		post.transform = Transform3D(Basis.looking_at(fwd, Vector3.UP), base)  # +Z faces the driver
+		post.set_meta("along", fwd)  # the kerb line: moved along it to keep clear of others
 		_pole(post, pole_mat)
 		if j.kind == Kind.STOP:
 			# Like the real thing, so nobody takes it for no entry (a round disc with a
@@ -495,6 +498,7 @@ func _build_one_way_signs() -> void:
 		add_child(post)
 		var base: Vector3 = game.cell_to_world(a) + right * (half + 0.45) - fwd * (half - 0.35)
 		post.transform = Transform3D(Basis.looking_at(right, Vector3.UP), base)  # +Z faces the road
+		post.set_meta("along", fwd)  # the kerb line: moved along it to keep clear of others
 		_pole(post, pole_mat)
 		_box(Vector3(0.56, 0.22, SIGN_PLATE), Vector3(0, 1.6, 0), blue, post)
 		var s := signf(post.transform.basis.x.dot(fwd))  # local +X along the street, or back
@@ -518,6 +522,7 @@ func _build_one_way_signs() -> void:
 		no.set_meta("dir", back)
 		add_child(no)
 		no.transform = Transform3D(Basis.looking_at(bf, Vector3.UP), game.cell_to_world(b) + br * (half + 0.45) - bf * (half - 0.35))
+		no.set_meta("along", bf)
 		_pole(no, pole_mat)
 		var disc := MeshInstance3D.new()
 		var cm := CylinderMesh.new()
@@ -558,6 +563,7 @@ func _build_dead_end_signs() -> void:
 		post.set_meta("sign", "dead_end")
 		add_child(post)
 		post.transform = Transform3D(Basis.looking_at(fwd, Vector3.UP), game.cell_to_world(a) + right * (half + 0.45) - fwd * (half - 0.35))
+		post.set_meta("along", fwd)  # the kerb line: moved along it to keep clear of others
 		_pole(post, pole_mat)
 		var z := SIGN_PLATE * 0.5 + SIGN_DECAL_GAP
 		_box(Vector3(0.46, 0.46, SIGN_PLATE), Vector3(0, 1.62, 0), blue, post)
@@ -617,7 +623,8 @@ func _kerb_tile(ends: Array[Vector2i], d: Vector2i) -> Vector2i:
 
 ## A sign's pole on `post` (tagged, so a shared pole can drop it).
 func _pole(post: Node3D, mat: Material) -> void:
-	_box(Vector3(0.06, 1.5, 0.06), Vector3(0, 0.75, -0.03), mat, post).set_meta("pole", true)
+	# Just behind the plate (the plate's back is at -SIGN_PLATE / 2), not through it.
+	_box(Vector3(0.06, 1.5, 0.06), Vector3(0, 0.75, -SIGN_PLATE * 0.5 - 0.005 - 0.03), mat, post).set_meta("pole", true)
 
 
 ## Signs standing at (nearly) the same spot share one pole: the first keeps its pole and
@@ -650,6 +657,33 @@ func _share_poles() -> void:
 					c.visible = false
 				else:
 					(c as Node3D).position.y -= SIGN_STACK * below
+	_keep_signs_apart(posts, taken)
+
+
+## Signs near each other but not sharing a pole (closer than SIGN_CLEAR, so their plates
+## could touch): the later one moves along its kerb, away from the other.
+func _keep_signs_apart(posts: Array[Node3D], shared: Dictionary) -> void:
+	for i in posts.size():
+		if shared.has(i):
+			continue
+		for k in range(i + 1, posts.size()):
+			if shared.has(k):
+				continue
+			var a: Node3D = posts[i]
+			var b: Node3D = posts[k]
+			var gap := Vector3(b.position.x - a.position.x, 0, b.position.z - a.position.z)
+			if gap.length() >= SIGN_CLEAR:
+				continue
+			var along: Vector3 = b.get_meta("along", Vector3.ZERO)
+			if along == Vector3.ZERO:
+				continue
+			if along.dot(gap) < 0.0:
+				along = -along
+			# Move b along its kerb until it is SIGN_CLEAR from a.
+			var p := gap.dot(along)
+			var q := (gap - along * p).length()
+			var want := sqrt(maxf(SIGN_CLEAR * SIGN_CLEAR - q * q, 0.0))
+			b.position += along * (want - p)
 
 
 ## A flat octagon (flat top and bottom) facing the post's +Z, `depth` thick, at `z`.

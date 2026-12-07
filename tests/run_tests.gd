@@ -3146,9 +3146,9 @@ func _test_one_way_city(g, tl) -> void:
 	var close := 0
 	for a in poles.size():
 		for b in range(a + 1, poles.size()):
-			if Vector2(poles[a].x - poles[b].x, poles[a].z - poles[b].z).length() <= tl.SIGN_SHARE_DIST:
+			if Vector2(poles[a].x - poles[b].x, poles[a].z - poles[b].z).length() < tl.SIGN_CLEAR - 0.01:
 				close += 1
-	check("no two sign poles side by side: they share one", close == 0 and shared > 0, "%d close, %d shared" % [close, shared])
+	check("no two sign poles side by side: they share one or stand %.1f m apart" % tl.SIGN_CLEAR, close == 0 and shared > 0, "%d close, %d shared" % [close, shared])
 	check("the one-way streets are in the old town", game.road_style.style[g.idx(Vector2i(40, 4))] == 2)  # RoadStyle.Style.OLD
 	var arrows := 0
 	for t in g.one_way:

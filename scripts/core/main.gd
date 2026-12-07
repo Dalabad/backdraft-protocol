@@ -929,12 +929,13 @@ func traffic_gate(who: Node, next: Vector2i, delta: float) -> bool:
 
 
 ## After waiting, `who` may push past whatever holds `next`. Ambient cars never do, and
-## a fire service vehicle with its beacons off queues behind cars like everyone else.
+## a fire service vehicle with its beacons off queues behind cars like everyone else,
+## unless the car is waiting head-on for its own tile (then neither would ever move).
 func may_squeeze(who: Node, next: Vector2i) -> bool:
 	if not who.can_squeeze() or grid.blocked_set.has(next):
 		return false
 	var lb = who.get("light_bar")
-	if lb != null and not lb.active and traffic and traffic.car_blocks(next):
+	if lb != null and not lb.active and traffic and traffic.car_blocks(next) and not traffic.car_head_on(next, who.cell):
 		return false
 	return true
 
@@ -2938,6 +2939,14 @@ var lamp_flicker := {}      # OmniLight3D -> seconds of flicker left
 var outage_buildings := {}  # building id -> true while its electrical fire cuts the power
 
 
+## Road tile c is a junction or touches one.
+func _by_junction(c: Vector2i) -> bool:
+	for d in [Vector2i.ZERO, Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+		if grid.is_junction(c + d):
+			return true
+	return false
+
+
 func _build_street_lamps() -> void:
 	street_lamps.clear()
 	lamp_roads.clear()
@@ -2949,6 +2958,8 @@ func _build_street_lamps() -> void:
 		var c := grid.cell_of(i)
 		if grid.mat[i] != D.Mat.ROAD or grid.lot_set.has(c) or grid.water_at.has(c):
 			continue
+		if _by_junction(c):
+			continue  # the corners belong to the signs
 		# Kerb side: a yard or building next to it (prefer the side facing the camera's view).
 		var kerb := Vector2i.ZERO
 		for d in [Vector2i(0, 1), Vector2i(1, 0), Vector2i(0, -1), Vector2i(-1, 0)]:
