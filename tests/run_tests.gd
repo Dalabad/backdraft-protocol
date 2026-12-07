@@ -2130,7 +2130,7 @@ func _screen_of(p: Vector3) -> Vector2:
 func _icon_tests(eng: Node3D) -> void:
 	var Icons = load("res://scripts/ui/icons.gd")
 	var missing: Array[String] = []
-	for n in Icons.AGENTS + Icons.ROLES + Icons.VEHICLES + Icons.VEHICLE_STATES + Icons.FIRES:
+	for n in Icons.AGENTS + Icons.ROLES + Icons.VEHICLES + Icons.VEHICLE_STATES + Icons.STATUS + Icons.FIRES:
 		var t: Texture2D = Icons.tex(n, 32)
 		if t == null or t.get_width() != 32:
 			missing.append(n)
@@ -2147,7 +2147,10 @@ func _icon_tests(eng: Node3D) -> void:
 	for b in hud.bar_buttons():
 		if b is Button and not b.is_queued_for_deletion():
 			cards += 1
-			iconed += 1 if b.icon != null else 0
+			var pictured: bool = b.icon != null
+			for ch in b.get_children():
+				pictured = pictured or (ch is TextureRect and ch.texture != null)
+			iconed += 1 if pictured else 0
 	check("every bay card carries a vehicle picture", cards >= 2 and iconed == cards, "%d of %d" % [iconed, cards])
 	check("engine shows its agent above it", eng.world_icon != null and eng.world_icon.visible
 		and eng.world_icon_name == Icons.agent(eng.agent), eng.world_icon_name)

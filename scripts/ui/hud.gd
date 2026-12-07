@@ -64,7 +64,7 @@ const Icons = preload("res://scripts/ui/icons.gd")
 const HelpCardScript = preload("res://scripts/ui/help_card.gd")
 const JobBarScript = preload("res://scripts/ui/job_bar.gd")
 ## The job bar's height (px at the 1600x900 base size): panels above it sit this high.
-const BAR_H := 214.0
+const BAR_H := 108.0  # job bar height (bar 5E, slim strip)
 ## Icon sizes (px): action buttons, bay cards, info box.
 const ACTION_ICON := 40
 const BAY_ICON := 48

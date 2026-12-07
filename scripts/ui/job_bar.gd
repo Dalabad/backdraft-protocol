@@ -1,10 +1,12 @@
 extends PanelContainer
-## The bar along the bottom of a shift (HUD A2, bar 5B): who is where, in pictures.
-##   At the station | one card per job (fire or crash) with everyone at it | Shop
-## The player's vehicles are raised cream cards with a gold bay number: tap one to select
-## it. The city's ambulances and tow trucks show up at their job as flat grey cards with
-## no number: you can see them, not steer them. Trucks driving home sit in a "Coming
-## back" card, trucks out with no job near their goal in "On the road".
+## The bar along the bottom of a shift (HUD A2, bar 5E "slim strip"): who is where, in pictures.
+##   At the station | one group per job (fire or crash) with everyone at it | Shop
+## The player's vehicles are small cream tiles with a gold bay number, a badge for what
+## they are set to (top right) and a status badge (bottom right: ready, driving with the
+## metres left, at work, coming back): tap one to select it. The city's ambulances and
+## tow trucks show up at their job as dashed grey tiles with no number: you can see them,
+## not steer them. Trucks driving home sit in a "Coming back" group, trucks out with no
+## job near their goal in "On the road". Each group's thin bar shows the job's progress.
 ## The layout is rebuilt only when someone changes group (or the selection changes);
 ## distances and progress bars update in place, so a tap is never lost to a rebuild.
 
@@ -14,8 +16,9 @@ const FireIndicators = preload("res://scripts/ui/fire_indicators.gd")
 
 ## A vehicle belongs to a job when its goal (or itself) is within this many tiles of it.
 const JOB_TILES := 7.0
-const CARD := Vector2(112, 122)
-const CITY_CARD := Vector2(96, 104)
+const CARD := Vector2(84, 60)       # one of the player's vehicles
+const CITY_CARD := Vector2(62, 46)  # a city vehicle
+const ICON := 80                    # vehicle picture (square texture, the truck fills its middle)
 const CREAM := Color(1.0, 0.97, 0.93)
 const SLATE := Color(0.81, 0.84, 0.89)
 const SLATE_EDGE := Color(0.42, 0.47, 0.59)
@@ -28,7 +31,7 @@ var game: Node
 var row: HBoxContainer            # zones and job cards, in a horizontal scroll
 var shop_button: Button
 var _sig := ""
-var _live: Array = []             # [Button, Callable -> String text, optional Callable -> String icon], updated every frame
+var _live: Array[Callable] = []   # called every frame: distances, status badges, pictures
 var _bars: Array = []             # [ColorRect fill, Control track, job key]
 var _jobs: Array = []             # this frame's jobs: {key, pos, name, icon, crash, wreck, b}
 var _peak := {}                   # fire job key -> most tiles seen burning (progress bar)
@@ -41,10 +44,10 @@ func setup(h: Node, g: Node) -> void:
 	sb.corner_radius_bottom_left = 0
 	sb.corner_radius_bottom_right = 0
 	sb.border_width_bottom = 0
-	sb.content_margin_left = 20
-	sb.content_margin_right = 20
-	sb.content_margin_top = 12
-	sb.content_margin_bottom = 10
+	sb.content_margin_left = 16
+	sb.content_margin_right = 16
+	sb.content_margin_top = 4
+	sb.content_margin_bottom = 6
 	add_theme_stylebox_override("panel", sb)
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 16)
@@ -52,30 +55,25 @@ func setup(h: Node, g: Node) -> void:
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.custom_minimum_size = Vector2(0, 176)
+	scroll.custom_minimum_size = Vector2(0, 94)
 	hb.add_child(scroll)
 	row = HBoxContainer.new()
-	row.add_theme_constant_override("separation", 16)
+	row.add_theme_constant_override("separation", 14)
 	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.add_child(row)
+	# Shop: a round green button with a plus, like the menu's round buttons.
 	shop_button = Button.new()
-	shop_button.text = "Shop"
-	shop_button.icon = Icons.tex("build", 44)
+	shop_button.icon = Icons.tex("build", 34)
 	shop_button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	shop_button.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 	shop_button.focus_mode = Control.FOCUS_NONE
-	shop_button.custom_minimum_size = Vector2(104, CARD.y)
-	shop_button.size_flags_vertical = Control.SIZE_SHRINK_END
+	shop_button.custom_minimum_size = Vector2(64, 64)
+	shop_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	shop_button.tooltip_text = "Shop: vehicles and bays"
-	shop_button.add_theme_font_override("font", hud.LOGO_FONT)
-	shop_button.add_theme_font_size_override("font_size", 20)
-	for st in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color"]:
-		shop_button.add_theme_color_override(st, Color.WHITE)
 	var green := Color(0.2, 0.62, 0.24)
 	for st in ["normal", "hover", "pressed"]:
 		var c := green.lightened(0.1) if st == "hover" else (green.darkened(0.1) if st == "pressed" else green)
-		var bsb: StyleBoxFlat = hud._menu_box(c, 18, hud.HUD_INK, 3, hud.HUD_DEEP, 2 if st == "pressed" else 5)
-		bsb.set_content_margin_all(10)
+		var bsb: StyleBoxFlat = hud._menu_box(c, 32, hud.HUD_INK, 3, hud.HUD_DEEP, 2 if st == "pressed" else 4)
+		bsb.set_content_margin_all(6)
 		shop_button.add_theme_stylebox_override(st, bsb)
 	shop_button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	shop_button.pressed.connect(hud.toggle_shop)
@@ -91,13 +89,7 @@ func refresh() -> void:
 		_sig = sig
 		_rebuild(groups)
 	for l in _live:
-		var t: String = (l[1] as Callable).call()
-		if l[0].text != t:
-			l[0].text = t
-		if l.size() > 2:
-			var ic: Texture2D = Icons.tex((l[2] as Callable).call(), 64)
-			if l[0].icon != ic:
-				l[0].icon = ic
+		l.call()
 	for b in _bars:
 		var job = _job(b[2])
 		if job != null:
@@ -242,11 +234,11 @@ func _rebuild(groups: Dictionary) -> void:
 	for c in row.get_children():
 		c.queue_free()
 	# At the station.
-	var home := _zone(row, "home", "At the station", Color(0.62, 0.94, 0.6))
+	var home := _job_card("home", "At the station", "", Color(0, 0, 0, 0))
 	if groups.home.is_empty():
-		var l: Label = hud._hud_label(home, 18, Color(0.67, 0.7, 0.8))
+		var l: Label = hud._hud_label(home, 16, Color(0.67, 0.7, 0.8))
 		l.text = "all out"
-		l.custom_minimum_size = Vector2(90, CARD.y)
+		l.custom_minimum_size = Vector2(70, CARD.y)
 		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	for e in groups.home:
 		_mine_card(home, e[0], e[1], null)
@@ -269,50 +261,43 @@ func _rebuild(groups: Dictionary) -> void:
 			_mine_card(box, e[0], e[1], null)
 
 
-func _zone(parent: Control, icon: String, title: String, col: Color) -> HBoxContainer:
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 6)
-	parent.add_child(v)
-	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", 6)
-	v.add_child(head)
-	hud._icon_rect(head, icon, 24).custom_minimum_size = Vector2(26, 26)
-	hud._hud_label(head, 18, col).text = title
-	var cards := HBoxContainer.new()
-	cards.add_theme_constant_override("separation", 12)
-	cards.alignment = BoxContainer.ALIGNMENT_BEGIN
-	v.add_child(cards)
-	return cards
-
-
 func _line() -> void:
 	var line := ColorRect.new()
 	line.color = Color(1.0, 0.81, 0.23, 0.35)
 	line.custom_minimum_size = Vector2(3, 0)
+	line.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	line.custom_minimum_size.y = 64
 	row.add_child(line)
 
 
-## A gold-edged card for one job: picture, name, progress bar; the vehicles below.
+## A group for one job (gold edge): a small picture and a thin progress bar on top, the
+## vehicles below. The name is in the tooltip; the picture says what it is.
+## edge transparent: the station's group, no frame.
 func _job_card(icon: String, title: String, key: String, edge: Color) -> HBoxContainer:
 	var p := PanelContainer.new()
-	var sb: StyleBoxFlat = hud._menu_box(Color(1, 1, 1, 0.07), 20, edge, 3, Color(0, 0, 0, 0), 0)
+	var sb: StyleBoxFlat = hud._menu_box(Color(1, 1, 1, 0.07 if edge.a > 0.0 else 0.0), 16, edge, 3, Color(0, 0, 0, 0), 0)
 	sb.content_margin_left = 12
 	sb.content_margin_right = 12
-	sb.content_margin_top = 6
-	sb.content_margin_bottom = 8
+	sb.content_margin_top = 3
+	sb.content_margin_bottom = 7  # room for the status badges poking out below the tiles
 	p.add_theme_stylebox_override("panel", sb)
+	p.tooltip_text = title
+	p.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(p)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 6)
 	p.add_child(v)
 	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", 8)
+	head.add_theme_constant_override("separation", 6)
+	head.custom_minimum_size = Vector2(0, 16)
 	v.add_child(head)
-	hud._icon_rect(head, icon, 26).custom_minimum_size = Vector2(28, 28)
-	hud._hud_label(head, 19, Color.WHITE).text = title
+	var pad := Control.new()  # clear of the first tile's bay number
+	pad.custom_minimum_size = Vector2(14, 0)
+	head.add_child(pad)
+	hud._icon_rect(head, icon, 18).custom_minimum_size = Vector2(18, 16)
 	if key != "":
 		var track := Panel.new()
-		track.custom_minimum_size = Vector2(70, 12)
+		track.custom_minimum_size = Vector2(60, 10)
 		track.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		track.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		track.add_theme_stylebox_override("panel", hud._menu_box(hud.HUD_DEEP, 6, hud.HUD_INK, 2, Color(0, 0, 0, 0), 0))
@@ -320,61 +305,105 @@ func _job_card(icon: String, title: String, key: String, edge: Color) -> HBoxCon
 		var fill := ColorRect.new()
 		fill.color = ORANGE
 		fill.position = Vector2(2, 2)
-		fill.size = Vector2(0, 8)
+		fill.size = Vector2(0, 6)
 		fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		track.add_child(fill)
 		_bars.append([fill, track, key])
 	var cards := HBoxContainer.new()
-	cards.add_theme_constant_override("separation", 10)
+	cards.add_theme_constant_override("separation", 14)
 	v.add_child(cards)
 	return cards
 
 
-## The player's vehicle: raised cream card, gold bay number, agent / crew badge.
+## The player's vehicle: a small cream tile with the truck's picture, a gold bay number
+## (top left), what it is set to (top right) and a status badge with the metres left
+## while driving (bottom right).
 func _mine_card(parent: Control, k: int, v: Node3D, job) -> void:
 	var b := Button.new()
 	var kind: String = game.station_vehicles[k]
-	b.icon = Icons.tex(_card_icon(kind, v), 64)
-	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 	b.focus_mode = Control.FOCUS_NONE
 	b.custom_minimum_size = CARD
 	b.size_flags_vertical = Control.SIZE_SHRINK_END
 	b.tooltip_text = "%s (key %d)" % [D.VEHICLE_INFO[kind].name, k + 1]
-	b.add_theme_font_size_override("font_size", 15)
 	var sel: bool = v == game.selected
 	for st in ["normal", "hover", "pressed"]:
 		var c := CREAM.darkened(0.05) if st == "hover" else CREAM
-		var sb: StyleBoxFlat = hud._menu_box(c, 18, hud.HUD_GOLD if sel else hud.HUD_INK, 5 if sel else 3, hud.HUD_DEEP, 2 if st == "pressed" else 5)
-		sb.content_margin_top = 8
-		sb.content_margin_bottom = 6
-		b.add_theme_stylebox_override(st, sb)
+		b.add_theme_stylebox_override(st, hud._menu_box(c, 14, hud.HUD_GOLD if sel else hud.HUD_INK,
+			4 if sel else 3, hud.HUD_DEEP, 1 if st == "pressed" else 3))
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-	var status := func() -> String: return _status(v, job)
-	b.text = status.call()
-	var col := _status_color(v, job)
-	for st in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color"]:
-		b.add_theme_color_override(st, col)
 	b.pressed.connect(Callable(game, "select_bay").bind(k))
 	parent.add_child(b)
-	_live.append([b, status, func() -> String: return _card_icon(kind, v)])
-	# Gold bay number, top left, sticking out of the card.
+	var pic := TextureRect.new()
+	pic.texture = Icons.tex(_card_icon(kind, v), ICON)
+	pic.position = (CARD - Vector2(ICON, ICON)) * 0.5
+	pic.size = Vector2(ICON, ICON)
+	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(pic)
+	# Gold bay number, top left, sticking out of the tile.
 	var num := PanelContainer.new()
-	num.add_theme_stylebox_override("panel", hud._menu_box(hud.HUD_GOLD, 16, hud.HUD_INK, 3, Color(0, 0, 0, 0), 0))
-	num.position = Vector2(-9, -11)
-	num.custom_minimum_size = Vector2(32, 32)
+	num.add_theme_stylebox_override("panel", hud._menu_box(hud.HUD_GOLD, 12, hud.HUD_INK, 2, Color(0, 0, 0, 0), 0))
+	num.position = Vector2(-8, -9)
+	num.custom_minimum_size = Vector2(24, 24)
 	num.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(num)
-	var nl: Label = hud._hud_label(num, 18, hud.HUD_INK)
+	var nl: Label = hud._hud_label(num, 14, hud.HUD_INK)
 	nl.text = str(k + 1)
 	nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	nl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	# What it is set to: the engine's agent, the carrier crew's job.
 	var badge := TextureRect.new()
-	badge.texture = Icons.tex(_badge_of(v), 28)
-	badge.position = Vector2(CARD.x - 34, 4)
+	badge.texture = Icons.tex(_badge_of(v), 20)
+	badge.position = Vector2(CARD.x - 16, -8)
 	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(badge)
+	# Status: a round badge, plus the metres left while driving to the job.
+	var pill := HBoxContainer.new()
+	pill.add_theme_constant_override("separation", 2)
+	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(pill)
+	var st_icon := TextureRect.new()
+	st_icon.custom_minimum_size = Vector2(24, 24)
+	st_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pill.add_child(st_icon)
+	var tag := PanelContainer.new()  # metres left, on a small dark pill
+	var tsb: StyleBoxFlat = hud._menu_box(hud.HUD_INK, 8, hud.HUD_INK, 0, Color(0, 0, 0, 0), 0)
+	tsb.content_margin_left = 5
+	tsb.content_margin_right = 5
+	tag.add_theme_stylebox_override("panel", tsb)
+	tag.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pill.add_child(tag)
+	pill.move_child(tag, 0)
+	var metres: Label = hud._hud_label(tag, 12, Color.WHITE)
+	var update := func() -> void:
+		var t := _status(v, job)
+		var dist := t.ends_with(" m")
+		var st_name := _status_icon(v, job, t)
+		var tex: Texture2D = Icons.tex(st_name, 24)
+		if st_icon.texture != tex:
+			st_icon.texture = tex
+		metres.text = t if dist else ""
+		tag.visible = dist
+		pill.size = pill.get_combined_minimum_size()
+		pill.position = Vector2(CARD.x - 16 - (pill.size.x - 24), CARD.y - 16)
+		var ptex: Texture2D = Icons.tex(_card_icon(kind, v), ICON)
+		if pic.texture != ptex:
+			pic.texture = ptex
+		b.tooltip_text = "%s (key %d): %s" % [D.VEHICLE_INFO[kind].name, k + 1, t]
+	update.call()
+	_live.append(update)
+
+
+## Status badge for vehicle v (bar 5E): ready / no crew at the station, driving, coming
+## back, at work (an engine sprays, a carrier's crew rescues or attacks).
+func _status_icon(v: Node3D, job, text: String) -> String:
+	if v.at_home or v.backing > 0:
+		return "st_nocrew" if text == "no crew" else "st_ready"
+	if v.returning:
+		return "st_back"
+	if text == "on the job":
+		return "st_spray" if not ("dropped" in v) or game.carrier_role(v) == "attack" else "st_rescue"
+	return "st_drive"
 
 
 ## The engine's picture loses its hose reel while a crew is off the truck.
@@ -386,17 +415,26 @@ func _card_icon(kind: String, v: Node3D) -> String:
 
 ## A city vehicle at the job: flat slate card, no number, a badge for who sent it.
 func _city_card(parent: Control, kind: String) -> void:
-	var p := PanelContainer.new()
+	var p := Panel.new()
 	p.custom_minimum_size = CITY_CARD
-	p.size_flags_vertical = Control.SIZE_SHRINK_END
+	p.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	p.tooltip_text = "The city's %s: not yours to steer" % ("ambulance" if kind == "ambulance" else "tow truck")
-	p.add_theme_stylebox_override("panel", hud._menu_box(SLATE, 16, SLATE_EDGE, 3, Color(0, 0, 0, 0), 0))
+	var sb := StyleBoxFlat.new()  # flat slate, no number: not a button
+	sb.bg_color = SLATE
+	sb.set_corner_radius_all(12)
+	sb.border_color = SLATE_EDGE
+	sb.set_border_width_all(3)
+	p.add_theme_stylebox_override("panel", sb)
 	parent.add_child(p)
-	var ic: TextureRect = hud._icon_rect(p, kind, 60)
-	ic.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	var ic := TextureRect.new()
+	ic.texture = Icons.tex(kind, 58)
+	ic.position = (CITY_CARD - Vector2(58, 58)) * 0.5
+	ic.size = Vector2(58, 58)
+	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_child(ic)
 	var who := TextureRect.new()
-	who.texture = Icons.tex("hospital" if kind == "ambulance" else "wrench", 28)
-	who.position = Vector2(-8, -10)
+	who.texture = Icons.tex("hospital" if kind == "ambulance" else "wrench", 20)
+	who.position = Vector2(-8, -9)
 	who.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p.add_child(who)
 
@@ -423,14 +461,6 @@ func _status(v: Node3D, job) -> String:
 	if not v.path.is_empty() and metres > 4.0 * game.TILE:
 		return "%d m" % metres
 	return "on the job"
-
-
-func _status_color(v: Node3D, job) -> Color:
-	if v.at_home or v.backing > 0:
-		return GREEN
-	if job != null:
-		return RED
-	return Color(0.17, 0.1, 0.07)
 
 
 ## 0 = just started, 1 = done. Fires: how much of the most that burned is out.

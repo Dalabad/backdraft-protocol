@@ -11,7 +11,7 @@ const Icons = preload("res://scripts/ui/icons.gd")
 
 ## Keep arrows clear of the HUD bars (top bar, toolbar at the bottom).
 const INSET_TOP := 80.0
-const INSET_BOTTOM := 232.0  # clear of the job bar
+const INSET_BOTTOM := 126.0  # clear of the job bar (hud.BAR_H + margin)
 const INSET_SIDE := 54.0
 const INSET_LEFT := 100.0  # clear of the menu button top left
 const ARROW_SIZE := 40.0

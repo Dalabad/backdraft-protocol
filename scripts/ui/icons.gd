@@ -24,7 +24,9 @@ const MENU := ["badge", "play", "new", "station", "help", "sound", "muted", "qui
 const MENU_ORANGE := Color(1.0, 0.54, 0.12)
 ## Save slot colours (badges, card borders): red, blue, green.
 const SLOT_COLORS := [Color(0.85, 0.15, 0.1), Color(0.18, 0.49, 0.88), Color(0.2, 0.65, 0.3)]
-const NAMES := AGENTS + FIRES + VEHICLES + VEHICLE_STATES + ROLES + ACTIONS + MENU
+## Job bar status badges (bar 5E): ready, no crew aboard, driving, coming back, spraying, at the rescue.
+const STATUS := ["st_ready", "st_nocrew", "st_drive", "st_back", "st_spray", "st_rescue"]
+const NAMES := AGENTS + FIRES + VEHICLES + VEHICLE_STATES + STATUS + ROLES + ACTIONS + MENU
 
 const OUTLINE := Color(0.06, 0.06, 0.08)
 const OUTLINE_W := 0.035  # outline width, icon units
@@ -363,6 +365,27 @@ static func _shapes(name: String) -> Array:
 			]
 		"engine", "engine_out", "carrier", "ambulance", "tow_truck":
 			return _vehicle(name)
+		"st_ready", "st_nocrew", "st_drive", "st_back", "st_spray", "st_rescue":
+			var disc: Color = {"st_ready": Color(0.22, 0.7, 0.29), "st_nocrew": Color(0.5, 0.53, 0.6),
+				"st_drive": Color(0.88, 0.48, 0.07), "st_back": Color(0.18, 0.49, 0.88),
+				"st_spray": Color(0.12, 0.44, 0.82), "st_rescue": red}[name]
+			var out: Array = [["circle", _v(0.5, 0.5), 0.42, disc]]
+			match name:
+				"st_ready":  # tick
+					out += _polyline([0.3, 0.52, 0.44, 0.66, 0.71, 0.36], 0.065, white)
+				"st_nocrew":  # empty seat: a person outline, crossed out
+					out += [["ring", _v(0.5, 0.36), 0.1, 0.035, white], ["seg", _v(0.33, 0.7), _v(0.67, 0.7), 0.05, white],
+						["seg", _v(0.28, 0.76), _v(0.72, 0.26), 0.05, Color(1, 0.75, 0.7)]]
+				"st_drive":  # arrow ahead
+					out += [["seg", _v(0.28, 0.5), _v(0.68, 0.5), 0.06, white]] + _polyline([0.52, 0.32, 0.7, 0.5, 0.52, 0.68], 0.06, white)
+				"st_back":  # arrow home (back)
+					out += [["seg", _v(0.32, 0.5), _v(0.72, 0.5), 0.06, white]] + _polyline([0.48, 0.32, 0.3, 0.5, 0.48, 0.68], 0.06, white)
+				"st_spray":  # water drop
+					out += [["poly", _pts([0.5, 0.2, 0.33, 0.52, 0.67, 0.52]), Color(0.75, 0.9, 1.0)],
+						["circle", _v(0.5, 0.57), 0.17, Color(0.75, 0.9, 1.0)]]
+				"st_rescue":  # white cross
+					out += [["box", _v(0.5, 0.5), _v(0.07, 0.22), 0.0, white], ["box", _v(0.5, 0.5), _v(0.22, 0.07), 0.0, white]]
+			return out
 		"rescue":
 			return [
 				["seg", _v(0.2, 0.68), _v(0.2, 0.84), 0.022, Color(0.55, 0.56, 0.6)],
