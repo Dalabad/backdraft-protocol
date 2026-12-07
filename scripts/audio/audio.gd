@@ -5,10 +5,22 @@ extends Node
 ## beeper) and the city ambience, day and night crossfaded by the clock.
 ## update() decides each unit's loops from its state; main.gd calls it every frame
 ## and from step(), so tests see the same decisions.
+## Music (music.gd) on the Music bus: the calm song behind the menu and in a quiet city, the
+## alarm song while an incident is on, handed over at a phrase line (_music_frame); soft
+## behind the menu, softer under a shift (music_target_db). Songs are built on a worker
+## thread at the first start and cached in user://.
 ## With game.fx_enabled off (tests) no players are made: the loop registry still
 ## runs, so active_loops() answers. Mute (M, or the control column) is saved.
 
 const Synth = preload("res://scripts/audio/synth.gd")
+const Music = preload("res://scripts/audio/music.gd")
+const MUSIC_BUS := "Music"
+const MUSIC_MENU_DB := -8.0     # background, under the menu (the Music slider sets the bus)
+const MUSIC_SHIFT_DB := -20.0   # under the sirens and the city
+const MUSIC_FADE_DB := 14.0     # dB per second
+const MOOD_IN := 1.0            # seconds an incident must last before the alarm song comes
+const MOOD_OUT := 6.0           # seconds of quiet before the calm song comes back
+const MUSIC_CACHE := "user://music_%s_v3.res"  # song id; bump the version when music.gd changes
 const D = preload("res://scripts/core/game_data.gd")
 
 const BUS := "Game"
@@ -28,6 +40,16 @@ var played: Array[String] = []          # last sounds asked for (even when disab
 var _loops := {}                        # "id:name" -> {owner, name, player}
 var _radio_ms := -100000
 var _bird_left := 5.0
+var players := {}               # song id -> AudioStreamPlayer (Music bus)
+var song := ""                  # the song playing now
+var _gain := {}                 # song id -> 0..1, its fade
+var _level_db := -40.0          # follows music_target_db, fades in at start
+var _want := ""                 # the mood asked for, held for _want_for seconds
+var _want_for := 0.0
+var _switch_left := -1.0        # seconds to the phrase line where `song` hands over
+var _music_task := -1
+var _built := {}                # songs rendered by the worker, not yet handed to players
+var _music_lock := Mutex.new()
 
 
 func setup(g: Node) -> void:
@@ -60,6 +82,115 @@ func setup(g: Node) -> void:
 		add_child(a)
 		a.play()
 		amb.append(a)
+	if AudioServer.get_bus_index(MUSIC_BUS) < 0:
+		AudioServer.add_bus()
+		AudioServer.set_bus_name(AudioServer.bus_count - 1, MUSIC_BUS)
+		AudioServer.set_bus_send(AudioServer.bus_count - 1, "Master")
+	var missing: Array[String] = []
+	for id in [Music.CALM_SONG, Music.ALARM_SONG]:
+		var p := AudioStreamPlayer.new()
+		p.bus = MUSIC_BUS
+		p.volume_db = -80.0
+		add_child(p)
+		players[id] = p
+		_gain[id] = 1.0
+		var cache := MUSIC_CACHE % id
+		var w: AudioStreamWAV = load(cache) as AudioStreamWAV if ResourceLoader.exists(cache) else null
+		if w != null:
+			p.stream = w
+		else:
+			missing.append(id)
+	if not missing.is_empty():
+		_music_task = WorkerThreadPool.add_task(_build_music.bind(missing), false, "music")
+	_apply_mute()
+
+
+## Worker thread: render the songs not cached yet, one after the other (calm song first).
+func _build_music(ids: Array[String]) -> void:
+	for id in ids:
+		var w: AudioStreamWAV = Music.render(id)
+		ResourceSaver.save(w, MUSIC_CACHE % id)
+		_music_lock.lock()
+		_built[id] = w
+		_music_lock.unlock()
+
+
+func _exit_tree() -> void:
+	if _music_task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_music_task)
+		_music_task = -1
+
+
+## How loud the music should be now: background level in the menu city, quieter under a shift.
+func music_target_db() -> float:
+	return MUSIC_MENU_DB if game.demo else MUSIC_SHIFT_DB
+
+
+## Which song fits: the calm one behind the menu and in a quiet city, the alarm one while
+## an incident is on.
+static func mood_for(demo: bool, playing: bool, incidents: int) -> String:
+	return Music.ALARM_SONG if not demo and playing and incidents > 0 else Music.CALM_SONG
+
+
+func music_mood() -> String:
+	return mood_for(game.demo, game.is_playing(), game.incidents() if game.grid else 0)
+
+
+## Seconds from now to the next `bars`-bar phrase line of the song playing (at least a bar
+## away, so its last bar can fade out).
+func _to_phrase_end(id: String, bars: int) -> float:
+	var bar := Music.bar_secs(id)
+	var phrase := bar * bars
+	var left := phrase - fmod(players[id].get_playback_position(), phrase)
+	return left + phrase if left < bar else left
+
+
+## The music never cuts off: a new mood has to hold a moment (MOOD_IN / MOOD_OUT), then the
+## playing song finishes its phrase, fading over its last bar, and the next one starts at
+## its own beginning. If the mood turns back before that, the song carries on.
+func _music_frame(delta: float) -> void:
+	if players.is_empty():
+		return
+	if _music_task >= 0 and WorkerThreadPool.is_task_completed(_music_task):
+		WorkerThreadPool.wait_for_task_completion(_music_task)
+		_music_task = -1
+	_music_lock.lock()
+	for id in _built:
+		players[id].stream = _built[id]
+	_built.clear()
+	_music_lock.unlock()
+	var mood := music_mood()
+	if mood != _want:
+		_want = mood
+		_want_for = 0.0
+	else:
+		_want_for += delta
+	if song == "":
+		if players[mood].stream != null:
+			_start_song(mood)
+	elif _want != song:
+		if _switch_left < 0.0 and players[_want].stream != null and _want_for >= (MOOD_IN if _want == Music.ALARM_SONG else MOOD_OUT):
+			_switch_left = _to_phrase_end(song, 2 if _want == Music.ALARM_SONG else 4)
+	else:
+		_switch_left = -1.0
+	if _switch_left >= 0.0:
+		_switch_left -= delta
+		_gain[song] = clampf(_switch_left / Music.bar_secs(song), 0.0, 1.0)
+		if _switch_left <= 0.0:
+			_switch_left = -1.0
+			players[song].stop()
+			_start_song(_want)
+	elif song != "":
+		_gain[song] = move_toward(_gain[song], 1.0, delta)
+	_level_db = move_toward(_level_db, music_target_db(), MUSIC_FADE_DB * delta)
+	for id in players:
+		players[id].volume_db = _level_db + linear_to_db(maxf(0.0001, _gain[id]))
+
+
+func _start_song(id: String) -> void:
+	song = id
+	_gain[id] = 1.0
+	players[id].play(0.0)
 
 
 ## `far`: heard from much further off (the helicopter).
@@ -205,6 +336,7 @@ func _spray_loops(u: Node3D) -> void:
 func _process(_delta: float) -> void:
 	if not enabled or game == null:
 		return
+	_music_frame(_delta)
 	if game.camera and game.camera.is_inside_tree():
 		var h: float = 6.0 + game.camera.size * 0.5
 		listener.global_transform = Transform3D(game.camera.global_basis, game.cam_target + Vector3(0, h, 0))
@@ -230,11 +362,15 @@ func toggle_mute() -> void:
 	_apply_mute()
 
 
-## Silent behind the main menu (a menu tune comes later); else the player's mute.
+## Game sounds: silent behind the main menu (only the tune plays there), else the player's
+## mute. The tune follows the player's mute alone.
 func _apply_mute() -> void:
 	var i := AudioServer.get_bus_index(BUS)
 	if i >= 0:
 		AudioServer.set_bus_mute(i, muted or game.demo)
+	var m := AudioServer.get_bus_index(MUSIC_BUS)
+	if m >= 0:
+		AudioServer.set_bus_mute(m, muted)
 
 
 func refresh_mute() -> void:

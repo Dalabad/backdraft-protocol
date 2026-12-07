@@ -962,7 +962,7 @@ func _build_settings_panel() -> void:
 	var snd := _settings_column(cols, "sound", "Sound")
 	for row in [["vol_all", "Everything", "How loud the whole game is"],
 			["vol_fx", "Trucks and fire", "Sirens, engines, water, crackling"],
-			["vol_music", "Music", "The menu tune"]]:
+			["vol_music", "Music", "Soft in the menu, softer in a shift"]]:
 		_setting_text(snd, row[1], row[2])
 		_volume_slider(snd, "", row[0])
 	# Screen

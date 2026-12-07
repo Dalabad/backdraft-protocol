@@ -9,7 +9,7 @@ extends RefCounted
 ##   read_aloud                   radio messages spoken by the system voice
 ## apply() pushes them all to the engine; each setter saves and applies its own.
 
-const MUSIC_BUS := "Music"  # the menu tune comes later; its slider is already there
+const MUSIC_BUS := "Music"  # the tune (scripts/audio/music.gd), full in the menu, soft in shifts
 const QUALITY := [
 	{"name": "Low", "msaa": Viewport.MSAA_DISABLED, "scale": 0.75, "shadows": false, "glow": false, "atlas": 2048},
 	{"name": "Medium", "msaa": Viewport.MSAA_2X, "scale": 1.0, "shadows": true, "glow": true, "atlas": 4096},

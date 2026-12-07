@@ -954,7 +954,26 @@ func _mission_tests() -> void:
 	check("menu city: something is burning at least half the time", burn_secs > 0.5 * dt_run, "%.0f of %.0fs, %d lost" % [burn_secs, dt_run, game.buildings_lost])
 	check("menu city: alarms keep coming and it never ends", game.alarms_run >= 3 and game.is_playing(), "%d alarms" % game.alarms_run)
 	check("menu city: the station is left alone", game.bank == bank0 and game.station_vehicles == vehicles0)
+	# The tune: full behind the menu, soft under a shift; game sounds stay off in the menu.
+	var au = game.audio
+	var menu_db: float = au.music_target_db()
 	game.demo = false
+	var shift_db: float = au.music_target_db()
+	check("menu music: background in the menu, softer under a shift", menu_db < 0.0 and shift_db < menu_db - 6.0, "%.0f / %.0f dB" % [menu_db, shift_db])
+	var AudioS = load("res://scripts/audio/audio.gd")
+	check("music: calm song in the menu and a quiet city, alarm song during an incident",
+		AudioS.mood_for(true, true, 3) == "anthem" and AudioS.mood_for(false, true, 0) == "anthem"
+		and AudioS.mood_for(false, true, 1) == "drive" and AudioS.mood_for(false, false, 2) == "anthem")
+	var Music = load("res://scripts/audio/music.gd")
+	for id in [Music.CALM_SONG, Music.ALARM_SONG]:
+		var tune: AudioStreamWAV = Music.render(id)
+		var loud := 0
+		for i in range(0, tune.data.size(), 2000):
+			loud += 1 if absi(tune.data.decode_s16(i)) > 1500 else 0
+		var seam := absi(tune.data.decode_s16(tune.data.size() - 2) - tune.data.decode_s16(0))
+		check("music %s: a 16-bar loop, not silent, no click where it starts over" % id,
+			tune.loop_mode == AudioStreamWAV.LOOP_FORWARD and loud > 100 and seam < 2500
+			and absf(tune.data.size() / 2.0 / Music.RATE - Music.length(id)) < 0.01, "%d loud, seam %d" % [loud, seam])
 
 
 ## Water supply, hose crews, engines and transports: one self-contained scenario each,
