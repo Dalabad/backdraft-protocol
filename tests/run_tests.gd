@@ -3106,6 +3106,23 @@ func _test_one_way_city(g, tl) -> void:
 			for a in j.minor:
 				minor_ok = minor_ok and g.one_way.has(a)
 	check("give way at a one-way street's end is for traffic coming out of it", minor_ok)
+	# Signs at the same spot share one pole (the second hangs lower on it).
+	var poles: Array[Vector3] = []
+	var shared := 0
+	for n in tl.get_children():
+		if not n.has_meta("sign"):
+			continue
+		if n.has_meta("shares_pole"):
+			shared += 1
+		for c in n.get_children():
+			if c.has_meta("pole") and c.visible:
+				poles.append(n.global_position)
+	var close := 0
+	for a in poles.size():
+		for b in range(a + 1, poles.size()):
+			if Vector2(poles[a].x - poles[b].x, poles[a].z - poles[b].z).length() <= tl.SIGN_SHARE_DIST:
+				close += 1
+	check("no two sign poles side by side: they share one", close == 0 and shared > 0, "%d close, %d shared" % [close, shared])
 	check("the one-way streets are in the old town", game.road_style.style[g.idx(Vector2i(40, 4))] == 2)  # RoadStyle.Style.OLD
 	var arrows := 0
 	for t in g.one_way:

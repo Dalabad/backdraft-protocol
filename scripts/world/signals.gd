@@ -25,6 +25,9 @@ enum Kind { LIGHTS, GIVE_WAY, STOP, QUIET }
 const SIGN_PLATE := 0.03
 const SIGN_DECAL := 0.004
 const SIGN_DECAL_GAP := 0.008
+## Two signs closer than this (m) go on one pole, the second this much lower.
+const SIGN_SHARE_DIST := 0.8
+const SIGN_STACK := 0.5
 
 var game: Node
 var grid
@@ -167,6 +170,7 @@ func setup(g: Node) -> void:
 		else:
 			_build_signs(j)
 	_build_one_way_signs()
+	_share_poles()
 
 
 ## At give-way junction j, traffic driving in from lane tile a along d gives way: the
@@ -429,7 +433,7 @@ func _build_signs(j: Dictionary) -> void:
 		post.set_meta("sign", j.kind)
 		add_child(post)
 		post.transform = Transform3D(Basis.looking_at(fwd, Vector3.UP), base)  # +Z faces the driver
-		_box(Vector3(0.06, 1.5, 0.06), Vector3(0, 0.75, -0.03), pole_mat, post)
+		_pole(post, pole_mat)
 		if j.kind == Kind.STOP:
 			# Like the real thing, so nobody takes it for no entry (a round disc with a
 			# bar): grey back plate, white rim, red octagon, STOP in white letters.
@@ -489,7 +493,7 @@ func _build_one_way_signs() -> void:
 		add_child(post)
 		var base: Vector3 = game.cell_to_world(a) + right * (half + 0.45) - fwd * (half - 0.35)
 		post.transform = Transform3D(Basis.looking_at(right, Vector3.UP), base)  # +Z faces the road
-		_box(Vector3(0.06, 1.5, 0.06), Vector3(0, 0.75, -0.03), pole_mat, post)
+		_pole(post, pole_mat)
 		_box(Vector3(0.56, 0.22, SIGN_PLATE), Vector3(0, 1.6, 0), blue, post)
 		var s := signf(post.transform.basis.x.dot(fwd))  # local +X along the street, or back
 		for face in [1.0, -1.0]:  # seen from both sides of the street: an arrow on each face
@@ -512,7 +516,7 @@ func _build_one_way_signs() -> void:
 		no.set_meta("dir", back)
 		add_child(no)
 		no.transform = Transform3D(Basis.looking_at(bf, Vector3.UP), game.cell_to_world(b) + br * (half + 0.45) - bf * (half - 0.35))
-		_box(Vector3(0.06, 1.5, 0.06), Vector3(0, 0.75, -0.03), pole_mat, no)
+		_pole(no, pole_mat)
 		var disc := MeshInstance3D.new()
 		var cm := CylinderMesh.new()
 		cm.top_radius = 0.24
@@ -549,6 +553,43 @@ func _kerb_tile(ends: Array[Vector2i], d: Vector2i) -> Vector2i:
 		if _at_kerb(t, d):
 			return t
 	return ends[0]
+
+
+## A sign's pole on `post` (tagged, so a shared pole can drop it).
+func _pole(post: Node3D, mat: Material) -> void:
+	_box(Vector3(0.06, 1.5, 0.06), Vector3(0, 0.75, -0.03), mat, post).set_meta("pole", true)
+
+
+## Signs standing at (nearly) the same spot share one pole: the first keeps its pole and
+## height, each next one moves onto it, drops its own pole and hangs SIGN_STACK lower
+## (still facing its own drivers).
+func _share_poles() -> void:
+	var posts: Array[Node3D] = []
+	for n in get_children():
+		if n.has_meta("sign"):
+			posts.append(n)
+	var taken := {}
+	for i in posts.size():
+		if taken.has(i):
+			continue
+		var keep: Node3D = posts[i]
+		var below := 0
+		for k in range(i + 1, posts.size()):
+			if taken.has(k):
+				continue
+			var o: Node3D = posts[k]
+			var gap := Vector2(o.position.x - keep.position.x, o.position.z - keep.position.z).length()
+			if gap > SIGN_SHARE_DIST:
+				continue
+			taken[k] = true
+			below += 1
+			o.position = keep.position
+			o.set_meta("shares_pole", true)
+			for c in o.get_children():
+				if c.has_meta("pole"):
+					c.visible = false
+				else:
+					(c as Node3D).position.y -= SIGN_STACK * below
 
 
 ## A flat octagon (flat top and bottom) facing the post's +Z, `depth` thick, at `z`.
