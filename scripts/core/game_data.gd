@@ -48,6 +48,9 @@ const CREW_DEATH_HEAT := 0.85
 const YARD_DRIVE_COST := 8
 ## Extra cost per tile driven against the lane (keep right; oncoming lane only to get round).
 const WRONG_LANE_COST := 4
+## Extra cost per tile driven the wrong way down a one-way street (beacons on only; the
+## whole street is clear of oncoming traffic, so it is the way in when it saves a detour).
+const ONE_WAY_RUSH_COST := 1
 ## Hitboxes: a unit waiting on another unit in its way re-routes around it after
 ## BLOCK_REPLAN_TIME seconds; after BLOCK_SQUEEZE_TIME it squeezes past (no gridlock).
 const BLOCK_REPLAN_TIME := 0.5

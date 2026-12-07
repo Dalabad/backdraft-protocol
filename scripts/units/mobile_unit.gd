@@ -346,7 +346,7 @@ func _face(p: Vector3) -> void:
 ## past them when boxed in.
 func _route(goals: Dictionary) -> Array[Vector2i]:
 	if drives():
-		return game.grid.road_path(cell, goals, passable)
+		return game.grid.road_path(cell, goals, passable, not may_go_wrong_way())
 	var p: Array[Vector2i] = game.grid.bfs_path(cell, goals, passable)
 	if p.is_empty():
 		_walk_round = false
@@ -489,8 +489,25 @@ func _move_along(delta: float) -> bool:
 		cell = next
 		path.remove_at(0)
 		_entered_cell()
+		if drives() and not path.is_empty() and not may_go_wrong_way() \
+				and game.grid.against_one_way(cell, path[0]):
+			_reroute_one_way()  # beacons went off on the way: round the block instead
 		return path.is_empty()
 	return false
+
+
+func _reroute_one_way() -> void:
+	var p := _route({path[path.size() - 1]: true})
+	if p.size() > 1:
+		p.remove_at(0)
+		path = p
+
+
+## May drive the wrong way down a one-way street: a fire service vehicle with its
+## beacons on.
+func may_go_wrong_way() -> bool:
+	var lb = get("light_bar")
+	return lb != null and lb.active
 
 
 ## A vehicle about to drive into a junction waits at a red light, a stop line or a

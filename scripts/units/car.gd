@@ -65,6 +65,11 @@ func can_squeeze() -> bool:
 	return false
 
 
+## Cars (tow trucks too) never drive the wrong way down a one-way street.
+func may_go_wrong_way() -> bool:
+	return false
+
+
 ## Holds its road tile while driving, and while gliding out onto it (cell = that tile).
 func in_traffic() -> bool:
 	return st == St.DRIVING or st == St.WORKING or (st == St.GLIDE and glide_then == "drive")

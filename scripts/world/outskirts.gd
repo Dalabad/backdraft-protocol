@@ -44,19 +44,31 @@ func _roads_out(size: Vector2, tile: float) -> Array[Rect2]:
 	var out: Array[Rect2] = []
 	var k := 0
 	for x in grid.w - 1:
-		if grid.lane_y[x] == 1 and grid.lane_y[x + 1] == -1:
+		if _lane_pair(grid, Vector2i(x, 0), Vector2i(1, 0)) or _lane_pair(grid, Vector2i(x, grid.h - 1), Vector2i(1, 0)):
 			k += 1
 			if k % ROAD_EVERY == 2:
-				out.append(Rect2(x * tile, -MARGIN, ROAD_WIDTH, MARGIN))          # north
-				out.append(Rect2(x * tile, size.y, ROAD_WIDTH, MARGIN))           # south
+				if _lane_pair(grid, Vector2i(x, 0), Vector2i(1, 0)):
+					out.append(Rect2(x * tile, -MARGIN, ROAD_WIDTH, MARGIN))      # north
+				if _lane_pair(grid, Vector2i(x, grid.h - 1), Vector2i(1, 0)):
+					out.append(Rect2(x * tile, size.y, ROAD_WIDTH, MARGIN))       # south
 	k = 0
 	for y in grid.h - 1:
-		if grid.lane_x[y] == -1 and grid.lane_x[y + 1] == 1:
+		if _lane_pair(grid, Vector2i(0, y), Vector2i(0, 1)) or _lane_pair(grid, Vector2i(grid.w - 1, y), Vector2i(0, 1)):
 			k += 1
 			if k % ROAD_EVERY == 2:
-				out.append(Rect2(-MARGIN, y * tile, MARGIN, ROAD_WIDTH))          # west
-				out.append(Rect2(size.x, y * tile, MARGIN, ROAD_WIDTH))           # east
+				if _lane_pair(grid, Vector2i(0, y), Vector2i(0, 1)):
+					out.append(Rect2(-MARGIN, y * tile, MARGIN, ROAD_WIDTH))      # west
+				if _lane_pair(grid, Vector2i(grid.w - 1, y), Vector2i(0, 1)):
+					out.append(Rect2(size.x, y * tile, MARGIN, ROAD_WIDTH))       # east
 	return out
+
+
+## Edge tile c and the one `step` further start a two-lane road leaving the map there
+## (a road across the edge, its first lane at c).
+static func _lane_pair(grid, c: Vector2i, step: Vector2i) -> bool:
+	if step.x != 0:  # a column road crossing the north / south edge
+		return grid.lane_v(c) != 0 and grid.lane_v(c + step) != 0 and grid.lane_v(c - step) == 0 and not grid.is_junction(c + Vector2i(0, 1 if c.y == 0 else -1) * 2)
+	return grid.lane_h(c) != 0 and grid.lane_h(c + step) != 0 and grid.lane_h(c - step) == 0 and not grid.is_junction(c + Vector2i(1 if c.x == 0 else -1, 0) * 2)
 
 
 ## Farm fields: rectangles of crops or ploughed earth with furrows, off the roads.

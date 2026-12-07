@@ -18,6 +18,8 @@ const BLOCK_X := [2, 10, 18, 26, 34, 42]
 const BLOCK_Y := [2, 9, 16, 23, 30, 37, 44]
 const BLOCK_W := 6
 const HYDRANT_CHANCE := 0.75
+## A one-way mark this close (tiles) to the station or hospital is dropped.
+const ONE_WAY_LOT_GAP := 8
 
 
 static func info(id: String) -> Dictionary:
@@ -110,10 +112,29 @@ static func generate(seed_value: int) -> Array:
 					grid[BLOCK_Y[by] + y][BLOCK_X[bx] + x] = b[y][x]
 			if rng.randf() < HYDRANT_CHANCE:
 				_hydrant(grid, bx, by, rng)
+	_drop_one_ways_near_lots(grid)
 	var out: Array = []
 	for r: PackedStringArray in grid:
 		out.append("".join(r))
 	return out
+
+
+## One-way streets come with Elm Park's street grid. None beside the fire station or the
+## hospital: their bays need the road both ways.
+static func _drop_one_ways_near_lots(grid: Array) -> void:
+	var lots: Array[Vector2i] = []
+	for y in grid.size():
+		for x in (grid[y] as PackedStringArray).size():
+			if grid[y][x] in ["S", "+", "#"]:
+				lots.append(Vector2i(x, y))
+	for y in grid.size():
+		for x in (grid[y] as PackedStringArray).size():
+			if not FireGrid.ONE_WAY_MARKS.has(grid[y][x]):
+				continue
+			for t in lots:
+				if maxi(absi(t.x - x), absi(t.y - y)) <= ONE_WAY_LOT_GAP:
+					grid[y][x] = "."
+					break
 
 
 static func _shuffle(a: Array, rng: RandomNumberGenerator) -> void:
@@ -176,7 +197,7 @@ static func preview(rows: Array, scale := 3) -> ImageTexture:
 		for x in w:
 			var ch := row[x]
 			var c := Color(0.55, 0.78, 0.4)  # yard / houses' lots
-			if ch == "." :
+			if ch == "." or FireGrid.ONE_WAY_MARKS.has(ch):
 				c = Color(0.36, 0.36, 0.4)
 			elif ch == "H":
 				c = Color(0.9, 0.15, 0.1)

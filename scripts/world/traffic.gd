@@ -51,7 +51,7 @@ func setup(g: Node) -> void:
 		var d: Vector2i = grid.DIRS[ped.node_side[nid]]
 		var r: Vector2i = t + d
 		if grid.is_street(r) and grid.crossing(r) == 0 and not grid.water_at.has(r) \
-				and grid.lane_x[r.y] * grid.lane_y[r.x] == 0 and not kerb_at.has(r) \
+				and not grid.is_junction(r) and not kerb_at.has(r) and _kerb_on_right(r, -d) \
 				and not g.lamp_roads.has(r) and not hydrants.has(t) and not no_stop.has(r):  # no parking at a lamp or hydrant
 			var k := {"road": r, "side": -d, "point": nid}
 			kerbs.append(k)
@@ -86,8 +86,8 @@ func setup(g: Node) -> void:
 			var c := Vector2i(x, y)
 			if not grid.is_street(c):
 				continue
-			var lx: int = grid.lane_x[y]
-			var ly: int = grid.lane_y[x]
+			var lx: int = grid.lane_h(c)
+			var ly: int = grid.lane_v(c)
 			if (x == 0 and lx > 0) or (x == grid.w - 1 and lx < 0) or (y == 0 and ly > 0) or (y == grid.h - 1 and ly < 0):
 				entries.append(c)
 			if (x == 0 and lx < 0) or (x == grid.w - 1 and lx > 0) or (y == 0 and ly < 0) or (y == grid.h - 1 and ly > 0):
@@ -270,9 +270,15 @@ func driver_gets_out(car: Node3D) -> void:
 
 ## The way the lane on road tile c runs.
 func lane_dir(c: Vector2i) -> Vector2i:
-	if grid.lane_x[c.y] != 0:
-		return Vector2i(grid.lane_x[c.y], 0)
-	return Vector2i(0, grid.lane_y[c.x])
+	return grid.lane_dir(c)
+
+
+## Cars park on the right of their lane (keep right): the sidewalk on road tile c's
+## side `side` is on a driver's right there. Always so on a two-way road; on a one-way
+## street only along one kerb.
+func _kerb_on_right(c: Vector2i, side: Vector2i) -> bool:
+	var d: Vector2i = grid.lane_dir(c)
+	return d == Vector2i.ZERO or Vector2i(-d.y, d.x) == side
 
 
 ## Outward direction at map edge tile c.
@@ -327,12 +333,12 @@ func plan_trip(car: Node3D, allow_kerb := true) -> bool:
 		goals = exits.duplicate()
 		goals.erase(start)
 	var ok := func(c: Vector2i) -> bool: return grid.is_street(c) and not fire_near(c)
-	var p: Array[Vector2i] = grid.road_path(start, goals, ok)
+	var p: Array[Vector2i] = grid.road_path(start, goals, ok, true)
 	if p.size() < 4 and how != "exit":
 		how = "exit"
 		goals = exits.duplicate()
 		goals.erase(start)
-		p = grid.road_path(start, goals, ok)
+		p = grid.road_path(start, goals, ok, true)
 	if p.size() < 2:
 		return false
 	p.remove_at(0)
@@ -374,7 +380,7 @@ func plan_exit(car: Node3D) -> void:
 
 func _route_service(car: Node3D, goals: Dictionary, how: String) -> bool:
 	var ok := func(c: Vector2i) -> bool: return grid.is_street(c) and not fire_near(c) and not grid.blocked_set.has(c)
-	var p: Array[Vector2i] = grid.road_path(car.cell, goals, ok)
+	var p: Array[Vector2i] = grid.road_path(car.cell, goals, ok, true)
 	if p.is_empty():
 		return false
 	p.remove_at(0)

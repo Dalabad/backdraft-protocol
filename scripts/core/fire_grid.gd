@@ -16,21 +16,22 @@ const D = preload("res://scripts/core/game_data.gd")
 ## Buildings: an uppercase letter (not G/H/S/W) is an apartment block; a lowercase
 ## letter or a digit is a single house. 'G' is a garage: one storey, part of the
 ## house it touches (burns and collapses with it).
-## Every road is two lanes wide; traffic keeps right (see lane_x / lane_y). Road rows
-## and columns run the full width / height of the map (lanes need that).
+## '>' '<' '^' '_': road marked one-way east / west / north / south: the whole stretch
+## between two junctions it sits on runs that way (both lanes).
+## Every road is two lanes wide; traffic keeps right (see _setup_lanes).
 const MAP := [
 	"..................................................",
 	"....................H................H............",
 	"..,,,,,,..,,,,,,..,,,,,,..ggG,ii..,LLLL,..,mm,;;..",
 	"..,AAA,,H.,BBBB,..,CCC,,..gg,;ii..,LLLL,.H,mm,;;..",
-	"..,AAA,,..,BBBB,..,CCC,,..;;,;;;..,LLLL,..,,,,,,..",
+	"..,AAA,,..,BBBB,..,CCC,,..;;,;;;..,LLLL,_.,,,,,,..",
 	"..,AAA,,..,,,W,,..,CCC,,..jj,;kk..,;;;;,..;;,nn,..",
 	"..,,,,,,..,,,,,,..,,,,,,..jjG,kk..,,,,,,..;;Gnn,H.",
-	"..................................................",
+	".............................................>....",
 	"..............................H...................",
 	"..,,,,,,..,,,,,,..,,,,,,..o,p,q,..,,,,,,..ttG,uu..",
 	"..,DDDD,..,EEE,,..,FFF,,..o,p,q,..,,~~;,..tt,,uu..",
-	"..,DDDD,..,EEE,,H.,FFF,,..;;;;;;..,~~~~,..,,,,,,H.",
+	"..,DDDD,..,EEE,,H.,FFF,,..;;;;;;..,~~~~,.^,,,,,,H.",
 	"..,,,,,,..,EEE,,..,FFF,,..,RRR,,..,;~~,,..vv,;xx..",
 	"..,,,,,,..,,,,,,..,,,,,,..,RRR,,..,,,,,,.Hvv,;xx..",
 	"....H.............................................",
@@ -71,6 +72,10 @@ const MAP := [
 	"..................................................",
 ]
 const DIRS := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
+## One-way marks in the map (road tiles): the stretch of road they sit on runs this way.
+const ONE_WAY_MARKS := {">": Vector2i(1, 0), "<": Vector2i(-1, 0), "^": Vector2i(0, -1), "_": Vector2i(0, 1)}
+## Road rows (columns) side by side for at least this many tiles make a road.
+const MIN_LANE_RUN := 3
 ## The station's (and hospital's) garage doors face this way; walls on every other side.
 const STATION_DOOR := Vector2i(1, 0)
 
@@ -116,10 +121,15 @@ var lot_set := {}  # station + hospital tiles: never burn, entered only through 
 var blocked_set := {}
 var spill_set := {}
 
-## Lanes: two-lane roads, keep right. lane_x[y]: travel direction along row y
-## (+1 east, -1 west, 0 not a lane row); lane_y[x]: along column x (+1 south, -1 north).
+## Lanes per tile (see _setup_lanes): lane_x[i] the travel direction along X on tile i
+## (+1 east, -1 west, 0 none), lane_y[i] along Z (+1 south, -1 north). Read them with
+## lane_h(c) / lane_v(c).
 var lane_x := PackedInt32Array()
 var lane_y := PackedInt32Array()
+## One-way streets: road tile -> the one direction both its lanes run; and each stretch
+## between junctions as {tiles: Array[Vector2i], dir: Vector2i}.
+var one_way := {}
+var one_ways: Array = []
 
 var exits: Array[Vector2i] = []
 var exit_set := {}
@@ -150,7 +160,7 @@ func setup(seed_value: int, spread_multiplier: float) -> void:
 	for y0 in h:
 		for x0 in w:
 			var ch0: String = (map[y0] as String)[x0]
-			if ch0 in ".,;HWS#G~+" or comp_of.has(Vector2i(x0, y0)):
+			if ch0 in ".,;HWS#G~+<>^_" or comp_of.has(Vector2i(x0, y0)):
 				continue
 			var k0 := comps.size()
 			comps.append({"ch": ch0, "house": ch0 != ch0.to_upper() or ch0.is_valid_int(), "order": k0})
@@ -207,7 +217,7 @@ func setup(seed_value: int, spread_multiplier: float) -> void:
 				hospital_tiles.append(Vector2i(x, y))
 				hospital_set[Vector2i(x, y)] = true
 				lot_set[Vector2i(x, y)] = true
-			elif ch == "." or ch == "H":
+			elif ch == "." or ch == "H" or ONE_WAY_MARKS.has(ch):
 				mat[i] = D.Mat.ROAD
 			elif ch == "," or ch == "W" or ch == ";" or ch == "~":
 				mat[i] = D.Mat.YARD
@@ -282,59 +292,121 @@ func setup(seed_value: int, spread_multiplier: float) -> void:
 		building_destroyed.append(false)
 
 
-## A row (column) made entirely of road is a lane; two side by side are one road.
-## Keep right: eastbound on the lower row, westbound on the upper; southbound on
-## the left column, northbound on the right.
+## Lanes per tile. A road is two tiles wide: two road rows (columns) side by side for at
+## least MIN_LANE_RUN tiles make a stretch of road along X (Z); a tile on both is a
+## junction. Keep right: westbound on the upper row, eastbound on the lower; southbound
+## on the left column, northbound on the right. A stretch between two junctions with a
+## one-way mark in the map (> < ^ _) carries both lanes the one way.
 func _setup_lanes() -> void:
-	lane_x.resize(h)
-	lane_y.resize(w)
+	lane_x.resize(w * h)
+	lane_y.resize(w * h)
 	lane_x.fill(0)
 	lane_y.fill(0)
-	var full_row := func(y: int) -> bool:
-		for x in w:
-			if mat[y * w + x] != D.Mat.ROAD:
-				return false
-		return true
-	var full_col := func(x: int) -> bool:
-		for y in h:
-			if mat[y * w + x] != D.Mat.ROAD:
-				return false
-		return true
-	var y := 0
-	while y < h - 1:
-		if full_row.call(y) and full_row.call(y + 1):
-			lane_x[y] = -1
-			lane_x[y + 1] = 1
-			y += 2
-		else:
-			y += 1
-	var x := 0
-	while x < w - 1:
-		if full_col.call(x) and full_col.call(x + 1):
-			lane_y[x] = 1
-			lane_y[x + 1] = -1
-			x += 2
-		else:
-			x += 1
+	var claimed := PackedByteArray()
+	claimed.resize(w * h)
+	for y in h - 1:
+		var x := 0
+		while x < w:
+			var x1 := x
+			while x1 < w and claimed[y * w + x1] == 0 and is_street(Vector2i(x1, y)) and is_street(Vector2i(x1, y + 1)):
+				x1 += 1
+			if x1 - x >= MIN_LANE_RUN:
+				for k in range(x, x1):
+					lane_x[y * w + k] = -1
+					lane_x[(y + 1) * w + k] = 1
+					claimed[y * w + k] = 1
+					claimed[(y + 1) * w + k] = 1
+			x = maxi(x1, x + 1)
+	claimed.fill(0)
+	for x in w - 1:
+		var y := 0
+		while y < h:
+			var y1 := y
+			while y1 < h and claimed[y1 * w + x] == 0 and is_street(Vector2i(x, y1)) and is_street(Vector2i(x + 1, y1)):
+				y1 += 1
+			if y1 - y >= MIN_LANE_RUN:
+				for k in range(y, y1):
+					lane_y[k * w + x] = 1
+					lane_y[k * w + x + 1] = -1
+					claimed[k * w + x] = 1
+					claimed[k * w + x + 1] = 1
+			y = maxi(y1, y + 1)
+	_setup_one_ways()
+
+
+## Stretches of road between junctions that carry a one-way mark: both lanes go its way.
+func _setup_one_ways() -> void:
+	one_way.clear()
+	one_ways.clear()
+	var seen := {}
+	for i in w * h:
+		var c := cell_of(i)
+		if seen.has(c) or not ONE_WAY_MARKS.has((map[c.y] as String)[c.x]):
+			continue
+		var d: Vector2i = ONE_WAY_MARKS[(map[c.y] as String)[c.x]]
+		var tiles: Array[Vector2i] = []
+		var q: Array[Vector2i] = [c]
+		seen[c] = true
+		while not q.is_empty():
+			var t: Vector2i = q.pop_back()
+			tiles.append(t)
+			for dd in DIRS:
+				var n: Vector2i = t + dd
+				if in_bounds(n) and not seen.has(n) and is_street(n) and not is_junction(n) \
+						and (lane_x[idx(n)] != 0) == (d.x != 0) and (lane_y[idx(n)] != 0) == (d.y != 0):
+					seen[n] = true
+					q.append(n)
+		for t in tiles:
+			one_way[t] = d
+			if d.x != 0:
+				lane_x[idx(t)] = d.x
+			else:
+				lane_y[idx(t)] = d.y
+		one_ways.append({"tiles": tiles, "dir": d})
+
+
+## Lane directions on tile c: along X (+1 east, -1 west, 0 none) and along Z.
+func lane_h(c: Vector2i) -> int:
+	return lane_x[idx(c)] if in_bounds(c) else 0
+
+
+func lane_v(c: Vector2i) -> int:
+	return lane_y[idx(c)] if in_bounds(c) else 0
+
+
+## Where two roads cross (a lane both ways).
+func is_junction(c: Vector2i) -> bool:
+	return in_bounds(c) and lane_x[idx(c)] != 0 and lane_y[idx(c)] != 0
+
+
+## The way the lane on road tile c runs (a junction: along X).
+func lane_dir(c: Vector2i) -> Vector2i:
+	if lane_h(c) != 0:
+		return Vector2i(lane_h(c), 0)
+	return Vector2i(0, lane_v(c))
 
 
 ## Stepping into road tile n in direction `dir` goes against its lane.
 func wrong_lane(n: Vector2i, dir: Vector2i) -> bool:
 	if dir.x != 0:
-		return lane_x[n.y] != 0 and lane_x[n.y] != dir.x
-	return lane_y[n.x] != 0 and lane_y[n.x] != dir.y
+		return lane_h(n) != 0 and lane_h(n) != dir.x
+	return lane_v(n) != 0 and lane_v(n) != dir.y
+
+
+## Driving from c to n goes the wrong way down a one-way street (or out of its wrong end).
+func against_one_way(c: Vector2i, n: Vector2i) -> bool:
+	var d := n - c
+	return (one_way.has(n) and d == -(one_way[n] as Vector2i)) or (one_way.has(c) and d == -(one_way[c] as Vector2i))
 
 
 ## Stepping sideways from lane tile c into the other lane of the same road, between
 ## junctions (a U-turn across the centre line).
 func crosses_centre(c: Vector2i, n: Vector2i) -> bool:
-	if not is_street(c) or not is_street(n):
-		return false
-	if (lane_x[c.y] != 0 and lane_y[c.x] != 0) or (lane_x[n.y] != 0 and lane_y[n.x] != 0):
+	if not is_street(c) or not is_street(n) or is_junction(c) or is_junction(n):
 		return false
 	if n.x != c.x:
-		return lane_y[c.x] != 0 and lane_y[n.x] != 0 and lane_y[c.x] != lane_y[n.x]
-	return lane_x[c.y] != 0 and lane_x[n.y] != 0 and lane_x[c.y] != lane_x[n.y]
+		return lane_v(c) != 0 and lane_v(n) != 0 and lane_v(c) != lane_v(n)
+	return lane_h(c) != 0 and lane_h(n) != 0 and lane_h(c) != lane_h(n)
 
 
 ## May a unit move straight from tile c to neighbouring tile n? Into and out of the
@@ -404,21 +476,15 @@ func walk_sides(c: Vector2i) -> Array[int]:
 ## Zebra crossing on road tile c: 1 on a road running along X, 2 along Z, 0 none.
 ## Crossings sit on the road tiles that lead into a junction.
 func crossing(c: Vector2i) -> int:
-	if not is_street(c):
+	if not is_street(c) or is_junction(c):
 		return 0
-	var lx: int = lane_x[c.y]
-	var ly: int = lane_y[c.x]
-	if lx != 0 and ly != 0:
-		return 0  # the junction itself
-	if lx != 0:
+	if lane_h(c) != 0:
 		for d in [Vector2i(1, 0), Vector2i(-1, 0)]:
-			var n: Vector2i = c + d
-			if in_bounds(n) and lane_y[n.x] != 0:
+			if is_junction(c + d):
 				return 1
-	elif ly != 0:
+	elif lane_v(c) != 0:
 		for d in [Vector2i(0, 1), Vector2i(0, -1)]:
-			var n: Vector2i = c + d
-			if in_bounds(n) and lane_x[n.y] != 0:
+			if is_junction(c + d):
 				return 2
 	return 0
 
@@ -725,7 +791,9 @@ func bfs_path(from: Vector2i, goals: Dictionary, passable: Callable) -> Array[Ve
 ## but a yard tile costs D.YARD_DRIVE_COST and a road tile 1, so vehicles keep
 ## to the roads and only cross grass when there is no reasonable road route.
 ## On the road they keep right: a step against the lane costs D.WRONG_LANE_COST more.
-func road_path(from: Vector2i, goals: Dictionary, passable: Callable) -> Array[Vector2i]:
+## With obey_one_way (ambient cars, fire service vehicles without beacons) a one-way
+## street is never driven the wrong way.
+func road_path(from: Vector2i, goals: Dictionary, passable: Callable, obey_one_way := false) -> Array[Vector2i]:
 	var path: Array[Vector2i] = []
 	if goals.has(from):
 		path.append(from)
@@ -753,10 +821,14 @@ func road_path(from: Vector2i, goals: Dictionary, passable: Callable) -> Array[V
 				var n: Vector2i = c + dir
 				if not in_bounds(n) or not step_ok(c, n):
 					continue
+				if obey_one_way and against_one_way(c, n):
+					continue
 				if not goals.has(n) and (lake_set.has(n) or blocked_set.has(n) or not passable.call(n)):
 					continue
 				var nd := d + (1 if mat[idx(n)] == D.Mat.ROAD else D.YARD_DRIVE_COST)
-				if mat[idx(n)] == D.Mat.ROAD and (wrong_lane(n, dir) or crosses_centre(c, n)):
+				if mat[idx(n)] == D.Mat.ROAD and against_one_way(c, n):
+					nd += D.ONE_WAY_RUSH_COST  # beacons on: the short way, against the arrows
+				elif mat[idx(n)] == D.Mat.ROAD and (wrong_lane(n, dir) or crosses_centre(c, n)):
 					nd += D.WRONG_LANE_COST
 				if dist.has(n) and dist[n] <= nd:
 					continue

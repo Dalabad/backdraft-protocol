@@ -808,7 +808,7 @@ func _accident_tiles() -> Array[Vector2i]:
 func _crash_ok(c: Vector2i) -> bool:
 	if not grid.is_street(c) or grid.crossing(c) != 0 or grid.blocked_set.has(c) or grid.water_at.has(c):
 		return false
-	if grid.lane_x[c.y] * grid.lane_y[c.x] != 0 or (grid.lane_x[c.y] == 0 and grid.lane_y[c.x] == 0):
+	if grid.is_junction(c) or grid.lane_dir(c) == Vector2i.ZERO:
 		return false  # on a junction, or not a lane
 	if vehicle_on(c) or (traffic and traffic.no_stop.has(c)):
 		return false
@@ -820,8 +820,7 @@ func _crash_ok(c: Vector2i) -> bool:
 				continue
 			if grid.lot_set.has(n) or grid.is_burning(n) or grid.blocked_set.has(n):
 				return false
-			if absi(n.x - c.x) + absi(n.y - c.y) <= 2 and grid.is_street(n) \
-					and grid.lane_x[n.y] != 0 and grid.lane_y[n.x] != 0:
+			if absi(n.x - c.x) + absi(n.y - c.y) <= 2 and grid.is_street(n) and grid.is_junction(n):
 				near_junction = true
 	return near_junction
 
@@ -961,7 +960,7 @@ func _route_around(who: Node) -> void:
 	var ok := func(c: Vector2i) -> bool: return who.passable(c) and not tile_taken(c, who)
 	var p: Array[Vector2i]
 	if who.drives():
-		p = grid.road_path(who.cell, {dest: true}, ok)
+		p = grid.road_path(who.cell, {dest: true}, ok, not who.may_go_wrong_way())
 		var lb = who.get("light_bar")
 		if lb == null or not lb.active:
 			for i in range(1, p.size()):
@@ -3332,16 +3331,18 @@ func _paint_road(g: MeshInstance3D, c: Vector2i) -> void:
 		return
 	var dirs := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
 	var edges := [0.0, 0.0, 0.0, 0.0]
-	var lx: int = grid.lane_x[c.y]
-	var ly: int = grid.lane_y[c.x]
+	var lx: int = grid.lane_h(c)
+	var ly: int = grid.lane_v(c)
 	var junction := lx != 0 and ly != 0
 	var zebra := float(grid.crossing(c)) if traffic_lights.zebra_at.has(c) else 0.0
 	if zebra == 0.0 and not junction:
 		if lx != 0:
-			edges[2 if lx < 0 else 3] = 1.0  # westbound (upper) row: centre line on its south edge
+			edges[2 if grid.lane_h(c + Vector2i(0, 1)) != 0 else 3] = 1.0
 		elif ly != 0:
-			edges[0 if ly > 0 else 1] = 1.0  # southbound (left) column: centre line on its east edge
+			edges[0 if grid.lane_v(c + Vector2i(1, 0)) != 0 else 1] = 1.0
 	for k in 4:
+		# The line between the two lanes (on a one-way street it parts two lanes going
+		# the same way): on the edge toward the other lane of the road.
 		var n: Vector2i = c + dirs[k]
 		if grid.in_bounds(n) and grid.mat[grid.idx(n)] != D.Mat.ROAD:
 			edges[k] = 2.0

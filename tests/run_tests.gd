@@ -326,8 +326,11 @@ func _grid_tests() -> void:
 		if t.y == 7:
 			upper += 1
 	check("vehicles keep to the right-hand lane", east.size() > 1 and upper == 2, "%d tiles in the westbound lane: %s" % [upper, east])
-	check("every road is two lanes wide", g.lane_x[0] == -1 and g.lane_x[1] == 1 and g.lane_x[7] == -1 and g.lane_x[8] == 1
-		and g.lane_y[8] == 1 and g.lane_y[9] == -1)
+	check("every road is two lanes wide", g.lane_h(Vector2i(5, 0)) == -1 and g.lane_h(Vector2i(5, 1)) == 1
+		and g.lane_h(Vector2i(5, 7)) == -1 and g.lane_h(Vector2i(5, 8)) == 1
+		and g.lane_v(Vector2i(8, 4)) == 1 and g.lane_v(Vector2i(9, 4)) == -1 and g.is_junction(Vector2i(8, 7))
+		and g.lane_h(Vector2i(8, 4)) == 0 and g.lane_v(Vector2i(5, 7)) == 0)
+	_test_one_way(g, open_tile)
 	var walk := g.bfs_path(Vector2i(2, 7), {Vector2i(20, 0): true}, open_tile)
 	check("road_path reaches goal", drive.size() > 1 and drive[drive.size() - 1] == Vector2i(20, 0) and drive.size() >= walk.size())
 
@@ -1502,7 +1505,7 @@ func _atmosphere_tests() -> void:
 	var into := Vector2i(-1, -1)
 	var from := Vector2i(-1, -1)
 	for t in j.tiles:
-		var lx: int = g.lane_x[t.y]
+		var lx: int = g.lane_h(t)
 		var a: Vector2i = t - Vector2i(lx, 0)
 		if not tl.at.has(a) and g.is_street(a):
 			into = t
@@ -1556,6 +1559,7 @@ func _atmosphere_tests() -> void:
 		"%d of %d wrong" % [wrong_pole, approaches])
 	_test_junction_kinds(g, tl, tr)
 	_test_road_looks(g, tl)
+	_test_one_way_city(g, tl)
 	# Crash: cones and tape until the tow truck hooks up.
 	game._accident(0, false)
 	var wr: Node3D = game.accidents[game.accidents.size() - 1]
@@ -2647,16 +2651,22 @@ func _district_tests() -> void:
 			bad.append("%d size" % sd)
 		if g.station_bays.size() != elm.station_bays.size() or g.hospital_bays.size() != elm.hospital_bays.size():
 			bad.append("%d bays" % sd)
-		if g.lane_x != elm.lane_x or g.lane_y != elm.lane_y:
-			bad.append("%d lanes" % sd)
+		for i in g.lane_x.size():  # same roads (a one-way may be dropped near the station)
+			if (g.lane_x[i] != 0) != (elm.lane_x[i] != 0) or (g.lane_y[i] != 0) != (elm.lane_y[i] != 0):
+				bad.append("%d lanes" % sd)
+				break
 		var hyd := 0
 		for c in g.water_at:
 			if g.water_at[c] != D.Src.HYDRANT:
 				continue
 			hyd += 1
-			if g.lane_x[c.y] != 0 and g.lane_y[c.x] != 0:
+			if g.is_junction(c):
 				bad.append("%d hydrant in a junction %s" % [sd, c])
 		if hyd < 20:
+		for c in g.one_way:
+			for t in g.station_tiles + g.hospital_tiles:
+				if maxi(absi(t.x - c.x), absi(t.y - c.y)) <= 2:
+					bad.append("%d one-way beside a lot %s" % [sd, c])
 			bad.append("%d only %d hydrants" % [sd, hyd])
 		if g.building_names.size() < elm.building_names.size() - 12:
 			bad.append("%d only %d buildings" % [sd, g.building_names.size()])
@@ -2905,12 +2915,12 @@ func _test_junction_kinds(g, tl, tr) -> void:
 		count[0] > 0 and count[1] > 0 and count[2] > 0 and count[3] > 0, "%s" % [count])
 	var signs := 0
 	for ch in tl.get_children():
-		if ch.has_meta("sign"):
+		if ch.has_meta("sign") and ch.get_meta("sign") is int:  # (one-way signs are strings)
 			signs += 1
 	var want := 0
 	for j in tl.groups:
 		for e in j.entries:
-			if j.kind == tl.Kind.STOP or (j.kind == tl.Kind.GIVE_WAY and (e[1].x != 0) != j.main_h):
+			if (j.kind == tl.Kind.STOP or (j.kind == tl.Kind.GIVE_WAY and (e[1].x != 0) != j.main_h)) and tl._at_kerb(e[0], e[1]):
 				want += 1
 	check("a sign on every stop and give-way arm", signs == want and want > 0, "%d of %d" % [signs, want])
 	var painted := 0
@@ -3029,6 +3039,75 @@ func _entry_of(tl, kind: int, side_road: bool):
 ## the old town keeps clear of the station and hospital and runs along whole streets;
 ## lane arrows point into a junction and never lie on cobbles.
 func _test_road_looks(g, tl) -> void:
+## One-way streets (R7): both lanes run the marked way; cars and fire service vehicles
+## without beacons go round the block, with beacons they may take the short way in.
+func _test_one_way(g, open_tile: Callable) -> void:
+	check("Elm Park has three one-way streets", g.one_ways.size() == 3, "%d" % g.one_ways.size())
+	var same := true
+	for ow in g.one_ways:
+		for t: Vector2i in ow.tiles:
+			if g.lane_dir(t) != ow.dir or g.is_junction(t):
+				same = false
+	check("both lanes of a one-way street run its way", same)
+	check("the one-way street down column 40 runs south", g.one_way.get(Vector2i(40, 4)) == Vector2i(0, 1) and g.one_way.get(Vector2i(41, 4)) == Vector2i(0, 1))
+	var from := Vector2i(41, 8)
+	var to := {Vector2i(41, 2): true}
+	var obey: Array[Vector2i] = g.road_path(from, to, open_tile, true)
+	var wrong := 0
+	for i in range(1, obey.size()):
+		if g.against_one_way(obey[i - 1], obey[i]):
+			wrong += 1
+	check("without beacons: never the wrong way down a one-way street", obey.size() > 1 and wrong == 0, "%s" % [obey])
+	var rush: Array[Vector2i] = g.road_path(from, to, open_tile, false)
+	check("with beacons: straight up the one-way street, much shorter", rush.size() > 1 and rush.size() + 6 < obey.size() and rush.has(Vector2i(41, 5)), "%d vs %d" % [rush.size(), obey.size()])
+
+
+## One-way streets in the running city: signs at both ends, kerb parking on one side
+## only, cobbles (they are the old town's narrow streets), and ambient trips that never
+## go the wrong way.
+func _test_one_way_city(g, tl) -> void:
+	var signs := {}
+	for n in tl.get_children():
+		if n.has_meta("sign") and n.get_meta("sign") is String:
+			signs[n.get_meta("sign")] = int(signs.get(n.get_meta("sign"), 0)) + 1
+	check("a one-way sign and a no-entry sign on every one-way street", signs.get("one_way", 0) == g.one_ways.size() and signs.get("no_entry", 0) == g.one_ways.size(), "%s" % signs)
+	var tr = game.traffic
+	var bad := []
+	for k in tr.kerbs:
+		var d: Vector2i = g.lane_dir(k.road)
+		if g.one_way.has(k.road) and Vector2i(-d.y, d.x) != k.side:
+			bad.append(k.road)
+	check("one-way streets: parking along the right-hand kerb only", bad.is_empty(), "%s" % [bad])
+	check("the one-way streets are in the old town", game.road_style.style[g.idx(Vector2i(40, 4))] == 2)  # RoadStyle.Style.OLD
+	var arrows := 0
+	for t in g.one_way:
+		if game.road_style.arrows.get(t, Vector2i.ZERO) == g.one_way[t]:
+			arrows += 1
+	check("one-way arrows painted on the street", arrows >= 6, "%d" % arrows)
+	var wrong := 0
+	var trips := 0
+	for car in tr.cars:
+		var prev: Vector2i = car.cell
+		for t in car.path:
+			if g.against_one_way(prev, t):
+				wrong += 1
+			prev = t
+		trips += 1
+	for n in 40:
+		var c: Vector2i = (tr.kerbs[(n * 7) % tr.kerbs.size()] as Dictionary).road
+		var car: Node3D = tr._new_car(c)
+		if tr.plan_trip(car):
+			trips += 1
+			var prev: Vector2i = car.cell
+			for t in car.path:
+				if g.against_one_way(prev, t):
+					wrong += 1
+				prev = t
+		tr.cars.erase(car)
+		car.free()
+	check("ambient cars never plan the wrong way down a one-way street", trips > 20 and wrong == 0, "%d wrong in %d trips" % [wrong, trips])
+
+
 	var rs: Dictionary = game.road_style
 	var n := [0, 0, 0]
 	for i in g.mat.size():
@@ -3052,7 +3131,7 @@ func _test_road_looks(g, tl) -> void:
 	var wrong := 0
 	for t in rs.arrows:
 		var d: Vector2i = rs.arrows[t]
-		if rs.style[g.idx(t)] == 2 or tl.lane_dir(t) != d:
+		if (rs.style[g.idx(t)] == 2 and not g.one_way.has(t)) or tl.lane_dir(t) != d:
 			wrong += 1
 	check("lane arrows point along their lane, never on cobbles", rs.arrows.size() > 10 and wrong == 0,
 		"%d arrows, %d wrong" % [rs.arrows.size(), wrong])

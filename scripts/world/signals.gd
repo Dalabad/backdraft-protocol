@@ -32,6 +32,8 @@ var approach := {}  # lane tile just before a lit junction (the zebra) -> [junct
 var zebra_at := {}
 var stop_edges := {}
 var _mats := {}
+var _row_lane := PackedInt32Array()  # per row (column): its two-way lane direction if a main road runs there
+var _col_lane := PackedInt32Array()
 
 
 ## Work out every junction's kind and its road paint (before the ground is built).
@@ -64,11 +66,15 @@ func plan(g: Node) -> void:
 	# Main roads: the road row and the road column nearest the middle.
 	var main_row := -1
 	var main_col := -1
+	_row_lane.resize(grid.h)
+	_col_lane.resize(grid.w)
 	for y in grid.h:
-		if grid.lane_x[y] != 0 and (main_row < 0 or absf(y - mid.y) < absf(main_row - mid.y)):
+		_row_lane[y] = _main_lane(func(k: int) -> Vector2i: return Vector2i(k, y), grid.w, true)
+		if _row_lane[y] != 0 and (main_row < 0 or absf(y - mid.y) < absf(main_row - mid.y)):
 			main_row = y
 	for x in grid.w:
-		if grid.lane_y[x] != 0 and (main_col < 0 or absf(x - mid.x) < absf(main_col - mid.x)):
+		_col_lane[x] = _main_lane(func(k: int) -> Vector2i: return Vector2i(x, k), grid.h, false)
+		if _col_lane[x] != 0 and (main_col < 0 or absf(x - mid.x) < absf(main_col - mid.x)):
 			main_col = x
 	var lights := 0
 	for k in by_mid:
@@ -76,8 +82,8 @@ func plan(g: Node) -> void:
 		var on_row := false
 		var on_col := false
 		for t: Vector2i in j.tiles:
-			on_row = on_row or absi(t.y - main_row) <= 1 and grid.lane_x[t.y] != 0 and _same_road_y(t.y, main_row)
-			on_col = on_col or absi(t.x - main_col) <= 1 and grid.lane_y[t.x] != 0 and _same_road_x(t.x, main_col)
+			on_row = on_row or absi(t.y - main_row) <= 1 and _row_lane[t.y] != 0 and _same_road_y(t.y, main_row)
+			on_col = on_col or absi(t.x - main_col) <= 1 and _col_lane[t.x] != 0 and _same_road_x(t.x, main_col)
 		if lights < D.SIGNAL_JUNCTIONS and (j.tiles as Array).size() >= 4:
 			j.kind = Kind.LIGHTS
 			lights += 1
@@ -140,19 +146,35 @@ func setup(g: Node) -> void:
 			_pose(j)
 		else:
 			_build_signs(j)
+	_build_one_way_signs()
 
 
 func _is_junction(c: Vector2i) -> bool:
-	return grid.is_street(c) and not grid.lot_set.has(c) and grid.lane_x[c.y] != 0 and grid.lane_y[c.x] != 0
+	return grid.is_street(c) and grid.is_junction(c)
+
+
+## A main road runs the whole map: the two-way lane direction along a row (column) when
+## most of it is road, else 0. at.call(k) is the k-th tile along it.
+func _main_lane(at: Callable, n: int, along_x: bool) -> int:
+	var lanes := 0
+	var dir := 0
+	for k in n:
+		var c: Vector2i = at.call(k)
+		var v: int = grid.lane_h(c) if along_x else grid.lane_v(c)
+		if v != 0:
+			lanes += 1
+			if dir == 0 and not grid.one_way.has(c):
+				dir = v
+	return dir if lanes * 4 >= n * 3 else 0
 
 
 ## Rows y and r belong to the same two-lane road.
 func _same_road_y(y: int, r: int) -> bool:
-	return y == r or (y == r + 1 and grid.lane_x[r] < 0) or (y == r - 1 and grid.lane_x[r] > 0)
+	return y == r or (y == r + 1 and _row_lane[r] < 0) or (y == r - 1 and _row_lane[r] > 0)
 
 
 func _same_road_x(x: int, r: int) -> bool:
-	return x == r or (x == r + 1 and grid.lane_y[r] > 0) or (x == r - 1 and grid.lane_y[r] < 0)
+	return x == r or (x == r + 1 and _col_lane[r] > 0) or (x == r - 1 and _col_lane[r] < 0)
 
 
 ## Corners of junction j (the four blocks diagonal to it) with an apartment block on
@@ -183,9 +205,13 @@ func _edge(c: Vector2i, k: int, v: float) -> void:
 
 ## The way the lane on road tile c runs.
 func lane_dir(c: Vector2i) -> Vector2i:
-	if grid.lane_x[c.y] != 0:
-		return Vector2i(grid.lane_x[c.y], 0)
-	return Vector2i(0, grid.lane_y[c.x])
+	return grid.lane_dir(c)
+
+
+## Lane tile a, driving along d, runs along the kerb (on the driver's right): poles and
+## signs stand there. On a one-way street the other lane has the road on its right.
+func _at_kerb(a: Vector2i, d: Vector2i) -> bool:
+	return not grid.is_street(a + Vector2i(-d.y, d.x))
 
 
 func kind_at(c: Vector2i) -> int:
@@ -312,6 +338,8 @@ func _build_poles(j: Dictionary) -> void:
 		var a: Vector2i = e[0]
 		var d: Vector2i = e[1]
 		approach[a] = [junctions.find(j), d.x != 0]
+		if not _at_kerb(a, d):
+			continue
 		var fwd := Vector3(d.x, 0, d.y)
 		var right := Vector3(-d.y, 0, d.x)  # keep right: the kerb side of the lane
 		var base: Vector3 = game.cell_to_world(a) + right * (half + 0.45) - fwd * (half - 0.15)  # at the stop line
@@ -343,7 +371,7 @@ func _build_signs(j: Dictionary) -> void:
 	for e in j.entries:
 		var a: Vector2i = e[0]
 		var d: Vector2i = e[1]
-		if j.kind == Kind.GIVE_WAY and (d.x != 0) == j.main_h:
+		if j.kind == Kind.GIVE_WAY and (d.x != 0) == j.main_h or not _at_kerb(a, d):
 			continue
 		var fwd := Vector3(d.x, 0, d.y)
 		var right := Vector3(-d.y, 0, d.x)
@@ -382,6 +410,89 @@ func _build_signs(j: Dictionary) -> void:
 			# Same centroid as the rim: a point-down triangle's centroid sits h/6 above its box centre.
 			inner.transform = Transform3D(Basis(Vector3.FORWARD, PI), Vector3(0, 1.62 + (0.45 - 0.26) / 6.0, 0.002))
 			post.add_child(inner)
+
+
+## One-way streets: a blue sign with a white arrow where the street starts (on the
+## driver's right, side-on so the arrow points the way to go), and a no-entry sign (red
+## disc, white bar) at its far end, facing anyone about to drive in the wrong way.
+func _build_one_way_signs() -> void:
+	var pole_mat: Material = game.make_mat(Color(0.55, 0.57, 0.6))
+	var red: Material = game.make_mat(Color(0.82, 0.1, 0.08))
+	var white: Material = game.make_mat(Color(0.96, 0.96, 0.94))
+	var blue: Material = game.make_mat(Color(0.12, 0.37, 0.75))
+	var half: float = game.TILE * 0.5
+	for ow in grid.one_ways:
+		var d: Vector2i = ow.dir
+		var first := _stretch_end(ow.tiles, d, -1)
+		var last := _stretch_end(ow.tiles, d, 1)
+		var fwd := Vector3(d.x, 0, d.y)
+		# Start: on the kerb to the right of the way in.
+		var a := _kerb_tile(first, d)
+		var right := Vector3(-d.y, 0, d.x)
+		var post := Node3D.new()
+		post.set_meta("sign", "one_way")
+		post.set_meta("dir", d)
+		add_child(post)
+		var base: Vector3 = game.cell_to_world(a) + right * (half + 0.45) - fwd * (half - 0.35)
+		post.transform = Transform3D(Basis.looking_at(right, Vector3.UP), base)  # +Z faces the road
+		_box(Vector3(0.06, 1.5, 0.06), Vector3(0, 0.75, -0.03), pole_mat, post)
+		_box(Vector3(0.56, 0.22, 0.03), Vector3(0, 1.6, 0), blue, post)
+		var s := signf(post.transform.basis.x.dot(fwd))  # local +X along the street, or back
+		_box(Vector3(0.3, 0.05, 0.034), Vector3(-0.05 * s, 1.6, 0.002), white, post)
+		var head := MeshInstance3D.new()
+		var pm := PrismMesh.new()
+		pm.size = Vector3(0.14, 0.12, 0.034)
+		head.mesh = pm
+		head.material_override = white
+		head.transform = Transform3D(Basis(Vector3.FORWARD, PI * 0.5 * s), Vector3(0.15 * s, 1.6, 0.002))
+		post.add_child(head)
+		# Far end: no entry for drivers coming the other way (they drive along -d).
+		var back := -d
+		var b := _kerb_tile(last, back)
+		var bf := Vector3(back.x, 0, back.y)
+		var br := Vector3(-back.y, 0, back.x)
+		var no := Node3D.new()
+		no.set_meta("sign", "no_entry")
+		no.set_meta("dir", back)
+		add_child(no)
+		no.transform = Transform3D(Basis.looking_at(bf, Vector3.UP), game.cell_to_world(b) + br * (half + 0.45) - bf * (half - 0.35))
+		_box(Vector3(0.06, 1.5, 0.06), Vector3(0, 0.75, -0.03), pole_mat, no)
+		var disc := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.24
+		cm.bottom_radius = 0.24
+		cm.height = 0.03
+		cm.radial_segments = 20
+		cm.rings = 0
+		disc.mesh = cm
+		disc.material_override = red
+		disc.transform = Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, 1.62, 0))
+		no.add_child(disc)
+		_box(Vector3(0.32, 0.08, 0.034), Vector3(0, 1.62, 0.002), white, no)
+
+
+## The tiles at one end of a one-way stretch (sign -1: where it starts, +1: where it ends).
+func _stretch_end(tiles: Array, d: Vector2i, sgn: int) -> Array[Vector2i]:
+	var best := 0
+	var first := true
+	for t: Vector2i in tiles:
+		var v: int = (t.x * d.x + t.y * d.y) * sgn
+		if first or v > best:
+			best = v
+			first = false
+	var out: Array[Vector2i] = []
+	for t: Vector2i in tiles:
+		if (t.x * d.x + t.y * d.y) * sgn == best:
+			out.append(t)
+	return out
+
+
+## Of the end tiles, the one along the kerb on the right of a driver going along d.
+func _kerb_tile(ends: Array[Vector2i], d: Vector2i) -> Vector2i:
+	for t in ends:
+		if _at_kerb(t, d):
+			return t
+	return ends[0]
 
 
 func _pose(j: Dictionary) -> void:

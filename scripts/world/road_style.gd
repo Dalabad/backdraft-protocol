@@ -16,6 +16,9 @@ const D = preload("res://scripts/core/game_data.gd")
 
 enum Style { CITY, SUBURB, OLD }
 
+## One-way arrows: one on each lane every this many tiles.
+const ONE_WAY_ARROW_EVERY := 3
+
 ## Per district: downtown radius (tiles from the middle), old-town quarter size in blocks
 ## from its corner (along x and y). The quarter ends just before the next road, so its
 ## edge runs along whole streets and never through a junction.
@@ -60,6 +63,15 @@ static func plan(game: Node) -> Dictionary:
 				if grid.is_street(t) and not tl.group_at.has(t) and not tl.entry_at.has(t) \
 						and grid.crossing(t) == 0 and style[grid.idx(t)] != Style.OLD:
 					arrows[t] = d
+	# One-way streets: an arrow on both lanes every few tiles, cobbles too (kids read
+	# the arrows, not the signs).
+	for ow in grid.one_ways:
+		var d: Vector2i = ow.dir
+		for t: Vector2i in ow.tiles:
+			var along: int = t.x if d.x != 0 else t.y
+			if posmod(along, ONE_WAY_ARROW_EVERY) == 1 and grid.crossing(t) == 0 \
+					and (tl == null or not tl.entry_at.has(t)):
+				arrows[t] = d
 	return {"style": style, "arrows": arrows, "map": bake(grid, style)}
 
 
@@ -132,8 +144,8 @@ static func _blur(grid, v: PackedFloat32Array) -> PackedFloat32Array:
 ## The old-town quarter at `corner`: `blocks` blocks along each side, up to (not
 ## including) the road after them.
 static func _quarter_box(grid, corner: Vector2i, blocks: Vector2i) -> Rect2i:
-	var xs := _road_runs(grid.lane_y)
-	var ys := _road_runs(grid.lane_x)
+	var xs := _road_runs(_axis_lanes(grid, false))
+	var ys := _road_runs(_axis_lanes(grid, true))
 	var x0 := 0
 	var x1: int = grid.w
 	var y0 := 0
@@ -147,6 +159,22 @@ static func _quarter_box(grid, corner: Vector2i, blocks: Vector2i) -> Rect2i:
 	else:
 		y0 = ys[maxi(ys.size() - 1 - blocks.y, 0)].y + 1
 	return Rect2i(x0, y0, x1 - x0, y1 - y0)
+
+
+## Per row (along_x) or column: 1 where a road runs along most of it, else 0.
+static func _axis_lanes(grid, along_x: bool) -> PackedInt32Array:
+	var n: int = grid.h if along_x else grid.w
+	var m: int = grid.w if along_x else grid.h
+	var out := PackedInt32Array()
+	out.resize(n)
+	for a in n:
+		var k := 0
+		for b in m:
+			var c := Vector2i(b, a) if along_x else Vector2i(a, b)
+			if (grid.lane_h(c) if along_x else grid.lane_v(c)) != 0:
+				k += 1
+		out[a] = 1 if k * 2 >= m else 0
+	return out
 
 
 ## Roads along one axis as [first, last] index pairs (two-lane runs in the lane array).
@@ -166,7 +194,8 @@ static func _road_runs(lanes: PackedInt32Array) -> Array[Vector2i]:
 
 
 ## The map corner for the old town: one whose quarter holds neither the fire station nor
-## the hospital (the farthest from the station; random cities pick any free one).
+## the hospital: the one with the one-way streets, else the farthest from the station
+## (random cities pick any free one).
 static func _old_corner(grid, size: Vector2i, rng: RandomNumberGenerator, random: bool) -> Vector2i:
 	var free: Array[Vector2i] = []
 	for corner in [Vector2i(0, 0), Vector2i(grid.w - 1, 0), Vector2i(0, grid.h - 1), Vector2i(grid.w - 1, grid.h - 1)]:
@@ -180,6 +209,11 @@ static func _old_corner(grid, size: Vector2i, rng: RandomNumberGenerator, random
 			free.append(corner)
 	if free.is_empty():
 		return Vector2i(-1, -1)
+	for corner in free:  # the narrow one-way streets belong to the old town
+		var box := _quarter_box(grid, corner, size)
+		for t in grid.one_way:
+			if box.has_point(t):
+				return corner
 	if random:
 		return free[rng.randi() % free.size()]
 	var st: Vector2 = Vector2(grid.station_tiles[0]) if not grid.station_tiles.is_empty() else Vector2.ZERO
