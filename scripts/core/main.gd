@@ -28,6 +28,7 @@ const FireSoundScript = preload("res://scripts/fx/fire_sound.gd")
 const AudioScript = preload("res://scripts/audio/audio.gd")
 const SignalsScript = preload("res://scripts/world/signals.gd")
 const RoadStyle = preload("res://scripts/world/road_style.gd")
+const StreetPropsScript = preload("res://scripts/world/street_props.gd")
 const HelicopterScript = preload("res://scripts/world/helicopter.gd")
 const AmbientFxScript = preload("res://scripts/fx/ambient_fx.gd")
 const NoiseTex = preload("res://scripts/fx/noise_tex.gd")
@@ -184,6 +185,7 @@ var vegetation: Node3D
 var pedestrians: Node3D  # people out walking (pedestrians.gd)
 var traffic: Node3D      # ambient cars (traffic.gd)
 var traffic_lights: Node3D  # signals.gd: every junction's kind, lights and signs
+var street_props: Node3D  # street_props.gd: shops, bus stops, benches, letterboxes
 var road_style := {}  # road_style.gd: look per road tile (city, suburb, old town) and lane arrows
 var helicopter: Node3D = null  # helicopter.gd: the EMS helicopter while one is about
 var heli_left := 0.0           # game seconds until the next one comes
@@ -2821,6 +2823,9 @@ func _build_world() -> void:
 	traffic.setup(self)
 	world.add_child(traffic_lights)
 	traffic_lights.setup(self)
+	street_props = StreetPropsScript.new()
+	world.add_child(street_props)
+	street_props.setup(self, avoid)
 	if not manual_step:  # scenery only: tests skip it
 		var outskirts := OutskirtsScript.new()
 		world.add_child(outskirts)

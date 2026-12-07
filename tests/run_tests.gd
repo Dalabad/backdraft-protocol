@@ -1560,6 +1560,7 @@ func _atmosphere_tests() -> void:
 	_test_junction_kinds(g, tl, tr)
 	_test_road_looks(g, tl)
 	_test_one_way_city(g, tl)
+	_test_street_props(g, tl)
 	# Crash: cones and tape until the tow truck hooks up.
 	game._accident(0, false)
 	var wr: Node3D = game.accidents[game.accidents.size() - 1]
@@ -2662,11 +2663,11 @@ func _district_tests() -> void:
 			hyd += 1
 			if g.is_junction(c):
 				bad.append("%d hydrant in a junction %s" % [sd, c])
-		if hyd < 20:
 		for c in g.one_way:
 			for t in g.station_tiles + g.hospital_tiles:
 				if maxi(absi(t.x - c.x), absi(t.y - c.y)) <= 2:
 					bad.append("%d one-way beside a lot %s" % [sd, c])
+		if hyd < 20:
 			bad.append("%d only %d hydrants" % [sd, hyd])
 		if g.building_names.size() < elm.building_names.size() - 12:
 			bad.append("%d only %d buildings" % [sd, g.building_names.size()])
@@ -3038,7 +3039,6 @@ func _entry_of(tl, kind: int, side_road: bool):
 ## Road looks (road_style.gd): Elm Park mixes downtown, suburb and an old-town quarter;
 ## the old town keeps clear of the station and hospital and runs along whole streets;
 ## lane arrows point into a junction and never lie on cobbles.
-func _test_road_looks(g, tl) -> void:
 ## One-way streets (R7): both lanes run the marked way; cars and fire service vehicles
 ## without beacons go round the block, with beacons they may take the short way in.
 func _test_one_way(g, open_tile: Callable) -> void:
@@ -3108,6 +3108,7 @@ func _test_one_way_city(g, tl) -> void:
 	check("ambient cars never plan the wrong way down a one-way street", trips > 20 and wrong == 0, "%d wrong in %d trips" % [wrong, trips])
 
 
+func _test_road_looks(g, tl) -> void:
 	var rs: Dictionary = game.road_style
 	var n := [0, 0, 0]
 	for i in g.mat.size():
@@ -3138,3 +3139,63 @@ func _test_one_way_city(g, tl) -> void:
 	var g_mesh: MeshInstance3D = game.ground_meshes[g.idx(rs.arrows.keys()[0])]
 	var deco: Vector4 = g_mesh.get_instance_shader_parameter("deco")
 	check("the ground shader gets each road's look and arrow", Vector2(deco.y, deco.z).length() > 0.5)
+
+
+## Street props and shops (street_props.gd): each road look gets its own props, never at
+## corners, junctions, zebras or lamps; shops on blocks of flats (mostly downtown and old town); a
+## shop disappears when its building burns down.
+func _test_street_props(g, tl) -> void:
+	var sp = game.street_props
+	var kinds := {}
+	for p in sp.props:
+		kinds[p.kind] = kinds.get(p.kind, 0) + 1
+	check("street props: bus stops, benches, letterboxes and flower tubs", kinds.has("bus_stop") and kinds.has("bench") and kinds.has("letterbox") and kinds.has("planter"), "%s" % kinds)
+	var bad := []
+	var by_look := {"bus_stop": 0, "letterbox": 1, "planter": 2}
+	for p in sp.props:
+		var t: Vector2i = p.tile
+		if g.walk_sides(t).size() != 1:
+			bad.append("corner %s" % t)
+			continue
+		var r: Vector2i = t + g.DIRS[g.walk_sides(t)[0]]
+		if tl.group_at.has(r) or tl.entry_at.has(r) or g.crossing(r) != 0 or game.lamp_roads.has(r):
+			bad.append("%s at %s" % [p.kind, r])
+		if by_look.has(p.kind) and game.road_style.style[g.idx(r)] != by_look[p.kind]:
+			bad.append("%s on look %d" % [p.kind, game.road_style.style[g.idx(r)]])
+	check("props stand mid-block, in the right look, clear of junctions, zebras and lamps", bad.is_empty(), "%s" % [bad])
+	var spaced := true
+	for a in sp.props.size():
+		for b in range(a + 1, sp.props.size()):
+			var d: Vector2i = sp.props[a].tile - sp.props[b].tile
+			if maxi(absi(d.x), absi(d.y)) < sp.PROP_SPACING:
+				spaced = false
+	check("props keep their spacing", spaced)
+	var by_sign := []
+	for n in tl.get_children():
+		if not n.has_meta("sign"):
+			continue
+		for p in sp.props:
+			var w: Vector3 = (p.node as Node3D).global_position
+			if Vector2(w.x - n.global_position.x, w.z - n.global_position.z).length() < game.TILE:
+				by_sign.append("%s by %s" % [p.kind, n.get_meta("sign")])
+	check("no prop stands at a sign post (junction or one-way)", by_sign.is_empty(), "%s" % [by_sign])
+	var shop_bad := []
+	var kinds_seen := {}
+	for s in sp.shops:
+		kinds_seen[s.kind] = true
+		if g.building_is_house[s.building] or s.door != game.doors[s.building][0]:
+			shop_bad.append(s.building)
+		elif (s.node as Node3D).get_child_count() == 0:
+			shop_bad.append(s.building)
+	check("shops: on blocks of flats at their door, all four kinds", sp.shops.size() >= 4 and shop_bad.is_empty() and kinds_seen.size() == 4, "%d shops, bad %s" % [sp.shops.size(), shop_bad])
+	if sp.shops.is_empty():
+		return
+	var s0 = sp.shops[0]
+	var i0: int = g.idx(s0.door)
+	var fuel: float = g.fuel[i0]
+	g.fuel[i0] = 0.0
+	sp.update_burnt()
+	var hidden := not (s0.node as Node3D).visible
+	g.fuel[i0] = fuel
+	sp.update_burnt()
+	check("a shop disappears once its building burns down", hidden and s0.node.visible)

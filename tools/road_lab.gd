@@ -1,7 +1,8 @@
 extends SceneTree
 ## Road lab: a daytime close-up of one junction of each kind (signals.gd: lights, give
 ## way, stop, quiet), saved as road_<kind>.png, then one street of each road look
-## (road_style.gd) as look_<style>.png, to the folder given after "--".
+## (road_style.gd) as look_<style>.png, then a shop and each street prop (street_props.gd)
+## as prop_<kind>.png, to the folder given after "--".
 ##   Godot --path . -s res://tools/road_lab.gd -- <out dir>
 const NAMES := ["lights", "giveway", "stop", "quiet"]
 const LOOKS := ["city", "suburb", "old"]
@@ -46,16 +47,29 @@ func _process(_d: float) -> bool:
 						best = c
 						break
 			picks.append({"centre": Vector2(best), "kind": 4 + st})
+		var sp = game.street_props
+		# Shops with the door on a side the camera sees (south or east faces).
+		var shown := 0
+		for sh in sp.shops:
+			var dd: Vector2i = game.grid.DIRS[game.doors[sh.building][1]]
+			if (dd == Vector2i(0, 1) or dd == Vector2i(1, 0)) and shown < 2:
+				picks.append({"centre": Vector2(sh.door + dd), "kind": 7, "name": "shop%d" % shown})
+				shown += 1
+		var seen := {}
+		for pr in sp.props:
+			if not seen.has(pr.kind):
+				seen[pr.kind] = true
+				picks.append({"centre": Vector2(pr.tile), "kind": 7, "name": pr.kind})
 		for i in 30:
 			game.step(0.1)
 	for k in picks.size():
 		var at := 10 + k * 40
 		if n == at:
-			game.camera.size = 9.0
+			game.camera.size = 9.0 if picks[k].kind < 7 else 5.0
 			game.focus_camera(game.cell_to_world(Vector2i(picks[k].centre.round())))
 		if n == at + 36:
 			var kd: int = picks[k].kind
-			var nm: String = ("road_" + NAMES[kd]) if kd < 4 else ("look_" + LOOKS[kd - 4])
+			var nm: String = ("road_" + NAMES[kd]) if kd < 4 else (("look_" + LOOKS[kd - 4]) if kd < 7 else "prop_" + picks[k].name)
 			root.get_texture().get_image().save_png(out + "/%s.png" % nm)
 	if n == 10 + picks.size() * 40 + 2 and n > 12:
 		quit()
