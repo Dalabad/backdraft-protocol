@@ -20,11 +20,15 @@ Each part is a separate material; the material NAME is the part id read by main.
   wall, trim, glass, door, roof, metal, rubble, plinth
 """
 import math
+import os
 import random
 import sys
 
 import bmesh
 import bpy
+
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+from kit_optimize import optimize  # noqa: E402
 from mathutils import Matrix, Vector
 
 TILE = 2.0
@@ -106,6 +110,8 @@ class Builder:
     def finish(self, collection):
         me = bpy.data.meshes.new(self.name)
         self.bm.normal_update()
+        optimize(self.bm, self.name, hidden=wall_hidden if self.name.startswith("wall_") else None)
+        self.bm.normal_update()
         self.bm.to_mesh(me)
         self.bm.free()
         for p in self.slots:
@@ -118,6 +124,26 @@ class Builder:
 
 
 # ---------------------------------------------------------------- facade pieces
+
+def wall_hidden(f, eps=1e-3):
+    """Faces of a facade storey that only show from inside the building (main.gd only builds
+    facades on faces with no tile of the same building beyond; the roof, the storey above or
+    the face round the corner covers the rest):
+      - every face looking into the building (Godot -Z)
+      - the slab's top, under the next storey / roof / parapet
+      - the slab's ends at the tile edge, against the next tile's slab or the corner facade
+    Trim and plinth that stick out past the facade are kept."""
+    g = [(v.co.x, v.co.z, -v.co.y) for v in f.verts]  # Godot coords
+    n = (f.normal.x, f.normal.z, -f.normal.y)
+    in_slab = all(WALL_IN - eps <= p[2] <= H + eps for p in g)
+    if n[2] < -0.999:
+        return True
+    if n[1] > 0.999 and in_slab and all(abs(p[1] - FLOOR) < eps for p in g):
+        return True
+    if abs(n[0]) > 0.999 and in_slab and all(abs(abs(p[0]) - H) < eps for p in g):
+        return True
+    return False
+
 
 WALL_IN = H - 0.16   # inner face of the facade slab (outer face is the tile edge, z = H)
 GLASS_Z = H - 0.11   # glass sits 0.11 m back from the facade: a readable recess

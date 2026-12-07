@@ -9,7 +9,7 @@ extends Node3D
 const D = preload("res://scripts/core/game_data.gd")
 
 const KIT_PATH := "res://assets/vegetation/vegetation_kit.glb"
-const TUFTS_PER_TILE := 14
+const TUFTS_PER_TILE := 8  # was 14: fewer, slightly bigger tufts (43% fewer grass triangles)
 const TREE_CHANCE := 0.3
 const BUSH_CHANCE := 0.3
 const ROCK_CHANCE := 0.1
@@ -101,7 +101,7 @@ func setup(g: Node, avoid: Dictionary) -> void:
 		var base: Vector3 = g.cell_to_world(c)
 		for n in TUFTS_PER_TILE:
 			var pos := off_walk(grid, c, base, base + Vector3(rng.randf_range(-0.95, 0.95), 0.0, rng.randf_range(-0.95, 0.95)), 0.05)
-			var s := rng.randf_range(0.6, 1.2)
+			var s := rng.randf_range(0.75, 1.45)
 			var basis := Basis.from_euler(Vector3(rng.randf_range(-0.15, 0.15), rng.randf() * TAU, rng.randf_range(-0.15, 0.15)))
 			var xf := Transform3D(basis.scaled(Vector3(s, s * rng.randf_range(0.8, 1.2), s)), pos)
 			tuft_xforms.append(xf)

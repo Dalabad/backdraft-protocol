@@ -56,10 +56,14 @@ rigidly on one bone): "<name>.root", and per figure k "<name>.f<k>.body" / ".leg
                   Godot +X under an emergency canopy, red crosses, helipad on the roof
 """
 import math
+import os
 import sys
 
 import bmesh
 import bpy
+
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+from kit_optimize import optimize  # noqa: E402
 from mathutils import Matrix, Vector
 
 PARTS = {
@@ -197,6 +201,8 @@ class Builder:
 
     def finish(self, collection):
         me = bpy.data.meshes.new(self.name)
+        self.bm.normal_update()
+        optimize(self.bm, self.name, drop_floor=False)
         self.bm.normal_update()
         self.bm.to_mesh(me)
         self.bm.free()

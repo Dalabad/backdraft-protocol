@@ -19,11 +19,15 @@ Models:
   tuft                                                grass tuft (one MultiMesh instance)
 """
 import math
+import os
 import random
 import sys
 
 import bmesh
 import bpy
+
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+from kit_optimize import optimize  # noqa: E402
 from mathutils import Matrix, Vector
 
 PARTS = {
@@ -84,6 +88,15 @@ class Builder:
             v.co = centre + d * (1.0 + self.rng.uniform(-jitter, jitter))
         self._tag(res["verts"], part)
 
+    def gem(self, part, c, r):
+        """Tiny flower head: two four-sided pyramids base to base (8 triangles, not an icosphere's 20)."""
+        for up in (1, -1):
+            mat = (Matrix.Translation(bl(c)) @ Matrix.Rotation(math.radians(45), 4, "Z")
+                   @ Matrix.Translation((0, 0, up * r / 2)) @ Matrix.Rotation(0 if up > 0 else math.pi, 4, "X"))
+            res = bmesh.ops.create_cone(self.bm, cap_ends=False, segments=4, radius1=r, radius2=0.0,
+                                        depth=r, matrix=mat)
+            self._tag(res["verts"], part)
+
     def cone(self, part, base, r0, r1, length, tilt_x=0.0, tilt_z=0.0, segs=6, spin=0.0):
         """Cylinder/cone standing on `base`, then tilted (degrees) about Godot X and Z around its base."""
         # spin = yaw around the vertical axis, applied after the tilt so it turns the lean direction.
@@ -108,6 +121,8 @@ class Builder:
 
     def finish(self, collection):
         me = bpy.data.meshes.new(self.name)
+        self.bm.normal_update()
+        optimize(self.bm, self.name)
         self.bm.normal_update()
         self.bm.to_mesh(me)
         self.bm.free()
@@ -198,7 +213,7 @@ def bush(coll, name, flowers):
         for _ in range(9):
             a = b.rng.uniform(0, math.tau)
             rr = b.rng.uniform(0.1, 0.28)
-            b.blob("flower", (math.cos(a) * rr, b.rng.uniform(0.26, 0.4), math.sin(a) * rr), 0.045, jitter=0.0, subdiv=0)
+            b.gem("flower", (math.cos(a) * rr, b.rng.uniform(0.26, 0.4), math.sin(a) * rr), 0.05)
     return b.finish(coll)
 
 
