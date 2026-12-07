@@ -180,6 +180,14 @@ func _walk_to_dest() -> void:
 	_update_label()
 
 
+## Laying hose or walking out to the source: on the sidewalk, where the line lies
+## (game.hose_spot); the last tile of the walk, their spot, in its centre.
+func _step_point(c: Vector2i) -> Vector3:
+	if (st == St.LAYING or st == St.TO_SOURCE) and path.size() > 1:
+		return game.hose_spot(c)
+	return super(c)
+
+
 ## Coupled up at the source: walk back to the spot, hose paying out behind.
 func _start_laying() -> void:
 	laid = [cell]
@@ -240,7 +248,7 @@ func _draw_line() -> void:
 
 func passable(c: Vector2i) -> bool:
 	var i: int = game.grid.idx(c)
-	return game.grid.mat[i] != D.Mat.BUILDING and game.grid.intensity[i] < D.ENGINE_MAX_HEAT
+	return game.grid.mat[i] != D.Mat.BUILDING and game.grid.intensity[i] < D.ENGINE_MAX_HEAT and not _vehicle_in_way(c)
 
 
 ## Relocate to tile c. Free, but the crew is out of action meanwhile.

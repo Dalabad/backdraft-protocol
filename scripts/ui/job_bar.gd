@@ -28,7 +28,7 @@ var game: Node
 var row: HBoxContainer            # zones and job cards, in a horizontal scroll
 var shop_button: Button
 var _sig := ""
-var _live: Array = []             # [Button, Callable -> String] texts that change every frame
+var _live: Array = []             # [Button, Callable -> String text, optional Callable -> String icon], updated every frame
 var _bars: Array = []             # [ColorRect fill, Control track, job key]
 var _jobs: Array = []             # this frame's jobs: {key, pos, name, icon, crash, wreck, b}
 var _peak := {}                   # fire job key -> most tiles seen burning (progress bar)
@@ -94,6 +94,10 @@ func refresh() -> void:
 		var t: String = (l[1] as Callable).call()
 		if l[0].text != t:
 			l[0].text = t
+		if l.size() > 2:
+			var ic: Texture2D = Icons.tex((l[2] as Callable).call(), 64)
+			if l[0].icon != ic:
+				l[0].icon = ic
 	for b in _bars:
 		var job = _job(b[2])
 		if job != null:
@@ -330,7 +334,7 @@ func _job_card(icon: String, title: String, key: String, edge: Color) -> HBoxCon
 func _mine_card(parent: Control, k: int, v: Node3D, job) -> void:
 	var b := Button.new()
 	var kind: String = game.station_vehicles[k]
-	b.icon = Icons.tex(kind, 64)
+	b.icon = Icons.tex(_card_icon(kind, v), 64)
 	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 	b.focus_mode = Control.FOCUS_NONE
@@ -353,7 +357,7 @@ func _mine_card(parent: Control, k: int, v: Node3D, job) -> void:
 		b.add_theme_color_override(st, col)
 	b.pressed.connect(Callable(game, "select_bay").bind(k))
 	parent.add_child(b)
-	_live.append([b, status])
+	_live.append([b, status, func() -> String: return _card_icon(kind, v)])
 	# Gold bay number, top left, sticking out of the card.
 	var num := PanelContainer.new()
 	num.add_theme_stylebox_override("panel", hud._menu_box(hud.HUD_GOLD, 16, hud.HUD_INK, 3, Color(0, 0, 0, 0), 0))
@@ -371,6 +375,13 @@ func _mine_card(parent: Control, k: int, v: Node3D, job) -> void:
 	badge.position = Vector2(CARD.x - 34, 4)
 	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(badge)
+
+
+## The engine's picture loses its hose reel while a crew is off the truck.
+func _card_icon(kind: String, v: Node3D) -> String:
+	if kind == "engine" and is_instance_valid(v) and v.has_method("crews_out") and v.crews_out():
+		return "engine_out"
+	return kind
 
 
 ## A city vehicle at the job: flat slate card, no number, a badge for who sent it.

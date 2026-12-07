@@ -13,7 +13,8 @@ Material NAMES are part ids read by scripts/world/unit_kit.gd, which assigns the
 the status colour (mobile / trapped / in danger) on civilians' shirts.
 
 Models:
-  engine          fire engine, ~1.1 x 1.2 x 2.0, deck gun nozzle at about y = 1.2
+  engine          fire engine, ~1.1 x 1.2 x 2.0, deck gun nozzle at about y = 1.2, empty reel bracket at the back
+  engine_reel     the engine's hose reel, in engine space (add it to the engine; hidden while the crew is out)
   hose_crew       three firefighters and a hose-reel cart (cart at z = +0.45, like the old layout)  [rigged]
   hose_nozzle     hose line from the origin to z = -1 with a branch pipe (scaled to 0 when rolled up)
   rescue_crew     two rescuers in hi-vis, one with an axe, one with a medical bag  [rigged]
@@ -993,6 +994,23 @@ def engine(coll):
     b.cyl("accent", (0, 1.03, -0.22), 0.07, 0.1, "y", 10)
     b.box("accent", -0.045, 0.045, 1.05, 1.13, -0.5, -0.2, rx=-18)
     b.cyl("chrome", (0, 1.17, -0.56), 0.04, 0.12, "z", 10, r2=0.03)
+    # Bracket for the hose reel on the back (the reel itself is engine_reel: it goes with the crew).
+    for sx in (-1, 1):
+        b.box("metal", sx * 0.3 - 0.025, sx * 0.3 + 0.025, 0.55, 0.61, 0.98, 1.16)
+        b.cyl("chrome", (sx * 0.3, 0.58, 1.14), 0.035, 0.06, "x", 10)
+    return b.finish(coll)
+
+
+def engine_reel(coll):
+    """Hose reel for the engine's back, in engine space (hangs in the bracket at (0, 0.58, 1.14)).
+    Shown while the hose crew is aboard, hidden while they are out with the hose."""
+    b = Builder("engine_reel")
+    c = (0, 0.58, 1.14)
+    b.cyl("dark", c, 0.05, 0.56, "x", 12)          # axle
+    b.cyl("accent", c, 0.13, 0.46, "x", 16)        # hose wound on the drum (agent colour)
+    for sx in (-1, 1):
+        b.cyl("chrome", (sx * 0.245, c[1], c[2]), 0.16, 0.03, "x", 18)  # flanges
+    b.cyl("red", (0.29, c[1], c[2]), 0.05, 0.03, "x", 10)  # crank hub
     return b.finish(coll)
 
 
@@ -1040,7 +1058,7 @@ def main():
             ambulance(coll), station_bay(coll), street_lamp(coll), crew_van(coll), hospital(coll),
             roller_door(coll), station_office(coll), station_tower(coll), construction_site(coll),
             civ_rig(coll, "civ_a"), civ_rig(coll, "civ_b"), civ_rig(coll, "civ_c"),
-            car(coll, "car_sedan", False), car(coll, "car_hatch", True), tow_truck(coll)]
+            car(coll, "car_sedan", False), car(coll, "car_hatch", True), tow_truck(coll), engine_reel(coll)]
     if OUT_GLB:
         bpy.ops.object.select_all(action="DESELECT")
         for ob in objs:

@@ -11,6 +11,8 @@ const D = preload("res://scripts/core/game_data.gd")
 const AGENTS := ["water", "foam", "co2"]
 const FIRES := ["fire_normal", "fire_oil", "fire_electric"]
 const VEHICLES := ["engine", "carrier", "ambulance", "tow_truck"]
+## The engine with its hose crew off the truck: reel gone, empty bracket.
+const VEHICLE_STATES := ["engine_out"]
 const ROLES := ["rescue", "attack"]
 const ACTIONS := ["home", "let_go", "build", "crash"]
 ## Main menu: buttons, the fire badge, times of day, modes and difficulty.
@@ -22,7 +24,7 @@ const MENU := ["badge", "play", "new", "station", "help", "sound", "muted", "qui
 const MENU_ORANGE := Color(1.0, 0.54, 0.12)
 ## Save slot colours (badges, card borders): red, blue, green.
 const SLOT_COLORS := [Color(0.85, 0.15, 0.1), Color(0.18, 0.49, 0.88), Color(0.2, 0.65, 0.3)]
-const NAMES := AGENTS + FIRES + VEHICLES + ROLES + ACTIONS + MENU
+const NAMES := AGENTS + FIRES + VEHICLES + VEHICLE_STATES + ROLES + ACTIONS + MENU
 
 const OUTLINE := Color(0.06, 0.06, 0.08)
 const OUTLINE_W := 0.035  # outline width, icon units
@@ -181,6 +183,133 @@ static func _wheels(xs: Array, y: float, r: float) -> Array:
 	return out
 
 
+# ---------------------------------------------------------------- vehicles
+# Side views drawn on an 80 x 44 grid (the VehicleIcons board on the design canvas),
+# centred in the square icon with room for the outline: x -> (x + 2) / 84, y -> (y + 20) / 84.
+
+const _INK := Color(0.1, 0.06, 0.12)
+const _K := 84.0  # grid units across the icon
+const _LINE := 1.1  # inner line half-width, grid units
+
+
+static func _g(x: float, y: float) -> Vector2:
+	return Vector2((x + 2.0) / _K, (y + 20.0) / _K)
+
+
+## Rounded rect from the grid's x, y, w, h, with an ink frame under it.
+static func _rect(x: float, y: float, w: float, h: float, c: Color, framed := true) -> Array:
+	var ctr := _g(x + w / 2.0, y + h / 2.0)
+	var half := Vector2(w, h) / (2.0 * _K)
+	var out: Array = []
+	if framed:
+		out.append(["box", ctr, half + Vector2.ONE * _LINE / _K, 2.6 / _K, _INK])
+	out.append(["box", ctr, half, 1.5 / _K, c])
+	return out
+
+
+## Polygon from grid points; `edge` draws an ink line round it.
+static func _gpoly(a: Array, c: Color, edge := false) -> Array:
+	var pts := PackedVector2Array()
+	for i in range(0, a.size(), 2):
+		pts.append(_g(a[i], a[i + 1]))
+	var out: Array = [["poly", pts, c]]
+	if edge:
+		for i in pts.size():
+			out.append(["seg", pts[i], pts[(i + 1) % pts.size()], _LINE / _K, _INK])
+	return out
+
+
+static func _gseg(x1: float, y1: float, x2: float, y2: float, half_w: float, c: Color) -> Array:
+	return ["seg", _g(x1, y1), _g(x2, y2), half_w / _K, c]
+
+
+static func _gwheels(xs: Array) -> Array:
+	var out: Array = []
+	for x in xs:
+		out.append(["circle", _g(x, 35), 5.0 / _K, Color(0.16, 0.16, 0.19)])
+		out.append(["circle", _g(x, 35), 1.8 / _K, Color(0.6, 0.63, 0.67)])
+	return out
+
+
+static func _vehicle(name: String) -> Array:
+	var glass := Color(0.75, 0.9, 1.0)
+	var beacon_r := Color(1.0, 0.23, 0.19)
+	var beacon_b := Color(0.29, 0.66, 1.0)
+	var cream := Color(0.91, 0.88, 0.82)
+	var out: Array = []
+	match name:
+		"engine", "engine_out":
+			# Long and low: ladder on the roof, lockers on the side, beacons over the cab.
+			var red := Color(0.88, 0.15, 0.11)
+			out += [_gseg(14, 10, 16, 14, _LINE, _INK), _gseg(52, 10, 50, 14, _LINE, _INK)]
+			out += _gpoly([14, 14, 56, 14, 56, 34, 14, 34], red)
+			out += _gpoly([56, 12, 66, 12, 69.5, 13, 72, 16, 77, 25, 77, 34, 56, 34], Color(0.77, 0.12, 0.09))
+			out.append(_gseg(56, 12, 56, 34, _LINE, _INK))
+			out += _gpoly([60, 15, 66, 15, 68, 15.6, 69, 17, 73, 24, 60, 24], glass, true)
+			out += _rect(18, 18, 15, 10, Color(1.0, 0.42, 0.33))
+			out += _rect(36, 18, 16, 10, Color(1.0, 0.42, 0.33))
+			out += _rect(10, 5, 50, 6, cream)
+			for x in [16, 22, 28, 34, 40, 46, 52]:
+				out.append(_gseg(x, 5.5, x, 10.5, 0.65, _INK))
+			out += _rect(60, 8, 5, 4, beacon_r) + _rect(65, 8, 5, 4, beacon_b)
+			out.append(_gseg(14, 31, 77, 31, 0.9, Color(1, 1, 1)))
+			out += _gwheels([22, 34, 66])
+			if name == "engine":  # blue hose reel on the back
+				out.append(["circle", _g(9.5, 23), 8.0 / _K, Color(0.12, 0.17, 0.35)])
+				out.append(["ring", _g(9.5, 23), 5.2 / _K, 1.2 / _K, beacon_b])
+				out.append(["circle", _g(9.5, 23), 1.9 / _K, cream])
+			else:  # crew out with the hose: only the empty bracket
+				for w in [[2.2, _INK], [1.0, Color(0.6, 0.63, 0.67)]]:
+					out += [_gseg(14, 17, 8, 17, w[0], w[1]), _gseg(8, 17, 8, 29, w[0], w[1]), _gseg(8, 29, 14, 29, w[0], w[1])]
+		"carrier":
+			# Tall red crew truck: rescue board on the roof, a row of yellow helmets.
+			var yellow := Color(1.0, 0.81, 0.23)
+			out += _rect(12, 3, 30, 4, Color(1.0, 0.69, 0.0))
+			out += _gpoly([5, 7, 58, 7, 62, 8, 65, 9.6, 67, 12, 76, 23, 76, 34, 5, 34], Color(0.88, 0.15, 0.11))
+			out += _gpoly([5, 7, 58, 7, 61.5, 8, 64, 10, 5, 10], Color(1.0, 0.97, 0.93))
+			out.append(_gseg(5, 10, 64, 10, _LINE, _INK))
+			out += _gpoly([60, 12, 63, 12.6, 65, 15, 71, 22, 60, 22], glass, true)
+			for x in [9, 22, 35]:
+				out += _rect(x, 12, 10, 9, glass)
+			out += _rect(48, 12, 9, 9, glass)
+			for x in [14, 27, 40, 52.5]:
+				out.append(["circle", _g(x, 18), 3.3 / _K, _INK])
+				out.append(["circle", _g(x, 18), 2.8 / _K, yellow])
+			out += _rect(53, 2, 6, 4.5, beacon_r) + _rect(59, 2, 6, 4.5, beacon_b)
+			out += _rect(70, 30, 8, 4, cream)
+			out.append(_gseg(5, 25.5, 76, 25.5, 1.3, yellow))
+			out.append(_gseg(5, 29, 70, 29, 0.8, Color(1, 1, 1)))
+			out += [_gseg(6, 13, 9, 10, 0.9, yellow), _gseg(6, 18, 9, 15, 0.9, yellow)]
+			out += _gwheels([17, 63])
+		"ambulance":
+			# The city's: white box with a red band and cross, beacons on top.
+			var red := Color(0.88, 0.15, 0.11)
+			out += _gpoly([5, 8, 52, 8, 52, 34, 5, 34], Color(1, 1, 1))
+			out += _gpoly([52, 14, 64, 14, 67.5, 15, 70, 18, 77, 26, 77, 34, 52, 34], Color(0.95, 0.95, 0.95))
+			out.append(_gseg(52, 14, 52, 34, _LINE, _INK))
+			out += _gpoly([56, 17, 64, 17, 66, 17.6, 67, 19, 71, 25, 56, 25], glass, true)
+			out.append(["box", _g(41, 26), Vector2(36, 2) / _K, 0.0, red])
+			out.append(["box", _g(28, 17), Vector2(2, 5) / _K, 0.0, red])
+			out.append(["box", _g(28, 17), Vector2(5, 2) / _K, 0.0, red])
+			out += _rect(40, 3, 6, 5, beacon_r) + _rect(46, 3, 6, 5, beacon_b)
+			out += _gwheels([17, 64])
+		"tow_truck":
+			# The city's: yellow cab, flat bed and a crane boom with a hook.
+			var amber := Color(1.0, 0.69, 0.0)
+			out += _rect(4, 24, 46, 8, Color(0.35, 0.35, 0.4))
+			out += _gpoly([14, 24, 30, 6, 36, 8, 22, 24], amber, true)
+			out += _gpoly([50, 12, 64, 12, 67.5, 13, 70, 16, 77, 25, 77, 34, 50, 34], Color(1.0, 0.81, 0.23))
+			out.append(_gseg(50, 12, 50, 34, _LINE, _INK))
+			out += _gpoly([54, 15, 64, 15, 66, 15.6, 67, 17, 71, 24, 54, 24], glass, true)
+			out += _rect(56, 8, 9, 4, amber)
+			out.append(_gseg(32, 7, 32, 16, 0.8, _INK))
+			var hook := [32, 16, 29.5, 16.8, 29, 20, 31, 21.5, 33, 20]
+			for i in range(0, hook.size() - 2, 2):
+				out.append(_gseg(hook[i], hook[i + 1], hook[i + 2], hook[i + 3], 1.0, _INK))
+			out += _gwheels([16, 64])
+	return out
+
+
 static func _shapes(name: String) -> Array:
 	var white := Color(0.96, 0.96, 0.96)
 	var glass := Color(0.62, 0.82, 0.96)
@@ -232,46 +361,8 @@ static func _shapes(name: String) -> Array:
 				["circle", _v(0.2, 0.28), 0.05, spark], ["circle", _v(0.84, 0.7), 0.05, spark],
 				["circle", _v(0.86, 0.16), 0.035, spark], ["circle", _v(0.18, 0.78), 0.035, spark],
 			]
-		"engine":
-			return [
-				["box", _v(0.42, 0.56), _v(0.36, 0.17), 0.03, red],
-				["box", _v(0.84, 0.6), _v(0.12, 0.13), 0.04, red],
-				["box", _v(0.48, 0.62), _v(0.44, 0.022), 0.0, white],
-				["box", _v(0.87, 0.53), _v(0.07, 0.05), 0.01, glass],
-				["box", _v(0.42, 0.34), _v(0.33, 0.035), 0.01, white],
-				["box", _v(0.42, 0.34), _v(0.3, 0.012), 0.0, Color(0.5, 0.5, 0.52)],
-				["box", _v(0.8, 0.44), _v(0.05, 0.03), 0.01, Color(0.2, 0.45, 1.0)],
-			] + _wheels([0.22, 0.56, 0.84], 0.77, 0.09)
-		"carrier":
-			return [
-				["box", _v(0.5, 0.52), _v(0.4, 0.22), 0.06, red],
-				["box", _v(0.5, 0.6), _v(0.4, 0.025), 0.0, white],
-				["box", _v(0.28, 0.43), _v(0.08, 0.06), 0.01, glass],
-				["box", _v(0.52, 0.43), _v(0.08, 0.06), 0.01, glass],
-				["box", _v(0.8, 0.43), _v(0.07, 0.06), 0.01, glass],
-				["box", _v(0.68, 0.27), _v(0.08, 0.03), 0.01, Color(0.2, 0.45, 1.0)],
-			] + _wheels([0.26, 0.74], 0.77, 0.1)
-		"ambulance":
-			return [
-				["box", _v(0.42, 0.5), _v(0.34, 0.25), 0.04, white],
-				["box", _v(0.84, 0.6), _v(0.11, 0.15), 0.04, white],
-				["box", _v(0.87, 0.53), _v(0.06, 0.05), 0.01, glass],
-				["box", _v(0.42, 0.48), _v(0.13, 0.045), 0.0, red],
-				["box", _v(0.42, 0.48), _v(0.045, 0.13), 0.0, red],
-				["box", _v(0.84, 0.4), _v(0.05, 0.03), 0.01, Color(0.2, 0.45, 1.0)],
-			] + _wheels([0.24, 0.76], 0.78, 0.09)
-		"tow_truck":
-			var hivis := Color(1.0, 0.78, 0.08)
-			var dark := Color(0.2, 0.2, 0.22)
-			return [
-				["box", _v(0.38, 0.68), _v(0.3, 0.05), 0.01, dark],
-				["seg", _v(0.42, 0.62), _v(0.14, 0.3), 0.04, hivis],
-				["seg", _v(0.14, 0.3), _v(0.14, 0.5), 0.013, dark],
-				["ring", _v(0.14, 0.54), 0.035, 0.013, dark],
-				["box", _v(0.75, 0.55), _v(0.16, 0.21), 0.05, hivis],
-				["box", _v(0.8, 0.46), _v(0.08, 0.07), 0.01, glass],
-				["box", _v(0.72, 0.31), _v(0.08, 0.03), 0.01, Color(1.0, 0.55, 0.05)],
-			] + _wheels([0.26, 0.76], 0.78, 0.09)
+		"engine", "engine_out", "carrier", "ambulance", "tow_truck":
+			return _vehicle(name)
 		"rescue":
 			return [
 				["seg", _v(0.2, 0.68), _v(0.2, 0.84), 0.022, Color(0.55, 0.56, 0.6)],

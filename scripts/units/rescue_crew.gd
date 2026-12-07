@@ -50,7 +50,7 @@ func passable(c: Vector2i) -> bool:
 	var i: int = game.grid.idx(c)
 	if game.grid.mat[i] == D.Mat.BUILDING and not _may_enter(game.grid.bld[i]):
 		return false
-	return game.grid.intensity[i] < D.CREW_MAX_HEAT
+	return game.grid.intensity[i] < D.CREW_MAX_HEAT and not _vehicle_in_way(c)
 
 
 ## Rescue crews stay out of buildings unless their victim is inside

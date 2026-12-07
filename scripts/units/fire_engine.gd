@@ -39,6 +39,8 @@ var light_bar: Node3D
 var beacons: Array = []        # [MeshInstance3D red, MeshInstance3D blue]
 var beacon_lights: Array = []  # [OmniLight3D red, OmniLight3D blue]
 var spray_fx: Node3D
+## Hose reel on the back: shown while the hose crews are aboard, gone while they are out with it.
+var reel: MeshInstance3D
 ## Crew member on foot laying the supply line while the engine sprays from its tank.
 var layer: Node3D = null
 var lay_phase: int = Lay.OUT
@@ -77,11 +79,20 @@ func _setup_extra() -> void:
 	var hl := HeadlightsScript.new()
 	model.add_child(hl)  # turns with the body
 	hl.setup(model as MeshInstance3D, game.daylight)
+	reel = UnitKit.make("engine_reel", game.make_mat(D.AGENT_COLORS[agent]))
+	reel.name = "Reel"
+	model.add_child(reel)  # engine space, turns with the body
 	set_agent(agent)
 
 
 func _frame() -> void:
 	light_bar.flash()
+	sync_reel()
+
+
+func sync_reel() -> void:
+	if reel:
+		reel.visible = not crews_out()
 
 
 func drives() -> bool:
@@ -140,6 +151,8 @@ func set_agent(a: int) -> void:
 			spray_fx.queue_free()
 		spray_fx = game.make_spray_fx(self, a)
 	UnitKit.set_accent(model, game.make_mat(D.AGENT_COLORS[a]))
+	if reel:
+		UnitKit.set_accent(reel, game.make_mat(D.AGENT_COLORS[a]))
 	target = Vector2i(-1, -1)
 	if _attack_ok():
 		attack.agent_changed()
@@ -482,6 +495,7 @@ func _plan_run() -> void:
 		_update_label()
 		return
 	if not r.is_empty():
+		r = game.drive_supply(r)
 		var src_tile: Vector2i = game.couple_tile(r)
 		if _path_to({src_tile: true}, true):
 			supply = r.src
@@ -522,7 +536,14 @@ func _crew_lay(r: Dictionary) -> void:
 func _lay_point(t: float) -> Vector3:
 	var i := clampi(int(floor(t)), 0, hose_path.size() - 1)
 	var j := mini(i + 1, hose_path.size() - 1)
-	return game.cell_to_world(hose_path[i]).lerp(game.cell_to_world(hose_path[j]), t - float(i))
+	return _lay_spot(i).lerp(_lay_spot(j), t - float(i))
+
+
+## Hose tiles in between lie on the sidewalk (game.hose_spot); the ends are the engine and the source.
+func _lay_spot(k: int) -> Vector3:
+	if k == 0 or k == hose_path.size() - 1:
+		return game.cell_to_world(hose_path[k])
+	return game.hose_spot(hose_path[k])
 
 
 ## Walk out to the source, couple, walk back paying out the line, climb aboard.

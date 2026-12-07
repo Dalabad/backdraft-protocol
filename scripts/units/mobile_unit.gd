@@ -44,6 +44,7 @@ var _last_pos := Vector3.ZERO
 ## (the node itself turns at once; logic and tests rely on that), and swings out
 ## sideways (model x, metres) to pass a car stopped at the kerb.
 var model_yaw := NAN
+var _walk_round := true  # walkers' passable() avoids parked vehicles (off for a boxed-in retry)
 var pass_side := 0.0
 
 var model: Node3D  # Blender kit model (crews: rigged, see UnitKit.make_rigged)
@@ -301,6 +302,11 @@ func _move_speed() -> float:
 	return speed
 
 
+## The point on tile c to walk or drive to (the tile's centre).
+func _step_point(c: Vector2i) -> Vector3:
+	return game.cell_to_world(c)
+
+
 ## Just stepped onto `cell`.
 func _entered_cell() -> void:
 	pass
@@ -335,11 +341,23 @@ func _face(p: Vector3) -> void:
 		look_at(position + dir, Vector3.UP)
 
 
-## Engines keep to the roads (grass only when the detour is long); crews walk the shortest way.
+## Engines keep to the roads (grass only when the detour is long); crews walk the shortest way,
+## round parked vehicles (only the path's goal, their own, can be walked into), or straight
+## past them when boxed in.
 func _route(goals: Dictionary) -> Array[Vector2i]:
 	if drives():
 		return game.grid.road_path(cell, goals, passable)
-	return game.grid.bfs_path(cell, goals, passable)
+	var p: Array[Vector2i] = game.grid.bfs_path(cell, goals, passable)
+	if p.is_empty():
+		_walk_round = false
+		p = game.grid.bfs_path(cell, goals, passable)
+		_walk_round = true
+	return p
+
+
+## People on foot: another vehicle stands still on tile c (see main.vehicle_parked_at).
+func _vehicle_in_way(c: Vector2i) -> bool:
+	return _walk_round and game.vehicle_parked_at(c, riding)
 
 
 func _path_to(goals: Dictionary, quiet := false) -> bool:
@@ -461,7 +479,7 @@ func _move_along(delta: float) -> bool:
 		return false
 	if not game.traffic_gate(self, next, delta):
 		return false
-	var target: Vector3 = game.cell_to_world(next)
+	var target: Vector3 = _step_point(next)
 	if backing == 2:
 		_face(position - (target - position))  # reversing: nose stays pointing out
 	else:

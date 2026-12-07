@@ -68,6 +68,8 @@ var accidents: Array = []   # open car accidents (wreck.gd), until the tow truck
 var accidents_cleared := 0
 var ambulances: Array = []
 var transports: Array = []  # crew transport vans (CrewTransportScript)
+var _parked := {}         # tile -> vehicles standing still there (vehicle_parked_at)
+var _parked_key := ""
 ## The fire station (persistent between missions, in the active save slot): the bank
 ## and what stands in each built bay ("engine", "carrier" or "" for empty), in bay order.
 var bank := D.START_BANK
@@ -1141,6 +1143,69 @@ func hose_passable(c: Vector2i) -> bool:
 	return grid.mat[i] != D.Mat.BUILDING and grid.intensity[i] <= 0.0 and not grid.lot_set.has(c)
 
 
+## What a hose tile costs when routing a supply line: sidewalk strips are cheapest, then
+## yards; a road only to cross it (cars drive over a hose lying in the road).
+func hose_cost(c: Vector2i) -> int:
+	if grid.is_street(c):
+		return 6
+	return 2 if not grid.walk_sides(c).is_empty() else 3
+
+
+## Where on tile c a hose lies (and the crew laying it walks): on the sidewalk strip of a
+## tile that fronts a road, at the kerb edge of a road tile, else the tile's centre.
+func hose_spot(c: Vector2i) -> Vector3:
+	var at := cell_to_world(c)
+	if not grid.in_bounds(c):
+		return at
+	var sides: Array[Vector2i] = []
+	if grid.is_street(c):
+		for d in FireGrid.DIRS:
+			var n: Vector2i = c + d
+			if grid.in_bounds(n) and not grid.is_street(n) and not grid.lot_set.has(n) and grid.mat[grid.idx(n)] != D.Mat.ROAD:
+				sides.append(d)
+				break  # the first kerb in DIRS order: the same side all along a road
+		if sides.is_empty():
+			return at  # a junction: cross in the middle
+		var dk: Vector2i = sides[0]
+		return at + Vector3(dk.x, 0, dk.y) * (TILE * 0.5 - 0.25)
+	for k in grid.walk_sides(c):
+		sides.append(FireGrid.DIRS[k])
+	if sides.is_empty():
+		return at
+	var sum := Vector2i.ZERO
+	for d in sides:
+		sum += d
+	if sum == Vector2i.ZERO:
+		sum = sides[0]  # roads on opposite sides: keep to one strip
+	return at + Vector3(signi(sum.x), 0, signi(sum.y)) * (TILE * 0.5 - D.SIDEWALK_W * 0.5)
+
+
+## Where a crew on foot can lay hose: as hose_passable, and round parked vehicles.
+func hose_walkable(c: Vector2i) -> bool:
+	return hose_passable(c) and not vehicle_parked_at(c)
+
+
+## A vehicle stands still on tile c (parked on a job, waiting, or in its bay), other than
+## `own`: people on foot walk round it, and only climb into their own (their path's goal).
+func vehicle_parked_at(c: Vector2i, own: Node = null) -> bool:
+	var key := "%d|%f" % [Engine.get_process_frames(), mission_time]
+	if key != _parked_key:
+		_parked_key = key
+		_parked.clear()
+		for v in units + transports + ambulances:
+			if is_instance_valid(v) and not v.is_queued_for_deletion() and v.alive and v.drives() \
+					and v.path.is_empty():
+				if not _parked.has(v.cell):
+					_parked[v.cell] = []
+				_parked[v.cell].append(v)
+	if not _parked.has(c):
+		return false
+	for v in _parked[c]:
+		if v != own:
+			return true
+	return false
+
+
 func outlets_used(src) -> int:
 	var n := 0
 	for x in crews + units:  # rescue crews have no supply line
@@ -1199,15 +1264,31 @@ func find_supply(c: Vector2i, requester = null, for_engine := false) -> Dictiona
 						goals[hc] = t
 	if goals.is_empty():
 		return {}
-	var path := grid.bfs_path(c, goals, hose_passable)
-	if for_engine and not path.is_empty():
-		# Engines drive their line back, so prefer a road route when it is in reach.
-		var drive := grid.road_path(c, goals, hose_passable)
-		if not drive.is_empty() and drive.size() - 1 <= D.HOSE_REACH:
-			path = drive
+	# Along the sidewalks where the hose reaches (cars don't drive over it there), round
+	# parked vehicles; else the shortest way the hose reaches.
+	var path: Array[Vector2i] = []
+	for ok in [hose_walkable, hose_passable]:
+		path = grid.cheap_path(c, goals, ok, hose_cost)
+		if path.is_empty() or path.size() - 1 > D.HOSE_REACH:
+			path = grid.bfs_path(c, goals, ok)
+		if not path.is_empty() and path.size() - 1 <= D.HOSE_REACH:
+			break
 	if path.is_empty() or path.size() - 1 > D.HOSE_REACH:
 		return {}
-	return {"src": goals[path[path.size() - 1]], "path": path}
+	var out := {"src": goals[path[path.size() - 1]], "path": path}
+	if for_engine:
+		# An engine that drives its line back lays it along the road: that route in
+		# "drive" (for that, see drive_supply), the crew's sidewalk route in "path".
+		var drive := grid.road_path(c, goals, hose_passable)
+		if not drive.is_empty() and drive.size() - 1 <= D.HOSE_REACH:
+			out["drive"] = {"src": goals[drive[drive.size() - 1]], "path": drive}
+	return out
+
+
+## The supply r (from find_supply) for an engine that drives to the source and lays the
+## line back itself: the road route when there is one, else the crew's route.
+func drive_supply(r: Dictionary) -> Dictionary:
+	return r.get("drive", r)
 
 
 ## Tile to couple up at for supply r (from find_supply): the source tile, or the
@@ -1233,7 +1314,7 @@ func hose_points(start: Vector3, path: Array, src, offset: float) -> PackedVecto
 		return pts
 	var off := Vector3(offset, 0, offset)
 	for k in range(1, path.size() - 1):
-		pts.append(cell_to_world(path[k]) + off)
+		pts.append(hose_spot(path[k]) + off * 0.5)
 	if src is WaterPointScript and path.size() > 0 and path[path.size() - 1] == src.cell:
 		pts.append(src.hose_anchor())
 	elif src != null and is_instance_valid(src) and not (src is HoseCrewScript):
@@ -1826,7 +1907,7 @@ func crew_near(p: Vector3) -> Node3D:
 ## Victim for a rescue click on tile c: on that tile, else anywhere in the same
 ## building (closest to the click), else on a neighbouring tile.
 ## Fire vehicles keep a bit away from people and wrecks (D.PARK_CLEARANCE tiles), so a
-## victim is never hidden under one (and stays easy to right-click).
+## victim is never hidden under one (and stays easy to right-click), and off supply lines.
 func park_clear(c: Vector2i) -> bool:
 	if grid.blocked_set.has(c) or grid.spill_set.has(c):
 		return false
@@ -1838,6 +1919,11 @@ func park_clear(c: Vector2i) -> bool:
 		for t in w.tiles:
 			if maxi(absi(t.x - c.x), absi(t.y - c.y)) < r:
 				return false
+	# Not on another engine's supply line: its crew walks that line out and back.
+	for u in units:
+		if is_instance_valid(u) and u.kind == MobileUnitScript.Kind.ENGINE and u.supply != null \
+				and u.cell != c and u.hose_path.has(c):
+			return false
 	return true
 
 

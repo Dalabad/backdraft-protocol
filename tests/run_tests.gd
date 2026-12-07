@@ -1006,6 +1006,50 @@ func _water_reach() -> void:
 			bad.append(g.building_names[b])
 	check("every building reachable by a supplied crew", bad.is_empty(), "unreachable: %s" % ", ".join(bad))
 
+	# Supply lines keep to the sidewalks: no more road tiles than the shortest line, fewer
+	# where a sidewalk way is in reach, and the hose lies on the paved strip.
+	var more_road := 0
+	var fewer_road := 0
+	var lines := 0
+	var road_of := func(p: Array) -> int:
+		var n := 0
+		for k in range(1, p.size() - 1):
+			n += 1 if g.is_street(p[k]) else 0
+		return n
+	for i in range(0, g.mat.size(), 3):
+		var c := g.cell_of(i)
+		if not g.is_street(c):
+			continue
+		var r: Dictionary = game.find_supply(c, null, true)
+		if r.is_empty() or r.path.size() < 4:
+			continue
+		var goal: Vector2i = r.path[r.path.size() - 1]
+		var short: Array[Vector2i] = g.bfs_path(c, {goal: true}, game.hose_passable)
+		lines += 1
+		var a: int = road_of.call(r.path)
+		var b: int = road_of.call(short)
+		if a > b:
+			more_road += 1
+		elif a < b:
+			fewer_road += 1
+	check("supply lines never take more road than the shortest line", lines > 20 and more_road == 0,
+		"%d lines, %d with more road" % [lines, more_road])
+	check("... and keep off the road where a sidewalk way is in reach", fewer_road > 0, "%d of %d lines" % [fewer_road, lines])
+	var off_strip := 0
+	var strips := 0
+	for i in g.mat.size():
+		var c := g.cell_of(i)
+		var sides: Array[int] = g.walk_sides(c)
+		if sides.size() != 1:
+			continue
+		strips += 1
+		var d: Vector2i = g.DIRS[sides[0]]
+		var rel: Vector3 = game.hose_spot(c) - game.cell_to_world(c)
+		var out := rel.x * d.x + rel.z * d.y  # towards the road
+		if out < game.TILE * 0.5 - D.SIDEWALK_W - 0.01:
+			off_strip += 1
+	check("a hose on a sidewalk tile lies on its paved strip", strips > 0 and off_strip == 0, "%d of %d off the strip" % [off_strip, strips])
+
 	# No source in reach: can't set up.
 	var saved_points: Array = game.water_points.duplicate()
 	game.water_points.clear()
@@ -2086,7 +2130,7 @@ func _screen_of(p: Vector3) -> Vector2:
 func _icon_tests(eng: Node3D) -> void:
 	var Icons = load("res://scripts/ui/icons.gd")
 	var missing: Array[String] = []
-	for n in Icons.AGENTS + Icons.ROLES + Icons.VEHICLES + Icons.FIRES:
+	for n in Icons.AGENTS + Icons.ROLES + Icons.VEHICLES + Icons.VEHICLE_STATES + Icons.FIRES:
 		var t: Texture2D = Icons.tex(n, 32)
 		if t == null or t.get_width() != 32:
 			missing.append(n)
@@ -2442,11 +2486,40 @@ func _crew_tests() -> void:
 			fire_c = bt
 	for bt in g.building_tiles[g.bld[g.idx(fire_c)]]:
 		g.ignite(bt, D.Fire.NORMAL, 0.8, false, true, true)  # a whole house: outlasts the tank
+	eng.sync_reel()
+	check("engine carries its hose reel on the back while the crews are aboard", eng.reel != null and eng.reel.visible
+		and eng.reel.get_parent() == eng.model)
 	check("engine sent to the fire, beacons on", eng.order_move(spot) and eng.light_bar.active)
 	check("parked on scene, the attack crew gets out onto the fire", run_until(func():
 		return eng.cell == spot and eng.attack.is_out() and eng.attack.path.is_empty(), 60.0)
 		and eng.attack.visible and eng.attack.cell != eng.cell
 		and g.find_target(eng.attack.cell, D.HANDLINE_RANGE).x >= 0, "attack at %s" % eng.attack.cell)
+	eng.sync_reel()
+	check("... and the hose reel is gone from the engine's back", not eng.reel.visible)
+	# People on foot walk round a parked vehicle; only their own is walked into (the goal).
+	check("a parked engine holds its tile for people on foot, but not for its own crew",
+		game.vehicle_parked_at(eng.cell) and not game.vehicle_parked_at(eng.cell, eng))
+	var walker: Node3D = HoseCrewScript.new()
+	game.world.add_child(walker)
+	var crossed := ""
+	for d in g.DIRS:
+		var from: Vector2i = eng.cell - d * 2
+		var to: Vector2i = eng.cell + d * 2
+		if not (g.in_bounds(from) and g.in_bounds(to)):
+			continue
+		walker.setup(game, from)
+		var plain: Array[Vector2i] = g.bfs_path(from, {to: true}, func(c): return walker.passable(c) or c == eng.cell)
+		var detour: Array[Vector2i] = g.bfs_path(from, {to: true}, func(c): return walker.passable(c) and c != eng.cell)
+		if plain.is_empty() or detour.is_empty() or not walker.passable(from) or not walker.passable(to):
+			continue
+		var r: Array[Vector2i] = walker._route({to: true})
+		crossed = "through" if r.has(eng.cell) else "round"
+		var into: Array[Vector2i] = walker._route({eng.cell: true})
+		check("a crew on foot can still walk into a vehicle when it is where they are going",
+			not into.is_empty() and into[into.size() - 1] == eng.cell)
+		break
+	check("a crew on foot walks round a parked engine, not through it", crossed == "round", crossed)
+	walker.queue_free()
 	check("hose crew lays the supply line from the hydrant", run_until(func(): return eng.run == FireEngineScript.Run.CREW_LAYING, 5.0)
 		or eng.wet)
 	check("hooked up: water flows", run_until(func(): return eng.wet, 60.0))
@@ -2461,6 +2534,8 @@ func _crew_tests() -> void:
 	check("incident clear: crews pack up and board, beacons go off", run_until(func():
 		return not eng.crews_out() and a.riding == eng and not eng.light_bar.active, 60.0)
 		and eng.cell == spot and eng.supply == null)
+	eng.sync_reel()
+	check("... and the hose reel is back on the engine", eng.reel.visible)
 	g.ignite(fire_c, D.Fire.NORMAL, 0.8, false, true, true)
 	check("flare-up right there: beacons back on, crews back out", run_until(func():
 		return eng.light_bar.active and a.is_out(), 20.0))

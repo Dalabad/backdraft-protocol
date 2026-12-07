@@ -104,7 +104,7 @@ func order_hint() -> String:
 func passable(c: Vector2i) -> bool:
 	var i: int = game.grid.idx(c)
 	return game.grid.mat[i] != D.Mat.BUILDING and game.grid.intensity[i] < D.CREW_MAX_HEAT \
-		and not game.grid.lake_set.has(c) and not game.grid.lot_set.has(c)
+		and not game.grid.lake_set.has(c) and not game.grid.lot_set.has(c) and not _vehicle_in_way(c)
 
 
 func is_out() -> bool:

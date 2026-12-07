@@ -635,6 +635,50 @@ func find_target(center: Vector2i, radius: float, agent := -1) -> Vector2i:
 
 ## Breadth-first path. Returns [from, ..., goal] or [] when unreachable.
 ## Goal tiles are always enterable; other tiles must pass `passable`.
+## Cheapest path from `from` to any goal tile, where stepping onto tile n costs cost.call(n)
+## (a small positive int). Same rules as bfs_path otherwise. Empty if there is none.
+func cheap_path(from: Vector2i, goals: Dictionary, passable: Callable, cost: Callable) -> Array[Vector2i]:
+	var path: Array[Vector2i] = []
+	if goals.has(from):
+		path.append(from)
+		return path
+	var best := {from: 0}
+	var prev := {from: from}
+	var buckets: Array = [[from]]  # buckets[d] = tiles reached at total cost d
+	var d := 0
+	while d < buckets.size():
+		var bucket: Array = buckets[d]
+		var i := 0
+		while i < bucket.size():
+			var c: Vector2i = bucket[i]
+			i += 1
+			if best[c] != d:
+				continue  # reached more cheaply since
+			if goals.has(c):
+				var cur := c
+				while cur != from:
+					path.push_front(cur)
+					cur = prev[cur]
+				path.push_front(from)
+				return path
+			for dir in DIRS:
+				var n: Vector2i = c + dir
+				if not in_bounds(n) or not step_ok(c, n):
+					continue
+				if not goals.has(n) and (lake_set.has(n) or blocked_set.has(n) or not passable.call(n)):
+					continue
+				var nd: int = d + maxi(1, int(cost.call(n)))
+				if best.has(n) and best[n] <= nd:
+					continue
+				best[n] = nd
+				prev[n] = c
+				while buckets.size() <= nd:
+					buckets.append([])
+				buckets[nd].append(n)
+		d += 1
+	return path
+
+
 func bfs_path(from: Vector2i, goals: Dictionary, passable: Callable) -> Array[Vector2i]:
 	var path: Array[Vector2i] = []
 	if goals.has(from):
