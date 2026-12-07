@@ -20,7 +20,10 @@ const D = preload("res://scripts/core/game_data.gd")
 ## lane) wide between two junctions, with this mark on one of its tiles.
 ## '@' turning circle at the end of a dead-end street: road round an island '*' (grass,
 ##     no sidewalk). Traffic goes round it keeping right (island on the left) and drives
-##     back out the way it came (see _setup_circles).
+##     back out the way it came (see _setup_circles). Round the island where two roads
+##     cross ('@' ring of 4 x 4 on the crossing and its corners, '*' 2 x 2 island on the
+##     old crossing): a roundabout. Same flow; drivers coming in give way to traffic
+##     already on the ring (signals.gd).
 ## Every road is two lanes wide; traffic keeps right (see _setup_lanes).
 const MAP := [
 	"..................................................",
@@ -29,10 +32,10 @@ const MAP := [
 	"..,AAA,,H.,BBBB,..,CCC,,..gg,;ii..,LLLL,H,,mm,;;..",
 	"..,AAA,,..,BBBB,..,CCC,,..;;,;;;..,LLLL,_,,,,,,,..",
 	"..,AAA,,..,,,W,,..,CCC,,..jj,;kk..,;;;;,.,;;,nn,..",
-	"..,,,,,,..,,,,,,..,,,,,,..jjG,kk..,,,,,,.,;;Gnn,H.",
-	"..........................................,,,,,,..",
-	"..............................H..............>....",
-	"..,,,,,,..,,,,,,..,,,,,,..o,p,q,..,,,,,,,.ttG,uu..",
+	"..,,,,,,..,,,,,@@@@,,,,,..jjG,kk..,,,,,,.,;;Gnn,H.",
+	"...............@**@.......................,,,,,,..",
+	"...............@**@...........H..............>....",
+	"..,,,,,,..,,,,,@@@@,,,,,..o,p,q,..,,,,,,,.ttG,uu..",
 	"..,DDDD,..,EEE,,..,FFF,,..o,p,q@@@@,~~;,,.tt,,uu..",
 	"..,DDDD,..,EEE,,H.,FFF,,..;;;;;@**@~~~~,,^,,,,,,H.",
 	"..,,,,,,..,EEE,,..,FFF,,..,RRR,@@@@;~~,,,.vv,;xx..",
@@ -405,18 +408,34 @@ func _setup_circles() -> void:
 		# The street leading in: the road tiles touching the circle from outside.
 		var mouth: Array[Vector2i] = []
 		var into := Vector2i.ZERO
+		var ways := {}
 		for t in tiles:
 			for d in DIRS:
 				var n: Vector2i = t - d
 				if is_street(n) and not circle_set.has(n):
 					mouth.append(n)
 					into = d
-		for m in mouth:  # back along the street to its junction
-			var t: Vector2i = m
-			while is_street(t) and not circle_set.has(t) and not is_junction(t):
-				dead_end_set[t] = true
-				t -= into
-		circles.append({"tiles": tiles, "island": island, "mouth": mouth, "dir": into})
+					ways[d] = true
+		# Streets from more than one side: a roundabout, nothing is a dead end.
+		var roundabout := ways.size() > 1
+		if roundabout:
+			into = Vector2i.ZERO
+		else:
+			for m in mouth:  # back along the street to its junction
+				var t: Vector2i = m
+				while is_street(t) and not circle_set.has(t) and not is_junction(t):
+					dead_end_set[t] = true
+					t -= into
+		circles.append({"tiles": tiles, "island": island, "mouth": mouth, "dir": into, "roundabout": roundabout})
+
+
+## The ring tile whose traffic drives on into ring tile t (one tile back round the circle).
+func ring_upstream(t: Vector2i) -> Vector2i:
+	for d in DIRS:
+		var u: Vector2i = t - d
+		if circle_set.has(u) and one_way.get(u, Vector2i.ZERO) == d:
+			return u
+	return Vector2i(-1, -1)
 
 
 ## One-way streets: a road one tile (one lane) wide between two junctions, with a
@@ -917,6 +936,10 @@ func road_path(from: Vector2i, goals: Dictionary, passable: Callable, obey_one_w
 					continue
 				if obey_one_way and (against_one_way(c, n) or (dead_end_set.has(c) and (crosses_centre(c, n) or wrong_lane(n, dir)))):
 					continue
+				if obey_one_way and (circle_set.has(c) or circle_set.has(n)) and wrong_lane(n, dir):
+					continue  # into and out of a circle by the right lane only
+				if island_set.has(n):
+					continue  # nobody drives over a circle's island
 				if not goals.has(n) and (lake_set.has(n) or blocked_set.has(n) or not passable.call(n)):
 					continue
 				var nd := d + (1 if mat[idx(n)] == D.Mat.ROAD else D.YARD_DRIVE_COST)

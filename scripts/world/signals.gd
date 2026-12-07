@@ -127,6 +127,8 @@ func plan(g: Node) -> void:
 		var j: Dictionary = groups[k]
 		for t: Vector2i in j.tiles:
 			group_at[t] = k
+	for e in ring_entries():  # give-way line where traffic drives onto a roundabout
+		_edge(e[0], grid.DIRS.find(e[1]), 2.0)
 	for k in groups.size():
 		var j: Dictionary = groups[k]
 		for t: Vector2i in j.tiles:
@@ -175,6 +177,7 @@ func setup(g: Node) -> void:
 			_build_signs(j)
 	_build_one_way_signs()
 	_build_dead_end_signs()
+	_build_roundabout_signs()
 	_build_islands()
 	_share_poles()
 
@@ -301,6 +304,8 @@ func red_for(from: Vector2i, to: Vector2i) -> bool:
 func must_wait(u: Node, from: Vector2i, to: Vector2i, dt: float) -> bool:
 	if red_for(from, to):
 		return true
+	if grid.circle_set.has(to) and not grid.circle_set.has(from):
+		return _ring_coming(u, from, to, dt)
 	if not group_at.has(to) or group_at.has(from):
 		return false
 	var j: Dictionary = groups[group_at[to]]
@@ -318,6 +323,40 @@ func must_wait(u: Node, from: Vector2i, to: Vector2i, dt: float) -> bool:
 	if w >= D.JUNCTION_MAX_WAIT:
 		return false
 	return _busy(j, u) or (j.kind == Kind.GIVE_WAY and _main_coming(j, u))
+
+
+## Driving onto a circle's ring at tile `to`: wait while someone is on it or on the two
+## ring tiles before it (they have right of way). Not for ever (JUNCTION_MAX_WAIT).
+func _ring_coming(u: Node, from: Vector2i, to: Vector2i, dt: float) -> bool:
+	if u.get_meta("jw_cell", Vector2i(-1, -1)) != from:
+		u.set_meta("jw_cell", from)
+		u.set_meta("jw", 0.0)
+	var w: float = u.get_meta("jw", 0.0) + dt
+	u.set_meta("jw", w)
+	if w >= D.JUNCTION_MAX_WAIT:
+		return false
+	var c := to
+	for k in 3:
+		if c.x < 0:
+			break
+		if game.tile_taken(c, u):
+			return true
+		c = grid.ring_upstream(c)
+	return false
+
+
+## Roundabout entries: lane tile a drives into the ring along d.
+func ring_entries() -> Array:
+	var out: Array = []
+	for ci in grid.circles:
+		if not ci.get("roundabout", false):
+			continue
+		for t: Vector2i in ci.tiles:
+			for d in grid.DIRS:
+				var a: Vector2i = t - d
+				if grid.is_street(a) and not grid.circle_set.has(a) and lane_dir(a) == d:
+					out.append([a, d])
+	return out
 
 
 ## Someone else is driving through junction j.
@@ -460,21 +499,86 @@ func _build_signs(j: Dictionary) -> void:
 			word.position = Vector3(0, 1.62, front + SIGN_DECAL_GAP * 3.0)
 			post.add_child(word)
 		else:
-			var outer := MeshInstance3D.new()
-			var pm := PrismMesh.new()
-			pm.size = Vector3(0.52, 0.45, 0.03)
-			outer.mesh = pm
-			outer.material_override = red
-			outer.transform = Transform3D(Basis(Vector3.FORWARD, PI), Vector3(0, 1.62, 0))
-			post.add_child(outer)
-			var inner := MeshInstance3D.new()
-			var pi := PrismMesh.new()
-			pi.size = Vector3(0.3, 0.26, SIGN_DECAL)
-			inner.mesh = pi
-			inner.material_override = white
-			# Same centroid as the rim: a point-down triangle's centroid sits h/6 above its box centre.
-			inner.transform = Transform3D(Basis(Vector3.FORWARD, PI), Vector3(0, 1.62 + (0.45 - 0.26) / 6.0, SIGN_PLATE * 0.5 + SIGN_DECAL_GAP))
-			post.add_child(inner)
+			_give_way_plate(post, red, white)
+
+
+## Give-way sign picture: white triangle, red rim, point down.
+func _give_way_plate(post: Node3D, red: Material, white: Material) -> void:
+	var outer := MeshInstance3D.new()
+	var pm := PrismMesh.new()
+	pm.size = Vector3(0.52, 0.45, 0.03)
+	outer.mesh = pm
+	outer.material_override = red
+	outer.transform = Transform3D(Basis(Vector3.FORWARD, PI), Vector3(0, 1.62, 0))
+	post.add_child(outer)
+	var inner := MeshInstance3D.new()
+	var pi := PrismMesh.new()
+	pi.size = Vector3(0.3, 0.26, SIGN_DECAL)
+	inner.mesh = pi
+	inner.material_override = white
+	# Same centroid as the rim: a point-down triangle's centroid sits h/6 above its box centre.
+	inner.transform = Transform3D(Basis(Vector3.FORWARD, PI), Vector3(0, 1.62 + (0.45 - 0.26) / 6.0, SIGN_PLATE * 0.5 + SIGN_DECAL_GAP))
+	post.add_child(inner)
+
+
+## Roundabouts: at every way in, on the driver's right, a blue disc with white arrows
+## going round (the picture of the roundabout) over a give-way sign.
+func _build_roundabout_signs() -> void:
+	var pole_mat: Material = game.make_mat(Color(0.55, 0.57, 0.6))
+	var red: Material = game.make_mat(Color(0.82, 0.1, 0.08))
+	var white: Material = game.make_mat(Color(0.96, 0.96, 0.94))
+	var blue: Material = game.make_mat(Color(0.12, 0.37, 0.75))
+	var half: float = game.TILE * 0.5
+	for e in ring_entries():
+		var a: Vector2i = e[0]
+		var d: Vector2i = e[1]
+		var fwd := Vector3(d.x, 0, d.y)
+		var right := Vector3(-d.y, 0, d.x)
+		var base: Vector3 = game.cell_to_world(a) + right * (half + 0.45) + fwd * (half - 0.35)
+		for kind in ["roundabout", "roundabout_give_way"]:
+			var post := Node3D.new()
+			post.set_meta("sign", kind)
+			add_child(post)
+			post.transform = Transform3D(Basis.looking_at(fwd, Vector3.UP), base)  # +Z faces the driver
+			post.set_meta("along", fwd)
+			_pole(post, pole_mat)
+			if kind == "roundabout_give_way":
+				_give_way_plate(post, red, white)
+				continue
+			var disc := MeshInstance3D.new()
+			var cm := CylinderMesh.new()
+			cm.top_radius = 0.24
+			cm.bottom_radius = 0.24
+			cm.height = SIGN_PLATE
+			cm.radial_segments = 24
+			cm.rings = 0
+			disc.mesh = cm
+			disc.material_override = blue
+			disc.transform = Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, 1.62, 0))
+			post.add_child(disc)
+			var z := SIGN_PLATE * 0.5 + SIGN_DECAL_GAP
+			var ring := MeshInstance3D.new()
+			var tm := TorusMesh.new()
+			tm.inner_radius = 0.1
+			tm.outer_radius = 0.14
+			tm.rings = 24
+			ring.mesh = tm
+			ring.material_override = white
+			ring.transform = Transform3D(Basis(Vector3.RIGHT, PI * 0.5).scaled(Vector3(1, 1, 0.05)), Vector3(0, 1.62, z))
+			post.add_child(ring)
+			# Three arrowheads on the ring, pointing round it (anticlockwise as seen: the
+			# way traffic goes round, island on the left).
+			for k in 3:
+				var ang := TAU * k / 3.0 + PI * 0.5
+				var head := MeshInstance3D.new()
+				var pm := PrismMesh.new()
+				pm.size = Vector3(0.12, 0.1, SIGN_DECAL)
+				head.mesh = pm
+				head.material_override = white
+				var at := Vector3(cos(ang), sin(ang), 0) * 0.12
+				# A prism points +Y; turn it to point along the anticlockwise tangent.
+				head.transform = Transform3D(Basis(Vector3.BACK, ang), Vector3(0, 1.62, z) + at)
+				post.add_child(head)
 
 
 ## One-way streets: a blue sign with a white arrow where the street starts (on the

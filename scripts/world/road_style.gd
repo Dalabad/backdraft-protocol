@@ -211,9 +211,10 @@ static func _old_corner(grid, size: Vector2i, rng: RandomNumberGenerator, random
 		return Vector2i(-1, -1)
 	for corner in free:  # the narrow one-way streets belong to the old town
 		var box := _quarter_box(grid, corner, size)
-		for t in grid.one_way:
-			if box.has_point(t):
-				return corner
+		for ow in grid.one_ways:  # the streets (circles are one-way too, but not narrow)
+			for t: Vector2i in ow.tiles:
+				if box.has_point(t):
+					return corner
 	if random:
 		return free[rng.randi() % free.size()]
 	var st: Vector2 = Vector2(grid.station_tiles[0]) if not grid.station_tiles.is_empty() else Vector2.ZERO

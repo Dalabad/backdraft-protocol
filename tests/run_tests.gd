@@ -332,6 +332,7 @@ func _grid_tests() -> void:
 		and g.lane_h(Vector2i(8, 4)) == 0 and g.lane_v(Vector2i(5, 7)) == 0)
 	_test_one_way(g, open_tile)
 	_test_dead_ends(g, open_tile)
+	_test_roundabout(g, open_tile)
 	var walk := g.bfs_path(Vector2i(2, 7), {Vector2i(20, 0): true}, open_tile)
 	check("road_path reaches goal", drive.size() > 1 and drive[drive.size() - 1] == Vector2i(20, 0) and drive.size() >= walk.size())
 
@@ -3076,10 +3077,11 @@ func _test_one_way(g, open_tile: Callable) -> void:
 ## Dead ends (R8): a street ends in a turning circle round a grass island; traffic goes
 ## round it keeping right and drives back out.
 func _test_dead_ends(g, open_tile: Callable) -> void:
-	check("Elm Park has two dead ends with a turning circle", g.circles.size() == 2, "%d" % g.circles.size())
+	var dead_ends: Array = g.circles.filter(func(ci): return not ci.roundabout)
+	check("Elm Park has two dead ends with a turning circle", dead_ends.size() == 2, "%d" % dead_ends.size())
 	var shape_ok := true
 	var flow_ok := true
-	for ci in g.circles:
+	for ci in dead_ends:
 		shape_ok = shape_ok and (ci.tiles as Array).size() == 10 and (ci.island as Array).size() == 2 and (ci.mouth as Array).size() == 2
 		for t: Vector2i in ci.tiles:
 			var n: Vector2i = t + (g.one_way[t] as Vector2i)
@@ -3097,6 +3099,45 @@ func _test_dead_ends(g, open_tile: Callable) -> void:
 	check("no way through a dead end: back out and round the block", through.size() > 12, "%d" % through.size())
 
 
+## Roundabout (R9): the crossing at (16, 7) is a ring of 12 road tiles round a 2 x 2
+## island; traffic goes round anticlockwise (keeping right) and leaves by any arm.
+func _test_roundabout(g, open_tile: Callable) -> void:
+	var rs: Array = g.circles.filter(func(ci): return ci.roundabout)
+	check("Elm Park has a roundabout", rs.size() == 1, "%d" % rs.size())
+	if rs.is_empty():
+		return
+	var ra: Dictionary = rs[0]
+	var flow_ok := true
+	for t: Vector2i in ra.tiles:
+		flow_ok = flow_ok and g.circle_set.has(t + (g.one_way[t] as Vector2i))
+	check("roundabout: 12 ring tiles round a 2 x 2 island, the way round stays on the ring",
+		(ra.tiles as Array).size() == 12 and (ra.island as Array).size() == 4 and flow_ok)
+	check("roundabout: anticlockwise (top row west, left side south)",
+		g.one_way[Vector2i(16, 6)] == Vector2i(-1, 0) and g.one_way[Vector2i(15, 7)] == Vector2i(0, 1)
+		and g.one_way[Vector2i(17, 9)] == Vector2i(1, 0) and g.one_way[Vector2i(18, 8)] == Vector2i(0, -1))
+	check("roundabout: its streets are no dead ends", not g.dead_end_set.has(Vector2i(16, 5)) and not g.dead_end_set.has(Vector2i(19, 8)))
+	# From the north arm (southbound lane, column 16).
+	var right_turn: Array[Vector2i] = g.road_path(Vector2i(16, 3), {Vector2i(12, 7): true}, open_tile, true)
+	check("right turn (north to west): a quarter round", right_turn.has(Vector2i(15, 6)) and right_turn.has(Vector2i(15, 7))
+		and not right_turn.has(Vector2i(16, 9)), "%s" % [right_turn])
+	var left_turn: Array[Vector2i] = g.road_path(Vector2i(16, 3), {Vector2i(22, 8): true}, open_tile, true)
+	var on_island := false
+	var wrong := 0
+	for i in range(1, left_turn.size()):
+		on_island = on_island or g.island_set.has(left_turn[i])
+		if g.against_one_way(left_turn[i - 1], left_turn[i]):
+			wrong += 1
+	check("left turn (north to east): three quarters round, never over the island or against the flow",
+		left_turn.has(Vector2i(15, 8)) and left_turn.has(Vector2i(17, 9)) and left_turn.has(Vector2i(18, 8))
+		and not on_island and wrong == 0, "%s" % [left_turn])
+	check("out of the ring by the right lane (east arm: eastbound row 8)", left_turn.has(Vector2i(19, 8)) and not left_turn.has(Vector2i(19, 7)))
+	var rush: Array[Vector2i] = g.road_path(Vector2i(16, 3), {Vector2i(22, 8): true}, open_tile, false)
+	var rush_island := false
+	for t in rush:
+		rush_island = rush_island or g.island_set.has(t)
+	check("with beacons: never across the island either", rush.size() > 1 and not rush_island, "%s" % [rush])
+
+
 ## One-way streets in the running city: signs at both ends, no kerb parking (one lane),
 ## cobbles (they are the old town's narrow streets), and ambient trips that never
 ## go the wrong way.
@@ -3112,7 +3153,26 @@ func _test_one_way_city(g, tl) -> void:
 		if g.one_way.has(k.road):
 			bad.append(k.road)
 	check("one-way streets: no parking (it would block the one lane)", bad.is_empty(), "%s" % [bad])
-	check("a dead-end sign at the start of every dead-end street", signs.get("dead_end", 0) == g.circles.size(), "%s" % signs)
+	var dead_ends: Array = g.circles.filter(func(ci): return not ci.roundabout)
+	check("a dead-end sign at the start of every dead-end street", signs.get("dead_end", 0) == dead_ends.size(), "%s" % signs)
+	var entries: Array = tl.ring_entries()
+	var lines := 0
+	for e in entries:
+		var edge: Vector4 = tl.stop_edges.get(e[0], Vector4.ZERO)
+		if edge[g.DIRS.find(e[1])] == 2.0:
+			lines += 1
+	check("roundabout: four ways in, each with a give-way line, a roundabout sign and a give-way sign",
+		entries.size() == 4 and lines == 4 and signs.get("roundabout", 0) == 4 and signs.get("roundabout_give_way", 0) == 4, "%d entries, %d lines, %s" % [entries.size(), lines, signs])
+	# Give way to the ring: a car on the ring tile before the way in holds the car waiting.
+	var waiting: Node3D = tr._new_car(Vector2i(16, 5))
+	var ringer: Node3D = tr._new_car(Vector2i(17, 6))
+	var held: bool = tl.must_wait(waiting, Vector2i(16, 5), Vector2i(16, 6), 0.1)
+	tr.cars.erase(ringer)
+	ringer.free()
+	var free_go: bool = not tl.must_wait(waiting, Vector2i(16, 5), Vector2i(16, 6), 0.1)
+	tr.cars.erase(waiting)
+	waiting.free()
+	check("coming onto the roundabout: wait for the car on the ring, go when it is clear", held and free_go, "held %s, then go %s" % [held, free_go])
 	# Their junctions: no signs on the road they meet. Coming out of a one-way street you
 	# give way (a sign on the one-way arm only); where it starts, no signs at all.
 	var sign_bad := []
