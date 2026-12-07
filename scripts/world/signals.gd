@@ -16,6 +16,13 @@ const D = preload("res://scripts/core/game_data.gd")
 
 enum Kind { LIGHTS, GIVE_WAY, STOP, QUIET }
 
+## Sign plates and the white pictures on them (one-way, no entry): a picture is a thin
+## piece of its own, clear of the plate, so the two never fight over the same depth
+## (that flickered as the camera turned).
+const SIGN_PLATE := 0.03
+const SIGN_DECAL := 0.004
+const SIGN_DECAL_GAP := 0.008
+
 var game: Node
 var grid
 ## Every crossroads: {tiles: Array[Vector2i], centre: Vector3, kind: Kind, main_h: bool
@@ -393,7 +400,7 @@ func _build_signs(j: Dictionary) -> void:
 			oct.material_override = red
 			oct.transform = Transform3D(Basis(Vector3.FORWARD, PI / 8.0) * Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, 1.62, 0))
 			post.add_child(oct)
-			_box(Vector3(0.3, 0.08, 0.034), Vector3(0, 1.62, 0.002), white, post)
+			_box(Vector3(0.3, 0.08, SIGN_DECAL), Vector3(0, 1.62, SIGN_PLATE * 0.5 + SIGN_DECAL_GAP), white, post)
 		else:
 			var outer := MeshInstance3D.new()
 			var pm := PrismMesh.new()
@@ -404,11 +411,11 @@ func _build_signs(j: Dictionary) -> void:
 			post.add_child(outer)
 			var inner := MeshInstance3D.new()
 			var pi := PrismMesh.new()
-			pi.size = Vector3(0.3, 0.26, 0.034)
+			pi.size = Vector3(0.3, 0.26, SIGN_DECAL)
 			inner.mesh = pi
 			inner.material_override = white
 			# Same centroid as the rim: a point-down triangle's centroid sits h/6 above its box centre.
-			inner.transform = Transform3D(Basis(Vector3.FORWARD, PI), Vector3(0, 1.62 + (0.45 - 0.26) / 6.0, 0.002))
+			inner.transform = Transform3D(Basis(Vector3.FORWARD, PI), Vector3(0, 1.62 + (0.45 - 0.26) / 6.0, SIGN_PLATE * 0.5 + SIGN_DECAL_GAP))
 			post.add_child(inner)
 
 
@@ -436,16 +443,18 @@ func _build_one_way_signs() -> void:
 		var base: Vector3 = game.cell_to_world(a) + right * (half + 0.45) - fwd * (half - 0.35)
 		post.transform = Transform3D(Basis.looking_at(right, Vector3.UP), base)  # +Z faces the road
 		_box(Vector3(0.06, 1.5, 0.06), Vector3(0, 0.75, -0.03), pole_mat, post)
-		_box(Vector3(0.56, 0.22, 0.03), Vector3(0, 1.6, 0), blue, post)
+		_box(Vector3(0.56, 0.22, SIGN_PLATE), Vector3(0, 1.6, 0), blue, post)
 		var s := signf(post.transform.basis.x.dot(fwd))  # local +X along the street, or back
-		_box(Vector3(0.3, 0.05, 0.034), Vector3(-0.05 * s, 1.6, 0.002), white, post)
-		var head := MeshInstance3D.new()
-		var pm := PrismMesh.new()
-		pm.size = Vector3(0.14, 0.12, 0.034)
-		head.mesh = pm
-		head.material_override = white
-		head.transform = Transform3D(Basis(Vector3.FORWARD, PI * 0.5 * s), Vector3(0.15 * s, 1.6, 0.002))
-		post.add_child(head)
+		for face in [1.0, -1.0]:  # seen from both sides of the street: an arrow on each face
+			var z: float = face * (SIGN_PLATE * 0.5 + SIGN_DECAL_GAP)
+			_box(Vector3(0.3, 0.05, SIGN_DECAL), Vector3(-0.05 * s, 1.6, z), white, post)
+			var head := MeshInstance3D.new()
+			var pm := PrismMesh.new()
+			pm.size = Vector3(0.14, 0.12, SIGN_DECAL)
+			head.mesh = pm
+			head.material_override = white
+			head.transform = Transform3D(Basis(Vector3.FORWARD, PI * 0.5 * s), Vector3(0.15 * s, 1.6, z))
+			post.add_child(head)
 		# Far end: no entry for drivers coming the other way (they drive along -d).
 		var back := -d
 		var b := _kerb_tile(last, back)
@@ -461,14 +470,14 @@ func _build_one_way_signs() -> void:
 		var cm := CylinderMesh.new()
 		cm.top_radius = 0.24
 		cm.bottom_radius = 0.24
-		cm.height = 0.03
+		cm.height = SIGN_PLATE
 		cm.radial_segments = 20
 		cm.rings = 0
 		disc.mesh = cm
 		disc.material_override = red
 		disc.transform = Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, 1.62, 0))
 		no.add_child(disc)
-		_box(Vector3(0.32, 0.08, 0.034), Vector3(0, 1.62, 0.002), white, no)
+		_box(Vector3(0.32, 0.08, SIGN_DECAL), Vector3(0, 1.62, SIGN_PLATE * 0.5 + SIGN_DECAL_GAP), white, no)
 
 
 ## The tiles at one end of a one-way stretch (sign -1: where it starts, +1: where it ends).

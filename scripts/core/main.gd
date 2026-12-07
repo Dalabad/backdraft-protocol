@@ -3341,13 +3341,13 @@ func _paint_road(g: MeshInstance3D, c: Vector2i) -> void:
 	var junction := lx != 0 and ly != 0
 	var zebra := float(grid.crossing(c)) if traffic_lights.zebra_at.has(c) else 0.0
 	if zebra == 0.0 and not junction:
+		# The line between the two lanes: on the edge toward the other lane of the road
+		# (a one-way street has one lane: both its edges are kerbs, painted below).
 		if lx != 0:
 			edges[2 if grid.lane_h(c + Vector2i(0, 1)) != 0 else 3] = 1.0
 		elif ly != 0:
 			edges[0 if grid.lane_v(c + Vector2i(1, 0)) != 0 else 1] = 1.0
 	for k in 4:
-		# The line between the two lanes (on a one-way street it parts two lanes going
-		# the same way): on the edge toward the other lane of the road.
 		var n: Vector2i = c + dirs[k]
 		if grid.in_bounds(n) and grid.mat[grid.idx(n)] != D.Mat.ROAD:
 			edges[k] = 2.0

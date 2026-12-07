@@ -274,9 +274,11 @@ func lane_dir(c: Vector2i) -> Vector2i:
 
 
 ## Cars park on the right of their lane (keep right): the sidewalk on road tile c's
-## side `side` is on a driver's right there. Always so on a two-way road; on a one-way
-## street only along one kerb.
+## side `side` is on a driver's right there. Never on a one-way street: it is one lane
+## wide, a parked car would block it.
 func _kerb_on_right(c: Vector2i, side: Vector2i) -> bool:
+	if grid.one_way.has(c):
+		return false
 	var d: Vector2i = grid.lane_dir(c)
 	return d == Vector2i.ZERO or Vector2i(-d.y, d.x) == side
 

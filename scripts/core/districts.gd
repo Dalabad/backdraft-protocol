@@ -18,8 +18,8 @@ const BLOCK_X := [2, 10, 18, 26, 34, 42]
 const BLOCK_Y := [2, 9, 16, 23, 30, 37, 44]
 const BLOCK_W := 6
 const HYDRANT_CHANCE := 0.75
-## A one-way mark this close (tiles) to the station or hospital is dropped.
-const ONE_WAY_LOT_GAP := 8
+## The station and hospital keep this many tiles from a one-way mark (their blocks).
+const ONE_WAY_LOT_GAP := 3
 
 
 static func info(id: String) -> Dictionary:
@@ -80,11 +80,13 @@ static func generate(seed_value: int) -> Array:
 			for y in block_h(by):
 				for x in BLOCK_W:
 					grid[BLOCK_Y[by] + y][BLOCK_X[bx] + x] = ","
-	# Station and hospital in different central blocks, at least two blocks apart.
+	# Station and hospital in different central blocks, at least two blocks apart, not
+	# beside a one-way street.
 	var central: Array[Vector2i] = []
 	for by in range(1, BLOCK_Y.size() - 2):
 		for bx in range(1, BLOCK_X.size() - 1):
-			central.append(Vector2i(bx, by))
+			if not _by_one_way(src, bx, by):
+				central.append(Vector2i(bx, by))
 	var st: Vector2i = central[rng.randi_range(0, central.size() - 1)]
 	var hs := st
 	while hs == st or absi(hs.x - st.x) + absi(hs.y - st.y) < 2:
@@ -112,29 +114,22 @@ static func generate(seed_value: int) -> Array:
 					grid[BLOCK_Y[by] + y][BLOCK_X[bx] + x] = b[y][x]
 			if rng.randf() < HYDRANT_CHANCE:
 				_hydrant(grid, bx, by, rng)
-	_drop_one_ways_near_lots(grid)
 	var out: Array = []
 	for r: PackedStringArray in grid:
 		out.append("".join(r))
 	return out
 
 
-## One-way streets come with Elm Park's street grid. None beside the fire station or the
-## hospital: their bays need the road both ways.
-static func _drop_one_ways_near_lots(grid: Array) -> void:
-	var lots: Array[Vector2i] = []
-	for y in grid.size():
-		for x in (grid[y] as PackedStringArray).size():
-			if grid[y][x] in ["S", "+", "#"]:
-				lots.append(Vector2i(x, y))
-	for y in grid.size():
-		for x in (grid[y] as PackedStringArray).size():
-			if not FireGrid.ONE_WAY_MARKS.has(grid[y][x]):
-				continue
-			for t in lots:
-				if maxi(absi(t.x - x), absi(t.y - y)) <= ONE_WAY_LOT_GAP:
-					grid[y][x] = "."
-					break
+## Block (bx, by) borders one of Elm Park's one-way streets (one lane wide: no room for
+## the station's or hospital's bays).
+static func _by_one_way(src: Array, bx: int, by: int) -> bool:
+	var box := Rect2i(BLOCK_X[bx], BLOCK_Y[by], BLOCK_W, block_h(by)).grow(ONE_WAY_LOT_GAP)
+	for y in src.size():
+		var row: String = src[y]
+		for x in row.length():
+			if FireGrid.ONE_WAY_MARKS.has(row[x]) and box.has_point(Vector2i(x, y)):
+				return true
+	return false
 
 
 static func _shuffle(a: Array, rng: RandomNumberGenerator) -> void:

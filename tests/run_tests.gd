@@ -449,11 +449,16 @@ func _fire_load_tests() -> void:
 	g = game.grid
 	var ind = game.hud.fire_indicators
 	game.hud.show_game()
+	game.focus_camera(game.cell_to_world(Vector2i(g.w / 2, g.h / 2)))  # not wherever an earlier suite left it
 	var bar: Rect2 = game.hud.toolbar.get_global_rect()
 	var cam: Camera3D = game.camera
 	var hit := Vector2i(-1, -1)
-	for dx in [0, -200, 200, -400, 400]:
-		var sp := bar.get_center() + Vector2(dx, 0)
+	var spots: Array[Vector2] = []
+	for k in range(0, int(bar.size.x * 0.5), 50):  # across the whole bar, from the middle out
+		for dx in [k, -k] if k > 0 else [0]:
+			for dy in [0.0, -0.3, 0.3]:
+				spots.append(bar.get_center() + Vector2(dx, dy * bar.size.y))
+	for sp in spots:
 		var o := cam.project_ray_origin(sp)
 		var n := cam.project_ray_normal(sp)
 		var w := o + n * ((1.0 - o.y) / n.y)  # where the arrow aims (1 m up)
@@ -2663,6 +2668,8 @@ func _district_tests() -> void:
 			hyd += 1
 			if g.is_junction(c):
 				bad.append("%d hydrant in a junction %s" % [sd, c])
+		if g.one_ways.size() != elm.one_ways.size():
+			bad.append("%d one-ways %d" % [sd, g.one_ways.size()])
 		for c in g.one_way:
 			for t in g.station_tiles + g.hospital_tiles:
 				if maxi(absi(t.x - c.x), absi(t.y - c.y)) <= 2:
@@ -3048,10 +3055,13 @@ func _test_one_way(g, open_tile: Callable) -> void:
 		for t: Vector2i in ow.tiles:
 			if g.lane_dir(t) != ow.dir or g.is_junction(t):
 				same = false
-	check("both lanes of a one-way street run its way", same)
-	check("the one-way street down column 40 runs south", g.one_way.get(Vector2i(40, 4)) == Vector2i(0, 1) and g.one_way.get(Vector2i(41, 4)) == Vector2i(0, 1))
-	var from := Vector2i(41, 8)
-	var to := {Vector2i(41, 2): true}
+	check("a one-way street's lane runs its way", same)
+	check("the one-way street down column 40 is one lane wide and runs south", g.one_way.get(Vector2i(40, 4)) == Vector2i(0, 1)
+		and not g.is_street(Vector2i(41, 4)) and not g.is_street(Vector2i(39, 4)))
+	check("its ends are junctions with the roads it meets", g.is_junction(Vector2i(40, 1)) and g.is_junction(Vector2i(40, 7))
+		and g.lane_v(Vector2i(40, 0)) == 1 and g.lane_v(Vector2i(41, 1)) == 0)
+	var from := Vector2i(40, 8)
+	var to := {Vector2i(40, 2): true}
 	var obey: Array[Vector2i] = g.road_path(from, to, open_tile, true)
 	var wrong := 0
 	for i in range(1, obey.size()):
@@ -3059,11 +3069,11 @@ func _test_one_way(g, open_tile: Callable) -> void:
 			wrong += 1
 	check("without beacons: never the wrong way down a one-way street", obey.size() > 1 and wrong == 0, "%s" % [obey])
 	var rush: Array[Vector2i] = g.road_path(from, to, open_tile, false)
-	check("with beacons: straight up the one-way street, much shorter", rush.size() > 1 and rush.size() + 6 < obey.size() and rush.has(Vector2i(41, 5)), "%d vs %d" % [rush.size(), obey.size()])
+	check("with beacons: straight up the one-way street, much shorter", rush.size() > 1 and rush.size() + 6 < obey.size() and rush.has(Vector2i(40, 5)), "%d vs %d" % [rush.size(), obey.size()])
 
 
-## One-way streets in the running city: signs at both ends, kerb parking on one side
-## only, cobbles (they are the old town's narrow streets), and ambient trips that never
+## One-way streets in the running city: signs at both ends, no kerb parking (one lane),
+## cobbles (they are the old town's narrow streets), and ambient trips that never
 ## go the wrong way.
 func _test_one_way_city(g, tl) -> void:
 	var signs := {}
@@ -3074,16 +3084,15 @@ func _test_one_way_city(g, tl) -> void:
 	var tr = game.traffic
 	var bad := []
 	for k in tr.kerbs:
-		var d: Vector2i = g.lane_dir(k.road)
-		if g.one_way.has(k.road) and Vector2i(-d.y, d.x) != k.side:
+		if g.one_way.has(k.road):
 			bad.append(k.road)
-	check("one-way streets: parking along the right-hand kerb only", bad.is_empty(), "%s" % [bad])
+	check("one-way streets: no parking (it would block the one lane)", bad.is_empty(), "%s" % [bad])
 	check("the one-way streets are in the old town", game.road_style.style[g.idx(Vector2i(40, 4))] == 2)  # RoadStyle.Style.OLD
 	var arrows := 0
 	for t in g.one_way:
 		if game.road_style.arrows.get(t, Vector2i.ZERO) == g.one_way[t]:
 			arrows += 1
-	check("one-way arrows painted on the street", arrows >= 6, "%d" % arrows)
+	check("one-way arrows painted on the street", arrows >= 4, "%d" % arrows)
 	var wrong := 0
 	var trips := 0
 	for car in tr.cars:

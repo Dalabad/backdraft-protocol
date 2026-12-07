@@ -16,24 +16,24 @@ const D = preload("res://scripts/core/game_data.gd")
 ## Buildings: an uppercase letter (not G/H/S/W) is an apartment block; a lowercase
 ## letter or a digit is a single house. 'G' is a garage: one storey, part of the
 ## house it touches (burns and collapses with it).
-## '>' '<' '^' '_': road marked one-way east / west / north / south: the whole stretch
-## between two junctions it sits on runs that way (both lanes).
+## '>' '<' '^' '_': a one-way street east / west / north / south: a road one tile (one
+## lane) wide between two junctions, with this mark on one of its tiles.
 ## Every road is two lanes wide; traffic keeps right (see _setup_lanes).
 const MAP := [
 	"..................................................",
 	"....................H................H............",
-	"..,,,,,,..,,,,,,..,,,,,,..ggG,ii..,LLLL,..,mm,;;..",
-	"..,AAA,,H.,BBBB,..,CCC,,..gg,;ii..,LLLL,.H,mm,;;..",
-	"..,AAA,,..,BBBB,..,CCC,,..;;,;;;..,LLLL,_.,,,,,,..",
-	"..,AAA,,..,,,W,,..,CCC,,..jj,;kk..,;;;;,..;;,nn,..",
-	"..,,,,,,..,,,,,,..,,,,,,..jjG,kk..,,,,,,..;;Gnn,H.",
-	".............................................>....",
-	"..............................H...................",
-	"..,,,,,,..,,,,,,..,,,,,,..o,p,q,..,,,,,,..ttG,uu..",
-	"..,DDDD,..,EEE,,..,FFF,,..o,p,q,..,,~~;,..tt,,uu..",
-	"..,DDDD,..,EEE,,H.,FFF,,..;;;;;;..,~~~~,.^,,,,,,H.",
-	"..,,,,,,..,EEE,,..,FFF,,..,RRR,,..,;~~,,..vv,;xx..",
-	"..,,,,,,..,,,,,,..,,,,,,..,RRR,,..,,,,,,.Hvv,;xx..",
+	"..,,,,,,..,,,,,,..,,,,,,..ggG,ii..,LLLL,.,,mm,;;..",
+	"..,AAA,,H.,BBBB,..,CCC,,..gg,;ii..,LLLL,H,,mm,;;..",
+	"..,AAA,,..,BBBB,..,CCC,,..;;,;;;..,LLLL,_,,,,,,,..",
+	"..,AAA,,..,,,W,,..,CCC,,..jj,;kk..,;;;;,.,;;,nn,..",
+	"..,,,,,,..,,,,,,..,,,,,,..jjG,kk..,,,,,,.,;;Gnn,H.",
+	"..........................................,,,,,,..",
+	"..............................H..............>....",
+	"..,,,,,,..,,,,,,..,,,,,,..o,p,q,..,,,,,,,.ttG,uu..",
+	"..,DDDD,..,EEE,,..,FFF,,..o,p,q,..,,~~;,,.tt,,uu..",
+	"..,DDDD,..,EEE,,H.,FFF,,..;;;;;;..,~~~~,,^,,,,,,H.",
+	"..,,,,,,..,EEE,,..,FFF,,..,RRR,,..,;~~,,,.vv,;xx..",
+	"..,,,,,,..,,,,,,..,,,,,,..,RRR,,..,,,,,,,Hvv,;xx..",
 	"....H.............................................",
 	"............................H.....................",
 	"..,,,;rr..,,,,++..;;,,;;..44,55,..,MMMM,..99,;;,..",
@@ -126,8 +126,8 @@ var spill_set := {}
 ## lane_h(c) / lane_v(c).
 var lane_x := PackedInt32Array()
 var lane_y := PackedInt32Array()
-## One-way streets: road tile -> the one direction both its lanes run; and each stretch
-## between junctions as {tiles: Array[Vector2i], dir: Vector2i}.
+## One-way streets (one lane wide): road tile -> the way its lane runs; and each street
+## between its junctions as {tiles: Array[Vector2i], dir: Vector2i}.
 var one_way := {}
 var one_ways: Array = []
 
@@ -295,8 +295,8 @@ func setup(seed_value: int, spread_multiplier: float) -> void:
 ## Lanes per tile. A road is two tiles wide: two road rows (columns) side by side for at
 ## least MIN_LANE_RUN tiles make a stretch of road along X (Z); a tile on both is a
 ## junction. Keep right: westbound on the upper row, eastbound on the lower; southbound
-## on the left column, northbound on the right. A stretch between two junctions with a
-## one-way mark in the map (> < ^ _) carries both lanes the one way.
+## on the left column, northbound on the right. One-way streets are one lane wide (see
+## _setup_one_ways).
 func _setup_lanes() -> void:
 	lane_x.resize(w * h)
 	lane_y.resize(w * h)
@@ -334,28 +334,35 @@ func _setup_lanes() -> void:
 	_setup_one_ways()
 
 
-## Stretches of road between junctions that carry a one-way mark: both lanes go its way.
+## One-way streets: a road one tile (one lane) wide between two junctions, with a
+## one-way mark on it. Its lane runs the mark's way, and on through the road it meets at
+## each end (those tiles become its junctions).
 func _setup_one_ways() -> void:
 	one_way.clear()
 	one_ways.clear()
-	var seen := {}
 	for i in w * h:
 		var c := cell_of(i)
-		if seen.has(c) or not ONE_WAY_MARKS.has((map[c.y] as String)[c.x]):
+		if one_way.has(c) or not ONE_WAY_MARKS.has((map[c.y] as String)[c.x]):
 			continue
 		var d: Vector2i = ONE_WAY_MARKS[(map[c.y] as String)[c.x]]
-		var tiles: Array[Vector2i] = []
-		var q: Array[Vector2i] = [c]
-		seen[c] = true
-		while not q.is_empty():
-			var t: Vector2i = q.pop_back()
-			tiles.append(t)
-			for dd in DIRS:
-				var n: Vector2i = t + dd
-				if in_bounds(n) and not seen.has(n) and is_street(n) and not is_junction(n) \
-						and (lane_x[idx(n)] != 0) == (d.x != 0) and (lane_y[idx(n)] != 0) == (d.y != 0):
-					seen[n] = true
-					q.append(n)
+		var tiles: Array[Vector2i] = [c]
+		var ends: Array[Vector2i] = []
+		for s in [-1, 1]:
+			var t: Vector2i = c + d * s
+			while is_street(t) and lane_x[idx(t)] == 0 and lane_y[idx(t)] == 0:
+				tiles.append(t)
+				t += d * s
+			ends.append(t)
+		for k in 2:  # on into the crossing road at each end
+			var t: Vector2i = ends[k]
+			var step: Vector2i = d * (-1 if k == 0 else 1)
+			while is_street(t) and (lane_y[idx(t)] if d.x != 0 else lane_x[idx(t)]) != 0 \
+					and (lane_x[idx(t)] if d.x != 0 else lane_y[idx(t)]) == 0:
+				if d.x != 0:
+					lane_x[idx(t)] = d.x
+				else:
+					lane_y[idx(t)] = d.y
+				t += step
 		for t in tiles:
 			one_way[t] = d
 			if d.x != 0:
