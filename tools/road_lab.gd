@@ -54,6 +54,9 @@ func _process(_d: float) -> bool:
 			"world": tower + Vector3(-1.0, 0, -1.0), "zoom2": 7.0})
 		var yard: Array = game.grid.bay_yard(0)
 		if not yard.is_empty():
+			# The ladder drill at a few moments of its round (walked out ~5 s in).
+			for sec in [7.0, 9.0, 11.5, 14.0]:
+				picks.append({"centre": Vector2(yard[0]) + Vector2(0.5, -0.5), "kind": 7, "name": "ladder%d" % int(sec), "ex": 3, "secs": sec})
 			for ex in 5:
 				picks.append({"centre": Vector2(yard[0]) + Vector2(0.5, -0.5), "kind": 7, "name": "drill%d" % ex, "ex": ex})
 		var sp = game.street_props
@@ -82,7 +85,7 @@ func _process(_d: float) -> bool:
 					py._stop(b)
 				py.start_drill(0, picks[k].ex)
 				py.drill = 0.6
-				for i in 60:
+				for i in (60 if picks[k].ex != 3 else int(picks[k].get("secs", 6.0) * 10)):
 					game.step(0.1)
 			if picks[k].has("world"):
 				game.focus_camera(picks[k].world)

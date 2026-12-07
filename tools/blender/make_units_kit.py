@@ -20,7 +20,8 @@ Models:
   rescue_crew     two rescuers in hi-vis, one with an axe, one with a medical bag  [rigged]
   attack_crew     two firefighters on a hand line, one behind the other, both gripping the hose
                   (runtime adds hose_nozzle at (0, 0.6, 0.25): its branch pipe sits in the front hands)  [rigged]
-  drill_crew      the attack_crew pair with no hose (practice yard: ladder drill)  [rigged]
+  ladder_hand     one firefighter for the practice yard's ladder drill: raises, foots and
+                  climbs the ladder (anims idle, walk, raise, brace, climb)  [rigged]
   civilian        standing civilian (mobile victim)
   civilian_wave   civilian with both arms up, calling for help
   victim_down     injured civilian lying on their back, head bandaged, soot on the clothes (needs rescue;
@@ -223,7 +224,8 @@ FPS = 24
 WALK_FRAMES = 24   # one cycle = two steps
 IDLE_FRAMES = 48
 ANIM_FRAMES = {"idle": IDLE_FRAMES, "walk": WALK_FRAMES, "run": WALK_FRAMES, "wait": IDLE_FRAMES,
-               "wave": WALK_FRAMES, "cough": WALK_FRAMES, "down": IDLE_FRAMES}
+               "wave": WALK_FRAMES, "cough": WALK_FRAMES, "down": IDLE_FRAMES,
+               "raise": WALK_FRAMES, "brace": IDLE_FRAMES, "climb": WALK_FRAMES}
 
 
 def make_rig(ob, bones, figures, collection, anims=("idle", "walk")):
@@ -298,6 +300,28 @@ def _pose(anim, ph, fig, k):
         v[p + "leg.R"] = (0.0, 0.0, 0.0, 0.0)
         v[p + "arm.L"] = (2.75, 0.0, 0.35 * s1, 0.0)
         v[p + "arm.R"] = (2.75, 0.0, 0.35 * s1, 0.0)
+    elif anim == "raise":
+        # Holding a ladder up over the head, stepping slowly in under it.
+        leg = 0.3 * s1
+        v[p + "body"] = (-0.06, 0.0, 0.0, 0.015 * abs(s1))
+        v[p + "leg.L"] = (leg, 0.0, 0.0, 0.0)
+        v[p + "leg.R"] = (-leg, 0.0, 0.0, 0.0)
+        v[p + "arm.L"] = (2.95, 0.0, 0.1, 0.0)
+        v[p + "arm.R"] = (2.95, 0.0, -0.1, 0.0)
+    elif anim == "brace":
+        # Footing a ladder: leaning in, hands on the rails, one foot on the bottom rung.
+        v[p + "body"] = (0.14, 0.0, 0.0, 0.006 * s1)
+        v[p + "leg.L"] = (0.45, 0.0, 0.0, 0.0)
+        v[p + "leg.R"] = (-0.12, 0.0, 0.0, 0.0)
+        v[p + "arm.L"] = (1.45 + 0.03 * s1, 0.0, 0.12, 0.0)
+        v[p + "arm.R"] = (1.45 + 0.03 * s1, 0.0, -0.12, 0.0)
+    elif anim == "climb":
+        # Hand over hand up the rails, one knee up then the other.
+        v[p + "body"] = (0.08, 0.0, 0.03 * s1, 0.02 * abs(s1))
+        v[p + "leg.L"] = (0.75 * max(0.0, s1), 0.0, 0.0, 0.0)
+        v[p + "leg.R"] = (0.75 * max(0.0, -s1), 0.0, 0.0, 0.0)
+        v[p + "arm.L"] = (2.45 - 0.4 * s1, 0.0, 0.1, 0.0)
+        v[p + "arm.R"] = (2.45 + 0.4 * s1, 0.0, -0.1, 0.0)
     elif anim == "down":
         # Lying on the back (see the root key in _animate), arms a little out, breathing.
         v[p + "body"] = (0.0, 0.0, 0.0, 0.008 * s1)
@@ -929,12 +953,14 @@ def attack_crew(coll):
     return b.finish(coll)
 
 
-def drill_crew(coll):
-    """Two firefighters at the station's practice yard, hands free to grab a ladder (the
-    attack_crew pair without the hose)."""
-    b = Builder("drill_crew")
-    figure(b, (0.0, 0, -0.35), pose="hold", rig=True)
-    figure(b, (0.04, 0, 0.12), pose="hold", rig=True, phase=1.7)
+def ladder_hand(coll):
+    """One firefighter for the ladder drill on the practice yard (two of them in the game:
+    one walks the ladder up from its top end, the other foots it and then climbs).
+    raise: arms up over the head, walking slowly. brace: leaning in, both hands on the
+    rails, a foot on the bottom rung. climb: hand over hand, knees up in turn."""
+    b = Builder("ladder_hand")
+    figure(b, (0.0, 0, 0.0), pose="stand", rig=True)
+    b.anims = ["idle", "walk", "raise", "brace", "climb"]
     return b.finish(coll)
 
 
@@ -1089,7 +1115,7 @@ def main():
     reset_scene()
     coll = bpy.data.collections.new("units")
     bpy.context.scene.collection.children.link(coll)
-    objs = [engine(coll), hose_crew(coll), rescue_crew(coll), attack_crew(coll), drill_crew(coll), civilian(coll, False),
+    objs = [engine(coll), hose_crew(coll), rescue_crew(coll), attack_crew(coll), ladder_hand(coll), civilian(coll, False),
             civilian(coll, True), hose_nozzle(coll), victim_down(coll), rescue_carry(coll),
             ambulance(coll), station_bay(coll), street_lamp(coll), crew_van(coll), hospital(coll),
             roller_door(coll), station_office(coll), station_tower(coll), construction_site(coll),

@@ -154,11 +154,14 @@ func start_drill(k: int, kind := -1) -> void:
 	var d := {"node": node, "crew": [], "kind": kind, "t": 0.0, "a": a, "b": b, "door": door,
 		"left": rng.randf_range(D.DRILL_SECS_MIN, D.DRILL_SECS_MAX), "back": false, "bay": k,
 		"out": true, "gear": {}}  # out: walking out of the bay (once the gate is up) to their spot
-	# The ladder needs free hands: the same pair without the hose line.
-	var model := "drill_crew" if kind == Ex.LADDER else "attack_crew"
-	var team := UnitKit.make_rigged(model, game.make_mat(D.AGENT_COLORS[D.Agent.WATER]))
-	node.add_child(team)
-	(d.crew as Array).append(team)
+	# The hose pair for most drills; the ladder takes two firefighters each doing their
+	# own job (crew[0] raises it from the top end, crew[1] foots it, then climbs).
+	var accent: Material = game.make_mat(D.AGENT_COLORS[D.Agent.WATER])
+	for i in (2 if kind == Ex.LADDER else 1):
+		var person := UnitKit.make_rigged("ladder_hand" if kind == Ex.LADDER else "attack_crew", accent)
+		node.add_child(person)
+		(d.crew as Array).append(person)
+	var team: Node3D = d.crew[0]
 	match kind:
 		Ex.SLALOM:
 			for i in CONES:
@@ -179,7 +182,8 @@ func start_drill(k: int, kind := -1) -> void:
 	# They start just inside the gate, gear still stowed.
 	for n in node.get_children():
 		n.visible = false
-	team.position = door - Vector3(game.TILE * 0.3, 0, 0)
+	for i in (d.crew as Array).size():
+		(d.crew[i] as Node3D).position = door - Vector3(game.TILE * (0.3 + 0.25 * i), 0, 0)
 	if game.station:
 		game.station.want_door(k)
 
@@ -257,7 +261,7 @@ func _spray() -> CPUParticles3D:
 	return spray
 
 
-## A 2.4 m ladder, its foot at `foot`, lying along +X; rotation.z raises it.
+## A LADDER_LEN ladder, its foot at `foot`, lying along +X; rotation.z raises it.
 func _ladder(node: Node3D, foot: Vector3) -> Node3D:
 	var lad := Node3D.new()
 	lad.position = foot + Vector3(0, 0.05, 0)
@@ -293,15 +297,18 @@ func _dummy(node: Node3D) -> Node3D:
 
 # --- moves ---------------------------------------------------------------------------
 
-## Where the team stands when the drill begins.
-func _spot(d: Dictionary) -> Vector3:
+## Where the team (person i of it) stands when the drill begins.
+func _spot(d: Dictionary, i := 0) -> Vector3:
 	var a: Vector3 = d.a
 	var b: Vector3 = d.b
 	match int(d.kind):
 		Ex.HOSE_DOWN:
 			return a.lerp(b, 0.15)
 		Ex.LADDER:
-			return a.lerp(b, 0.15) + Vector3(0, 0, 0.45)
+			# The raiser at the ladder's top end, the footer just behind its foot.
+			var foot: Vector3 = (d.gear.ladder as Node3D).position
+			foot.y = a.y
+			return foot + Vector3(LADDER_LEN - 0.05 if i == 0 else -FOOT_BACK, 0, 0)
 		Ex.DUMMY:
 			return a.lerp(b, 0.1)
 	return a
@@ -330,12 +337,20 @@ func _animate(d: Dictionary, dt: float) -> void:
 	d.t = float(d.t) + dt
 	var runner: Node3D = d.crew[0]
 	var anim: AnimationPlayer = runner.get_node("Anim")
+	var crew: Array = d.crew
 	if d.out:
 		# Out through the gate (once it is up) to where the drill starts.
 		if game.station and not game.station.door_open(int(d.bay)):
 			return
-		runner.visible = true
-		if not _walk_to(runner, anim, _spot(d), dt):
+		var there := true
+		for i in crew.size():
+			var p: Node3D = crew[i]
+			p.visible = true
+			if _walk_to(p, p.get_node("Anim"), _spot(d, i), dt):
+				_play(p.get_node("Anim"), "idle", 1.0)
+			else:
+				there = false
+		if not there:
 			return
 		d.out = false
 		d.t = 0.0
@@ -349,7 +364,16 @@ func _animate(d: Dictionary, dt: float) -> void:
 		var spray: Node = runner.get_node_or_null("Spray")
 		if spray:
 			spray.emitting = false
-		if _walk_to(runner, anim, d.door, dt):
+		if d.gear.has("ladder"):  # lowered quickly as they leave
+			var lad: Node3D = d.gear.ladder
+			lad.rotation.z = move_toward(lad.rotation.z, 0.0, dt * 1.2)
+		var inside := true
+		for p in crew:
+			var pn: Node3D = p
+			pn.position.y = move_toward(pn.position.y, (d.door as Vector3).y, dt * 1.5)  # off the ladder
+			if not _walk_to(pn, pn.get_node("Anim"), d.door, dt):
+				inside = false
+		if inside:
 			_stop(int(d.bay))
 		return
 	var a: Vector3 = d.a
@@ -389,20 +413,7 @@ func _animate(d: Dictionary, dt: float) -> void:
 			hose.scale.x = len
 			hose.position = (start + runner.position) * 0.5 + Vector3(0, 0.02, 0.0)
 		Ex.LADDER:
-			# Raise the ladder upright, hold, lower it, rest (8 s round).
-			var s := fmod(t, 8.0)
-			var up := 0.0
-			if s < 2.5:
-				up = smoothstep(0.0, 2.5, s)
-			elif s < 4.5:
-				up = 1.0
-			elif s < 7.0:
-				up = 1.0 - smoothstep(4.5, 7.0, s)
-			var lad: Node3D = d.gear.ladder
-			lad.rotation.z = up * deg_to_rad(80.0)
-			runner.position = _spot(d)
-			runner.basis = Basis.looking_at(Vector3(0.3, 0, -1).normalized(), Vector3.UP)
-			_play(anim, "idle", 1.0)
+			_ladder_drill(d, t)
 		Ex.DUMMY:
 			# Dragging the dummy along the lane by its shoulders, walking backwards.
 			var s := fmod(t, 9.0) / 9.0
@@ -511,3 +522,98 @@ func _update_star(dt := 0.0) -> void:
 	star.scale = Vector3.ONE * maxf(size, 0.001)
 	if f >= 1.0:
 		star.rotate_object_local(Vector3.FORWARD, fmod(Time.get_ticks_msec() / 1500.0, TAU))
+
+
+# --- the ladder drill ----------------------------------------------------------------
+
+const LADDER_LEN := 2.4
+const LADDER_UP := 1.3614  # 78 deg: pitched, leaning a little toward the road
+const LIFT_UP := 0.5236    # 30 deg: the top end at the raiser's shoulders
+const HANDS := 1.2                    # the raiser's hands over the head
+const FOOT_BACK := 0.45               # the footer stands this far behind the foot
+const HEEL := 0.5                     # the raiser heels it from the other side once up
+const CLIMB_TO := 1.05                # along the ladder: feet on the fourth rung
+const LADDER_ROUND := 16.0
+# One round (s): lift the top end (0-1), walk it up (1-3.5), push upright (3.5-4),
+# raiser round to heel it (4-4.8), climb (4.8-7.3), look out (7.3-8.3), down (8.3-10.8),
+# off the ladder, raiser back underneath (10.8-11.6), walk it down (11.6-14.1), lay it
+# flat (14.1-14.6), rest.
+
+
+## Ladder angle and where along it the raiser holds it, at round time s.
+func _ladder_pitch(s: float) -> Vector2:
+	var walk_l := 0.0  # the raiser's hands along the ladder (0: not holding it)
+	var th := 0.0
+	if s < 1.0:
+		th = LIFT_UP * smoothstep(0.0, 1.0, s)
+		walk_l = LADDER_LEN - 0.1
+	elif s < 3.5:
+		walk_l = lerpf(LADDER_LEN - 0.1, HANDS / sin(LADDER_UP), smoothstep(1.0, 3.5, s))
+		th = asin(clampf(HANDS / walk_l, 0.0, sin(LADDER_UP)))
+	elif s < 11.6:
+		th = LADDER_UP
+		walk_l = HANDS / sin(LADDER_UP) if s < 4.0 or s >= 10.8 else 0.0
+	elif s < 14.1:
+		walk_l = lerpf(HANDS / sin(LADDER_UP), LADDER_LEN - 0.1, smoothstep(11.6, 14.1, s))
+		th = asin(clampf(HANDS / walk_l, 0.0, sin(LADDER_UP)))
+	elif s < 14.6:
+		th = LIFT_UP * (1.0 - smoothstep(14.1, 14.6, s))
+		walk_l = LADDER_LEN - 0.1
+	else:
+		walk_l = LADDER_LEN - 0.1
+	return Vector2(th, walk_l)
+
+
+func _ladder_drill(d: Dictionary, t: float) -> void:
+	var s := fmod(t, LADDER_ROUND)
+	var lad: Node3D = d.gear.ladder
+	var foot: Vector3 = lad.position
+	foot.y = (d.a as Vector3).y
+	var pitch := _ladder_pitch(s)
+	var th := pitch.x
+	lad.rotation.z = th
+	var raiser: Node3D = d.crew[0]
+	var footer: Node3D = d.crew[1]
+	var ra: AnimationPlayer = raiser.get_node("Anim")
+	var fa: AnimationPlayer = footer.get_node("Anim")
+	var to_foot := Basis.looking_at(Vector3(-1, 0, 0), Vector3.UP)
+	var to_road := Basis.looking_at(Vector3(1, 0, 0), Vector3.UP)
+	# The raiser: under the ladder holding it up, or heeling it from the road side.
+	var heel_at := foot + Vector3(HEEL, 0, 0)
+	if pitch.y > 0.0:
+		var under := foot + Vector3(pitch.y * cos(th) + 0.08, 0, 0)
+		if s >= 10.8 and s < 11.6:  # stepping back in under it
+			raiser.position = heel_at.lerp(under, smoothstep(10.8, 11.6, s))
+			_play(ra, "walk", 0.8)
+		else:
+			raiser.position = under
+			var moving := (s >= 1.0 and s < 3.5) or (s >= 11.6 and s < 14.1)
+			_play(ra, "raise", 0.7 if moving else 0.0)
+			if s >= 14.6:
+				_play(ra, "idle", 1.0)
+	else:
+		var under := foot + Vector3(HANDS / sin(LADDER_UP) * cos(LADDER_UP) + 0.08, 0, 0)
+		raiser.position = under.lerp(heel_at, smoothstep(4.0, 4.8, s)) if s < 4.8 else heel_at
+		_play(ra, "walk" if s < 4.8 else "brace", 0.8 if s < 4.8 else 1.0)
+	raiser.basis = to_foot
+	# The footer: bracing the foot, then up the ladder and back down.
+	var back := foot - Vector3(FOOT_BACK, 0, 0)
+	footer.basis = to_road
+	var climb := -1.0  # along the ladder, or -1 on the ground
+	if s >= 4.8 and s < 7.3:
+		climb = lerpf(0.0, CLIMB_TO, (s - 4.8) / 2.5)
+		_play(fa, "climb", 1.0)
+	elif s >= 7.3 and s < 8.3:
+		climb = CLIMB_TO
+		_play(fa, "climb", 0.0)
+	elif s >= 8.3 and s < 10.8:
+		climb = lerpf(CLIMB_TO, 0.0, (s - 8.3) / 2.5)
+		_play(fa, "climb", -1.0)
+	else:
+		_play(fa, "brace", 1.0)
+	if climb < 0.0:
+		footer.position = back
+	else:
+		# Feet on the rails' front face, body standing off it toward the door.
+		var on := foot + Vector3(climb * cos(th) - 0.24, climb * sin(th), 0)
+		footer.position = back.lerp(on, clampf(climb / 0.3, 0.0, 1.0))
