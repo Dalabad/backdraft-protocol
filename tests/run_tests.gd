@@ -1555,6 +1555,7 @@ func _atmosphere_tests() -> void:
 	var far_side := Vector2i(-1, -1)
 	var t0: Vector2i = wr.tiles[0]
 	var ld: Vector2i = tr.lane_dir(t0)
+	_test_road_looks(g, tl)
 	for k in range(2, 6):
 		if game.is_drop_tile(t0 + ld * k):
 			far_side = t0 + ld * k
@@ -3009,3 +3010,39 @@ func _entry_of(tl, kind: int, side_road: bool):
 			if not game.tile_taken(e[0], null) and not game.tile_taken(e[0] + e[1], null):
 				return e
 	return null
+
+
+## Road looks (road_style.gd): Elm Park mixes downtown, suburb and an old-town quarter;
+## the old town keeps clear of the station and hospital and runs along whole streets;
+## lane arrows point into a junction and never lie on cobbles.
+func _test_road_looks(g, tl) -> void:
+	var rs: Dictionary = game.road_style
+	var n := [0, 0, 0]
+	for i in g.mat.size():
+		if g.is_street(g.cell_of(i)):
+			n[rs.style[i]] += 1
+	check("roads in all three looks (city, suburb, old town)", n[0] > 0 and n[1] > 0 and n[2] > 0, "%s" % [n])
+	var bad := 0
+	for t in g.station_tiles + g.hospital_tiles:
+		for d in g.DIRS:
+			if g.is_street(t + d) and rs.style[g.idx(t + d)] == 2:
+				bad += 1
+	check("no cobbles in front of the station or hospital", bad == 0, "%d" % bad)
+	var split := 0
+	for j in tl.groups:
+		var looks := {}
+		for t in j.tiles:
+			looks[rs.style[g.idx(t)]] = true
+		if looks.size() > 1 and looks.has(2):
+			split += 1
+	check("the old town's edge never cuts through a junction", split == 0, "%d" % split)
+	var wrong := 0
+	for t in rs.arrows:
+		var d: Vector2i = rs.arrows[t]
+		if rs.style[g.idx(t)] == 2 or tl.lane_dir(t) != d:
+			wrong += 1
+	check("lane arrows point along their lane, never on cobbles", rs.arrows.size() > 10 and wrong == 0,
+		"%d arrows, %d wrong" % [rs.arrows.size(), wrong])
+	var g_mesh: MeshInstance3D = game.ground_meshes[g.idx(rs.arrows.keys()[0])]
+	var deco: Vector4 = g_mesh.get_instance_shader_parameter("deco")
+	check("the ground shader gets each road's look and arrow", Vector2(deco.y, deco.z).length() > 0.5)

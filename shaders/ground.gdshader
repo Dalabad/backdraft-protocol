@@ -8,6 +8,8 @@
 //               0 none, 1 dashed centre line (between the two lanes), 2 solid edge line (kerb)
 //   zebra       0 none, 1 crossing on a road running along X, 2 along Z
 //   stop_edges  junction paint per tile edge (same order): 1 stop line, 2 give-way triangles
+//   deco        yz: a lane arrow's direction (0,0 none). The road looks come from
+//               style_map (road_style.gd), so they blend across tiles.
 //   walk_edges  1 on each edge (same order as road_edges) where a 1 m sidewalk runs
 //               along the road this yard / building tile fronts
 shader_type spatial;
@@ -31,6 +33,11 @@ instance uniform float oil = 0.0;
 instance uniform vec4 road_edges = vec4(0.0);
 instance uniform float zebra = 0.0;
 instance uniform vec4 stop_edges = vec4(0.0);
+instance uniform vec4 deco = vec4(0.0);
+// Road looks per tile, blurred (road_style.gd): r suburb share, g old-town share; city is
+// the rest. One texel per tile; map_tiles = the map's size in tiles.
+uniform sampler2D style_map : hint_default_black, filter_linear, repeat_disable;
+uniform vec2 map_tiles = vec2(1.0);
 instance uniform vec4 walk_edges = vec4(0.0);
 uniform float sidewalk_w = 1.0;
 uniform vec3 pave_a : source_color = vec3(0.6, 0.59, 0.56);
@@ -91,6 +98,38 @@ float stop_mark(float mark, float d, float along) {
 	return 0.0;
 }
 
+// sRGB colour written in code -> the linear colour the shader works in (uniforms marked
+// source_color are converted already; literals are not).
+vec3 srgb(vec3 c) {
+	return pow(c, vec3(2.2));
+}
+
+float hash(vec2 p) {
+	return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
+}
+
+// Straight-ahead lane arrow; u along the lane, v across (tile units, -0.5..0.5).
+float arrow_mark(float u, float v) {
+	float shaft = step(abs(v), 0.045) * step(-0.36, u) * step(u, 0.02);
+	float head = step(0.0, u) * step(u, 0.28) * step(abs(v), 0.16 * (0.28 - u) / 0.28);
+	return max(shaft, head);
+}
+
+// Old-town cobbles: rows of small stones in a running bond, each its own shade.
+vec3 cobbles(vec2 p, out float joint, out vec2 centre) {
+	vec2 sz = vec2(0.2, 0.15);
+	float row = floor(p.y / sz.y);
+	vec2 q = vec2(p.x / sz.x + 0.5 * mod(row, 2.0), p.y / sz.y);
+	vec2 id = floor(q);
+	centre = vec2((id.x + 0.5 - 0.5 * mod(row, 2.0)) * sz.x, (id.y + 0.5) * sz.y);
+	vec2 f = abs(fract(q) - 0.5);
+	joint = smoothstep(0.36, 0.46, max(f.x, f.y * 1.1));
+	float h = hash(id + row * 7.1);
+	vec3 c = srgb(mix(vec3(0.36, 0.33, 0.3), vec3(0.52, 0.47, 0.41), h));
+	c *= 1.0 - 0.5 * dot(f, f);  // domed: darker towards the edges
+	return mix(c, srgb(vec3(0.2, 0.19, 0.17)), joint);
+}
+
 float n(vec2 p) {
 	return texture(noise_texture, p).r;
 }
@@ -117,21 +156,61 @@ void fragment() {
 		col = mix(grass_a, grass_b, smoothstep(0.35, 0.65, patches));
 		col *= 0.93 + 0.1 * mid;
 	} else if (kind == 0) {
-		// Asphalt: speckled grain, darker tyre wear, faint cracks.
+		// Road looks blend into each other: style_map (road_style.gd, blurred, one texel per
+		// tile) gives each point its suburb (r) and old-town (g) share. City is dark and
+		// crisp; suburb warmer with patches, cracks, faded paint and leaves; old town is
+		// cobbles, which end in a ragged edge with a tar seam where asphalt was laid over them.
+		vec2 sw = texture(style_map, p / (tile_size * map_tiles)).rg;
+		float ragged = sw.g + (n(p * 0.7 + 2.3) - 0.5) * 0.55;
+		// Whole stones only: each cobble is in or out by the edge at its centre.
+		float joint;
+		vec2 sc;
+		vec3 cob = cobbles(p, joint, sc);
+		float ragged_c = texture(style_map, sc / (tile_size * map_tiles)).g + (n(sc * 0.7 + 2.3) - 0.5) * 0.55;
+		float ob = step(0.5, ragged_c);  // on the cobbles
+		float sub = clamp(sw.r, 0.0, 1.0);
 		float grain = n(p * 1.6);
 		float wear = n(p * 0.12);
-		float crack = smoothstep(0.02, 0.0, abs(n(p * 0.35) - 0.5));
+		float crack = smoothstep(mix(0.02, 0.026, sub), 0.0, abs(n(p * 0.35) - 0.5));
+		vec2 l = (p - tile_centre) / tile_size;  // -0.5..0.5 across the tile
+		float th = hash(floor(tile_centre * 0.5 + 0.25));
+		float th2 = hash(floor(tile_centre * 0.5 + 0.25) + 17.3);
 		col = mix(road_a, road_b, grain * 0.6);
 		col *= 0.85 + 0.25 * wear;
-		col *= 1.0 - crack * 0.4;
+		col *= mix(vec3(1.0), vec3(1.35, 1.25, 1.12), sub);
+		// Tar patches: darker, smoother rectangles where the road was dug up.
+		if (th > 0.55) {
+			vec2 pc = vec2(th2 - 0.5, fract(th2 * 7.0) - 0.5) * 0.35;
+			vec2 ps = vec2(0.14 + 0.16 * fract(th * 13.0), 0.12 + 0.14 * fract(th2 * 5.0));
+			vec2 dd = abs(l - pc) - ps;
+			float tar = 1.0 - smoothstep(-0.01, 0.01, max(dd.x, dd.y));
+			col = mix(col, col * 0.72, tar * smoothstep(0.3, 0.7, sub));
+		}
+		col *= 1.0 - crack * mix(0.4, 0.45, sub);
 		rough = 0.75 - wear * 0.25;
-		// Road markings, worn by the asphalt grain.
-		vec2 l = (p - tile_centre) / tile_size;  // -0.5..0.5 across the tile
+		// Asphalt just outside the stones: a dark tar seam where it was laid against them.
+		col *= 1.0 - 0.25 * (1.0 - ob) * smoothstep(0.455, 0.5, ragged);
+		if (ob > 0.0) {
+			col = mix(col, cob * (0.92 + 0.12 * wear), ob);
+			rough = mix(rough, 0.8 + joint * 0.15, ob);
+		}
+		// Manhole cover now and then, in the middle of the lane.
+		if (th2 < 0.07) {
+			float r = length(l - vec2(th - 0.5, 0.0) * 0.3) * tile_size;
+			float cover = smoothstep(0.31, 0.29, r);
+			float rim = smoothstep(0.03, 0.0, abs(r - 0.28));
+			float grid_l = step(0.5, fract((p.x + p.y) * 6.0)) * 0.12;
+			col = mix(col, srgb(vec3(0.17, 0.165, 0.16)) * (0.9 + grid_l), cover);
+			col = mix(col, srgb(vec3(0.3, 0.3, 0.3)), rim * cover);
+			rough = mix(rough, 0.9, cover);
+		}
+		// Road markings, worn by the asphalt grain (old town: only the junction marks).
 		float m = 0.0;
 		m = max(m, edge_mark(road_edges.x, 0.5 - l.x, p.y));
 		m = max(m, edge_mark(road_edges.y, 0.5 + l.x, p.y));
 		m = max(m, edge_mark(road_edges.z, 0.5 - l.y, p.x));
 		m = max(m, edge_mark(road_edges.w, 0.5 + l.y, p.x));
+		m *= 1.0 - ob;  // no lane paint on cobbles
 		m = max(m, stop_mark(stop_edges.x, 0.5 - l.x, p.y));
 		m = max(m, stop_mark(stop_edges.y, 0.5 + l.x, p.y));
 		m = max(m, stop_mark(stop_edges.z, 0.5 - l.y, p.x));
@@ -144,9 +223,22 @@ void fragment() {
 			float bar = smoothstep(0.42, 0.38, abs(fract(across * 1.25) - 0.5));
 			m = max(m, bar * smoothstep(0.3, 0.28, abs(band)));
 		}
-		m *= 0.75 + 0.25 * grain;
+		if (dot(deco.yz, deco.yz) > 0.5) {
+			vec2 ad = deco.yz;
+			m = max(m, arrow_mark(dot(l, ad), dot(l, vec2(-ad.y, ad.x))));
+		}
+		float fade = mix(1.0, 0.6 * smoothstep(0.15, 0.6, n(p * 0.9 + 4.0)) + 0.25, sub) * mix(1.0, 0.8, ob);
+		m *= (0.75 + 0.25 * grain) * fade;
 		col = mix(col, paint, m);
 		rough = mix(rough, 0.6, m);
+		// Fallen leaves on suburb roads, gathered towards the kerbs.
+		if (sub > 0.05) {
+			float lf = hash(floor(p * 7.0));
+			float kerb_d = min(0.5 - abs(l.x), 0.5 - abs(l.y));
+			float leaf = step(0.994 - 0.02 * smoothstep(0.12, 0.0, kerb_d), lf) * step(0.5, n(p * 0.3 + 9.0));
+			vec3 lc = srgb(mix(vec3(0.75, 0.38, 0.1), vec3(0.85, 0.62, 0.15), fract(lf * 31.0)));
+			col = mix(col, lc, leaf * 0.9 * smoothstep(0.2, 0.8, sub) * (1.0 - ob));
+		}
 	} else {
 		// Concrete lot: blotchy slab with a subtle 1m tile grid.
 		float blot = n(p * 0.25);

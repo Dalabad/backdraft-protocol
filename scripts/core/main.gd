@@ -27,6 +27,7 @@ const FireFxScript = preload("res://scripts/fx/fire_fx.gd")
 const FireSoundScript = preload("res://scripts/fx/fire_sound.gd")
 const AudioScript = preload("res://scripts/audio/audio.gd")
 const SignalsScript = preload("res://scripts/world/signals.gd")
+const RoadStyle = preload("res://scripts/world/road_style.gd")
 const HelicopterScript = preload("res://scripts/world/helicopter.gd")
 const AmbientFxScript = preload("res://scripts/fx/ambient_fx.gd")
 const NoiseTex = preload("res://scripts/fx/noise_tex.gd")
@@ -182,7 +183,8 @@ var building_mat: ShaderMaterial
 var vegetation: Node3D
 var pedestrians: Node3D  # people out walking (pedestrians.gd)
 var traffic: Node3D      # ambient cars (traffic.gd)
-var traffic_lights: Node3D  # signals.gd: lights at the central crossroads
+var traffic_lights: Node3D  # signals.gd: every junction's kind, lights and signs
+var road_style := {}  # road_style.gd: look per road tile (city, suburb, old town) and lane arrows
 var helicopter: Node3D = null  # helicopter.gd: the EMS helicopter while one is about
 var heli_left := 0.0           # game seconds until the next one comes
 var hospital_center := Vector3.ZERO
@@ -2737,6 +2739,10 @@ func _build_world() -> void:
 	_make_world_materials()
 	traffic_lights = SignalsScript.new()
 	traffic_lights.plan(self)  # junction kinds decide the road paint
+	road_style = RoadStyle.plan(self)
+	var road_mat: ShaderMaterial = ground_mats[D.Mat.ROAD]
+	road_mat.set_shader_parameter("style_map", road_style.map)
+	road_mat.set_shader_parameter("map_tiles", Vector2(grid.w, grid.h))
 	var ground_box := BoxMesh.new()
 	ground_box.size = Vector3(TILE, 0.2, TILE)  # full size: the shaders join tiles seamlessly
 	for i in grid.mat.size():
@@ -3343,6 +3349,8 @@ func _paint_road(g: MeshInstance3D, c: Vector2i) -> void:
 	g.set_instance_shader_parameter("zebra", zebra)
 	if traffic_lights.stop_edges.has(c):
 		g.set_instance_shader_parameter("stop_edges", traffic_lights.stop_edges[c])
+	var arrow: Vector2i = road_style.arrows.get(c, Vector2i.ZERO)
+	g.set_instance_shader_parameter("deco", Vector4(road_style.style[grid.idx(c)], arrow.x, arrow.y, 0.0))
 
 
 func _make_world_materials() -> void:
