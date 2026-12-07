@@ -374,7 +374,6 @@ func _build_menu() -> void:
 
 	# Top left: settings.
 	var gear := _square_button(menu_panel, "gear", _open_settings)
-	gear.tooltip_text = "Settings"
 	_place(gear, 0, 0, 0, 0, 40, 40, 108, 108)
 
 	# Corners: help (left), quit (right).
@@ -394,7 +393,6 @@ func _build_menu() -> void:
 		pb.content_margin_right = 18
 		menu_pill.add_theme_stylebox_override(st, pb)
 	menu_pill.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-	menu_pill.tooltip_text = "Saves"
 	menu_pill.pressed.connect(_open_saves)
 	menu_panel.add_child(menu_pill)
 	_place(menu_pill, 1, 0, 1, 0, -40, 40, -40, 100)
@@ -460,7 +458,6 @@ func _round_button(parent: Control, icon: String, text: String, d: int, col: Col
 	b.focus_mode = Control.FOCUS_NONE
 	b.icon = Icons.tex(icon, int(d * 0.5))
 	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	b.tooltip_text = text
 	for st in ["normal", "hover", "pressed"]:
 		var c: Color = col.lightened(0.12) if st == "hover" else (col.darkened(0.1) if st == "pressed" else col)
 		b.add_theme_stylebox_override(st, _menu_box(c, d / 2, Color.WHITE, 6 if d > 130 else 5, shade, 3 if st == "pressed" else 8))
@@ -480,7 +477,6 @@ func _square_button(parent: Control, icon: String, cb: Callable) -> Button:
 	b.focus_mode = Control.FOCUS_NONE
 	b.icon = Icons.tex(icon, 36)
 	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	b.tooltip_text = icon.capitalize()
 	for st in ["normal", "hover", "pressed"]:
 		var c: Color = Color(1.0, 0.93, 0.8) if st == "hover" else Color.WHITE
 		b.add_theme_stylebox_override(st, _menu_box(c, 20, Color.WHITE, 0, MENU_SHADE, 2 if st == "pressed" else 5))
