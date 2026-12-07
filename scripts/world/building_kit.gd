@@ -190,7 +190,14 @@ static func _surface(part: int) -> Dictionary:
 
 ## Convex polygon, both sides (so winding never matters), with flat normals.
 static func _poly(surf: Dictionary, pts: Array) -> void:
-	var nrm: Vector3 = ((pts[1] as Vector3) - pts[0]).cross((pts[2] as Vector3) - pts[0]).normalized()
+	# Normal from all corners (Newell): a gable piece can start with two corners on the same
+	# spot (eave height == wall top), and the first three alone would give a zero normal (unlit).
+	var nrm := Vector3.ZERO
+	for j in pts.size():
+		var a: Vector3 = pts[j]
+		var b: Vector3 = pts[(j + 1) % pts.size()]
+		nrm += Vector3((a.y - b.y) * (a.z + b.z), (a.z - b.z) * (a.x + b.x), (a.x - b.x) * (a.y + b.y))
+	nrm = nrm.normalized()
 	var v: PackedVector3Array = surf.v
 	var n: PackedVector3Array = surf.n
 	var ind: PackedInt32Array = surf.i
