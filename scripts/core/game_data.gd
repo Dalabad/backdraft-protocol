@@ -171,6 +171,12 @@ const HELI_CLIMB := 2.2
 const SIGNAL_JUNCTIONS := 6
 const SIGNAL_CYCLE := 14.0
 const SIGNAL_ALL_RED := 1.0
+## Other junctions (signals.gd): a stop sign holds every car at the line this long; a
+## give-way side road waits for a gap; a quiet corner is driven through slowly. No car
+## waits longer than JUNCTION_MAX_WAIT for a gap (it edges in; the tile checks still hold).
+const STOP_WAIT := 0.8
+const JUNCTION_MAX_WAIT := 5.0
+const QUIET_SLOW := 0.65
 const CAR_SPEED := 2.0          # tiles per second
 const CAR_SPAWN_GAP := 0.7      # seconds between new cars while below the target
 const CAR_GIVE_UP := 12.0       # stuck this long: the car parks up (or tries another way)
@@ -183,6 +189,7 @@ const PASS_CLEARANCE := 0.4     # metres kept between a fire service vehicle and
 const PASS_SHIFT_MAX := 0.8     # it swings out at most this far (metres, toward the centre line)
 const CAR_PASS_SHIFT := 0.3     # metres toward the centre line when passing a parked car
 const MAX_PARKED := 16         # cars standing at the kerb at most (more go into garages)
+const MIN_PARKED_SHARE := 0.4  # parked cars only pull away while more than this share of MAX_PARKED stay
 ## Render layer of world labels and unit icons: the main menu camera leaves it out.
 const LABEL_LAYER := 1 << 19
 const CAR_GLIDE_PACE := 0.45    # speed factor easing in / out of garages and over the map edge

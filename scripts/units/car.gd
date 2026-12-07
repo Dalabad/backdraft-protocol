@@ -170,8 +170,8 @@ func advance(dt: float) -> void:
 	if _side > 0.05:
 		return  # back out into the lane first
 	var next: Vector2i = path[0]
-	if next != stepping_to and game.pedestrians and game.pedestrians.walker_on(next):
-		return  # someone on the zebra
+	if _walker_ahead():
+		return  # someone crossing: wait before the junction, not turned inside it
 	if _move_along(dt):
 		_arrive()
 		return
@@ -239,3 +239,19 @@ func on_sim_tick() -> void:
 		_check_route_ahead()
 		if not path.is_empty() and not passable(path[0]) and path[0] != stepping_to:
 			mgr.stuck(self)  # fire ahead and no way round
+
+
+## Someone is crossing the next tile, or the tile just past the junction ahead: the car
+## waits at its line, facing along its lane, instead of turning in and stopping inside.
+func _walker_ahead() -> bool:
+	var peds = game.pedestrians
+	if peds == null:
+		return false
+	var tl = game.traffic_lights
+	for i in path.size():
+		var c: Vector2i = path[i]
+		if not (i == 0 and c == stepping_to) and peds.walker_on(c):
+			return true
+		if tl == null or not tl.group_at.has(c):
+			return false
+	return false

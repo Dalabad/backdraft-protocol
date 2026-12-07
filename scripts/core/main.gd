@@ -951,18 +951,31 @@ func incident_near(c: Vector2i) -> bool:
 
 
 ## New route to the same destination that avoids tiles other units hold.
-## Keeps the old route (and keeps waiting) when there is no way around.
+## Keeps the old route (and keeps waiting) when there is no way around. A vehicle
+## without its beacons on never goes round by the oncoming lane: it waits in the queue
+## (otherwise cars queueing at a stop sign swing sideways to overtake).
 func _route_around(who: Node) -> void:
 	var dest: Vector2i = who.path[who.path.size() - 1]
 	var ok := func(c: Vector2i) -> bool: return who.passable(c) and not tile_taken(c, who)
 	var p: Array[Vector2i]
 	if who.drives():
 		p = grid.road_path(who.cell, {dest: true}, ok)
+		var lb = who.get("light_bar")
+		if lb == null or not lb.active:
+			for i in range(1, p.size()):
+				if _against_traffic(p[i - 1], p[i]):
+					return
 	else:
 		p = grid.bfs_path(who.cell, {dest: true}, ok)
 	if p.size() > 1 and p[1] != who.path[0]:
 		p.remove_at(0)
 		who.path = p
+
+
+## Driving from a to b goes against the lanes: up the wrong lane, or sideways across the
+## centre line between junctions (a U-turn or an overtake).
+func _against_traffic(a: Vector2i, b: Vector2i) -> bool:
+	return grid.is_street(b) and (grid.wrong_lane(b, b - a) or grid.crosses_centre(a, b))
 
 
 ## A crew transport is back in the station: a carrier parks in its bay, a van
@@ -2722,6 +2735,8 @@ func _build_world() -> void:
 		building_mats.append(col.lightened(rng.randf_range(-0.06, 0.06)))
 	_plan_building_heights()
 	_make_world_materials()
+	traffic_lights = SignalsScript.new()
+	traffic_lights.plan(self)  # junction kinds decide the road paint
 	var ground_box := BoxMesh.new()
 	ground_box.size = Vector3(TILE, 0.2, TILE)  # full size: the shaders join tiles seamlessly
 	for i in grid.mat.size():
@@ -2799,7 +2814,6 @@ func _build_world() -> void:
 	traffic = TrafficScript.new()
 	world.add_child(traffic)
 	traffic.setup(self)
-	traffic_lights = SignalsScript.new()
 	world.add_child(traffic_lights)
 	traffic_lights.setup(self)
 	if not manual_step:  # scenery only: tests skip it
@@ -3315,7 +3329,7 @@ func _paint_road(g: MeshInstance3D, c: Vector2i) -> void:
 	var lx: int = grid.lane_x[c.y]
 	var ly: int = grid.lane_y[c.x]
 	var junction := lx != 0 and ly != 0
-	var zebra := float(grid.crossing(c))
+	var zebra := float(grid.crossing(c)) if traffic_lights.zebra_at.has(c) else 0.0
 	if zebra == 0.0 and not junction:
 		if lx != 0:
 			edges[2 if lx < 0 else 3] = 1.0  # westbound (upper) row: centre line on its south edge
@@ -3327,6 +3341,8 @@ func _paint_road(g: MeshInstance3D, c: Vector2i) -> void:
 			edges[k] = 2.0
 	g.set_instance_shader_parameter("road_edges", Vector4(edges[0], edges[1], edges[2], edges[3]))
 	g.set_instance_shader_parameter("zebra", zebra)
+	if traffic_lights.stop_edges.has(c):
+		g.set_instance_shader_parameter("stop_edges", traffic_lights.stop_edges[c])
 
 
 func _make_world_materials() -> void:

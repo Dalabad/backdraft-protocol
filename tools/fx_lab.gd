@@ -111,7 +111,7 @@ func _process(_d: float) -> bool:
 		root.get_texture().get_image().save_png(out + "/fx_night_close.png")
 		game.camera.size = 14.0
 		var j = game.traffic_lights.junctions[0] if not game.traffic_lights.junctions.is_empty() else null
-		game.focus_camera(j.centre if j else game.station.bay_center(0))
+		game.focus_camera(game.cell_to_world(Vector2i(j.centre.round())) if j else game.station.bay_center(0))
 		game.manual_step = false
 	if n == 470:
 		root.get_texture().get_image().save_png(out + "/fx_street_night.png")

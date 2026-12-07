@@ -7,6 +7,7 @@
 //   road_edges  road markings per tile edge (x=+X/east, y=-X/west, z=+Z/south, w=-Z/north):
 //               0 none, 1 dashed centre line (between the two lanes), 2 solid edge line (kerb)
 //   zebra       0 none, 1 crossing on a road running along X, 2 along Z
+//   stop_edges  junction paint per tile edge (same order): 1 stop line, 2 give-way triangles
 //   walk_edges  1 on each edge (same order as road_edges) where a 1 m sidewalk runs
 //               along the road this yard / building tile fronts
 shader_type spatial;
@@ -29,6 +30,7 @@ instance uniform float heat = 0.0;
 instance uniform float oil = 0.0;
 instance uniform vec4 road_edges = vec4(0.0);
 instance uniform float zebra = 0.0;
+instance uniform vec4 stop_edges = vec4(0.0);
 instance uniform vec4 walk_edges = vec4(0.0);
 uniform float sidewalk_w = 1.0;
 uniform vec3 pave_a : source_color = vec3(0.6, 0.59, 0.56);
@@ -75,6 +77,20 @@ float edge_mark(float mark, float d, float along) {
 	return 0.0;
 }
 
+// Paint coverage of a junction mark along one tile edge: a thick stop line, or a row
+// of give-way triangles whose points face the driver coming in.
+float stop_mark(float mark, float d, float along) {
+	if (mark > 1.5) {
+		float dd = (d - 0.05) / 0.17;
+		float tooth = step(abs(fract(along * 2.0) - 0.5), 0.4 * (1.0 - dd));
+		return tooth * step(0.0, dd) * step(dd, 1.0);
+	}
+	if (mark > 0.5) {
+		return smoothstep(0.062, 0.05, abs(d - 0.11));
+	}
+	return 0.0;
+}
+
 float n(vec2 p) {
 	return texture(noise_texture, p).r;
 }
@@ -116,6 +132,10 @@ void fragment() {
 		m = max(m, edge_mark(road_edges.y, 0.5 + l.x, p.y));
 		m = max(m, edge_mark(road_edges.z, 0.5 - l.y, p.x));
 		m = max(m, edge_mark(road_edges.w, 0.5 + l.y, p.x));
+		m = max(m, stop_mark(stop_edges.x, 0.5 - l.x, p.y));
+		m = max(m, stop_mark(stop_edges.y, 0.5 + l.x, p.y));
+		m = max(m, stop_mark(stop_edges.z, 0.5 - l.y, p.x));
+		m = max(m, stop_mark(stop_edges.w, 0.5 + l.y, p.x));
 		if (zebra > 0.5) {
 			// Bars run with the traffic and alternate across the road; band across the tile middle.
 			bool along_x = zebra < 1.5;

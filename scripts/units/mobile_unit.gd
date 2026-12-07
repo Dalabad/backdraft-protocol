@@ -475,7 +475,7 @@ func _move_along(delta: float) -> bool:
 	var next: Vector2i = path[0]
 	if not _door_ready(next):
 		return false
-	if stops_at_red(next):
+	if stops_at_junction(next, delta):
 		return false
 	if not game.traffic_gate(self, next, delta):
 		return false
@@ -484,7 +484,7 @@ func _move_along(delta: float) -> bool:
 		_face(position - (target - position))  # reversing: nose stays pointing out
 	else:
 		_face(target)
-	position = position.move_toward(target, _move_speed() * game.tile_size * delta)
+	position = position.move_toward(target, _move_speed() * _junction_speed(next) * game.tile_size * delta)
 	if position.distance_to(target) < 0.05:
 		cell = next
 		path.remove_at(0)
@@ -493,14 +493,25 @@ func _move_along(delta: float) -> bool:
 	return false
 
 
-## A vehicle about to drive into a junction on red: it waits, unless its beacons are on.
-func stops_at_red(next: Vector2i) -> bool:
+## A vehicle about to drive into a junction waits at a red light, a stop line or a
+## give-way with no gap (signals.gd), unless its beacons are on.
+func stops_at_junction(next: Vector2i, delta := 0.0) -> bool:
 	if not drives() or next == stepping_to or game.traffic_lights == null:
 		return false
 	var lb = get("light_bar")
 	if lb != null and lb.active:
 		return false
-	return game.traffic_lights.red_for(cell, next)
+	return game.traffic_lights.must_wait(self, cell, next, delta)
+
+
+## Speed factor at junctions: slow through a quiet corner (beacons on: no).
+func _junction_speed(next: Vector2i) -> float:
+	if not drives() or game.traffic_lights == null:
+		return 1.0
+	var lb = get("light_bar")
+	if lb != null and lb.active:
+		return 1.0
+	return game.traffic_lights.speed_mult(cell, next)
 
 
 ## Going through a station door (in or out): it has to be rolled up first.

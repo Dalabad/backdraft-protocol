@@ -325,6 +325,18 @@ func wrong_lane(n: Vector2i, dir: Vector2i) -> bool:
 	return lane_y[n.x] != 0 and lane_y[n.x] != dir.y
 
 
+## Stepping sideways from lane tile c into the other lane of the same road, between
+## junctions (a U-turn across the centre line).
+func crosses_centre(c: Vector2i, n: Vector2i) -> bool:
+	if not is_street(c) or not is_street(n):
+		return false
+	if (lane_x[c.y] != 0 and lane_y[c.x] != 0) or (lane_x[n.y] != 0 and lane_y[n.x] != 0):
+		return false
+	if n.x != c.x:
+		return lane_y[c.x] != 0 and lane_y[n.x] != 0 and lane_y[c.x] != lane_y[n.x]
+	return lane_x[c.y] != 0 and lane_x[n.y] != 0 and lane_x[c.y] != lane_x[n.y]
+
+
 ## May a unit move straight from tile c to neighbouring tile n? Into and out of the
 ## fire station (or hospital) only through the garage doors, and each bay is its
 ## own lane (no driving through the wall between the bays).
@@ -744,7 +756,7 @@ func road_path(from: Vector2i, goals: Dictionary, passable: Callable) -> Array[V
 				if not goals.has(n) and (lake_set.has(n) or blocked_set.has(n) or not passable.call(n)):
 					continue
 				var nd := d + (1 if mat[idx(n)] == D.Mat.ROAD else D.YARD_DRIVE_COST)
-				if mat[idx(n)] == D.Mat.ROAD and wrong_lane(n, dir):
+				if mat[idx(n)] == D.Mat.ROAD and (wrong_lane(n, dir) or crosses_centre(c, n)):
 					nd += D.WRONG_LANE_COST
 				if dist.has(n) and dist[n] <= nd:
 					continue

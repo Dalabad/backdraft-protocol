@@ -1515,9 +1515,9 @@ func _atmosphere_tests() -> void:
 	var eng: Node3D = game.spawn_vehicle("engine")
 	eng.cell = from
 	eng.light_bar.active = false
-	check("an engine with beacons off stops at red", eng.stops_at_red(into))
+	check("an engine with beacons off stops at red", eng.stops_at_junction(into))
 	eng.light_bar.active = true
-	check("an engine with beacons on goes through", not eng.stops_at_red(into))
+	check("an engine with beacons on goes through", not eng.stops_at_junction(into))
 	game.units.erase(eng)
 	eng.free()
 	# Each lane coming in has its own light beside it: the nearest one shows its axis.
@@ -1541,6 +1541,7 @@ func _atmosphere_tests() -> void:
 					wrong_pole += 1
 	check("the light beside each lane is that lane's light", approaches > 0 and wrong_pole == 0,
 		"%d of %d wrong" % [wrong_pole, approaches])
+	_test_junction_kinds(g, tl, tr)
 	# Crash: cones and tape until the tow truck hooks up.
 	game._accident(0, false)
 	var wr: Node3D = game.accidents[game.accidents.size() - 1]
@@ -2878,3 +2879,133 @@ func _balance_tests() -> void:
 
 func _bot_step() -> void:
 	Autopilot.think(game)
+
+
+## Junction kinds (signals.gd): every kind appears; stop signs hold a car at the line,
+## a give-way side road waits for main-road traffic, quiet corners slow cars down.
+func _test_junction_kinds(g, tl, tr) -> void:
+	var count := [0, 0, 0, 0]
+	for j in tl.groups:
+		count[j.kind] += 1
+	check("every junction kind is on the map (lights, give way, stop, quiet)",
+		count[0] > 0 and count[1] > 0 and count[2] > 0 and count[3] > 0, "%s" % [count])
+	var signs := 0
+	for ch in tl.get_children():
+		if ch.has_meta("sign"):
+			signs += 1
+	var want := 0
+	for j in tl.groups:
+		for e in j.entries:
+			if j.kind == tl.Kind.STOP or (j.kind == tl.Kind.GIVE_WAY and (e[1].x != 0) != j.main_h):
+				want += 1
+	check("a sign on every stop and give-way arm", signs == want and want > 0, "%d of %d" % [signs, want])
+	var painted := 0
+	for c in tl.stop_edges:
+		painted += 1
+	check("stop lines and give-way triangles are painted", painted > 0)
+	var zebra_off := 0
+	for j in tl.groups:
+		if j.kind != tl.Kind.LIGHTS:
+			for e in j.entries:
+				if tl.zebra_at.has(e[0]):
+					zebra_off += 1
+	check("zebra crossings only at traffic lights", zebra_off == 0, "%d" % zebra_off)
+	# Stop sign: the car waits at the line, then goes.
+	var stop_e = _entry_of(tl, tl.Kind.STOP, false)
+	if stop_e != null:
+		var a: Vector2i = stop_e[0]
+		var into: Vector2i = a + stop_e[1]
+		var car: Node3D = tr._new_car(a)
+		car._face(game.cell_to_world(into))
+		car.start_trip([into] as Array[Vector2i], "exit")
+		var t := 0.0
+		while car.cell == a and t < 4.0:
+			car.advance(DT)
+			t += DT
+		check("a car stops at a stop sign, then goes", t >= D.STOP_WAIT and car.cell == into, "%.2f s" % t)
+		tr.cars.erase(car)
+		car.free()
+		# A queue at the stop sign: the car behind waits in its lane, never swings out
+		# into the oncoming lane to overtake.
+		var back: Vector2i = a - stop_e[1]
+		if g.is_street(back) and not game.tile_taken(back, null):
+			var front: Node3D = tr._new_car(a)
+			front.path.clear()  # stands at the line
+			var rear: Node3D = tr._new_car(back)
+			rear._face(game.cell_to_world(a))
+			rear.start_trip([a, into] as Array[Vector2i], "exit")
+			var left_lane := false
+			for i in 40:
+				rear.advance(DT)
+				left_lane = left_lane or (rear.path.size() > 0 and rear.path[0] != a and rear.cell == back)
+			check("a car queueing behind a stop sign waits in its lane", not left_lane and rear.cell == back,
+				"path %s" % [rear.path])
+			for x in [front, rear]:
+				tr.cars.erase(x)
+				x.free()
+		var eng: Node3D = game.spawn_vehicle("engine")
+		eng.cell = a
+		eng.light_bar.active = true
+		check("an engine with beacons on drives through a stop sign", not eng.stops_at_junction(into, DT))
+		eng.light_bar.active = false
+		check("and stops at it with beacons off", eng.stops_at_junction(into, DT))
+		game.units.erase(eng)
+		eng.free()
+	# Give way: the side road waits while a car comes along the main road.
+	var side = _entry_of(tl, tl.Kind.GIVE_WAY, true)
+	if side != null:
+		var j: Dictionary = tl.groups[tl.entry_at[side[0]]]
+		var main_e = null
+		for e in j.entries:
+			if (e[1].x != 0) == j.main_h:
+				main_e = e
+				break
+		var a: Vector2i = side[0]
+		var into: Vector2i = a + side[1]
+		var other: Node3D = tr._new_car(main_e[0])
+		var car: Node3D = tr._new_car(a)
+		check("a give-way car waits for main-road traffic", car.stops_at_junction(into, DT),
+			"other in traffic: %s" % other.in_traffic())
+		tr.cars.erase(other)
+		other.free()
+		check("and goes when the main road is clear", not car.stops_at_junction(into, DT))
+		tr.cars.erase(car)
+		car.free()
+	var quiet = _entry_of(tl, tl.Kind.QUIET, false)
+	if quiet != null:
+		check("cars slow down at a quiet corner", tl.speed_mult(quiet[0], quiet[0] + quiet[1]) < 1.0)
+		# Someone crossing just past the junction: the car waits before it, still facing
+		# along its lane, instead of driving in and stopping sideways in the middle.
+		var a: Vector2i = quiet[0]
+		var d: Vector2i = quiet[1]
+		var trip: Array[Vector2i] = []
+		var c: Vector2i = a + d
+		while tl.group_at.has(c):
+			trip.append(c)
+			c += d
+		trip.append(c)
+		var car: Node3D = tr._new_car(a)
+		car._face(game.cell_to_world(a + d))
+		car.start_trip(trip, "exit")
+		var fake := {"crossing": [c]}
+		game.pedestrians.walkers.append(fake)
+		for i in 30:
+			car.advance(DT)
+		check("a car waits before a junction while someone crosses past it", car.cell == a,
+			"at %s" % car.cell)
+		game.pedestrians.walkers.erase(fake)
+		tr.cars.erase(car)
+		car.free()
+
+
+## An entry [tile, dir] into a junction of this kind (side road only, for give way).
+func _entry_of(tl, kind: int, side_road: bool):
+	for j in tl.groups:
+		if j.kind != kind:
+			continue
+		for e in j.entries:
+			if side_road and (e[1].x != 0) == j.main_h:
+				continue
+			if not game.tile_taken(e[0], null) and not game.tile_taken(e[0] + e[1], null):
+				return e
+	return null

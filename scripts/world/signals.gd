@@ -1,27 +1,44 @@
 extends Node3D
-## Traffic lights at the busiest junctions (the D.SIGNAL_JUNCTIONS nearest the middle of
-## the map). Each junction lets one axis go at a time: east-west green, all red, north-
-## south green, all red (D.SIGNAL_CYCLE). Ambient cars wait at a red light before they
-## enter the junction; fire service vehicles do too unless their beacons are on.
-## One pole per lane coming in, at the kerb on the driver's right before the junction,
-## showing that lane's light.
+## Every crossroads gets one of four kinds, picked from where it lies (plan()):
+##   LIGHTS    the D.SIGNAL_JUNCTIONS nearest the middle of the map. One axis goes at a
+##             time: east-west green, all red, north-south green, all red (D.SIGNAL_CYCLE).
+##             Zebra crossings on every arm; cars wait before the zebra.
+##   GIVE_WAY  any other junction on a main road (the road row / column through the
+##             middle): the side road waits for a gap; the main road drives on.
+##   STOP      junctions among apartment blocks: every car stops at the line
+##             (D.STOP_WAIT), then goes when the junction is clear.
+##   QUIET     junctions with only houses around: no signs, cars just slow down.
+## Fire service vehicles obey all of them unless their beacons are on. Nobody waits
+## longer than D.JUNCTION_MAX_WAIT for a gap. Lights and signs stand on a pole at the
+## kerb on the driver's right, before the junction.
 
 const D = preload("res://scripts/core/game_data.gd")
 
+enum Kind { LIGHTS, GIVE_WAY, STOP, QUIET }
+
 var game: Node
 var grid
-## {tiles: Array[Vector2i], centre: Vector3, t: float, heads: [{red, green, horizontal}]}
+## Every crossroads: {tiles: Array[Vector2i], centre: Vector3, kind: Kind, main_h: bool
+## (GIVE_WAY: the east-west road has priority), entries: Array[[tile, dir]]}
+var groups: Array = []
+var group_at := {}  # junction tile -> index into groups
+var entry_at := {}  # lane tile just before a junction, driving into it -> index into groups
+## Traffic lights: {tiles, centre, t: float, heads: [{red, green, horizontal}]}
 var junctions: Array = []
 var at := {}  # junction tile -> index into junctions
-var approach := {}  # lane tile just before a junction (the zebra) -> [junction index, horizontal]
+var approach := {}  # lane tile just before a lit junction (the zebra) -> [junction index, horizontal]
+## Road paint, read by main._paint_road: zebra tiles, and per road tile a Vector4 of its
+## edges (shader order = grid.DIRS): 1 stop line, 2 give-way triangles.
+var zebra_at := {}
+var stop_edges := {}
 var _mats := {}
 
 
-func setup(g: Node) -> void:
+## Work out every junction's kind and its road paint (before the ground is built).
+func plan(g: Node) -> void:
 	game = g
 	grid = g.grid
 	var seen := {}
-	var groups: Array = []
 	for i in grid.mat.size():
 		var c: Vector2i = grid.cell_of(i)
 		if seen.has(c) or not _is_junction(c):
@@ -37,27 +54,142 @@ func setup(g: Node) -> void:
 				if grid.in_bounds(n) and not seen.has(n) and _is_junction(n):
 					seen[n] = true
 					q.append(n)
-		var centre := Vector3.ZERO
+		var centre := Vector2.ZERO
 		for t in tiles:
-			centre += game.cell_to_world(t)
-		groups.append({"tiles": tiles, "centre": centre / tiles.size()})
-	var mid: Vector3 = game.cell_to_world(Vector2i(grid.w / 2, grid.h / 2))
-	groups.sort_custom(func(a, b): return (a.centre as Vector3).distance_to(mid) < (b.centre as Vector3).distance_to(mid))
-	for k in mini(D.SIGNAL_JUNCTIONS, groups.size()):
+			centre += Vector2(t)
+		groups.append({"tiles": tiles, "centre": centre / tiles.size(), "kind": Kind.QUIET, "main_h": true, "entries": []})
+	var mid := Vector2(grid.w - 1, grid.h - 1) * 0.5
+	var by_mid: Array = range(groups.size())
+	by_mid.sort_custom(func(a, b): return (groups[a].centre as Vector2).distance_to(mid) < (groups[b].centre as Vector2).distance_to(mid))
+	# Main roads: the road row and the road column nearest the middle.
+	var main_row := -1
+	var main_col := -1
+	for y in grid.h:
+		if grid.lane_x[y] != 0 and (main_row < 0 or absf(y - mid.y) < absf(main_row - mid.y)):
+			main_row = y
+	for x in grid.w:
+		if grid.lane_y[x] != 0 and (main_col < 0 or absf(x - mid.x) < absf(main_col - mid.x)):
+			main_col = x
+	var lights := 0
+	for k in by_mid:
 		var j: Dictionary = groups[k]
-		if (j.tiles as Array).size() < 4:
-			continue  # only proper crossroads
-		j.t = k * 2.3
-		j.heads = []
-		junctions.append(j)
-		for t in j.tiles:
-			at[t] = junctions.size() - 1
-		_build_poles(j)
-		_pose(j)
+		var on_row := false
+		var on_col := false
+		for t: Vector2i in j.tiles:
+			on_row = on_row or absi(t.y - main_row) <= 1 and grid.lane_x[t.y] != 0 and _same_road_y(t.y, main_row)
+			on_col = on_col or absi(t.x - main_col) <= 1 and grid.lane_y[t.x] != 0 and _same_road_x(t.x, main_col)
+		if lights < D.SIGNAL_JUNCTIONS and (j.tiles as Array).size() >= 4:
+			j.kind = Kind.LIGHTS
+			lights += 1
+		elif on_row != on_col:
+			j.kind = Kind.GIVE_WAY
+			j.main_h = on_row
+		elif on_row and on_col:
+			j.kind = Kind.STOP  # (both main roads but no lights left: never on the stock maps)
+		elif _busy_corners(j) >= 2:
+			j.kind = Kind.STOP
+		else:
+			j.kind = Kind.QUIET
+	for k in groups.size():
+		var j: Dictionary = groups[k]
+		for t: Vector2i in j.tiles:
+			group_at[t] = k
+	for k in groups.size():
+		var j: Dictionary = groups[k]
+		for t: Vector2i in j.tiles:
+			for di in grid.DIRS.size():
+				var d: Vector2i = grid.DIRS[di]
+				var a: Vector2i = t - d  # driving in along d
+				if not grid.in_bounds(a) or group_at.has(a) or not grid.is_street(a) or lane_dir(a) != d:
+					continue
+				(j.entries as Array).append([a, d])
+				entry_at[a] = k
+				match j.kind:
+					Kind.LIGHTS:
+						# The car waits on the tile behind the zebra: its line is at the
+						# front of that tile, a little before the zebra.
+						if grid.in_bounds(a - d) and grid.is_street(a - d):
+							_edge(a - d, di, 1.0)
+					Kind.STOP:
+						_edge(a, di, 1.0)
+					Kind.GIVE_WAY:
+						if (d.x != 0) != j.main_h:
+							_edge(a, di, 2.0)
+		if j.kind == Kind.LIGHTS:
+			for t: Vector2i in j.tiles:
+				for d in grid.DIRS:
+					var a: Vector2i = t - d
+					if grid.in_bounds(a) and not group_at.has(a) and grid.crossing(a) != 0:
+						zebra_at[a] = true
+
+
+## Build the lights and signs (after plan(), once traffic is set up).
+func setup(g: Node) -> void:
+	if groups.is_empty() and game == null:
+		plan(g)
+	var k := 0
+	for j in groups:
+		if j.kind == Kind.LIGHTS:
+			j.t = k * 2.3
+			k += 1
+			j.heads = []
+			junctions.append(j)
+			for t in j.tiles:
+				at[t] = junctions.size() - 1
+			_build_poles(j)
+			_pose(j)
+		else:
+			_build_signs(j)
 
 
 func _is_junction(c: Vector2i) -> bool:
 	return grid.is_street(c) and not grid.lot_set.has(c) and grid.lane_x[c.y] != 0 and grid.lane_y[c.x] != 0
+
+
+## Rows y and r belong to the same two-lane road.
+func _same_road_y(y: int, r: int) -> bool:
+	return y == r or (y == r + 1 and grid.lane_x[r] < 0) or (y == r - 1 and grid.lane_x[r] > 0)
+
+
+func _same_road_x(x: int, r: int) -> bool:
+	return x == r or (x == r + 1 and grid.lane_y[r] > 0) or (x == r - 1 and grid.lane_y[r] < 0)
+
+
+## Corners of junction j (the four blocks diagonal to it) with an apartment block on
+## them, counted within a few tiles.
+func _busy_corners(j: Dictionary) -> int:
+	var c: Vector2 = j.centre
+	var n_busy := 0
+	for q in [Vector2i(-1, -1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(1, 1)]:
+		var found := false
+		for r in range(1, 6):
+			for s2 in range(1, 6):
+				var n := Vector2i(roundi(c.x + q.x * (r + 0.5)), roundi(c.y + q.y * (s2 + 0.5)))
+				if not grid.in_bounds(n):
+					continue
+				var b: int = grid.bld[grid.idx(n)]
+				if b >= 0 and not grid.building_is_house[b] and not grid.garage_set.has(n):
+					found = true
+		if found:
+			n_busy += 1
+	return n_busy
+
+
+func _edge(c: Vector2i, k: int, v: float) -> void:
+	var e: Vector4 = stop_edges.get(c, Vector4.ZERO)
+	e[k] = v
+	stop_edges[c] = e
+
+
+## The way the lane on road tile c runs.
+func lane_dir(c: Vector2i) -> Vector2i:
+	if grid.lane_x[c.y] != 0:
+		return Vector2i(grid.lane_x[c.y], 0)
+	return Vector2i(0, grid.lane_y[c.x])
+
+
+func kind_at(c: Vector2i) -> int:
+	return groups[group_at[c]].kind if group_at.has(c) else -1
 
 
 ## Traffic along this axis may go into junction j now.
@@ -78,6 +210,59 @@ func red_for(from: Vector2i, to: Vector2i) -> bool:
 		var a: Array = approach[to]
 		return not green(junctions[a[0]], a[1])
 	return false
+
+
+## Vehicle `u` on `from` wants to drive into `to`: it has to wait this frame (red light,
+## stop line, or no gap at a give-way). dt counts its time waiting at the line.
+func must_wait(u: Node, from: Vector2i, to: Vector2i, dt: float) -> bool:
+	if red_for(from, to):
+		return true
+	if not group_at.has(to) or group_at.has(from):
+		return false
+	var j: Dictionary = groups[group_at[to]]
+	if j.kind != Kind.STOP and j.kind != Kind.GIVE_WAY:
+		return false
+	if j.kind == Kind.GIVE_WAY and (to.x != from.x) == j.main_h:
+		return false  # on the main road
+	if u.get_meta("jw_cell", Vector2i(-1, -1)) != from:
+		u.set_meta("jw_cell", from)
+		u.set_meta("jw", 0.0)
+	var w: float = u.get_meta("jw", 0.0) + dt
+	u.set_meta("jw", w)
+	if j.kind == Kind.STOP and w < D.STOP_WAIT:
+		return true
+	if w >= D.JUNCTION_MAX_WAIT:
+		return false
+	return _busy(j, u) or (j.kind == Kind.GIVE_WAY and _main_coming(j, u))
+
+
+## Someone else is driving through junction j.
+func _busy(j: Dictionary, u: Node) -> bool:
+	for t in j.tiles:
+		if game.tile_taken(t, u):
+			return true
+	return false
+
+
+## A vehicle on the main road is about to come into give-way junction j.
+func _main_coming(j: Dictionary, u: Node) -> bool:
+	for e in j.entries:
+		var d: Vector2i = e[1]
+		if (d.x != 0) != j.main_h:
+			continue
+		for back in 2:
+			var c: Vector2i = e[0] - d * back
+			if grid.in_bounds(c) and game.tile_taken(c, u):
+				return true
+	return false
+
+
+## Speed factor for driving from `from` into `to`: slow through a quiet corner.
+func speed_mult(from: Vector2i, to: Vector2i) -> float:
+	for c in [from, to]:
+		if group_at.has(c) and groups[group_at[c]].kind == Kind.QUIET:
+			return D.QUIET_SLOW
+	return 1.0
 
 
 func advance(dt: float) -> void:
@@ -107,46 +292,96 @@ func _mat(name: String, col: Color, on: bool) -> Material:
 	return _mats[key]
 
 
+func _box(size: Vector3, pos: Vector3, mat: Material, parent: Node3D = self) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = size
+	mi.mesh = bm
+	mi.material_override = mat
+	mi.position = pos
+	parent.add_child(mi)
+	return mi
+
+
 ## One light per lane coming into junction j: on a pole at the kerb on the driver's
 ## right, at the stop line before the zebra, so each driver's light is the one beside them.
 func _build_poles(j: Dictionary) -> void:
 	var dark: Material = game.make_mat(Color(0.15, 0.15, 0.17))
 	var half: float = game.TILE * 0.5
-	for t: Vector2i in j.tiles:
-		for d: Vector2i in grid.DIRS:
-			var a: Vector2i = t - d  # the approach tile, driving in along d
-			if not grid.in_bounds(a) or at.has(a) or not grid.is_street(a) or game.traffic.lane_dir(a) != d:
-				continue
-			approach[a] = [junctions.find(j), d.x != 0]
-			var fwd := Vector3(d.x, 0, d.y)
-			var right := Vector3(-d.y, 0, d.x)  # keep right: the kerb side of the lane
-			var base: Vector3 = game.cell_to_world(a) + right * (half + 0.45) - fwd * (half - 0.15)  # at the stop line
-			var pole := MeshInstance3D.new()
-			var pm := BoxMesh.new()
-			pm.size = Vector3(0.07, 1.6, 0.07)
-			pole.mesh = pm
-			pole.material_override = dark
-			pole.position = base + Vector3(0, 0.8, 0)
-			add_child(pole)
-			var box := MeshInstance3D.new()
-			var bm := BoxMesh.new()
-			bm.size = Vector3(0.16, 0.36, 0.16)
-			box.mesh = bm
-			box.material_override = dark
-			box.position = base + Vector3(0, 1.7, 0)
-			add_child(box)
-			var head := {"horizontal": d.x != 0}
-			for name in ["red", "green"]:
-				var lamp := MeshInstance3D.new()
-				var lm := SphereMesh.new()
-				lm.radius = 0.06
-				lm.height = 0.12
-				lamp.mesh = lm
-				# Faces the oncoming driver (toward -fwd), poking out of the box.
-				lamp.position = base + Vector3(0, 1.79 if name == "red" else 1.61, 0) - fwd * 0.07
-				add_child(lamp)
-				head[name] = lamp
-			(j.heads as Array).append(head)
+	for e in j.entries:
+		var a: Vector2i = e[0]
+		var d: Vector2i = e[1]
+		approach[a] = [junctions.find(j), d.x != 0]
+		var fwd := Vector3(d.x, 0, d.y)
+		var right := Vector3(-d.y, 0, d.x)  # keep right: the kerb side of the lane
+		var base: Vector3 = game.cell_to_world(a) + right * (half + 0.45) - fwd * (half - 0.15)  # at the stop line
+		_box(Vector3(0.07, 1.6, 0.07), base + Vector3(0, 0.8, 0), dark)
+		_box(Vector3(0.16, 0.36, 0.16), base + Vector3(0, 1.7, 0), dark)
+		var head := {"horizontal": d.x != 0}
+		for name in ["red", "green"]:
+			var lamp := MeshInstance3D.new()
+			var lm := SphereMesh.new()
+			lm.radius = 0.06
+			lm.height = 0.12
+			lamp.mesh = lm
+			# Faces the oncoming driver (toward -fwd), poking out of the box.
+			lamp.position = base + Vector3(0, 1.79 if name == "red" else 1.61, 0) - fwd * 0.07
+			add_child(lamp)
+			head[name] = lamp
+		(j.heads as Array).append(head)
+
+
+## Stop signs (red octagon, white bar) on every arm; give-way signs (white triangle,
+## red rim, point down) on the side road. Pictures, no words.
+func _build_signs(j: Dictionary) -> void:
+	if j.kind != Kind.STOP and j.kind != Kind.GIVE_WAY:
+		return
+	var pole_mat: Material = game.make_mat(Color(0.55, 0.57, 0.6))
+	var red: Material = game.make_mat(Color(0.82, 0.1, 0.08))
+	var white: Material = game.make_mat(Color(0.96, 0.96, 0.94))
+	var half: float = game.TILE * 0.5
+	for e in j.entries:
+		var a: Vector2i = e[0]
+		var d: Vector2i = e[1]
+		if j.kind == Kind.GIVE_WAY and (d.x != 0) == j.main_h:
+			continue
+		var fwd := Vector3(d.x, 0, d.y)
+		var right := Vector3(-d.y, 0, d.x)
+		var base: Vector3 = game.cell_to_world(a) + right * (half + 0.45) + fwd * (half - 0.35)
+		var post := Node3D.new()
+		post.set_meta("sign", j.kind)
+		add_child(post)
+		post.transform = Transform3D(Basis.looking_at(fwd, Vector3.UP), base)  # +Z faces the driver
+		_box(Vector3(0.06, 1.5, 0.06), Vector3(0, 0.75, -0.03), pole_mat, post)
+		if j.kind == Kind.STOP:
+			var oct := MeshInstance3D.new()
+			var cm := CylinderMesh.new()
+			cm.top_radius = 0.24
+			cm.bottom_radius = 0.24
+			cm.height = 0.03
+			cm.radial_segments = 8
+			cm.rings = 0
+			oct.mesh = cm
+			oct.material_override = red
+			oct.transform = Transform3D(Basis(Vector3.FORWARD, PI / 8.0) * Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, 1.62, 0))
+			post.add_child(oct)
+			_box(Vector3(0.3, 0.08, 0.034), Vector3(0, 1.62, 0.002), white, post)
+		else:
+			var outer := MeshInstance3D.new()
+			var pm := PrismMesh.new()
+			pm.size = Vector3(0.52, 0.45, 0.03)
+			outer.mesh = pm
+			outer.material_override = red
+			outer.transform = Transform3D(Basis(Vector3.FORWARD, PI), Vector3(0, 1.62, 0))
+			post.add_child(outer)
+			var inner := MeshInstance3D.new()
+			var pi := PrismMesh.new()
+			pi.size = Vector3(0.3, 0.26, 0.034)
+			inner.mesh = pi
+			inner.material_override = white
+			# Same centroid as the rim: a point-down triangle's centroid sits h/6 above its box centre.
+			inner.transform = Transform3D(Basis(Vector3.FORWARD, PI), Vector3(0, 1.62 + (0.45 - 0.26) / 6.0, 0.002))
+			post.add_child(inner)
 
 
 func _pose(j: Dictionary) -> void:

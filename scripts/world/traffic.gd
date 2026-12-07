@@ -292,6 +292,15 @@ func off_map_point(c: Vector2i) -> Vector3:
 	return game.cell_to_world(c) + Vector3(d.x, 0, d.y) * D.TILE_M * 1.5
 
 
+## Cars (other than `car`) on their way to park at a kerb.
+func _heading_to_kerb(car: Node3D) -> int:
+	var n := 0
+	for c in cars:
+		if c != car and c.st == c.St.DRIVING and c.end_kind == "kerb":
+			n += 1
+	return n
+
+
 ## Plan the rest of `car`'s trip from its tile to a kerb, a garage or the map edge.
 func plan_trip(car: Node3D, allow_kerb := true) -> bool:
 	var start: Vector2i = car.cell
@@ -299,7 +308,7 @@ func plan_trip(car: Node3D, allow_kerb := true) -> bool:
 	var how := "exit"
 	var goals := {}
 	var by_road := {}
-	if roll < 0.45 and allow_kerb and parked_count() < D.MAX_PARKED and not kerbs.is_empty():
+	if roll < 0.45 and allow_kerb and parked_count() + _heading_to_kerb(car) < D.MAX_PARKED and not kerbs.is_empty():
 		how = "kerb"
 		for t in 5:
 			var k: Dictionary = kerbs[rng.randi() % kerbs.size()]
@@ -454,7 +463,7 @@ func _spawn_mid_trip() -> void:
 ## in over the map edge.
 func _start_a_trip() -> void:
 	var roll := rng.randf()
-	if roll < 0.35:
+	if roll < 0.35 and parked_count() > int(D.MAX_PARKED * D.MIN_PARKED_SHARE):
 		var parked: Array = cars.filter(func(c): return c.st == c.St.PARKED and not fire_near(c.cell))
 		if not parked.is_empty():
 			var car: Node3D = parked[rng.randi() % parked.size()]
