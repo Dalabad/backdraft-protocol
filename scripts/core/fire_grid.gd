@@ -18,6 +18,9 @@ const D = preload("res://scripts/core/game_data.gd")
 ## house it touches (burns and collapses with it).
 ## '>' '<' '^' '_': a one-way street east / west / north / south: a road one tile (one
 ## lane) wide between two junctions, with this mark on one of its tiles.
+## '@' turning circle at the end of a dead-end street: road round an island '*' (grass,
+##     no sidewalk). Traffic goes round it keeping right (island on the left) and drives
+##     back out the way it came (see _setup_circles).
 ## Every road is two lanes wide; traffic keeps right (see _setup_lanes).
 const MAP := [
 	"..................................................",
@@ -30,10 +33,10 @@ const MAP := [
 	"..........................................,,,,,,..",
 	"..............................H..............>....",
 	"..,,,,,,..,,,,,,..,,,,,,..o,p,q,..,,,,,,,.ttG,uu..",
-	"..,DDDD,..,EEE,,..,FFF,,..o,p,q,..,,~~;,,.tt,,uu..",
-	"..,DDDD,..,EEE,,H.,FFF,,..;;;;;;..,~~~~,,^,,,,,,H.",
-	"..,,,,,,..,EEE,,..,FFF,,..,RRR,,..,;~~,,,.vv,;xx..",
-	"..,,,,,,..,,,,,,..,,,,,,..,RRR,,..,,,,,,,Hvv,;xx..",
+	"..,DDDD,..,EEE,,..,FFF,,..o,p,q@@@@,~~;,,.tt,,uu..",
+	"..,DDDD,..,EEE,,H.,FFF,,..;;;;;@**@~~~~,,^,,,,,,H.",
+	"..,,,,,,..,EEE,,..,FFF,,..,RRR,@@@@;~~,,,.vv,;xx..",
+	"..,,,,,,..,,,,,,..,,,,,,..,RRR,,,,,,,,,,,Hvv,;xx..",
 	"....H.............................................",
 	"............................H.....................",
 	"..,,,;rr..,,,,++..;;,,;;..44,55,..,MMMM,..99,;;,..",
@@ -43,10 +46,10 @@ const MAP := [
 	"..aaG;;,..bbG,cc..,,,,,,..66,G77.H;;W;;;..,;;,,,..",
 	"....................H.............................",
 	"..................................................",
-	"..,,,,,,..ccG,dd..,,,,##..hh,;ii..,QQQQ,..,,,,,,..",
-	"..,NNN,,..cc,;dd..,PPP##..hhG;ii..,QQQQ,..,TTT,,..",
-	"..,NNN,,..;;,;;;..,PPP##..,,,,,,..,,,,,,..,TTT,,..",
-	"..,NNN,,..ee,,ff..;;,,SS..jj,,kk..;;,ll,..,TTT,,..",
+	"..,,,,,,..ccG,dd..,,,,##..hh,;ii..,QQQQ,,,,,,,,,..",
+	"..,NNN,,..cc,;dd..,PPP##..hhG;ii..,QQQQ@@@@TTT,,..",
+	"..,NNN,,..;;,;;;..,PPP##..,,,,,,..,,,,,@**@TTT,,..",
+	"..,NNN,,..ee,,ff..;;,,SS..jj,,kk..;;,ll@@@@TTT,,..",
 	"..,,,,,,..ee,Gff..;W;,SS..jj,Gkk..;;Gll,..,,,,,,..",
 	"..........H.......................H...............",
 	"..................................................",
@@ -130,6 +133,13 @@ var lane_y := PackedInt32Array()
 ## between its junctions as {tiles: Array[Vector2i], dir: Vector2i}.
 var one_way := {}
 var one_ways: Array = []
+## Dead ends: turning-circle road tiles ('@'), their islands ('*'), and each circle as
+## {tiles, island: Array[Vector2i], mouth: Array[Vector2i] (the street's last two tiles),
+## dir: Vector2i (driving in)}. Circle tiles are in one_way too: one way round.
+var circle_set := {}
+var island_set := {}
+var dead_end_set := {}  # the street tiles leading to a turning circle: no U-turns there (turn in the circle)
+var circles: Array = []
 
 var exits: Array[Vector2i] = []
 var exit_set := {}
@@ -160,7 +170,7 @@ func setup(seed_value: int, spread_multiplier: float) -> void:
 	for y0 in h:
 		for x0 in w:
 			var ch0: String = (map[y0] as String)[x0]
-			if ch0 in ".,;HWS#G~+<>^_" or comp_of.has(Vector2i(x0, y0)):
+			if ch0 in ".,;HWS#G~+<>^_@*" or comp_of.has(Vector2i(x0, y0)):
 				continue
 			var k0 := comps.size()
 			comps.append({"ch": ch0, "house": ch0 != ch0.to_upper() or ch0.is_valid_int(), "order": k0})
@@ -219,6 +229,12 @@ func setup(seed_value: int, spread_multiplier: float) -> void:
 				lot_set[Vector2i(x, y)] = true
 			elif ch == "." or ch == "H" or ONE_WAY_MARKS.has(ch):
 				mat[i] = D.Mat.ROAD
+			elif ch == "@":
+				mat[i] = D.Mat.ROAD
+				circle_set[Vector2i(x, y)] = true
+			elif ch == "*":
+				mat[i] = D.Mat.YARD
+				island_set[Vector2i(x, y)] = true
 			elif ch == "," or ch == "W" or ch == ";" or ch == "~":
 				mat[i] = D.Mat.YARD
 				if ch == ";":
@@ -308,7 +324,7 @@ func _setup_lanes() -> void:
 		var x := 0
 		while x < w:
 			var x1 := x
-			while x1 < w and claimed[y * w + x1] == 0 and is_street(Vector2i(x1, y)) and is_street(Vector2i(x1, y + 1)):
+			while x1 < w and claimed[y * w + x1] == 0 and _lane_ok(Vector2i(x1, y)) and _lane_ok(Vector2i(x1, y + 1)):
 				x1 += 1
 			if x1 - x >= MIN_LANE_RUN:
 				for k in range(x, x1):
@@ -322,7 +338,7 @@ func _setup_lanes() -> void:
 		var y := 0
 		while y < h:
 			var y1 := y
-			while y1 < h and claimed[y1 * w + x] == 0 and is_street(Vector2i(x, y1)) and is_street(Vector2i(x + 1, y1)):
+			while y1 < h and claimed[y1 * w + x] == 0 and _lane_ok(Vector2i(x, y1)) and _lane_ok(Vector2i(x + 1, y1)):
 				y1 += 1
 			if y1 - y >= MIN_LANE_RUN:
 				for k in range(y, y1):
@@ -332,6 +348,75 @@ func _setup_lanes() -> void:
 					claimed[k * w + x + 1] = 1
 			y = maxi(y1, y + 1)
 	_setup_one_ways()
+	_setup_circles()
+
+
+## A street tile that can be part of a two-lane road (turning circles have their own flow).
+func _lane_ok(c: Vector2i) -> bool:
+	return is_street(c) and not circle_set.has(c)
+
+
+## Turning circles: each patch of '@' tiles round its island. Keep right: the island is on
+## the driver's left, so along the top edge traffic runs west, down the left edge south,
+## along the bottom east and up the right edge north (a corner takes the way out of it).
+## Every tile is one-way (round only), so cars, and fire service vehicles without
+## beacons, drive all the way round to turn.
+func _setup_circles() -> void:
+	circles.clear()
+	var seen := {}
+	for c0 in circle_set:
+		if seen.has(c0):
+			continue
+		var tiles: Array[Vector2i] = []
+		var q: Array[Vector2i] = [c0]
+		seen[c0] = true
+		var lo: Vector2i = c0
+		var hi: Vector2i = c0
+		while not q.is_empty():
+			var t: Vector2i = q.pop_back()
+			tiles.append(t)
+			lo = Vector2i(mini(lo.x, t.x), mini(lo.y, t.y))
+			hi = Vector2i(maxi(hi.x, t.x), maxi(hi.y, t.y))
+			for d in DIRS:
+				var n: Vector2i = t + d
+				if circle_set.has(n) and not seen.has(n):
+					seen[n] = true
+					q.append(n)
+		var island: Array[Vector2i] = []
+		for y in range(lo.y, hi.y + 1):
+			for x in range(lo.x, hi.x + 1):
+				if island_set.has(Vector2i(x, y)):
+					island.append(Vector2i(x, y))
+		for t in tiles:
+			var d := Vector2i.ZERO
+			if t.y == lo.y:
+				d = Vector2i(0, 1) if t.x == lo.x else Vector2i(-1, 0)
+			elif t.x == lo.x:
+				d = Vector2i(1, 0) if t.y == hi.y else Vector2i(0, 1)
+			elif t.y == hi.y:
+				d = Vector2i(0, -1) if t.x == hi.x else Vector2i(1, 0)
+			else:
+				d = Vector2i(-1, 0) if t.y == lo.y else Vector2i(0, -1)
+			one_way[t] = d
+			if d.x != 0:
+				lane_x[idx(t)] = d.x
+			else:
+				lane_y[idx(t)] = d.y
+		# The street leading in: the road tiles touching the circle from outside.
+		var mouth: Array[Vector2i] = []
+		var into := Vector2i.ZERO
+		for t in tiles:
+			for d in DIRS:
+				var n: Vector2i = t - d
+				if is_street(n) and not circle_set.has(n):
+					mouth.append(n)
+					into = d
+		for m in mouth:  # back along the street to its junction
+			var t: Vector2i = m
+			while is_street(t) and not circle_set.has(t) and not is_junction(t):
+				dead_end_set[t] = true
+				t -= into
+		circles.append({"tiles": tiles, "island": island, "mouth": mouth, "dir": into})
 
 
 ## One-way streets: a road one tile (one lane) wide between two junctions, with a
@@ -469,10 +554,11 @@ func is_street(c: Vector2i) -> bool:
 
 ## Sidewalk sides of tile c: DIRS indices of the roads it fronts. Every yard or
 ## building tile next to a road gets a 1 m paved strip along that edge (lots don't:
-## their aprons are driveways). Lakes don't either.
+## their aprons are driveways). Lakes and turning-circle islands don't either.
 func walk_sides(c: Vector2i) -> Array[int]:
 	var out: Array[int] = []
-	if not in_bounds(c) or is_street(c) or mat[idx(c)] == D.Mat.ROAD or lot_set.has(c) or lake_set.has(c):
+	if not in_bounds(c) or is_street(c) or mat[idx(c)] == D.Mat.ROAD or lot_set.has(c) or lake_set.has(c) \
+			or island_set.has(c):
 		return out
 	for k in DIRS.size():
 		if is_street(c + DIRS[k]):
@@ -799,7 +885,8 @@ func bfs_path(from: Vector2i, goals: Dictionary, passable: Callable) -> Array[Ve
 ## to the roads and only cross grass when there is no reasonable road route.
 ## On the road they keep right: a step against the lane costs D.WRONG_LANE_COST more.
 ## With obey_one_way (ambient cars, fire service vehicles without beacons) a one-way
-## street is never driven the wrong way.
+## street is never driven the wrong way, and nobody U-turns on a dead-end street: they
+## turn round its circle.
 func road_path(from: Vector2i, goals: Dictionary, passable: Callable, obey_one_way := false) -> Array[Vector2i]:
 	var path: Array[Vector2i] = []
 	if goals.has(from):
@@ -828,7 +915,7 @@ func road_path(from: Vector2i, goals: Dictionary, passable: Callable, obey_one_w
 				var n: Vector2i = c + dir
 				if not in_bounds(n) or not step_ok(c, n):
 					continue
-				if obey_one_way and against_one_way(c, n):
+				if obey_one_way and (against_one_way(c, n) or (dead_end_set.has(c) and (crosses_centre(c, n) or wrong_lane(n, dir)))):
 					continue
 				if not goals.has(n) and (lake_set.has(n) or blocked_set.has(n) or not passable.call(n)):
 					continue

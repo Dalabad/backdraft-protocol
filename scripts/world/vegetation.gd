@@ -54,6 +54,9 @@ func setup(g: Node, avoid: Dictionary) -> void:
 		var base: Vector3 = g.cell_to_world(c)
 		if avoid.has(c):
 			continue  # keep door and garage approaches clear
+		if grid.island_set.has(c):
+			_plant_island(grid, c, rng)
+			continue
 		if grid.garden_set.has(c):
 			_plant_garden(c, base, rng)
 			continue
@@ -218,6 +221,22 @@ static func _mat(key: String, c: Color, emissive := false) -> StandardMaterial3D
 
 
 ## New plant instance with its foliage and flowers coloured from the palettes.
+## A turning circle's island: one tree in its middle (planted from its first tile).
+func _plant_island(grid, c: Vector2i, rng: RandomNumberGenerator) -> void:
+	for ci in grid.circles:
+		var isl: Array = ci.island
+		if isl.is_empty() or isl[0] != c:
+			continue
+		var mid := Vector3.ZERO
+		for t: Vector2i in isl:
+			mid += game.cell_to_world(t)
+		var t := _plant(TREE_MODELS[0], rng)
+		t.position = mid / isl.size()
+		add_child(t)
+		trees[c] = t
+		tree_state[c] = 0
+
+
 func _plant(model: String, rng: RandomNumberGenerator) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.set_meta("model", model)

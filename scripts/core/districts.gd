@@ -62,6 +62,8 @@ static func generate(seed_value: int) -> Array:
 	for by in BLOCK_Y.size():
 		for bx in BLOCK_X.size():
 			var b := _block(src, bx, by)
+			for y in b.size():  # turning circles stay where the streets have them
+				b[y] = b[y].replace("@", ",")
 			var joined := "".join(b)
 			if "S" in joined:
 				station = b
@@ -81,7 +83,7 @@ static func generate(seed_value: int) -> Array:
 				for x in BLOCK_W:
 					grid[BLOCK_Y[by] + y][BLOCK_X[bx] + x] = ","
 	# Station and hospital in different central blocks, at least two blocks apart, not
-	# beside a one-way street.
+	# beside a one-way street or a turning circle.
 	var central: Array[Vector2i] = []
 	for by in range(1, BLOCK_Y.size() - 2):
 		for bx in range(1, BLOCK_X.size() - 1):
@@ -104,14 +106,16 @@ static func generate(seed_value: int) -> Array:
 			elif at == hs:
 				b = hospital
 			elif block_h(by) == 5:
-				b = _mirror(pool5[n5 % pool5.size()], rng)
+				b = _fit(pool5, n5, _circle_cells(src, bx, by), rng)
 				n5 += 1
 			else:
-				b = _mirror(pool4[n4 % pool4.size()], rng)
+				b = _fit(pool4, n4, _circle_cells(src, bx, by), rng)
 				n4 += 1
 			for y in b.size():
 				for x in BLOCK_W:
 					grid[BLOCK_Y[by] + y][BLOCK_X[bx] + x] = b[y][x]
+			for c in _circle_cells(src, bx, by):
+				grid[BLOCK_Y[by] + c.y][BLOCK_X[bx] + c.x] = "@"
 			if rng.randf() < HYDRANT_CHANCE:
 				_hydrant(grid, bx, by, rng)
 	var out: Array = []
@@ -121,15 +125,55 @@ static func generate(seed_value: int) -> Array:
 
 
 ## Block (bx, by) borders one of Elm Park's one-way streets (one lane wide: no room for
-## the station's or hospital's bays).
+## the station's or hospital's bays) or a turning circle (it takes part of the block).
 static func _by_one_way(src: Array, bx: int, by: int) -> bool:
 	var box := Rect2i(BLOCK_X[bx], BLOCK_Y[by], BLOCK_W, block_h(by)).grow(ONE_WAY_LOT_GAP)
 	for y in src.size():
 		var row: String = src[y]
 		for x in row.length():
-			if FireGrid.ONE_WAY_MARKS.has(row[x]) and box.has_point(Vector2i(x, y)):
+			if (FireGrid.ONE_WAY_MARKS.has(row[x]) or row[x] == "@") and box.has_point(Vector2i(x, y)):
 				return true
 	return false
+
+
+## Cells of block (bx, by), block-local, that belong to a turning circle in `src`.
+static func _circle_cells(src: Array, bx: int, by: int) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	for y in block_h(by):
+		for x in BLOCK_W:
+			if (src[BLOCK_Y[by] + y] as String)[BLOCK_X[bx] + x] == "@":
+				out.append(Vector2i(x, y))
+	return out
+
+
+## The next block from `pool` (from index n on), mirrored at random; beside a turning
+## circle the first one (in any mirroring) with only yard where the circle's road goes.
+static func _fit(pool: Array, n: int, keep: Array[Vector2i], rng: RandomNumberGenerator) -> Array[String]:
+	var first := _mirror(pool[n % pool.size()], rng)
+	if keep.is_empty():
+		return first
+	for k in pool.size():
+		var b: Array[String] = pool[(n + k) % pool.size()]
+		for v in [first if k == 0 else b, _flip(b, true, false), _flip(b, false, true), _flip(b, true, true), b]:
+			var ok := true
+			for c in keep:
+				ok = ok and (v[c.y] as String)[c.x] in [",", ";"]
+			if ok:
+				return v
+	var empty: Array[String] = []  # (never on the stock map: some block always fits)
+	for row: String in first:
+		empty.append(",".repeat(row.length()))
+	return empty
+
+
+static func _flip(b: Array[String], lr: bool, tb: bool) -> Array[String]:
+	var out: Array[String] = b.duplicate()
+	if lr:
+		for k in out.size():
+			out[k] = out[k].reverse()
+	if tb:
+		out.reverse()
+	return out
 
 
 static func _shuffle(a: Array, rng: RandomNumberGenerator) -> void:
@@ -192,7 +236,7 @@ static func preview(rows: Array, scale := 3) -> ImageTexture:
 		for x in w:
 			var ch := row[x]
 			var c := Color(0.55, 0.78, 0.4)  # yard / houses' lots
-			if ch == "." or FireGrid.ONE_WAY_MARKS.has(ch):
+			if ch == "." or ch == "@" or FireGrid.ONE_WAY_MARKS.has(ch):
 				c = Color(0.36, 0.36, 0.4)
 			elif ch == "H":
 				c = Color(0.9, 0.15, 0.1)

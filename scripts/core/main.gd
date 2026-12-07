@@ -2953,7 +2953,7 @@ func _build_street_lamps() -> void:
 		var kerb := Vector2i.ZERO
 		for d in [Vector2i(0, 1), Vector2i(1, 0), Vector2i(0, -1), Vector2i(-1, 0)]:
 			var n: Vector2i = c + d
-			if grid.in_bounds(n) and grid.mat[grid.idx(n)] != D.Mat.ROAD:
+			if grid.in_bounds(n) and grid.mat[grid.idx(n)] != D.Mat.ROAD and not grid.island_set.has(n):
 				kerb = d
 				break
 		if kerb == Vector2i.ZERO:
@@ -3340,7 +3340,7 @@ func _paint_road(g: MeshInstance3D, c: Vector2i) -> void:
 	var ly: int = grid.lane_v(c)
 	var junction := lx != 0 and ly != 0
 	var zebra := float(grid.crossing(c)) if traffic_lights.zebra_at.has(c) else 0.0
-	if zebra == 0.0 and not junction:
+	if zebra == 0.0 and not junction and not grid.circle_set.has(c):
 		# The line between the two lanes: on the edge toward the other lane of the road
 		# (a one-way street has one lane: both its edges are kerbs, painted below).
 		if lx != 0:

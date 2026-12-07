@@ -331,6 +331,7 @@ func _grid_tests() -> void:
 		and g.lane_v(Vector2i(8, 4)) == 1 and g.lane_v(Vector2i(9, 4)) == -1 and g.is_junction(Vector2i(8, 7))
 		and g.lane_h(Vector2i(8, 4)) == 0 and g.lane_v(Vector2i(5, 7)) == 0)
 	_test_one_way(g, open_tile)
+	_test_dead_ends(g, open_tile)
 	var walk := g.bfs_path(Vector2i(2, 7), {Vector2i(20, 0): true}, open_tile)
 	check("road_path reaches goal", drive.size() > 1 and drive[drive.size() - 1] == Vector2i(20, 0) and drive.size() >= walk.size())
 
@@ -3072,6 +3073,30 @@ func _test_one_way(g, open_tile: Callable) -> void:
 	check("with beacons: straight up the one-way street, much shorter", rush.size() > 1 and rush.size() + 6 < obey.size() and rush.has(Vector2i(40, 5)), "%d vs %d" % [rush.size(), obey.size()])
 
 
+## Dead ends (R8): a street ends in a turning circle round a grass island; traffic goes
+## round it keeping right and drives back out.
+func _test_dead_ends(g, open_tile: Callable) -> void:
+	check("Elm Park has two dead ends with a turning circle", g.circles.size() == 2, "%d" % g.circles.size())
+	var shape_ok := true
+	var flow_ok := true
+	for ci in g.circles:
+		shape_ok = shape_ok and (ci.tiles as Array).size() == 10 and (ci.island as Array).size() == 2 and (ci.mouth as Array).size() == 2
+		for t: Vector2i in ci.tiles:
+			var n: Vector2i = t + (g.one_way[t] as Vector2i)
+			flow_ok = flow_ok and g.circle_set.has(n)
+		for t: Vector2i in ci.island:
+			shape_ok = shape_ok and g.walk_sides(t).is_empty() and not g.is_street(t)
+	check("turning circles: ten road tiles round a two-tile island without sidewalk, two-lane mouth", shape_ok)
+	check("the way round leads from circle tile to circle tile", flow_ok)
+	check("column 32 is cut below the circle", not g.is_street(Vector2i(32, 13)) and not g.is_street(Vector2i(33, 13)))
+	var round_trip: Array[Vector2i] = g.road_path(Vector2i(32, 9), {Vector2i(33, 9): true}, open_tile, true)
+	check("turning: all the way round the island, keeping right", round_trip.size() == 12 and round_trip.has(Vector2i(31, 11))
+		and round_trip.has(Vector2i(34, 11)) and round_trip.find(Vector2i(31, 11)) < round_trip.find(Vector2i(34, 11)), "%s" % [round_trip])
+	var on_road := func(c: Vector2i) -> bool: return g.is_street(c)
+	var through: Array[Vector2i] = g.road_path(Vector2i(32, 9), {Vector2i(32, 14): true}, on_road, true)
+	check("no way through a dead end: back out and round the block", through.size() > 12, "%d" % through.size())
+
+
 ## One-way streets in the running city: signs at both ends, no kerb parking (one lane),
 ## cobbles (they are the old town's narrow streets), and ambient trips that never
 ## go the wrong way.
@@ -3087,6 +3112,7 @@ func _test_one_way_city(g, tl) -> void:
 		if g.one_way.has(k.road):
 			bad.append(k.road)
 	check("one-way streets: no parking (it would block the one lane)", bad.is_empty(), "%s" % [bad])
+	check("a dead-end sign at the start of every dead-end street", signs.get("dead_end", 0) == g.circles.size(), "%s" % signs)
 	# Their junctions: no signs on the road they meet. Coming out of a one-way street you
 	# give way (a sign on the one-way arm only); where it starts, no signs at all.
 	var sign_bad := []

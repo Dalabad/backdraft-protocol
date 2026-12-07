@@ -170,6 +170,8 @@ func setup(g: Node) -> void:
 		else:
 			_build_signs(j)
 	_build_one_way_signs()
+	_build_dead_end_signs()
+	_build_islands()
 	_share_poles()
 
 
@@ -529,6 +531,64 @@ func _build_one_way_signs() -> void:
 		disc.transform = Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, 1.62, 0))
 		no.add_child(disc)
 		_box(Vector3(0.32, 0.08, SIGN_DECAL), Vector3(0, 1.62, SIGN_PLATE * 0.5 + SIGN_DECAL_GAP), white, no)
+
+
+## Dead ends: a blue square with a white post and a red bar across its top (the road
+## stops) where the street to a turning circle starts, on the right of drivers going in.
+func _build_dead_end_signs() -> void:
+	var pole_mat: Material = game.make_mat(Color(0.55, 0.57, 0.6))
+	var red: Material = game.make_mat(Color(0.82, 0.1, 0.08))
+	var white: Material = game.make_mat(Color(0.96, 0.96, 0.94))
+	var blue: Material = game.make_mat(Color(0.12, 0.37, 0.75))
+	var half: float = game.TILE * 0.5
+	for ci in grid.circles:
+		var d: Vector2i = ci.dir
+		# The street's first tile: back from the circle along it, to the junction.
+		var a := Vector2i(-1, -1)
+		for m: Vector2i in ci.mouth:
+			if grid.lane_dir(m) == d:
+				a = m
+		if a.x < 0:
+			continue
+		while grid.is_street(a - d) and not grid.is_junction(a - d) and grid.lane_dir(a - d) == d:
+			a -= d
+		var fwd := Vector3(d.x, 0, d.y)
+		var right := Vector3(-d.y, 0, d.x)
+		var post := Node3D.new()
+		post.set_meta("sign", "dead_end")
+		add_child(post)
+		post.transform = Transform3D(Basis.looking_at(fwd, Vector3.UP), game.cell_to_world(a) + right * (half + 0.45) - fwd * (half - 0.35))
+		_pole(post, pole_mat)
+		var z := SIGN_PLATE * 0.5 + SIGN_DECAL_GAP
+		_box(Vector3(0.46, 0.46, SIGN_PLATE), Vector3(0, 1.62, 0), blue, post)
+		_box(Vector3(0.1, 0.24, SIGN_DECAL), Vector3(0, 1.55, z), white, post)
+		_box(Vector3(0.3, 0.09, SIGN_DECAL), Vector3(0, 1.71, z), red, post)
+
+
+## Turning circles: a round (oval) white kerb on each island, so the road reads as a
+## circle round it rather than a square.
+func _build_islands() -> void:
+	var kerb: Material = game.make_mat(Color(0.86, 0.85, 0.82))
+	for ci in grid.circles:
+		var isl: Array = ci.island
+		if isl.is_empty():
+			continue
+		var lo: Vector2i = isl[0]
+		var hi: Vector2i = isl[0]
+		for t: Vector2i in isl:
+			lo = Vector2i(mini(lo.x, t.x), mini(lo.y, t.y))
+			hi = Vector2i(maxi(hi.x, t.x), maxi(hi.y, t.y))
+		var mid: Vector3 = (game.cell_to_world(lo) + game.cell_to_world(hi)) * 0.5
+		var ring := MeshInstance3D.new()
+		var tm := TorusMesh.new()
+		tm.inner_radius = 0.88
+		tm.outer_radius = 1.0
+		ring.mesh = tm
+		ring.material_override = kerb
+		ring.set_meta("island", true)
+		var half: Vector2 = Vector2(hi - lo + Vector2i.ONE) * game.TILE * 0.5 - Vector2(0.06, 0.06)
+		ring.transform = Transform3D(Basis.from_scale(Vector3(half.x, 1.6, half.y)), mid + Vector3(0, 0.02, 0))
+		add_child(ring)
 
 
 ## The tiles at one end of a one-way stretch (sign -1: where it starts, +1: where it ends).
