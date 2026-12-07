@@ -439,7 +439,12 @@ func _build_poles(j: Dictionary) -> void:
 			continue
 		var fwd := Vector3(d.x, 0, d.y)
 		var right := Vector3(-d.y, 0, d.x)  # keep right: the kerb side of the lane
-		var base: Vector3 = game.cell_to_world(a) + right * (half + 0.45) - fwd * (half - 0.15)  # at the stop line
+		# Behind the kerb, on the sidewalk; on the fire station's practice yard (no sidewalk,
+		# vehicles cross it) just inside its edge, clear of the trucks.
+		var into := 0.45
+		if grid.yard_set.has(a + Vector2i(-d.y, d.x)):
+			into = 0.15
+		var base: Vector3 = game.cell_to_world(a) + right * (half + into) - fwd * (half - 0.15)  # at the stop line
 		_box(Vector3(0.07, 1.6, 0.07), base + Vector3(0, 0.8, 0), dark)
 		_box(Vector3(0.16, 0.36, 0.16), base + Vector3(0, 1.7, 0), dark)
 		var head := {"horizontal": d.x != 0}

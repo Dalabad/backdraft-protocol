@@ -544,6 +544,12 @@ func _door_ready(next: Vector2i) -> bool:
 	if k < 0:
 		return true
 	st.want_door(k)
+	# Driving out while the crew is drilling on the yard: the door goes up now, but
+	# nobody leaves before the team has walked back in.
+	var py = game.practice_yard
+	if py and game.grid.station_set.has(cell) and next - cell == game.grid.STATION_DOOR and py.crew_out(k):
+		py.recall(k)
+		return false
 	# Backing deeper into the bay, under an open door: carry on. Driving out waits
 	# at the back of the bay until the door is all the way up.
 	if game.grid.station_set.has(cell) and game.grid.station_set.has(next) and next - cell == -game.grid.STATION_DOOR:

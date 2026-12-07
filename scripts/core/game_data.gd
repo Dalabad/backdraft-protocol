@@ -118,6 +118,16 @@ const SRC_NAMES := ["Hydrant", "Pond", "Lake"]
 const HOSE_REACH := 8            # max supply-line length in tiles (walked around buildings)
 const HOSE_LAY_SPEED := 1.2      # tiles per second while walking back paying out hose
 const HOSE_CHARGE_TIME := 1.5    # seconds to charge a freshly laid line
+## Practice yard (practice_yard.gd): now and then a crew drills while its vehicle is home.
+## The drill meter fills in DRILL_TIME seconds of drilling and empties in DRILL_FADE with
+## all vehicles out; full, hoses are laid and charged DRILL_BONUS faster.
+const DRILL_TIME := 90.0       # seconds of drilling to fill the meter
+const DRILL_FADE := 240.0
+const DRILL_BONUS := 0.25
+const DRILL_GAP_MIN := 45.0     # a bay's team rests this long between drills (by day)
+const DRILL_GAP_MAX := 150.0
+const DRILL_SECS_MIN := 20.0    # one drill lasts this long
+const DRILL_SECS_MAX := 40.0
 ## Lines a source can feed at once.
 const OUTLETS_HYDRANT := 2
 const OUTLETS_POND := 2

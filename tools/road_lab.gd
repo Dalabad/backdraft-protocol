@@ -24,8 +24,9 @@ func _process(_d: float) -> bool:
 	n += 1
 	if n == 2:
 		game.set_time_of_day(0)
-		game.manual_step = true
+		game.manual_step = false  # build the scenery too (ambient fx: the station's flag)
 		game.start_mission(1, 5)
+		game.manual_step = true
 		game.schedule = [{"t": 99999.0, "kind": "flareup"}]
 		var tl = game.traffic_lights
 		for k in 4:
@@ -47,6 +48,14 @@ func _process(_d: float) -> bool:
 						best = c
 						break
 			picks.append({"centre": Vector2(best), "kind": 4 + st})
+		var bay0: Vector2i = game.grid.station_bays[0]
+		var tower: Vector3 = game.station.bay_center(0) + Vector3(-1.45, 0, -0.45)
+		picks.append({"centre": Vector2(bay0), "kind": 7, "name": "flag", "zoom": 6.0,
+			"world": tower + Vector3(-1.0, 0, -1.0), "zoom2": 7.0})
+		var yard: Array = game.grid.bay_yard(0)
+		if not yard.is_empty():
+			for ex in 5:
+				picks.append({"centre": Vector2(yard[0]) + Vector2(0.5, -0.5), "kind": 7, "name": "drill%d" % ex, "ex": ex})
 		var sp = game.street_props
 		# Shops with the door on a side the camera sees (south or east faces).
 		var shown := 0
@@ -65,8 +74,20 @@ func _process(_d: float) -> bool:
 	for k in picks.size():
 		var at := 10 + k * 40
 		if n == at:
-			game.camera.size = 9.0 if picks[k].kind < 7 else 5.0
-			game.focus_camera(game.cell_to_world(Vector2i(picks[k].centre.round())))
+			game.camera.size = 9.0 if picks[k].kind < 7 else (6.5 if picks[k].has("ex") else float(picks[k].get("zoom", 5.0)))
+			if picks[k].has("ex"):
+				# One exercise on bay 0's yard, the meter part full (the star half gold).
+				var py = game.practice_yard
+				for b in py.drills.keys():
+					py._stop(b)
+				py.start_drill(0, picks[k].ex)
+				py.drill = 0.6
+				for i in 60:
+					game.step(0.1)
+			if picks[k].has("world"):
+				game.focus_camera(picks[k].world)
+			else:
+				game.focus_camera(game.cell_to_world(Vector2i(picks[k].centre.round())))
 		if n == at + 36:
 			var kd: int = picks[k].kind
 			var nm: String = ("road_" + NAMES[kd]) if kd < 4 else (("look_" + LOOKS[kd - 4]) if kd < 7 else "prop_" + picks[k].name)

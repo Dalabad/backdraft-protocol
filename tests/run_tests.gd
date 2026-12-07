@@ -59,6 +59,7 @@ func _run_all() -> void:
 		_suite("grid rules", _grid_tests)
 	if "station" in suites:
 		_suite("fire station", _station_tests)
+		_suite("practice yard", _drill_tests)
 		_suite("save slots", _save_tests)
 	if "touch" in suites:
 		_suite("touch and on-screen buttons", _touch_tests)
@@ -1568,6 +1569,7 @@ func _atmosphere_tests() -> void:
 	_test_road_looks(g, tl)
 	_test_one_way_city(g, tl)
 	_test_street_props(g, tl)
+	_test_practice_yard(g, tl)
 	# Crash: cones and tape until the tow truck hooks up.
 	game._accident(0, false)
 	var wr: Node3D = game.accidents[game.accidents.size() - 1]
@@ -1658,9 +1660,13 @@ func _city_tests() -> void:
 	check("walkers keep to the sidewalks (road only on zebras)", off_walk[0] == 0, "%d off" % off_walk[0])
 	check("walkers cross on the zebras", crossed[0])
 	# A vehicle on the zebra: nobody steps out.
-	var key: Vector2i = ped.crossings.keys()[0]
-	var tiles: Array = ped.crossings[key]
-	check("zebra clear with no traffic", ped.crossing_clear(tiles))
+	# (A zebra with no car near it: traffic is random, any one zebra may have a car on it.)
+	var tiles: Array = []
+	for key in ped.crossings:
+		if ped.crossing_clear(ped.crossings[key]):
+			tiles = ped.crossings[key]
+			break
+	check("zebra clear with no traffic", not tiles.is_empty(), "%d zebras" % ped.crossings.size())
 	var e: Node3D = game.bay_vehicle(0)
 	var keep: Vector2i = e.cell
 	e.cell = tiles[0]
@@ -1828,8 +1834,12 @@ func _city_tests() -> void:
 			yc.advance(0.1)
 		# Back in traffic: driving, or already on to whatever comes next (a light, its stop).
 		check("... and drives on once it has passed", yc.st != yc.St.YIELDING, "state %d" % yc.st)
-	# In front of the fire station: drive on, never pull over and block a bay.
+	# In front of the fire station: drive on, never pull over and block a bay. The road
+	# tile past the practice yard (or at the door, where there is no yard).
 	var apron: Vector2i = game.grid.bay_apron(0)
+	var yard0: Array[Vector2i] = game.grid.bay_yard(0)
+	if not yard0.is_empty():
+		apron = yard0[yard0.size() - 1] + game.grid.STATION_DOOR
 	if yc != null and tr.no_stop.has(apron):
 		yc.st = yc.St.DRIVING
 		yc.cell = apron
@@ -1961,8 +1971,9 @@ func _accident_tests() -> void:
 	var spot := _crash_spot(w)
 	check("engine sent to the crash with foam, beacons on", spot.x >= 0 and eng.order_move(spot) and eng.light_bar.active,
 		"spot %s" % spot)
-	check("foam covers the spills and the leak", run_until(func(): return w.spills_left() == 0, 120.0)
-		and w.leak_left < 0.0 and not w.burning(), "left %d leak %.0f" % [w.spills_left(), w.leak_left])
+	# (Waits for the leak too: it can outlast the last spill by a few seconds.)
+	check("foam covers the spills and the leak", run_until(func(): return w.spills_left() == 0 and w.leak_left < 0.0, 160.0)
+		and not w.burning(), "left %d leak %.0f" % [w.spills_left(), w.leak_left])
 	# Extrication: the carrier's crew cuts each person free, then carries them out.
 	var van: Node3D = game.bay_vehicle(1)
 	var crew: Node3D = van.dropped
@@ -3343,3 +3354,174 @@ func _test_street_props(g, tl) -> void:
 	g.fuel[i0] = fuel
 	sp.update_burnt()
 	check("a shop disappears once its building burns down", hidden and s0.node.visible)
+
+
+## The station's practice yard (R5): concrete in front of every bay, crossed straight in
+## and out; nothing stands in the vehicles' way on it.
+func _test_practice_yard(g, tl) -> void:
+	var lanes_ok := true
+	for k in g.station_bays.size():
+		var y: Array[Vector2i] = g.bay_yard(k)
+		if y.size() < 2 or not g.is_street(y[y.size() - 1] + g.STATION_DOOR):
+			lanes_ok = false
+	check("practice yard: two tiles of concrete in front of every bay, then the road", lanes_ok)
+	var on_yard := []
+	var things: Array = []
+	for n in tl.get_children():
+		things.append(n)
+	for n in game.world.get_children():
+		if n is OmniLight3D or (n is Node3D and n.has_meta("cell")):
+			things.append(n)
+	for n in things:
+		if n is Node3D:
+			var w: Vector3 = (n as Node3D).global_position
+			var c: Vector2i = game.world_to_cell(w)
+			# A vehicle crosses a yard tile along its middle (along X): keep 0.7 m clear of it.
+			if g.yard_set.has(c) and absf(w.z - game.cell_to_world(c).z) < 0.7:
+				on_yard.append("%s %s at %s" % [n.name, n.get_meta("sign", ""), c])
+	check("nothing stands in the vehicles' way across the practice yard", on_yard.is_empty(), "%s" % [on_yard])
+
+
+## Now and then (by day) a crew drills on the practice yard in front of its bay; drilling
+## fills the meter that makes hose laying faster; a vehicle called out mid-drill opens
+## its door at once but waits for its team to walk back in.
+func _drill_tests() -> void:
+	game.reset_station()
+	_quiet_start()
+	var py = game.practice_yard
+	var g: FireGrid = game.grid
+	game.step(DT)
+	check("no drill the moment a shift starts", py.drills.is_empty(), "%d" % py.drills.size())
+	check("drill meter starts empty: hoses at normal speed", py.drill < 0.05 and absf(game.hose_speed_mult() - 1.0) < 0.02)
+	var t := 0.0
+	while py.drills.is_empty() and t < D.DRILL_GAP_MAX:
+		game.step(1.0)
+		t += 1.0
+	check("... but a crew comes out to drill before long", not py.drills.is_empty(), "after %.0fs" % t)
+	var k0: int = py.drills.keys()[0]
+	var d0: Dictionary = py.drills[k0]
+	var left: float = d0.left
+	check("a drill lasts %d-%ds" % [int(D.DRILL_SECS_MIN), int(D.DRILL_SECS_MAX)], left >= D.DRILL_SECS_MIN - 1.0 and left <= D.DRILL_SECS_MAX)
+	var t2 := 0.0
+	while py.drills.has(k0) and t2 < D.DRILL_SECS_MAX + 15.0:
+		game.step(0.5)
+		t2 += 0.5
+	check("then they pack up and walk back in", not py.drills.has(k0), "still out after %.0fs" % t2)
+	for i in int((D.DOOR_HOLD + 4.0) / 0.5):
+		game.step(0.5)
+	check("... and their gate comes down behind them", game.station.door_amount(k0) < 0.1 or py.drills.has(k0), "%.2f" % game.station.door_amount(k0))
+	# Night: no new drills.
+	for k in py.drills.keys():
+		py._stop(k)
+	var night0: float = game.daylight.night
+	game.daylight.night = 1.0
+	for k in g.station_bays.size():
+		py.wait[k] = 0.0
+	for i in 4:
+		py.advance(0.5)
+	check("nobody drills at night", py.drills.is_empty())
+	check("no drill, no star", not py.star.visible)
+	game.daylight.night = night0
+	# Every exercise: out, gear set, the team stays on its lane.
+	var ex_ok := []
+	for kind in py.EX_COUNT:
+		py.start_drill(0, kind)
+		var tt := 0.0
+		while py.drills[0].out and tt < 15.0:
+			game.step(DT)
+			tt += DT
+		var on_lane := true
+		for i in 60:
+			game.step(DT)
+			var c: Vector2i = game.world_to_cell((py.drills[0].crew[0] as Node3D).global_position)
+			on_lane = on_lane and (c in g.bay_yard(0))
+		var gear := 0
+		for n in (py.drills[0].node as Node3D).get_children():
+			gear += 1 if (n as Node3D).visible else 0
+		if py.drills[0].out or not on_lane or gear < 2:
+			ex_ok.append("%d: out %s, lane %s, gear %d" % [kind, py.drills[0].out, on_lane, gear])
+		py._stop(0)
+	check("all %d exercises run on their own lane with their gear" % py.EX_COUNT, ex_ok.is_empty(), "%s" % [ex_ok])
+	# Never more than two teams out at once, even with four vehicles home.
+	game.station_vehicles.assign(["engine", "carrier", "engine", "carrier"])
+	_quiet_start()
+	g = game.grid
+	py = game.practice_yard
+	var most := 0
+	for k in g.station_bays.size():
+		py.wait[k] = 0.0
+	for i in 200:
+		game.step(1.0)
+		most = maxi(most, py.drills.size())
+	check("at most %d teams drill at once (4 vehicles home)" % py.MAX_DRILLS, most == py.MAX_DRILLS, "%d" % most)
+	game.reset_station()
+	_quiet_start()
+	g = game.grid
+	py = game.practice_yard
+	# Both teams out: the gates go up, they walk out, then drill.
+	py.start_drill(0)
+	py.start_drill(1)
+	check("a drill starts behind the gate, not out on the yard", py.drills[0].out and not (py.drills[0].crew[0] as Node3D).visible)
+	var t_out := 0.0
+	var gate_up_first := true
+	while (py.drills[0].out or py.drills[1].out) and t_out < 15.0:
+		game.step(DT)
+		t_out += DT
+		if (py.drills[0].crew[0] as Node3D).visible and game.station.door_amount(0) < 1.0:
+			gate_up_first = false
+	check("the gate goes up, then the team walks out to its spot", not py.drills[0].out and not py.drills[1].out and gate_up_first and t_out > 0.5, "%.1fs" % t_out)
+	var gate_open := true
+	for i in 40:
+		game.step(DT)
+		gate_open = gate_open and game.station.door_open(0) and game.station.door_open(1)
+	check("the gates stay up while the teams are outside", gate_open)
+	var lanes_clear := true
+	for k in py.drills:
+		for f in py.drills[k].crew:
+			if not (game.world_to_cell((f as Node3D).global_position) in g.bay_yard(k)):
+				lanes_clear = false
+	check("drill teams stay on their own bay's yard", lanes_clear and py.drills.size() == 2)
+	for k in py.drills:
+		py.drills[k].left = 9999.0
+	py.drill = 0.0
+	var t3 := 0.0
+	while t3 < D.DRILL_TIME + 1.0:
+		py.advance(1.0)
+		t3 += 1.0
+	check("after a long drill the crews are trained: hoses %d%% faster" % int(D.DRILL_BONUS * 100), py.trained() and absf(game.hose_speed_mult() - (1.0 + D.DRILL_BONUS)) < 0.01)
+	check("a full gold star over the drilling team says so", py.star != null and py.star.visible and py._star_fill.visible and py._star_fill.scale.x >= 0.99)
+	# Called out mid-drill: door up at once, the engine waits for its team.
+	var e = game.bay_vehicle(0)
+	var road: Vector2i = game.station_gate() + Vector2i(1, 0)
+	e.order_move(road)
+	for i in 4:
+		game.step(DT)
+	check("called out mid-drill: the engine waits in the bay", py.crew_out(0) and g.station_set.has(e.cell), "at %s" % e.cell)
+	check("... its team packs up and heads in", py.drills[0].back)
+	var door_seen := false
+	var left_bay := -1.0
+	var crew_in := -1.0
+	var t4 := 0.0
+	while t4 < 40.0 and left_bay < 0.0:
+		game.step(DT)
+		t4 += DT
+		door_seen = door_seen or (game.station.door_amount(0) > 0.5 and py.crew_out(0))
+		if crew_in < 0.0 and not py.crew_out(0):
+			crew_in = t4
+		if left_bay < 0.0 and not g.station_set.has(e.cell):
+			left_bay = t4
+	check("... the door goes up while they walk back", door_seen)
+	check("... and the engine leaves once they are in", crew_in >= 0.0 and left_bay >= crew_in, "in %.1fs, out %.1fs" % [crew_in, left_bay])
+	check("the other bay's drill carries on", py.drills.has(1) and not py.drills[1].back)
+	run_until(func(): return e.cell == road, 60.0)
+	check("the engine drives out across the yard to the road", e.cell == road, "at %s" % e.cell)
+	# All out: the meter sinks.
+	for k in g.station_bays.size():
+		var v = game.bay_vehicle(k)
+		if v != null:
+			v.at_home = false
+	var before: float = py.drill
+	for i in 20:
+		game.step(1.0)
+	check("with every vehicle out the drill meter sinks", py.drill < before, "%.2f -> %.2f" % [before, py.drill])
+	game.reset_station()

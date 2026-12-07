@@ -20,6 +20,7 @@ Models:
   rescue_crew     two rescuers in hi-vis, one with an axe, one with a medical bag  [rigged]
   attack_crew     two firefighters on a hand line, one behind the other, both gripping the hose
                   (runtime adds hose_nozzle at (0, 0.6, 0.25): its branch pipe sits in the front hands)  [rigged]
+  drill_crew      the attack_crew pair with no hose (practice yard: ladder drill)  [rigged]
   civilian        standing civilian (mobile victim)
   civilian_wave   civilian with both arms up, calling for help
   victim_down     injured civilian lying on their back, head bandaged, soot on the clothes (needs rescue;
@@ -47,7 +48,7 @@ rigidly on one bone): "<name>.root", and per figure k "<name>.f<k>.body" / ".leg
   station_bay     one fire station bay, 4 x 2 m (2 x 1 tiles), door opening to Godot +X; the station
                   is built from these, one per bay, so it grows as bays are added
   roller_door     slatted roller door for a bay, hanging down from its origin (rolled up = scaled in Y)
-  station_office  upper storey over two bays (office, sign board, flag pole)
+  station_office  upper storey over two bays (office, sign board)
   station_tower   hose-drying tower, 1 x 1 m, with a siren on top
   construction_site  fenced plot for a bay still to be built (bricks, sand, mixer, scaffold)
   hospital        three-storey hospital, 4 x 4 m footprint (2 x 2 tiles), two ambulance bays open to
@@ -729,7 +730,8 @@ def roller_door(coll):
 
 def station_office(coll):
     """Upper storey over two bays (4 m deep, 4 m wide), standing on the bay roofs: the
-    station's office with windows all round, the red sign board facing +X, a flag pole."""
+    station's office with windows all round, the red sign board facing +X (the station's
+    flag flies on the hose tower: scripts/fx/ambient_fx.gd)."""
     b = Builder("station_office")
     x0, x1, z0, z1 = -2.0, 1.85, -2.0, 2.0
     y0, y1 = BAY_TOP, OFFICE_TOP
@@ -745,8 +747,6 @@ def station_office(coll):
     for (a0, a1, c0, c1) in ((x0, x1, z0, z0 + 0.08), (x0, x1, z1 - 0.08, z1), (x0, x0 + 0.08, z0, z1), (x1 - 0.08, x1, z0, z1)):
         b.box("white", a0, a1, y1, y1 + 0.14, c0, c1)
     b.box("metal", -0.6, -0.1, y1 + 0.04, y1 + 0.3, 0.6, 1.1)  # AC unit
-    b.cyl("chrome", (1.7, y1 + 0.9, 1.8), 0.025, 1.8, "y", 8)  # flag pole
-    b.box("medic", 1.72, 1.74, y1 + 1.4, y1 + 1.75, 1.3, 1.78)
     return b.finish(coll)
 
 
@@ -929,6 +929,15 @@ def attack_crew(coll):
     return b.finish(coll)
 
 
+def drill_crew(coll):
+    """Two firefighters at the station's practice yard, hands free to grab a ladder (the
+    attack_crew pair without the hose)."""
+    b = Builder("drill_crew")
+    figure(b, (0.0, 0, -0.35), pose="hold", rig=True)
+    figure(b, (0.04, 0, 0.12), pose="hold", rig=True, phase=1.7)
+    return b.finish(coll)
+
+
 def hose_crew(coll):
     b = Builder("hose_crew")
     # Positions match the old layout: two at the sides, the nozzle operator at the front.
@@ -1080,7 +1089,7 @@ def main():
     reset_scene()
     coll = bpy.data.collections.new("units")
     bpy.context.scene.collection.children.link(coll)
-    objs = [engine(coll), hose_crew(coll), rescue_crew(coll), attack_crew(coll), civilian(coll, False),
+    objs = [engine(coll), hose_crew(coll), rescue_crew(coll), attack_crew(coll), drill_crew(coll), civilian(coll, False),
             civilian(coll, True), hose_nozzle(coll), victim_down(coll), rescue_carry(coll),
             ambulance(coll), station_bay(coll), street_lamp(coll), crew_van(coll), hospital(coll),
             roller_door(coll), station_office(coll), station_tower(coll), construction_site(coll),

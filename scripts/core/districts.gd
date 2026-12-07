@@ -219,7 +219,7 @@ static func _hydrant(grid: Array, bx: int, by: int, rng: RandomNumberGenerator) 
 		for d in [Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, -1), Vector2i(0, 1)]:
 			var nb: Vector2i = c + d
 			if nb.y >= 0 and nb.y < grid.size() and nb.x >= 0 and nb.x < (grid[0] as PackedStringArray).size() \
-					and grid[nb.y][nb.x] in ["S", "+", "#", "H"]:
+					and grid[nb.y][nb.x] in ["S", "+", "#", "H", "="]:
 				bad = true
 		if not bad:
 			grid[c.y][c.x] = "H"
@@ -248,6 +248,8 @@ static func preview(rows: Array, scale := 3) -> ImageTexture:
 				c = Color(0.85, 0.12, 0.08)
 			elif ch == "+":
 				c = Color(0.98, 0.98, 0.98)
+			elif ch == "=":
+				c = Color(0.78, 0.76, 0.72)  # the station's concrete yard
 			elif ch == "G":
 				c = Color(0.6, 0.55, 0.5)
 			elif ch != ",":

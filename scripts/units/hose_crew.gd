@@ -498,7 +498,7 @@ func advance(delta: float) -> void:
 					_finish_drag()
 				elif supply != null and not hose_path.is_empty():
 					st = St.CHARGING
-					timer = D.HOSE_CHARGE_TIME
+					timer = D.HOSE_CHARGE_TIME / game.hose_speed_mult()
 				else:
 					st = St.DEPLOYED
 				_update_label()
@@ -553,7 +553,7 @@ func _begin_deploy() -> void:
 
 
 func _move_speed() -> float:
-	return D.HOSE_LAY_SPEED if st == St.LAYING else D.CREW_WALK_SPEED
+	return D.HOSE_LAY_SPEED * game.hose_speed_mult() if st == St.LAYING else D.CREW_WALK_SPEED
 
 
 ## The hose follows where they actually walk.

@@ -8,7 +8,9 @@
 //               0 none, 1 dashed centre line (between the two lanes), 2 solid edge line (kerb)
 //   zebra       0 none, 1 crossing on a road running along X, 2 along Z
 //   stop_edges  junction paint per tile edge (same order): 1 stop line, 2 give-way triangles
-//   deco        yz: a lane arrow's direction (0,0 none). The road looks come from
+//   deco        w: 1 the fire station's practice yard (concrete slabs), 2 the same with a
+//               yellow-and-black keep-clear band on its +X edge (where it meets the road).
+//               yz: a lane arrow's direction (0,0 none). The road looks come from
 //               style_map (road_style.gd), so they blend across tiles.
 //   walk_edges  1 on each edge (same order as road_edges) where a 1 m sidewalk runs
 //               along the road this yard / building tile fronts
@@ -155,6 +157,25 @@ void fragment() {
 		float mid = n(p * 0.15 + 1.7);
 		col = mix(grass_a, grass_b, smoothstep(0.35, 0.65, patches));
 		col *= 0.93 + 0.1 * mid;
+	} else if (kind == 0 && deco.w > 0.5) {
+		// The station's practice yard: pale concrete slabs (1 m), hosed-down damp patches.
+		vec2 l = (p - tile_centre) / tile_size;
+		float grain = n(p * 2.2);
+		col = srgb(vec3(0.66, 0.65, 0.62)) * (0.92 + 0.1 * grain);
+		col *= 0.9 + 0.1 * n(p * 0.25 + 3.1);
+		vec2 f = abs(fract(p) - 0.5);
+		float joint = smoothstep(0.47, 0.49, max(f.x, f.y));
+		col *= 1.0 - 0.22 * joint;
+		float damp = smoothstep(0.55, 0.7, n(p * 0.45 + 7.7));
+		col *= 1.0 - 0.18 * damp;
+		rough = mix(0.85, 0.45, damp);
+		if (deco.w > 1.5) {
+			// Keep-clear band along the road edge: diagonal yellow and black stripes.
+			float band = smoothstep(0.31, 0.33, l.x) * step(l.x, 0.47);
+			float stripe = step(0.5, fract((p.x + p.y) * 2.0));
+			vec3 hatch = mix(srgb(vec3(0.12)), srgb(vec3(0.95, 0.75, 0.1)), stripe);
+			col = mix(col, hatch, band * (0.85 + 0.15 * grain));
+		}
 	} else if (kind == 0) {
 		// Road looks blend into each other: style_map (road_style.gd, blurred, one texel per
 		// tile) gives each point its suburb (r) and old-town (g) share. City is dark and

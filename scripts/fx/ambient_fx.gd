@@ -2,12 +2,13 @@ extends Node3D
 ## Atmosphere, all made in code: cloud shadows drifting by day (a global shader value
 ## the ground and building shaders read), bird flocks by day and fireflies over the
 ## yards at night, smoking chimneys on some houses, spinning roof fans on some flat
-## roofs, blinking red aviation lights on tall buildings at night, a waving flag on the
-## station's hose tower and leaves blowing along the streets. Scenery only: never in tests.
+## roofs, blinking red aviation lights on tall buildings at night, a waving flag (red, the
+## logo's helmet on it) on the station's hose tower and leaves blowing along the streets. Scenery only: never in tests.
 
 const D = preload("res://scripts/core/game_data.gd")
 const UnitKit = preload("res://scripts/world/unit_kit.gd")
 const BuildingKit = preload("res://scripts/world/building_kit.gd")
+const HELMET := preload("res://assets/ui/flag_helmet.svg")  # the logo's helmet, on the station flag
 
 const CLOUD_WIND := Vector2(0.9, 0.35)  # m/s
 const CHIMNEY_SHARE := 0.3
@@ -231,18 +232,25 @@ func _build_flag() -> void:
 	sh.code = """shader_type spatial;
 render_mode cull_disabled;
 uniform vec3 colour : source_color = vec3(0.8, 0.08, 0.06);
+uniform sampler2D helmet : source_color, filter_linear_mipmap;
 void vertex() {
 	float k = VERTEX.x / 0.8;
 	VERTEX.z += sin(VERTEX.x * 7.0 - TIME * 6.0) * 0.09 * k;
 	VERTEX.y += sin(VERTEX.x * 5.0 - TIME * 4.0) * 0.03 * k;
 }
 void fragment() {
-	float band = step(0.42, UV.y) * step(UV.y, 0.58);
-	ALBEDO = mix(colour, vec3(0.95), band);
+	// The logo's helmet in the middle (a square 0.9 of the flag's height; the flag is
+	// 0.8 x 0.5), the right way round from behind too.
+	float u = FRONT_FACING ? UV.x : 1.0 - UV.x;
+	vec2 h = vec2((u - 0.5) * 1.6, UV.y - 0.5) / 0.9 + 0.5;
+	vec4 t = texture(helmet, clamp(h, 0.0, 1.0));
+	float inside = step(0.0, h.x) * step(h.x, 1.0) * step(0.0, h.y) * step(h.y, 1.0);
+	ALBEDO = mix(colour, t.rgb, t.a * inside);
 }
 """
 	var mat := ShaderMaterial.new()
 	mat.shader = sh
+	mat.set_shader_parameter("helmet", HELMET)
 	flag.material_override = mat
 	flag.position = tower_at + Vector3(0.03, top + 1.15, 0)
 	flag.rotation.y = 0.5

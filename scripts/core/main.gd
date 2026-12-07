@@ -29,6 +29,7 @@ const AudioScript = preload("res://scripts/audio/audio.gd")
 const SignalsScript = preload("res://scripts/world/signals.gd")
 const RoadStyle = preload("res://scripts/world/road_style.gd")
 const StreetPropsScript = preload("res://scripts/world/street_props.gd")
+const PracticeYardScript = preload("res://scripts/world/practice_yard.gd")
 const HelicopterScript = preload("res://scripts/world/helicopter.gd")
 const AmbientFxScript = preload("res://scripts/fx/ambient_fx.gd")
 const NoiseTex = preload("res://scripts/fx/noise_tex.gd")
@@ -186,6 +187,7 @@ var pedestrians: Node3D  # people out walking (pedestrians.gd)
 var traffic: Node3D      # ambient cars (traffic.gd)
 var traffic_lights: Node3D  # signals.gd: every junction's kind, lights and signs
 var street_props: Node3D  # street_props.gd: shops, bus stops, benches, letterboxes
+var practice_yard: Node3D  # practice_yard.gd: crews drilling in front of the bays; the drill meter
 var road_style := {}  # road_style.gd: look per road tile (city, suburb, old town) and lane arrows
 var helicopter: Node3D = null  # helicopter.gd: the EMS helicopter while one is about
 var heli_left := 0.0           # game seconds until the next one comes
@@ -360,7 +362,7 @@ func _practice_opening() -> void:
 	callout("Dispatch: Practice! A small fire near the station.")
 	for ev in schedule:
 		ev.t = float(ev.t) + 30.0  # and the guide keeps pushing them back while it runs
-	var st := station_bay()
+	var st := station_gate()
 	var best := -1
 	var best_score := INF
 	for b in grid.building_names.size():
@@ -1032,6 +1034,15 @@ func on_unit_lost(u: Node3D) -> void:
 ## Station bay tile a vehicle with no bay of its own drives out of (the first bay).
 func station_bay() -> Vector2i:
 	return grid.station_bays[0]
+
+
+## Road tile where the trucks from the first bay reach the street (past the practice
+## yard): distances "from the station" are measured from here.
+func station_gate() -> Vector2i:
+	var yard: Array[Vector2i] = grid.bay_yard(0)
+	if yard.is_empty():
+		return grid.bay_apron(0)
+	return yard[yard.size() - 1] + grid.STATION_DOOR
 
 
 ## Hospital bay the next ambulance drives out of (the station's if the map has no hospital).
@@ -1820,6 +1831,13 @@ func _tick_station(dt: float) -> void:
 		return
 	for k in station.advance(dt):
 		_on_bay_built(k)
+	if practice_yard:
+		practice_yard.advance(dt)
+
+
+## Hose laying / charging speed factor: crews drilled on the practice yard are quicker.
+func hose_speed_mult() -> float:
+	return practice_yard.hose_speed_mult() if practice_yard else 1.0
 
 
 func _set_selected(u: Node3D) -> void:
@@ -2606,7 +2624,7 @@ func _demo_opening() -> void:
 	schedule.pop_front()  # this fire is the first alarm
 	for ev in schedule:
 		ev.t = float(ev.t) + 60.0
-	var st := station_bay()
+	var st := station_gate()
 	var best := -1
 	var best_score := INF
 	for b in grid.building_names.size():
@@ -2827,6 +2845,9 @@ func _build_world() -> void:
 	street_props = StreetPropsScript.new()
 	world.add_child(street_props)
 	street_props.setup(self, avoid)
+	practice_yard = PracticeYardScript.new()
+	world.add_child(practice_yard)
+	practice_yard.setup(self)
 	if not manual_step:  # scenery only: tests skip it
 		var outskirts := OutskirtsScript.new()
 		world.add_child(outskirts)
@@ -3343,6 +3364,11 @@ func _paint_road(g: MeshInstance3D, c: Vector2i) -> void:
 		for k in sides:
 			we[k] = 1.0
 		g.set_instance_shader_parameter("walk_edges", we)
+	if grid.yard_set.has(c):
+		# The station's practice yard: concrete, with a keep-clear band where it meets the road.
+		var at_road: bool = grid.is_street(c + grid.STATION_DOOR)
+		g.set_instance_shader_parameter("deco", Vector4(0, 0, 0, 2.0 if at_road else 1.0))
+		return
 	if grid.mat[grid.idx(c)] != D.Mat.ROAD or grid.lot_set.has(c):
 		return
 	var dirs := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]

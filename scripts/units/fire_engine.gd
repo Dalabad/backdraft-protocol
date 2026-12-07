@@ -392,7 +392,7 @@ func _beacons_off() -> void:
 
 
 func _move_speed() -> float:
-	return speed * (D.HOSE_LAY_SPEED / D.CREW_WALK_SPEED if run == Run.LAYING else 1.0)
+	return speed * (D.HOSE_LAY_SPEED * game.hose_speed_mult() / D.CREW_WALK_SPEED if run == Run.LAYING else 1.0)
 
 
 func _entered_cell() -> void:
@@ -558,13 +558,13 @@ func _crew_step(delta: float) -> void:
 			lay_phase = Lay.BACK
 			_update_label()
 	else:
-		lay_pos = maxf(lay_pos - D.HOSE_LAY_SPEED * delta, 0.0)
+		lay_pos = maxf(lay_pos - D.HOSE_LAY_SPEED * game.hose_speed_mult() * delta, 0.0)
 	var at := _lay_point(lay_pos)
 	if lay_phase == Lay.BACK and lay_pos <= 0.0:
 		# Back at the engine: line complete, crew climbs aboard, charge it.
 		layer.visible = false
 		run = Run.NONE
-		hook_timer = D.HOSE_CHARGE_TIME
+		hook_timer = D.HOSE_CHARGE_TIME / game.hose_speed_mult()
 		_update_label()
 		return
 	_walk_layer(prev, at, delta)
@@ -694,7 +694,7 @@ func _arrived() -> void:
 			hose_path.append(laid[k])
 		game.close_line(hose_path, supply)
 		run = Run.NONE
-		hook_timer = D.HOSE_CHARGE_TIME
+		hook_timer = D.HOSE_CHARGE_TIME / game.hose_speed_mult()
 	_update_label()
 
 
