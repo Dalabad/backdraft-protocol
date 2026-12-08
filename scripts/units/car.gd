@@ -5,6 +5,8 @@ extends "res://scripts/units/mobile_unit.gd"
 ## Cars never pop in or out: a trip starts by backing out of a garage, pulling away
 ## from the kerb or driving in over the map edge, and ends by driving into a garage,
 ## parking at the kerb (the car stays there; the driver walks off) or driving off the map.
+## A trip may also end in a parking lot at the shops (traffic.gd): the car turns in, noses
+## into its spot, stays a while, then backs out and drives on.
 ## Not selectable and not part of any mission count.
 
 const HeadlightsScript = preload("res://scripts/fx/headlights.gd")
@@ -20,7 +22,9 @@ var model_name := "car_sedan"
 var body_mat: Material
 var light_bar: Node3D = null # tow truck: amber beacons, on toward a crash and while hooking up
 var headlights: Node3D       # beams: switched by traffic.gd for cars on screen at night
-var end_kind := "exit"       # how the trip ends: "kerb", "garage" or "exit"
+## How the trip ends: "kerb", "garage", "exit", "lot" (at a parking lot's mouth, then
+## "spot": into the spot), or "lot_out" (backing out of a spot, out to the lane).
+var end_kind := "exit"
 var garage: Dictionary = {}  # traffic.gd garage entry when end_kind == "garage"
 var done := false            # gone (inside a garage / off the map): traffic.gd frees it
 var glide: Array = []        # world points still to pass in St.GLIDE
@@ -31,6 +35,10 @@ var service := false         # tow truck: not ambient traffic (not counted, neve
 var tow_wreck: Node3D = null # crash (wreck.gd) this tow truck is for, and which car of it
 var tow_k := -1
 var tow_goals := {}          # road tiles next to that car
+var lot_k := -1                    # parking lot (grid.park_lots index) it is in or heading to
+var lot_spot := Vector2i(-1, -1)   # its spot there
+var park_left := 0.0               # parked in a lot: seconds until it leaves
+var burning := false               # on fire in its spot (car_fire.gd): never drives again
 var _work_left := 0.0
 var _side := 0.0             # sideways shift toward the kerb (m), on the model
 var _yield_left := 0.0
@@ -81,7 +89,7 @@ func in_traffic() -> bool:
 		St.GLIDE:
 			return glide_then == "drive" or game.world_to_cell(position) == cell
 		St.PARKED:
-			return _side < D.CAR_PARK_SHIFT - 0.05
+			return lot_k < 0 and _side < D.CAR_PARK_SHIFT - 0.05  # (in a lot: its own spot)
 	return false
 
 
@@ -96,7 +104,15 @@ func _route(goals: Dictionary) -> Array[Vector2i]:
 
 
 func passable(c: Vector2i) -> bool:
-	return game.grid.is_street(c) and not mgr.fire_near(c) and not game.grid.blocked_set.has(c)
+	return (game.grid.is_street(c) or game.grid.park_set.has(c)) and not mgr.fire_near(c) \
+		and not game.grid.blocked_set.has(c)
+
+
+## In a parking lot (or turning in): the route through it is fixed, no re-routing.
+func _check_route_ahead() -> void:
+	if end_kind == "spot" or end_kind == "lot_out":
+		return
+	super()
 
 
 func display_name() -> String:
@@ -116,14 +132,16 @@ func start_trip(p: Array[Vector2i], how: String, g := {}) -> void:
 			_face(game.cell_to_world(p[0]))
 
 
-## Parked at the kerb of road tile c, facing along its lane (no driver: spawned so).
-func park_now(c: Vector2i, lane_dir: Vector2i) -> void:
+## Parked at the kerb of road tile c, facing along its lane (no driver: spawned so). Not
+## `kerb`: in a parking lot spot, facing `lane_dir` (nose in), in the middle of it.
+func park_now(c: Vector2i, lane_dir: Vector2i, kerb := true) -> void:
 	cell = c
 	position = game.cell_to_world(c)
 	_face(position + Vector3(lane_dir.x, 0, lane_dir.y))
 	st = St.PARKED
-	_side = D.CAR_PARK_SHIFT
+	_side = D.CAR_PARK_SHIFT if kerb else 0.0
 	model.position.x = _side
+	model.position.z = 0.0 if kerb else D.LOT_PARK_BACK
 	snap_model()
 
 
@@ -160,14 +178,21 @@ func advance(dt: float) -> void:
 	var want_side := 0.0
 	if st == St.YIELDING:
 		want_side = D.CAR_KERB_SHIFT
-	elif st == St.PARKED:
+	elif st == St.PARKED and lot_k < 0:
 		want_side = D.CAR_PARK_SHIFT
 	elif st == St.DRIVING and mgr.parked_ahead(self):
 		want_side = -D.CAR_PASS_SHIFT  # toward the centre line, round a parked car
 	_side = move_toward(_side, want_side, dt * 2.0)
 	model.position.x = _side  # local +X: the kerb side of the lane (keep right)
+	# In a lot spot it stops a little short of the end (clear of the shop's awning).
+	var back := D.LOT_PARK_BACK if st == St.PARKED and lot_k >= 0 else 0.0
+	model.position.z = move_toward(model.position.z, back, dt * 1.0)
 	match st:
 		St.PARKED:
+			if lot_k >= 0 and not burning:
+				park_left -= dt
+				if park_left <= 0.0:
+					mgr.leave_lot(self)
 			return
 		St.GLIDE:
 			_glide_step(dt)
@@ -235,6 +260,14 @@ func _glide_step(dt: float) -> void:
 
 func _arrive() -> void:
 	match end_kind:
+		"lot":
+			if not mgr.enter_lot(self):
+				mgr._leave_lot_queue(self)
+				mgr.new_goal(self)  # someone moving in the lot, or the spot went: drive on
+		"spot":
+			mgr.parked_in_lot(self)
+		"lot_out":
+			mgr.left_lot(self)
 		"kerb":
 			if mgr.can_park(self, cell):
 				park_here()
@@ -261,6 +294,12 @@ func _arrive() -> void:
 		_:
 			start_glide([mgr.off_map_point(cell)], false, "gone")
 			stepping_to = Vector2i(-1, -1)
+
+
+## Reversed out of the spot onto the aisle: drive on forwards.
+func _entered_cell() -> void:
+	if backing == 2 and not game.grid.spot_front.has(cell):
+		backing = 0
 
 
 func on_sim_tick() -> void:

@@ -6,11 +6,13 @@
 //   heat        0..1  glowing embers while a fire burns on it
 //   oil         0..1  a pool of spilt fuel / burning oil (irregular, glossy black)
 //   road_edges  road markings per tile edge (x=+X/east, y=-X/west, z=+Z/south, w=-Z/north):
-//               0 none, 1 dashed centre line (between the two lanes), 2 solid edge line (kerb)
+//               0 none, 1 dashed centre line (between the two lanes), 2 solid edge line (kerb),
+//               3 a parking lot's spot line (half on each tile, right on the edge)
 //   zebra       0 none, 1 crossing on a road running along X, 2 along Z
 //   stop_edges  junction paint per tile edge (same order): 1 stop line, 2 give-way triangles
 //   deco        w: 1 the fire station's practice yard (concrete slabs), 2 the same with a
 //               yellow-and-black keep-clear band on its +X edge (where it meets the road).
+//               3 a parking lot at the shops: plain asphalt, a little paler, spot lines.
 //               yz: a lane arrow's direction (0,0 none). The road looks come from
 //               style_map (road_style.gd), so they blend across tiles.
 //   walk_edges  1 on each edge (same order as road_edges) where a 1 m sidewalk runs
@@ -73,6 +75,9 @@ void vertex() {
 // Paint coverage (0..1) of one tile edge's marking. d: distance from that edge
 // (tile units, 0 at the edge); along: world metres along the edge.
 float edge_mark(float mark, float d, float along) {
+	if (mark > 2.5) {  // spot line between two parking spots
+		return smoothstep(0.034, 0.024, d);
+	}
 	if (mark > 1.5) {  // solid edge line, a little in from the kerb
 		return smoothstep(0.045, 0.04, abs(d - 0.07));
 	}
@@ -167,7 +172,7 @@ void fragment() {
 		float mid = n(p * 0.15 + 1.7);
 		col = mix(grass_a, grass_b, smoothstep(0.35, 0.65, patches));
 		col *= 0.93 + 0.1 * mid;
-	} else if (kind == 0 && deco.w > 0.5) {
+	} else if (kind == 0 && deco.w > 0.5 && deco.w < 2.5) {
 		// The station's practice yard: pale concrete slabs (1 m), hosed-down damp patches.
 		vec2 l = (p - tile_centre) / tile_size;
 		float grain = n(p * 2.2);
@@ -191,13 +196,14 @@ void fragment() {
 		// tile) gives each point its suburb (r) and old-town (g) share. City is dark and
 		// crisp; suburb warmer with patches, cracks, faded paint and leaves; old town is
 		// cobbles, which end in a ragged edge with a tar seam where asphalt was laid over them.
-		vec2 sw = texture(style_map, p / (tile_size * map_tiles)).rg;
-		float ragged = sw.g + (n(p * 0.7 + 2.3) - 0.5) * 0.55;
+		float park = step(2.5, deco.w);  // a parking lot: plain city asphalt
+		vec2 sw = texture(style_map, p / (tile_size * map_tiles)).rg * (1.0 - park);
+		float ragged = sw.g + (n(p * 0.7 + 2.3) - 0.5) * 0.55 - park;
 		// Whole stones only: each cobble is in or out by the edge at its centre.
 		float joint;
 		vec2 sc;
 		vec3 cob = cobbles(p, joint, sc);
-		float ragged_c = texture(style_map, sc / (tile_size * map_tiles)).g + (n(sc * 0.7 + 2.3) - 0.5) * 0.55;
+		float ragged_c = texture(style_map, sc / (tile_size * map_tiles)).g * (1.0 - park) + (n(sc * 0.7 + 2.3) - 0.5) * 0.55 - park;
 		float ob = step(0.5, ragged_c);  // on the cobbles
 		float sub = clamp(sw.r, 0.0, 1.0);
 		float grain = n(p * 1.6);
@@ -209,6 +215,7 @@ void fragment() {
 		col = mix(road_a, road_b, grain * 0.6);
 		col *= 0.85 + 0.25 * wear;
 		col *= mix(vec3(1.0), vec3(1.35, 1.25, 1.12), sub);
+		col *= 1.0 + 0.22 * park;
 		// Tar patches: darker, smoother rectangles where the road was dug up.
 		if (th > 0.55) {
 			vec2 pc = vec2(th2 - 0.5, fract(th2 * 7.0) - 0.5) * 0.35;
@@ -226,7 +233,7 @@ void fragment() {
 			rough = mix(rough, 0.8 + joint * 0.15, ob);
 		}
 		// Manhole cover now and then, in the middle of the lane.
-		if (th2 < 0.07) {
+		if (th2 < 0.07 && park < 0.5) {
 			float r = length(l - vec2(th - 0.5, 0.0) * 0.3) * tile_size;
 			float cover = smoothstep(0.31, 0.29, r);
 			float rim = smoothstep(0.03, 0.0, abs(r - 0.28));

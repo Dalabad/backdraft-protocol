@@ -4,7 +4,8 @@ extends Node3D
 ##     CITY    bus shelters (one every BUS_GAP tiles or so), benches with a bin.
 ##     SUBURB  letterboxes in front of houses, now and then a bench.
 ##     OLD     benches with a bin, flower tubs.
-##   Shops: most apartment blocks downtown and in the old town (a few in the suburbs) open a shop on the ground floor
+##   Shops: most apartment blocks downtown and in the old town (a few in the suburbs), and every
+##   block with a parking lot at its door, open a shop on the ground floor
 ##   of the side with their door: shop windows, a striped awning and a round hanging sign
 ##   with a picture (bread = bakery, teddy = toys, cup = cafe, green cross = pharmacy).
 ##   People already walk in and out of that door. A shop goes dark once its building
@@ -118,7 +119,8 @@ func _place_shops() -> void:
 		var door: Vector2i = game.doors[b][0]
 		var d: Vector2i = grid.DIRS[game.doors[b][1]]
 		var look := _look_toward(door, d)
-		if look < 0 or rng.randf() > (SUBURB_SHOP_CHANCE if look == RoadStyle.Style.SUBURB else SHOP_CHANCE):
+		var at_lot: bool = grid.park_set.has(door + d)  # opens onto a parking lot: always a shop
+		if not at_lot and (look < 0 or rng.randf() > (SUBURB_SHOP_CHANCE if look == RoadStyle.Style.SUBURB else SHOP_CHANCE)):
 			continue
 		var kind: int = n % 4
 		n += 1

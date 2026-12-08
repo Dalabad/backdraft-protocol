@@ -35,6 +35,7 @@ const HelicopterScript = preload("res://scripts/world/helicopter.gd")
 const AmbientFxScript = preload("res://scripts/fx/ambient_fx.gd")
 const NoiseTex = preload("res://scripts/fx/noise_tex.gd")
 const WreckScript = preload("res://scripts/world/wreck.gd")
+const CarFireScript = preload("res://scripts/world/car_fire.gd")
 const Autopilot = preload("res://scripts/core/autopilot.gd")
 const SavesScript = preload("res://scripts/core/saves.gd")
 const Districts = preload("res://scripts/core/districts.gd")
@@ -73,6 +74,7 @@ var units: Array = []
 var victims: Array = []
 var accidents: Array = []   # open car accidents (wreck.gd), until the tow trucks have cleared them
 var accidents_cleared := 0
+var car_fires: Array = []   # parked cars on fire in a lot (car_fire.gd), until towed away
 var ambulances: Array = []
 var transports: Array = []  # crew transport vans (CrewTransportScript)
 var _parked := {}         # tile -> vehicles standing still there (vehicle_parked_at)
@@ -636,6 +638,7 @@ func _clear_mission() -> void:
 	units.clear()
 	victims.clear()
 	accidents.clear()  # their nodes go with the world
+	car_fires.clear()
 	ambulances.clear()
 	next_ambulance_bay = 0
 	station = null
@@ -674,6 +677,8 @@ func _extend_endless() -> void:
 			ev.kind = "accident"
 			ev.trapped = mini(3, 1 + endless_wave / 8)
 			ev.fire = endless_wave % 2 == 0
+		elif endless_wave % D.ENDLESS_CAR_FIRE_EVERY == 0:
+			ev.kind = "car_fire"
 		else:
 			ev.kind = "outbreak"
 			ev.mobile = mini(D.ENDLESS_MAX_MOBILE, rng.randi_range(0, 1) + endless_wave / 6)
@@ -687,9 +692,9 @@ func end_shift() -> void:
 		_end_mission(true, "Shift ended. %d alarms answered." % alarms_run)
 
 
-## Incidents going on now: fire sites plus car crashes.
+## Incidents going on now: fire sites plus car crashes plus car fires (until towed).
 func incidents() -> int:
-	return grid.fire_sites() + accidents.size()
+	return grid.fire_sites() + accidents.size() + car_fires.size()
 
 
 ## How many incidents may run at once: the difficulty's base, plus one for every
@@ -756,6 +761,9 @@ func _run_schedule() -> void:
 		_outbreak(int(ev.mobile), int(ev.trapped))
 	elif ev.kind == "accident":
 		_accident(int(ev.trapped), bool(ev.get("fire", false)))
+	elif ev.kind == "car_fire":
+		if not _car_fire():
+			_flareup()  # no car parked in a lot right now
 	else:
 		_flareup()
 	_extend_endless()
@@ -860,6 +868,65 @@ func _crash_ok(c: Vector2i) -> bool:
 			if absi(n.x - c.x) + absi(n.y - c.y) <= 2 and grid.is_street(n) and grid.is_junction(n):
 				near_junction = true
 	return near_junction
+
+
+## A car parked in a shop's lot catches fire (a small call: one engine with water).
+## False if no car stands in a lot right now.
+func _car_fire() -> bool:
+	if traffic == null:
+		return false
+	var cands: Array = traffic.fire_candidates()
+	if cands.is_empty():
+		return false
+	var car: Node3D = cands[rng.randi_range(0, cands.size() - 1)]
+	var f := CarFireScript.new()
+	world.add_child(f)
+	f.setup(self, car)
+	car_fires.append(f)
+	callout("Dispatch: A parked car is on fire at the shops! Send an engine with water.")
+	visuals_dirty = true
+	return true
+
+
+## Car fire f is out: put out by the crews (pays), or burnt out by itself.
+func on_car_fire_out(f: Node3D) -> void:
+	if f.put_out:
+		money += D.MONEY_CAR_FIRE
+		callout("Car fire out. +$%d. A tow truck comes for the car." % D.MONEY_CAR_FIRE)
+	else:
+		callout("The car burnt out. A tow truck comes for it.")
+	visuals_dirty = true
+
+
+## The tow truck took the burnt car away: its spot is free again.
+func on_car_fire_cleared(f: Node3D) -> void:
+	car_fires.erase(f)
+	f.queue_free()
+	visuals_dirty = true
+
+
+## A vehicle may stand on tile n as far as parking lots go: off the lots, or in a lot
+## spot nobody else has (never on the aisle or in the mouth: that would shut the lot).
+func lot_ok(n: Vector2i, who: Node = null) -> bool:
+	if not grid.park_set.has(n):
+		return true
+	return grid.spot_front.has(n) and (traffic == null or not traffic.spot_taken(n, who))
+
+
+## The free lot spot nearest tile c in c's parking lot (-1, -1 if it is full).
+func free_spot_near(c: Vector2i, who: Node = null) -> Vector2i:
+	var lot: Dictionary = grid.lot_at(c)
+	var best := Vector2i(-1, -1)
+	var best_d := INF
+	if lot.is_empty():
+		return best
+	for sp: Vector2i in lot.spots:
+		if lot_ok(sp, who) and not grid.is_burning(sp):
+			var d := Vector2(sp - c).length()
+			if d < best_d:
+				best_d = d
+				best = sp
+	return best
 
 
 ## The tow trucks took the last car of crash w away: the road is open.
@@ -1102,7 +1169,7 @@ func _street_passable(c: Vector2i) -> bool:
 ## Safe kerbside drop-off for rescued victims: a road tile (not the station or hospital),
 ## nothing burning on it or within DROP_CLEAR_RADIUS tiles.
 func is_drop_tile(c: Vector2i) -> bool:
-	if not grid.in_bounds(c) or grid.lot_set.has(c) or grid.mat[grid.idx(c)] != D.Mat.ROAD \
+	if not grid.in_bounds(c) or grid.lot_set.has(c) or grid.park_set.has(c) or grid.mat[grid.idx(c)] != D.Mat.ROAD \
 			or grid.blocked_set.has(c) or grid.spill_set.has(c):
 		return false
 	if vehicle_on(c):
@@ -2480,6 +2547,8 @@ func _tick_mission(delta: float) -> void:
 			traffic.on_sim_tick()
 		for w in accidents.duplicate():
 			w.on_sim_tick(SIM_TICK)
+		for f in car_fires.duplicate():
+			f.on_sim_tick(SIM_TICK)
 		for u in units.duplicate():
 			if is_instance_valid(u):
 				u.on_sim_tick()
@@ -3003,7 +3072,7 @@ func _build_street_lamps() -> void:
 	var picked: Array[Vector2i] = []
 	for i in grid.mat.size():
 		var c := grid.cell_of(i)
-		if grid.mat[i] != D.Mat.ROAD or grid.lot_set.has(c) or grid.water_at.has(c):
+		if grid.mat[i] != D.Mat.ROAD or grid.lot_set.has(c) or grid.park_set.has(c) or grid.water_at.has(c):
 			continue
 		if _by_junction(c):
 			continue  # the corners belong to the signs
@@ -3207,6 +3276,8 @@ func _place_doors() -> Dictionary:
 				if not grid.in_bounds(n) or grid.mat[grid.idx(n)] == D.Mat.BUILDING:
 					continue
 				var dist := road_dist[grid.idx(n)]
+				if grid.park_set.has(n) and not garage:
+					dist = -1  # a shop opens onto its parking lot
 				if garage:
 					if dist < g_best:
 						g_best = dist
@@ -3396,6 +3467,9 @@ func _paint_road(i: int, c: Vector2i) -> void:
 		var at_road: bool = grid.is_street(c + grid.STATION_DOOR)
 		ground.set_tile(i, "deco", Vector4(0, 0, 0, 2.0 if at_road else 1.0))
 		return
+	if grid.park_set.has(c):
+		_paint_park(i, c)
+		return
 	if grid.mat[grid.idx(c)] != D.Mat.ROAD or grid.lot_set.has(c):
 		return
 	var dirs := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
@@ -3413,14 +3487,35 @@ func _paint_road(i: int, c: Vector2i) -> void:
 			edges[0 if grid.lane_v(c + Vector2i(1, 0)) != 0 else 1] = 1.0
 	for k in 4:
 		var n: Vector2i = c + dirs[k]
-		if grid.in_bounds(n) and grid.mat[grid.idx(n)] != D.Mat.ROAD:
-			edges[k] = 2.0
+		if grid.in_bounds(n) and (grid.mat[grid.idx(n)] != D.Mat.ROAD
+				or (grid.park_set.has(n) and grid.lot_at(n).mouth != n)):
+			edges[k] = 2.0  # the kerb (a parking lot's edge too, but for its mouth)
 	ground.set_tile(i, "road_edges", Vector4(edges[0], edges[1], edges[2], edges[3]))
 	ground.set_tile(i, "zebra", zebra)
 	if traffic_lights.stop_edges.has(c):
 		ground.set_tile(i, "stop_edges", traffic_lights.stop_edges[c])
 	var arrow: Vector2i = road_style.arrows.get(c, Vector2i.ZERO)
 	ground.set_tile(i, "deco", Vector4(road_style.style[grid.idx(c)], arrow.x, arrow.y, 0.0))
+
+
+## Parking lot tile c (deco w = 3: plain asphalt): white lines between the spots, an edge
+## line round the lot (open at the mouth and toward the aisle).
+func _paint_park(i: int, c: Vector2i) -> void:
+	var lot: Dictionary = grid.lot_at(c)
+	var edges := Vector4.ZERO
+	for k in 4:
+		var n: Vector2i = c + FireGrid.DIRS[k]
+		if grid.park_set.has(n):
+			if grid.spot_front.has(c) and grid.spot_front.has(n) and grid.spot_front[c] != n:
+				edges[k] = 3.0  # between two spots
+			elif grid.spot_front.has(c) and not grid.spot_front.has(n) and grid.spot_front[c] != n:
+				edges[k] = 3.0  # spot beside the mouth
+			elif grid.spot_front.has(n) and not grid.spot_front.has(c) and grid.spot_front[n] != c:
+				edges[k] = 3.0  # the mouth beside a spot
+		elif not (c == lot.mouth and n == lot.road):
+			edges[k] = 2.0
+	ground.set_tile(i, "road_edges", edges)
+	ground.set_tile(i, "deco", Vector4(0, 0, 0, 3.0))
 
 
 func _make_world_materials() -> void:
