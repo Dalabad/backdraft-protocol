@@ -1,9 +1,10 @@
 # Godot cache
 .godot/
 
-# Old third-party fire pack, no longer used: kept ignored so a leftover local
-# copy is never committed (its license forbids public upload).
-Vefects/
-
 # Local Claude Code settings
 .claude/
+
+# Export output
+build/
+PLAN.md
+__pycache__/

@@ -66,6 +66,8 @@ func setup(g: Node, c: Vector2i) -> void:
 	var rm := TorusMesh.new()
 	rm.inner_radius = 0.9
 	rm.outer_radius = 1.05
+	rm.rings = 32
+	rm.ring_segments = 4
 	ring.mesh = rm
 	ring.position.y = 0.05
 	ring.material_override = game.make_mat(Color(0.3, 1.0, 0.4), true)

@@ -590,7 +590,8 @@ func _mission_tests() -> void:
 			blk = bm
 			break
 	check("buildings use the building shader", blk != null and blk.material_override is ShaderMaterial)
-	check("ground uses the ground shader", (game.ground_meshes[0] as MeshInstance3D).material_override is ShaderMaterial)
+	check("ground uses the ground shader", game.ground.meshes.size() > 0 and game.ground.meshes[0].material_override is ShaderMaterial)
+	check("the ground is a few meshes, not one per tile", game.ground.meshes.size() <= 3, "%d meshes" % game.ground.meshes.size())
 	game.fx_enabled = false
 	game._refresh_tiles()
 
@@ -3411,8 +3412,7 @@ func _test_road_looks(g, tl) -> void:
 			wrong += 1
 	check("lane arrows point along their lane, never on cobbles", rs.arrows.size() > 10 and wrong == 0,
 		"%d arrows, %d wrong" % [rs.arrows.size(), wrong])
-	var g_mesh: MeshInstance3D = game.ground_meshes[g.idx(rs.arrows.keys()[0])]
-	var deco: Vector4 = g_mesh.get_instance_shader_parameter("deco")
+	var deco: Vector4 = game.ground.get_tile(g.idx(rs.arrows.keys()[0]), "deco")
 	check("the ground shader gets each road's look and arrow", Vector2(deco.y, deco.z).length() > 0.5)
 
 

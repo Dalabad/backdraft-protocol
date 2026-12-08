@@ -94,6 +94,8 @@ func setup(g: Node, k: int, c: Vector2i) -> void:
 	var tm := TorusMesh.new()
 	tm.inner_radius = 0.55
 	tm.outer_radius = 0.75
+	tm.rings = 24
+	tm.ring_segments = 4
 	marker.mesh = tm
 	marker.material_override = beam_mat
 	marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

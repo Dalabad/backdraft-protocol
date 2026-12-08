@@ -288,6 +288,8 @@ func _dummy(node: Node3D) -> Node3D:
 	var sm := SphereMesh.new()
 	sm.radius = 0.11
 	sm.height = 0.22
+	sm.radial_segments = 10
+	sm.rings = 5
 	head.mesh = sm
 	head.material_override = orange
 	head.position = Vector3(0.4, 0.1, 0)

@@ -198,6 +198,8 @@ func _build_aviation_lights() -> void:
 		var sm := SphereMesh.new()
 		sm.radius = 0.07
 		sm.height = 0.14
+		sm.radial_segments = 8  # tiny: the default 64 x 32 costs 4k triangles each
+		sm.rings = 4
 		l.mesh = sm
 		l.material_override = av_off
 		l.position = (game.block_meshes[i] as Node3D).position + Vector3(-0.6, game.tile_tops[i] + 0.3, 0.6)

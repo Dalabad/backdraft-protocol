@@ -169,6 +169,8 @@ func _add_signal(k: int) -> void:
 		var lm := SphereMesh.new()
 		lm.radius = 0.05
 		lm.height = 0.1
+		lm.radial_segments = 8  # tiny lamp: the default 64 x 32 costs 4k triangles
+		lm.rings = 4
 		lamp.mesh = lm
 		var on := StandardMaterial3D.new()
 		on.albedo_color = col

@@ -1,6 +1,7 @@
 // Stylised ground tiles: grass yards, asphalt roads and concrete building lots.
 // World-space noise so neighbouring tiles join seamlessly.
-// Per-tile state comes from instance uniforms (set_instance_shader_parameter):
+// The town ground is a few big meshes (ground_layer.gd), so per-tile state comes from
+// data textures with one texel per tile (tile_dyn, tile_road, ...; outside the map: 0):
 //   char_amount 0..1  scorched / burnt ground
 //   heat        0..1  glowing embers while a fire burns on it
 //   oil         0..1  a pool of spilt fuel / burning oil (irregular, glossy black)
@@ -29,18 +30,16 @@ uniform vec3 lot_b : source_color = vec3(0.46, 0.45, 0.42);
 uniform vec3 ash : source_color = vec3(0.07, 0.065, 0.06);
 uniform vec3 ember : source_color = vec3(1.0, 0.35, 0.05);
 
-instance uniform float char_amount = 0.0;
-instance uniform float heat = 0.0;
-instance uniform float oil = 0.0;
-instance uniform vec4 road_edges = vec4(0.0);
-instance uniform float zebra = 0.0;
-instance uniform vec4 stop_edges = vec4(0.0);
-instance uniform vec4 deco = vec4(0.0);
+// r char_amount, g heat, b oil, a zebra
+uniform sampler2D tile_dyn : hint_default_black, filter_nearest;
+uniform sampler2D tile_road : hint_default_black, filter_nearest;
+uniform sampler2D tile_stop : hint_default_black, filter_nearest;
+uniform sampler2D tile_deco : hint_default_black, filter_nearest;
+uniform sampler2D tile_walk : hint_default_black, filter_nearest;
 // Road looks per tile, blurred (road_style.gd): r suburb share, g old-town share; city is
 // the rest. One texel per tile; map_tiles = the map's size in tiles.
 uniform sampler2D style_map : hint_default_black, filter_linear, repeat_disable;
 uniform vec2 map_tiles = vec2(1.0);
-instance uniform vec4 walk_edges = vec4(0.0);
 uniform float sidewalk_w = 1.0;
 uniform vec3 pave_a : source_color = vec3(0.6, 0.59, 0.56);
 uniform vec3 pave_b : source_color = vec3(0.7, 0.69, 0.66);
@@ -49,7 +48,6 @@ uniform float tile_size = 2.0;
 uniform vec3 paint : source_color = vec3(0.86, 0.86, 0.82);
 
 varying vec3 world_pos;
-varying vec2 tile_centre;
 
 // Cloud shadows drifting over the city by day (ambient_fx.gd moves them).
 global uniform vec2 cloud_offset;
@@ -70,7 +68,6 @@ float cloud_shade(vec2 p) {
 
 void vertex() {
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	tile_centre = MODEL_MATRIX[3].xz;
 }
 
 // Paint coverage (0..1) of one tile edge's marking. d: distance from that edge
@@ -137,7 +134,7 @@ float n(vec2 p) {
 }
 
 // Distance (metres) from the nearest road edge that carries a sidewalk; large if none.
-float walk_dist(vec2 l) {
+float walk_dist(vec2 l, vec4 walk_edges) {
 	float d = 1e3;
 	float half_t = tile_size * 0.5;
 	if (walk_edges.x > 0.5) d = min(d, half_t - l.x);
@@ -149,6 +146,19 @@ float walk_dist(vec2 l) {
 
 void fragment() {
 	vec2 p = world_pos.xz;
+	// This point's tile, and its data (zero off the map, e.g. the outskirts' roads).
+	ivec2 cell = ivec2(floor(p / tile_size));
+	vec2 tile_centre = (vec2(cell) + 0.5) * tile_size;
+	bool on_map = cell.x >= 0 && cell.y >= 0 && cell.x < int(map_tiles.x) && cell.y < int(map_tiles.y);
+	vec4 dyn = on_map ? texelFetch(tile_dyn, cell, 0) : vec4(0.0);
+	float char_amount = dyn.r;
+	float heat = dyn.g;
+	float oil = dyn.b;
+	float zebra = dyn.a;
+	vec4 road_edges = on_map ? texelFetch(tile_road, cell, 0) : vec4(0.0);
+	vec4 stop_edges = on_map ? texelFetch(tile_stop, cell, 0) : vec4(0.0);
+	vec4 deco = on_map ? texelFetch(tile_deco, cell, 0) : vec4(0.0);
+	vec4 walk_edges = on_map ? texelFetch(tile_walk, cell, 0) : vec4(0.0);
 	vec3 col;
 	float rough = 0.9;
 	if (kind == 1) {
@@ -270,7 +280,7 @@ void fragment() {
 	// Sidewalk: square paving slabs, a pale kerb stone at the road and a soft edge to the yard.
 	float on_walk = 0.0;
 	if (kind != 0 && dot(walk_edges, vec4(1.0)) > 0.5) {
-		float wd = walk_dist(p - tile_centre);
+		float wd = walk_dist(p - tile_centre, walk_edges);
 		on_walk = 1.0 - smoothstep(sidewalk_w, sidewalk_w + 0.08, wd);  // kerb up: oil stays off it
 		if (wd < sidewalk_w) {
 			vec2 slab = abs(fract(p * 1.0) - 0.5);

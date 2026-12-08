@@ -26,6 +26,7 @@ const AttackCrewScript = preload("res://scripts/units/attack_crew.gd")
 const FireFxScript = preload("res://scripts/fx/fire_fx.gd")
 const FireSoundScript = preload("res://scripts/fx/fire_sound.gd")
 const AudioScript = preload("res://scripts/audio/audio.gd")
+const GroundLayerScript = preload("res://scripts/world/ground_layer.gd")
 const SignalsScript = preload("res://scripts/world/signals.gd")
 const RoadStyle = preload("res://scripts/world/road_style.gd")
 const StreetPropsScript = preload("res://scripts/world/street_props.gd")
@@ -162,7 +163,7 @@ var cam_zoom := CAM_SIZE
 var cam_distance := 80.0  # camera stands this far back from the view centre (see _apply_zoom)
 var world: Node3D
 var hud: CanvasLayer
-var ground_meshes: Array = []
+var ground: Node3D  # ground_layer.gd: the whole town ground, a few meshes plus per-tile data
 var block_meshes: Array = []
 var block_intact: Array = []  # intact kit mesh per building tile (swapped for rubble on collapse)
 var block_rubble := PackedByteArray()  # 1 once a building tile has collapsed to rubble
@@ -206,6 +207,8 @@ var _last_real_ms := 0
 
 
 func _ready() -> void:
+	if "--perf-log" in OS.get_cmdline_args():
+		add_child(preload("res://scripts/debug/perf_probe.gd").new())
 	saves.setup(self)
 	load_station()
 	district = load_district()
@@ -2740,7 +2743,6 @@ func _update_camera() -> void:
 func _build_world() -> void:
 	world = Node3D.new()
 	add_child(world)
-	ground_meshes.clear()
 	block_meshes.clear()
 	fire_fx.clear()
 	fire_lights.clear()
@@ -2765,19 +2767,13 @@ func _build_world() -> void:
 	road_style = RoadStyle.plan(self)
 	var road_mat: ShaderMaterial = ground_mats[D.Mat.ROAD]
 	road_mat.set_shader_parameter("style_map", road_style.map)
-	road_mat.set_shader_parameter("map_tiles", Vector2(grid.w, grid.h))
-	var ground_box := BoxMesh.new()
-	ground_box.size = Vector3(TILE, 0.2, TILE)  # full size: the shaders join tiles seamlessly
+	ground = GroundLayerScript.new()
+	world.add_child(ground)
+	ground.build(grid.w, grid.h, TILE, PackedInt32Array(grid.mat), ground_mats)
 	for i in grid.mat.size():
 		var c := grid.cell_of(i)
 		var pos := cell_to_world(c)
-		var g := MeshInstance3D.new()
-		g.mesh = ground_box
-		g.material_override = ground_mats[grid.mat[i]]
-		g.position = pos + Vector3(0, -0.1, 0)
-		world.add_child(g)
-		ground_meshes.append(g)
-		_paint_road(g, c)
+		_paint_road(i, c)
 		var blk: MeshInstance3D = null
 		var b := grid.bld[i]
 		if b >= 0:
@@ -3281,15 +3277,14 @@ func _refresh_tiles() -> void:
 		var charv := 1.0 - clampf(grid.fuel[i] / maxf(0.01, D.START_FUEL[m]), 0.0, 1.0)
 		if not grid.ever_burned[i]:
 			charv = 0.0
-		var g: MeshInstance3D = ground_meshes[i]
-		g.set_instance_shader_parameter("char_amount", charv)
-		g.set_instance_shader_parameter("heat", grid.intensity[i])
+		ground.set_tile(i, "char_amount", charv)
+		ground.set_tile(i, "heat", grid.intensity[i])
 		var top := _tile_top(i)
 		# Oil: a glossy pool (ground/building shaders) under a burning oil fire, on the
 		# roof or the ground, and wherever fuel was spilt.
 		var oily := grid.intensity[i] > 0.0 and grid.ftype[i] == D.Fire.OIL
 		var roof_oil := oily and grid.bld[i] >= 0 and not burnt
-		g.set_instance_shader_parameter("oil", 1.0 if grid.spill_set.has(grid.cell_of(i)) or (oily and not roof_oil) else 0.0)
+		ground.set_tile(i, "oil", 1.0 if grid.spill_set.has(grid.cell_of(i)) or (oily and not roof_oil) else 0.0)
 		var blk: MeshInstance3D = block_meshes[i]
 		if blk:
 			if burnt and block_rubble[i] == 0:
@@ -3326,6 +3321,7 @@ func _refresh_tiles() -> void:
 		lit_pos[i] = base_pos
 		_refresh_side_fire(i, heat, top, on_roof)
 		l.visible = false
+	ground.commit()
 	_place_fire_lights(lit_pos)
 	if vegetation:
 		vegetation.refresh()
@@ -3361,17 +3357,17 @@ func _behind_sidewalk(blk: Node3D, c: Vector2i) -> void:
 ## Road markings for tile c (drawn by ground.gdshader): a dashed centre line
 ## between the two lanes, solid edge lines along the kerb, and zebra crossings
 ## on the road tiles that lead into a junction. Junctions stay plain.
-func _paint_road(g: MeshInstance3D, c: Vector2i) -> void:
+func _paint_road(i: int, c: Vector2i) -> void:
 	var sides := grid.walk_sides(c)
 	if not sides.is_empty():
 		var we := Vector4.ZERO
 		for k in sides:
 			we[k] = 1.0
-		g.set_instance_shader_parameter("walk_edges", we)
+		ground.set_tile(i, "walk_edges", we)
 	if grid.yard_set.has(c):
 		# The station's practice yard: concrete, with a keep-clear band where it meets the road.
 		var at_road: bool = grid.is_street(c + grid.STATION_DOOR)
-		g.set_instance_shader_parameter("deco", Vector4(0, 0, 0, 2.0 if at_road else 1.0))
+		ground.set_tile(i, "deco", Vector4(0, 0, 0, 2.0 if at_road else 1.0))
 		return
 	if grid.mat[grid.idx(c)] != D.Mat.ROAD or grid.lot_set.has(c):
 		return
@@ -3392,12 +3388,12 @@ func _paint_road(g: MeshInstance3D, c: Vector2i) -> void:
 		var n: Vector2i = c + dirs[k]
 		if grid.in_bounds(n) and grid.mat[grid.idx(n)] != D.Mat.ROAD:
 			edges[k] = 2.0
-	g.set_instance_shader_parameter("road_edges", Vector4(edges[0], edges[1], edges[2], edges[3]))
-	g.set_instance_shader_parameter("zebra", zebra)
+	ground.set_tile(i, "road_edges", Vector4(edges[0], edges[1], edges[2], edges[3]))
+	ground.set_tile(i, "zebra", zebra)
 	if traffic_lights.stop_edges.has(c):
-		g.set_instance_shader_parameter("stop_edges", traffic_lights.stop_edges[c])
+		ground.set_tile(i, "stop_edges", traffic_lights.stop_edges[c])
 	var arrow: Vector2i = road_style.arrows.get(c, Vector2i.ZERO)
-	g.set_instance_shader_parameter("deco", Vector4(road_style.style[grid.idx(c)], arrow.x, arrow.y, 0.0))
+	ground.set_tile(i, "deco", Vector4(road_style.style[grid.idx(c)], arrow.x, arrow.y, 0.0))
 
 
 func _make_world_materials() -> void:

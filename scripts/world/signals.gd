@@ -453,6 +453,8 @@ func _build_poles(j: Dictionary) -> void:
 			var lm := SphereMesh.new()
 			lm.radius = 0.06
 			lm.height = 0.12
+			lm.radial_segments = 8  # tiny lamp: the default 64 x 32 costs 4k triangles
+			lm.rings = 4
 			lamp.mesh = lm
 			# Faces the oncoming driver (toward -fwd), poking out of the box.
 			lamp.position = base + Vector3(0, 1.79 if name == "red" else 1.61, 0) - fwd * 0.07
@@ -567,6 +569,7 @@ func _build_roundabout_signs() -> void:
 			tm.inner_radius = 0.1
 			tm.outer_radius = 0.14
 			tm.rings = 24
+			tm.ring_segments = 4
 			ring.mesh = tm
 			ring.material_override = white
 			ring.transform = Transform3D(Basis(Vector3.RIGHT, PI * 0.5).scaled(Vector3(1, 1, 0.05)), Vector3(0, 1.62, z))
@@ -700,6 +703,8 @@ func _build_islands() -> void:
 		var tm := TorusMesh.new()
 		tm.inner_radius = 0.88
 		tm.outer_radius = 1.0
+		tm.rings = 48  # scaled up to the roundabout: keep it round
+		tm.ring_segments = 4
 		ring.mesh = tm
 		ring.material_override = kerb
 		ring.set_meta("island", true)
