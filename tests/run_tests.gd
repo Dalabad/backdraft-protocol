@@ -1896,7 +1896,8 @@ func _city_tests() -> void:
 	var eng2: Node3D = game.bay_vehicle(0)
 	var yc: Node3D = null
 	for c in tr.cars:
-		if c.st == c.St.DRIVING and c.lot_k < 0 and g.is_street(c.cell):  # (not in a parking lot)
+		if c.st == c.St.DRIVING and c.lot_k < 0 and g.is_street(c.cell) \
+				and not tr.no_stop.has(c.cell) and not tr.no_stop.has(c.stepping_to):  # not in a lot; may stop here
 			yc = c
 			break
 	if yc != null:
