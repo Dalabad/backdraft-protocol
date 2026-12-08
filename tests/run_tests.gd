@@ -1790,6 +1790,7 @@ func _city_tests() -> void:
 	check("cars back out of garages and drive into them", out_of_garage[0] and into_garage[0])
 	check("parked cars stay at the kerb (%d)" % tr.parked_count(), tr.parked_count() > 0
 		and tr.parked_count() <= D.MAX_PARKED)
+	_test_walk_lights(g, tr, ped)
 	# Zebra: a car waits while someone is on it.
 	var car: Node3D = null
 	for c in tr.cars:
@@ -1899,6 +1900,75 @@ func _city_tests() -> void:
 	var night_cars: int = game.traffic.moving_count()
 	check("night: few cars (%d vs %d by day)" % [night_cars, day_cars], night_cars <= 3 and night_cars < day_cars)
 	game.time_of_day = 0
+
+
+## Zebras at traffic lights: walkers step out only while the cars over the zebra have red,
+## never wait much longer than a light cycle, and no car drives into someone crossing.
+func _test_walk_lights(g, tr, ped) -> void:
+	var tl = game.traffic_lights
+	var heads := 0
+	for j in tl.junctions:
+		heads += (j.get("walk_heads", []) as Array).size()
+	check("walkers' lights (red / green man) at the lit zebras", heads >= tl.junctions.size(), "%d" % heads)
+	var stats := {"steps": 0, "on_green": 0, "max_wait": 0.0, "overlap": 0}
+	var was_crossing := {}
+	var waits := {}  # walker -> [zebra key, seconds]
+	var half: float = game.TILE * 0.5
+	run_until(func():
+		for w in ped.walkers:
+			if w.leaving or w.k <= 0 or w.k >= w.ids.size():
+				waits.erase(w)
+				was_crossing[w] = not w.crossing.is_empty()
+				continue
+			var light: Array = ped.zebra_light(w.crossing)
+			if not w.crossing.is_empty() and not was_crossing.get(w, false) and not light.is_empty():
+				stats.steps += 1
+				if tl.green(light[0], light[1]):
+					stats.on_green += 1
+			was_crossing[w] = not w.crossing.is_empty()
+			# Waiting at the kerb of a lit zebra.
+			var tiles: Array = ped.crossing_tiles(w.ids[w.k - 1], w.ids[w.k])
+			var at_kerb: bool = w.crossing.is_empty() and w.watching.x < 0 and not tiles.is_empty() \
+				and not ped.zebra_light(tiles).is_empty() \
+				and w.position.distance_to(ped.astar.get_point_position(w.ids[w.k - 1])) < 0.05
+			if at_kerb:
+				var key := Vector2i(w.ids[w.k - 1], w.ids[w.k])
+				var wt: Array = waits.get(w, [key, 0.0])
+				if wt[0] != key:
+					wt = [key, 0.0]
+				wt[1] += DT
+				waits[w] = wt
+				stats.max_wait = maxf(stats.max_wait, wt[1])
+			else:
+				waits.erase(w)
+			# Nobody drives into someone on a zebra.
+			if not w.crossing.is_empty() and g.is_street(w.cell()):
+				for c in tr.cars:
+					if not c.in_traffic():
+						continue
+					var dv: Vector3 = c.global_position - w.global_position
+					if Vector2(dv.x, dv.z).length() < half:
+						stats.overlap += 1
+		return false, 180.0)
+	check("walkers step onto lit zebras (%d times in 3 min)" % stats.steps, stats.steps >= 10)
+	check("never while the cars over the zebra have green", stats.on_green == 0, "%d" % stats.on_green)
+	check("no one waits at a lit zebra much longer than a light cycle (%.1f s)" % stats.max_wait,
+		stats.max_wait <= D.SIGNAL_CYCLE + 2.0)
+	check("no car drives into someone on a zebra", stats.overlap == 0, "%d" % stats.overlap)
+	# The walkers' light shows it: green man exactly while walk() says go.
+	var j: Dictionary = tl.junctions[0]
+	var h: Dictionary = j.walk_heads[0]
+	var shows := true
+	var keep_t: float = j.t
+	for t in [0.5, D.SIGNAL_CYCLE * 0.5 + 0.5, D.SIGNAL_CYCLE - 0.5]:
+		j.t = t
+		tl._pose(j)
+		var go: bool = tl.walk(j, h.horizontal)
+		var lit_green: bool = (h.green[0] as MeshInstance3D).material_override == tl._mat("green", Color(0.15, 1.0, 0.35), true)
+		shows = shows and lit_green == go
+	j.t = keep_t
+	tl._pose(j)
+	check("the green man is lit just while walkers may go", shows)
 
 
 # ------------------------------------------------------------------ accidents

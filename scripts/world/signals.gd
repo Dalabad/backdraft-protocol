@@ -2,7 +2,8 @@ extends Node3D
 ## Every crossroads gets one of four kinds, picked from where it lies (plan()):
 ##   LIGHTS    the D.SIGNAL_JUNCTIONS nearest the middle of the map. One axis goes at a
 ##             time: east-west green, all red, north-south green, all red (D.SIGNAL_CYCLE).
-##             Zebra crossings on every arm; cars wait before the zebra.
+##             Zebra crossings on every arm; cars wait before the zebra. Walkers cross
+##             while the cars over their zebra have red (walk(); a red / green man light).
 ##   GIVE_WAY  any other junction on a main road (the road row / column through the
 ##             middle): the side road waits for a gap; the main road drives on.
 ##   STOP      junctions among apartment blocks: every car stops at the line
@@ -287,6 +288,31 @@ func green(j: Dictionary, horizontal: bool) -> bool:
 	return t < g if horizontal else (t >= half and t < half + g)
 
 
+## Seconds of green left for traffic along this axis at junction j (0 on red).
+func green_left(j: Dictionary, horizontal: bool) -> float:
+	var since := fposmod(float(j.t) - (0.0 if horizontal else D.SIGNAL_CYCLE * 0.5), D.SIGNAL_CYCLE)
+	return maxf(D.SIGNAL_CYCLE * 0.5 - D.SIGNAL_ALL_RED - since, 0.0)
+
+
+## Walkers may step onto a zebra of junction j that cars along this axis drive over: those
+## cars have red, and keep it at least D.PED_CLEAR more (time to get across). The cars of
+## the other axis turning over the zebra wait for anyone on it (car.gd _walker_ahead).
+func walk(j: Dictionary, horizontal: bool) -> bool:
+	var since := fposmod(float(j.t) - (0.0 if horizontal else D.SIGNAL_CYCLE * 0.5), D.SIGNAL_CYCLE)
+	return since >= D.SIGNAL_CYCLE * 0.5 - D.SIGNAL_ALL_RED and since < D.SIGNAL_CYCLE - D.PED_CLEAR
+
+
+## The lit junction next to zebra tile c and the axis of the cars driving over it:
+## [junction, horizontal], or [] if c is no lit zebra.
+func zebra_light(c: Vector2i) -> Array:
+	if not zebra_at.has(c):
+		return []
+	for d in grid.DIRS:
+		if at.has(c + d):
+			return [junctions[at[c + d]], d.x != 0]
+	return []
+
+
 ## Moving from tile `from` into tile `to` runs a red light. The stop line is before the
 ## zebra in front of the junction, so waiting cars leave the crossing free for walkers;
 ## a car already on the zebra when it turns red waits there.
@@ -294,8 +320,9 @@ func red_for(from: Vector2i, to: Vector2i) -> bool:
 	if at.has(to) and not at.has(from):
 		return not green(junctions[at[to]], to.x != from.x)
 	if approach.has(to) and not approach.has(from) and not at.has(from):
+		# Onto the zebra only with time to get off it again before red (SIGNAL_AMBER).
 		var a: Array = approach[to]
-		return not green(junctions[a[0]], a[1])
+		return green_left(junctions[a[0]], a[1]) < D.SIGNAL_AMBER
 	return false
 
 
@@ -392,8 +419,11 @@ func advance(dt: float) -> void:
 	for j in junctions:
 		var was_h := green(j, true)
 		var was_v := green(j, false)
+		var was_w := walk(j, true)
+		var was_wv := walk(j, false)
 		j.t = float(j.t) + dt
-		if green(j, true) != was_h or green(j, false) != was_v:
+		if green(j, true) != was_h or green(j, false) != was_v \
+				or walk(j, true) != was_w or walk(j, false) != was_wv:
 			_pose(j)
 
 
@@ -459,6 +489,8 @@ func _build_poles(j: Dictionary) -> void:
 			add_child(lamp)
 			head[name] = lamp
 		(j.heads as Array).append(head)
+		if zebra_at.has(a):
+			_walker_head(j, base, fwd, right, d.x != 0)
 
 
 ## Stop signs (red octagon, white rim, STOP) on every arm; give-way signs (white triangle,
@@ -822,3 +854,55 @@ func _pose(j: Dictionary) -> void:
 		var go := green(j, h.horizontal)
 		(h.red as MeshInstance3D).material_override = _mat("red", Color(1.0, 0.12, 0.08), not go)
 		(h.green as MeshInstance3D).material_override = _mat("green", Color(0.15, 1.0, 0.35), go)
+	for h in j.get("walk_heads", []):
+		var go := walk(j, h.horizontal)
+		for mi: MeshInstance3D in h.red:
+			mi.material_override = _mat("red", Color(1.0, 0.12, 0.08), not go)
+		for mi: MeshInstance3D in h.green:
+			mi.material_override = _mat("green", Color(0.15, 1.0, 0.35), go)
+
+
+## The walkers' light on the same pole, lower down, seen from both sides of the zebra:
+## a red man standing still over a green man walking (a picture: no words to read).
+func _walker_head(j: Dictionary, base: Vector3, fwd: Vector3, right: Vector3, horizontal: bool) -> void:
+	var head := Node3D.new()
+	head.set_meta("walk_light", true)
+	head.transform = Transform3D(Basis(fwd, Vector3.UP, right), base + Vector3(0, 1.18, 0))
+	add_child(head)
+	var housing := _part(head, Vector3(0.15, 0.36, 0.08), Vector3.ZERO)
+	housing.material_override = game.make_mat(Color(0.15, 0.15, 0.17))
+	var h := {"horizontal": horizontal}
+	for name in ["red", "green"]:
+		var fig := Node3D.new()
+		fig.position = Vector3(0, 0.085 if name == "red" else -0.085, 0)
+		head.add_child(fig)
+		var parts: Array[MeshInstance3D] = []
+		# Local x along the kerb, z across the road: 0.1 deep, out of both faces of the box.
+		parts.append(_part(fig, Vector3(0.03, 0.03, 0.1), Vector3(0, 0.055, 0)))  # head
+		parts.append(_part(fig, Vector3(0.04, 0.055, 0.1), Vector3(0, 0.01, 0)))  # body
+		if name == "red":  # standing still: legs together, arms out
+			parts.append(_part(fig, Vector3(0.034, 0.05, 0.1), Vector3(0, -0.04, 0)))
+			parts.append(_part(fig, Vector3(0.07, 0.014, 0.1), Vector3(0, 0.025, 0)))
+		else:  # walking: legs apart
+			for sgn in [-1.0, 1.0]:
+				var leg := _part(fig, Vector3(0.016, 0.055, 0.1), Vector3(0.014 * sgn, -0.04, 0))
+				leg.rotation.z = 0.45 * sgn
+				parts.append(leg)
+		h[name] = parts
+	if not j.has("walk_heads"):
+		j.walk_heads = []
+	(j.walk_heads as Array).append(h)
+
+
+## One piece of a walker light (one shared mesh per size; _pose sets its material).
+func _part(parent: Node3D, size: Vector3, pos: Vector3) -> MeshInstance3D:
+	var key := "box%s" % size
+	if not _mats.has(key):
+		var bm := BoxMesh.new()
+		bm.size = size
+		_mats[key] = bm
+	var mi := MeshInstance3D.new()
+	mi.mesh = _mats[key]
+	mi.position = pos
+	parent.add_child(mi)
+	return mi

@@ -184,6 +184,12 @@ const HELI_CLIMB := 2.2
 const SIGNAL_JUNCTIONS := 6
 const SIGNAL_CYCLE := 14.0
 const SIGNAL_ALL_RED := 1.0
+## No car drives onto a lit zebra with less green than this left (it would be stuck on the
+## zebra at red, in the walkers' way).
+const SIGNAL_AMBER := 1.0
+## Walkers at a lit zebra start across only while its cars have red, and not in the last
+## PED_CLEAR s before they get green (time to get over).
+const PED_CLEAR := 3.0
 ## Other junctions (signals.gd): a stop sign holds every car at the line this long; a
 ## give-way side road waits for a gap; a quiet corner is driven through slowly. No car
 ## waits longer than JUNCTION_MAX_WAIT for a gap (it edges in; the tile checks still hold).
