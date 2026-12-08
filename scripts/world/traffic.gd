@@ -6,6 +6,11 @@ extends Node3D
 ## of a garage, pull away from the kerb or drive in over the map edge, and end a trip
 ## the same ways. They take part in the traffic hitboxes and pull over for beacons
 ## (see car.gd).
+## Parking lots at the shops (fire_grid park_lots): a car turns in at the mouth from the
+## lane in front, drives along the aisle and noses into a free spot, stays a while, then
+## backs out onto the aisle and leaves the way it came. One car moves in a lot at a time
+## (lot_user), so nobody meets head-on in the aisle; while a car burns in a lot (a car
+## fire, car_fire.gd) nobody moves in it but the tow truck.
 
 const D = preload("res://scripts/core/game_data.gd")
 const CarScript = preload("res://scripts/units/car.gd")
@@ -25,6 +30,8 @@ var garages: Array = []  # [{road: Vector2i, pts: [world points from the road in
 var doors: Array = []    # garage_door.gd, one per garage
 var no_stop := {}        # road tiles in front of the fire station / hospital lots: never stop there
 var garage_way := {}     # road tiles a car turns into or out of a garage on (and either side): no parking
+var lot_user := {}       # parking lot index -> the car moving in or out of it right now
+var lot_closed := {}     # parking lot index -> car_fire.gd: a car burns there, nobody moves in it
 var entries: Array[Vector2i] = []  # map edge tiles where a lane comes in
 var exits := {}                    # map edge tiles where a lane goes out
 var rng := RandomNumberGenerator.new()
@@ -75,6 +82,10 @@ func setup(g: Node) -> void:
 		var ld: Vector2i = grid.lane_dir(gg.road)
 		for t in [gg.road, gg.road - ld, gg.road + ld]:
 			garage_way[t] = true
+	for lot in grid.park_lots:  # nor in front of a parking lot's mouth
+		var ld: Vector2i = grid.lane_dir(lot.road)
+		for t in [lot.road, lot.road - ld, lot.road + ld]:
+			garage_way[t] = true
 	var ped = g.pedestrians
 	var hydrants := {}
 	for wp in g.water_points:
@@ -115,10 +126,20 @@ func moving_count() -> int:
 	return n
 
 
+## Cars parked at the kerb (not in a parking lot).
 func parked_count() -> int:
 	var n := 0
 	for c in cars:
-		if c.st == c.St.PARKED:
+		if c.st == c.St.PARKED and c.lot_k < 0:
+			n += 1
+	return n
+
+
+## Cars standing in parking lot spots.
+func lot_parked_count() -> int:
+	var n := 0
+	for c in cars:
+		if c.st == c.St.PARKED and c.lot_k >= 0:
 			n += 1
 	return n
 
@@ -128,6 +149,10 @@ func advance(dt: float) -> void:
 		_populated = true
 		for n in int(D.MAX_PARKED * 0.6):
 			_spawn_parked()
+		for k in grid.park_lots.size():
+			for sp: Vector2i in grid.park_lots[k].spots:
+				if rng.randf() < D.LOT_START_SHARE:
+					_spawn_in_lot(k, sp)
 		for n in target_count():
 			_spawn_mid_trip()
 	_spawn_left -= dt
@@ -139,6 +164,7 @@ func advance(dt: float) -> void:
 		if c.done:
 			cars.erase(c)
 			c.queue_free()
+	_release_lots()
 	for d in doors:
 		var was: float = d.open
 		d.advance(dt)
@@ -201,6 +227,8 @@ func fire_near(c: Vector2i) -> bool:
 func emergency_near(car: Node3D) -> bool:
 	if no_stop.has(car.cell) or no_stop.has(car.stepping_to):
 		return false
+	if grid.park_set.has(car.cell) or grid.park_set.has(car.stepping_to) or car.end_kind == "spot":
+		return false  # in a parking lot (or turning in): off the road already
 	for n in game.units + game.ambulances + game.transports:
 		if not is_instance_valid(n) or not n.alive or not n.drives() or n.path.is_empty():
 			continue
@@ -241,7 +269,7 @@ func car_head_on(c: Vector2i, from: Vector2i) -> bool:
 func parked_ahead(car: Node3D) -> bool:
 	var nxt: Vector2i = car.path[0] if not car.path.is_empty() else car.cell
 	for o in cars:
-		if o != car and o.st == o.St.PARKED and (o.cell == car.cell or o.cell == nxt):
+		if o != car and o.st == o.St.PARKED and o.lot_k < 0 and (o.cell == car.cell or o.cell == nxt):
 			return true
 	return false
 
@@ -329,11 +357,25 @@ func _heading_to_kerb(car: Node3D) -> int:
 ## Plan the rest of `car`'s trip from its tile to a kerb, a garage or the map edge.
 func plan_trip(car: Node3D, allow_kerb := true) -> bool:
 	var start: Vector2i = car.cell
+	if not grid.park_set.has(start):
+		_leave_lot_queue(car)  # a lot spot it was heading for is free again
 	var roll := rng.randf()
 	var how := "exit"
 	var goals := {}
 	var by_road := {}
-	if roll < 0.45 and allow_kerb and parked_count() + _heading_to_kerb(car) < D.MAX_PARKED and not kerbs.is_empty():
+	var lot_spot := Vector2i(-1, -1)
+	var lot_k := -1
+	if roll < 0.45 and allow_kerb and rng.randf() < D.LOT_TRIP_SHARE and not grid.park_lots.is_empty():
+		lot_k = rng.randi() % grid.park_lots.size()
+		var lot: Dictionary = grid.park_lots[lot_k]
+		var free := free_spots(lot_k)
+		if not free.is_empty() and not lot_closed.has(lot_k) and not fire_near(lot.road):
+			how = "lot"
+			lot_spot = free[rng.randi() % free.size()]
+			goals[lot.road] = true
+	if how == "lot":
+		pass
+	elif roll < 0.45 and allow_kerb and parked_count() + _heading_to_kerb(car) < D.MAX_PARKED and not kerbs.is_empty():
 		how = "kerb"
 		for t in 5:
 			var k: Dictionary = kerbs[rng.randi() % kerbs.size()]
@@ -362,6 +404,9 @@ func plan_trip(car: Node3D, allow_kerb := true) -> bool:
 		return false
 	p.remove_at(0)
 	car.start_trip(p, how, by_road.get(p[p.size() - 1], {}))
+	if how == "lot":
+		car.lot_k = lot_k
+		car.lot_spot = lot_spot
 	return true
 
 
@@ -384,6 +429,15 @@ func new_goal(car: Node3D) -> void:
 ## Stuck in traffic (or cut off by fire): park up here if there is a kerb, else try
 ## another way; failing both it keeps waiting.
 func stuck(car: Node3D) -> void:
+	if grid.park_set.has(car.cell):
+		car.blocked_for = 0.0  # in a parking lot: wait (the way out clears)
+		return
+	if car.end_kind == "spot":  # turning into a lot and the way in stays blocked: drive on
+		_leave_lot_queue(car)
+		car.blocked_for = 0.0
+		plan_trip(car, false)
+		return
+	_leave_lot_queue(car)  # (it was heading for a lot: that spot is free again)
 	if car.service:  # tow trucks keep trying
 		car.blocked_for = 0.0
 		if car.tow_wreck != null and is_instance_valid(car.tow_wreck):
@@ -407,7 +461,8 @@ func plan_exit(car: Node3D) -> void:
 
 
 func _route_service(car: Node3D, goals: Dictionary, how: String) -> bool:
-	var ok := func(c: Vector2i) -> bool: return grid.is_street(c) and not fire_near(c) and not grid.blocked_set.has(c)
+	var ok := func(c: Vector2i) -> bool: return (grid.is_street(c) or grid.park_set.has(c)) and not fire_near(c) \
+		and not grid.blocked_set.has(c)
 	var p: Array[Vector2i] = car_path(car.cell, goals, ok)
 	if p.is_empty():
 		return false
@@ -428,9 +483,11 @@ func clear_tile(c: Vector2i) -> void:
 func send_tow(w: Node3D, k: int) -> void:
 	var t: Vector2i = w.tile_of(k)
 	var goals := {}
+	if w.has_method("tow_goals"):
+		goals = w.tow_goals(k)  # (a burnt-out car in a parking lot: from its aisle tile)
 	for d in grid.DIRS:
 		var n: Vector2i = t + d
-		if grid.is_street(n) and not grid.blocked_set.has(n) and not grid.lot_set.has(n):
+		if goals.is_empty() and grid.is_street(n) and not grid.blocked_set.has(n) and not grid.lot_set.has(n):
 			goals[n] = true
 	if goals.is_empty() or entries.is_empty():
 		return
@@ -444,6 +501,8 @@ func send_tow(w: Node3D, k: int) -> void:
 		car.tow_wreck = w
 		car.tow_k = k
 		car.tow_goals = goals
+		if grid.park_lot_of.has(t):
+			lot_user[grid.park_lot_of[t]] = car  # the tow truck has the lot to itself
 		car.position = off_map_point(e)
 		car._face(game.cell_to_world(e))
 		car.start_glide([game.cell_to_world(e)], false, "drive")
@@ -498,7 +557,7 @@ func _spawn_mid_trip() -> void:
 func _start_a_trip() -> void:
 	var roll := rng.randf()
 	if roll < 0.35 and parked_count() > int(D.MAX_PARKED * D.MIN_PARKED_SHARE):
-		var parked: Array = cars.filter(func(c): return c.st == c.St.PARKED and not fire_near(c.cell))
+		var parked: Array = cars.filter(func(c): return c.st == c.St.PARKED and c.lot_k < 0 and not fire_near(c.cell))
 		if not parked.is_empty():
 			var car: Node3D = parked[rng.randi() % parked.size()]
 			if _free_road(car.cell):
@@ -532,3 +591,138 @@ func _start_a_trip() -> void:
 	car.start_glide([game.cell_to_world(e)], false, "drive")
 	if not plan_trip(car):
 		car.path.clear()
+
+
+# ---------------------------------------------------------------- parking lots
+
+## Spot s of a parking lot is taken: a car parked or heading there, a fire service
+## vehicle on it or on its way to it, or a burnt-out car (blocked). `me` doesn't count.
+func spot_taken(s: Vector2i, me: Node = null) -> bool:
+	if grid.blocked_set.has(s):
+		return true
+	for c in cars:
+		if c != me and not c.done and (c.lot_spot == s or c.cell == s):
+			return true
+	for u in game.units + game.transports + game.ambulances:
+		if u != me and is_instance_valid(u) and u.alive and u.drives() \
+				and (u.cell == s or u.goal == s or u.stepping_to == s or u.get("park") == s):
+			return true
+	return false
+
+
+## Free spots of parking lot k (none while a car burns there).
+func free_spots(k: int) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	if lot_closed.has(k):
+		return out
+	for sp: Vector2i in grid.park_lots[k].spots:
+		if not spot_taken(sp) and not fire_near(sp):
+			out.append(sp)
+	return out
+
+
+## Someone other than `me` is moving in parking lot k (or a car burns there).
+func lot_busy(k: int, me: Node = null) -> bool:
+	var f = lot_closed.get(k)
+	if f != null and is_instance_valid(f):
+		return me == null or not me.service
+	var u = lot_user.get(k)
+	return u != null and is_instance_valid(u) and u != me and not u.done
+
+
+## `car` is on the lane tile in front of its lot's mouth: turn in and drive to its spot.
+## False if it can't now (someone moving in the lot, its spot gone): it drives on.
+func enter_lot(car: Node3D) -> bool:
+	var k: int = car.lot_k
+	if k < 0 or car.lot_spot.x < 0:
+		return false
+	var lot: Dictionary = grid.park_lots[k]
+	if car.cell != lot.road or lot_busy(k, car) or spot_taken(car.lot_spot, car) or fire_near(car.lot_spot):
+		return false
+	lot_user[k] = car
+	car.path = grid.lot_route(lot, lot.road, car.lot_spot)
+	car.goal = car.lot_spot
+	car.end_kind = "spot"
+	car.blocked_for = 0.0
+	return true
+
+
+## Nosed into its spot: parked for a while (the lot is free again).
+func parked_in_lot(car: Node3D) -> void:
+	car.st = car.St.PARKED
+	car.path.clear()
+	car.stepping_to = Vector2i(-1, -1)
+	car.park_left = rng.randf_range(D.LOT_STAY_MIN, D.LOT_STAY_MAX)
+	if lot_user.get(car.lot_k) == car:
+		lot_user.erase(car.lot_k)
+
+
+## Time to go: back out of the spot onto the aisle, then out through the mouth. Waits
+## (tries again a second later) while someone else moves in the lot.
+func leave_lot(car: Node3D) -> void:
+	var k: int = car.lot_k
+	if car.cell != car.lot_spot or not grid.spot_front.has(car.cell):
+		_leave_lot_queue(car)  # (not in its spot after all: an ordinary parked car)
+		return
+	var lot: Dictionary = grid.park_lots[k]
+	var p: Array[Vector2i] = grid.lot_route(lot, car.cell, lot.road)
+	if lot_busy(k, car) or game.tile_taken(p[0], car) or fire_near(car.cell):
+		car.park_left = 1.0
+		return
+	lot_user[k] = car
+	car.path = p
+	car.goal = lot.road
+	car.end_kind = "lot_out"
+	car.st = car.St.DRIVING
+	car.backing = 2  # reversing out: the nose stays pointing into the spot
+	car.blocked_for = 0.0
+
+
+## Out on the lane in front of the lot: the lot is free again; on with the trip.
+func left_lot(car: Node3D) -> void:
+	_leave_lot_queue(car)
+	car.backing = 0
+	if not plan_trip(car, false):
+		car.end_kind = "lot_out"  # nowhere to go from here yet: tries again next frame
+
+
+## `car` no longer holds a lot or a spot.
+func _leave_lot_queue(car: Node3D) -> void:
+	if car.lot_k >= 0 and lot_user.get(car.lot_k) == car:
+		lot_user.erase(car.lot_k)
+	car.lot_k = -1
+	car.lot_spot = Vector2i(-1, -1)
+
+
+## A lot whose user is gone, or a tow truck that has driven out of it: free again.
+func _release_lots() -> void:
+	for k in lot_user.keys():
+		var u = lot_user[k]
+		if u == null or not is_instance_valid(u) or u.done:
+			lot_user.erase(k)
+		elif u.service and u.tow_wreck == null and not grid.park_set.has(u.cell) \
+				and not grid.park_set.has(u.stepping_to):
+			lot_user.erase(k)  # the tow truck is out with the burnt car
+
+
+## Start of the shift: a car already parked in spot `sp` of lot k, nose in.
+func _spawn_in_lot(k: int, sp: Vector2i) -> void:
+	if spot_taken(sp):
+		return
+	var car := _new_car(sp)
+	car.lot_k = k
+	car.lot_spot = sp
+	var d: Vector2i = sp - grid.spot_front[sp]
+	car.park_now(sp, d, false)
+	car.park_left = rng.randf_range(0.2, 1.0) * D.LOT_STAY_MAX
+
+
+## Parked cars in lots that could catch fire (a car fire alarm): standing still in their
+## spot, in a lot where nothing else is going on.
+func fire_candidates() -> Array:
+	var out: Array = []
+	for c in cars:
+		if c.st == c.St.PARKED and c.lot_k >= 0 and not c.burning and c.cell == c.lot_spot \
+				and not lot_closed.has(c.lot_k) and lot_user.get(c.lot_k) == null and not fire_near(c.cell):
+			out.append(c)
+	return out

@@ -119,7 +119,7 @@ static func _engine_spot(game: Node, tiles: Array, avoid: Array = []) -> Vector2
 	for i in g.mat.size():
 		var c := g.cell_of(i)
 		if g.mat[i] == D.Mat.BUILDING or g.is_burning(c) or g.lot_set.has(c) or g.lake_set.has(c) \
-				or g.blocked_set.has(c) or g.spill_set.has(c):
+				or g.blocked_set.has(c) or g.spill_set.has(c) or not game.lot_ok(c):
 			continue
 		var cov := 0
 		var near := 99.0
@@ -131,6 +131,10 @@ static func _engine_spot(game: Node, tiles: Array, avoid: Array = []) -> Vector2
 		if cov == 0 or near < 1.5:
 			continue
 		var road := 2.0 if g.mat[i] == D.Mat.ROAD else 0.0
+		if g.park_set.has(c):
+			road = 2.25  # a free spot in a parking lot: off the road, where it blocks nobody
+		elif g.is_street(c) and game.traffic and (game.traffic.kerb_car_near(c) != null or game.traffic.car_blocks(c)):
+			road = 0.5  # a car stands there right now: a lot spot (or yard) beats squeezing in
 		cands.append([cov * 10.0 - near + road, c])
 	cands.sort_custom(func(a, b): return a[0] > b[0])
 	for cand in cands.slice(0, 12):

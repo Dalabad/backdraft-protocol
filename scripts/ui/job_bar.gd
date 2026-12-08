@@ -230,8 +230,12 @@ func _find_jobs() -> Array:
 	for gr in FireIndicators.group_fires(game):
 		var key := FireIndicators.fire_key(game, gr)
 		var name := ("Bldg %s" % game.grid.building_names[gr.b]) if gr.b >= 0 else "Yard fire"
+		var icon := Icons.fire(gr.type)
+		if gr.car:
+			name = "Car fire"
+			icon = "car_fire"
 		peak[key] = maxi(int(_peak.get(key, 0)), int(gr.n))
-		out.append({"key": key, "pos": gr.sum / gr.n, "name": name, "icon": Icons.fire(gr.type),
+		out.append({"key": key, "pos": gr.sum / gr.n, "name": name, "icon": icon,
 			"crash": false, "n": gr.n, "b": gr.b})
 	for w in game.accidents:
 		if is_instance_valid(w):

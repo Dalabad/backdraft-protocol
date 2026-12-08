@@ -65,8 +65,9 @@ func _run_all() -> void:
 		_suite("touch and on-screen buttons", _touch_tests)
 	if "city" in suites:
 		_suite("city life", _city_tests)
-	if "traffic" in suites:  # only the traffic flow checks (also part of "city")
+	if "traffic" in suites:  # only the traffic flow and parking lot checks (also part of "city")
 		_suite("traffic flow", _traffic_flow_tests)
+		_suite("parking lots", _parking_tests)
 	if "accident" in suites:
 		_suite("car accidents", _accident_tests)
 	if "mission" in suites:
@@ -1848,7 +1849,7 @@ func _city_tests() -> void:
 				out_of_garage[0] = true
 			if c.st == c.St.GLIDE:
 				continue
-			if not g.is_street(c.cell):
+			if not g.is_street(c.cell) and not g.park_set.has(c.cell):  # (or in a parking lot)
 				off_road[0] += 1
 			if c.in_traffic():
 				if seen.has(c.cell):
@@ -1861,7 +1862,7 @@ func _city_tests() -> void:
 		return false, 40.0)
 	var day_cars: int = tr.moving_count()
 	check("afternoon traffic: %d cars (target %d)" % [day_cars, tr.target_count()], day_cars >= int(tr.target_count() * 0.6))
-	check("cars stay on the road", off_road[0] == 0, "%d" % off_road[0])
+	check("cars stay on the road (or in the parking lots)", off_road[0] == 0, "%d" % off_road[0])
 	check("cars never drive through each other", shared[0] == 0, "%d" % shared[0])
 	check("cars park at the kerb at the end of a trip", parked[0])
 	check("cars never shrink in or out of view", shrunk[0] == 0, "%d" % shrunk[0])
@@ -1895,7 +1896,7 @@ func _city_tests() -> void:
 	var eng2: Node3D = game.bay_vehicle(0)
 	var yc: Node3D = null
 	for c in tr.cars:
-		if c.st == c.St.DRIVING:
+		if c.st == c.St.DRIVING and c.lot_k < 0 and g.is_street(c.cell):  # (not in a parking lot)
 			yc = c
 			break
 	if yc != null:
@@ -1986,6 +1987,7 @@ func _city_tests() -> void:
 	game.district = "elm"
 	_quiet_start()
 	_traffic_flow_tests()
+	_parking_tests()
 
 
 ## Traffic-light and sign poles stand at the kerb edge, clear of the line people walk along
@@ -2049,12 +2051,21 @@ func _traffic_flow_tests() -> void:
 		var worst := [0.0, ""]
 		var overlaps := {}
 		var into_garage := [false]
+		var lot_in := [0]
+		var lot_out := [0]
+		var was_parked := {}
 		run_until(func():
 			for c in tr.cars:
 				if c.done:
 					continue
 				if c.st == c.St.GLIDE and c.glide_then == "gone" and c.end_kind == "garage":
 					into_garage[0] = true
+				var in_spot: bool = c.st == c.St.PARKED and c.lot_k >= 0
+				if in_spot and was_parked.get(c, true) == false:
+					lot_in[0] += 1
+				if c.end_kind == "lot_out" and was_parked.get(c, false):
+					lot_out[0] += 1
+				was_parked[c] = in_spot
 				var at: Vector2i = game.world_to_cell(c.position)
 				var ld: Vector2i = g.lane_dir(at) if g.in_bounds(at) else Vector2i.ZERO
 				var moved: float = c.model.global_position.distance_to(last_pos.get(c, c.position + Vector3.ONE))
@@ -2073,22 +2084,149 @@ func _traffic_flow_tests() -> void:
 					still.erase(c)
 			for i in tr.cars.size():
 				var a: Node3D = tr.cars[i]
-				if a.done or not g.is_street(game.world_to_cell(a.position)):
+				var at_a: Vector2i = game.world_to_cell(a.position)
+				if a.done or not (g.is_street(at_a) or g.park_set.has(at_a)):
 					continue
 				for j in range(i + 1, tr.cars.size()):
 					var b: Node3D = tr.cars[j]
-					if b.done or (a.st == a.St.PARKED and b.st == b.St.PARKED) or not g.is_street(game.world_to_cell(b.position)):
+					var at_b: Vector2i = game.world_to_cell(b.position)
+					if b.done or (a.st == a.St.PARKED and b.st == b.St.PARKED) or not (g.is_street(at_b) or g.park_set.has(at_b)):
 						continue
 					if _cars_overlap(a, b):
 						overlaps[[a, b]] = "%s/%s st %d/%d %s/%s side %.1f/%.1f yaw %.0f/%.0f" % [game.world_to_cell(a.position), game.world_to_cell(b.position), a.st, b.st, a.glide_then, b.glide_then, a._side, b._side, rad_to_deg(a.model.global_rotation.y), rad_to_deg(b.model.global_rotation.y)]
 			return false, 240.0)
 		check("%s: no car stands crosswise on a road for more than 3 s" % r[0], worst[0] <= 3.0,
 			"%.1f s (%s)" % worst)
-		check("%s: cars on the road never drive through each other" % r[0], overlaps.is_empty(),
+		check("%s: cars on the road and in the parking lots never drive through each other" % r[0], overlaps.is_empty(),
 			"%d pairs, e.g. %s" % [overlaps.size(), overlaps.values().slice(0, 4)])
 		check("%s: cars still drive into garages" % r[0], into_garage[0])
+		if not g.park_lots.is_empty():
+			check("%s: cars drive into the parking lots, park and leave again" % r[0], lot_in[0] >= 1 and lot_out[0] >= 1,
+				"%d parked, %d left" % [lot_in[0], lot_out[0]])
 	game.district = "elm"
 	game.city_seed = 1
+
+
+## Parking lots at the shops (R6): every town has a few, each beside a shop and opening
+## onto a lane that runs with the lot on its right; a car drives in, parks inside its spot
+## facing into it, backs out and drives off, never through another car; a fire engine
+## can park in a free spot.
+func _parking_tests() -> void:
+	for r in [["elm", 1], ["maple", 0], ["random", 11]]:
+		game.district = r[0]
+		game.city_seed = r[1]
+		game.time_of_day = 0
+		_quiet_start()
+		var g: FireGrid = game.grid
+		var need := 3 if r[0] == "elm" else 2
+		check("%s: parking lots at the shops (%d)" % [r[0], g.park_lots.size()], g.park_lots.size() >= need)
+		var no_shop: Array = []
+		var bad_mouth: Array = []
+		var unreachable: Array = []
+		for lot in g.park_lots:
+			var shop := false
+			for sh in game.street_props.shops:
+				var d: Vector2i = g.DIRS[game.doors[sh.building][1]]
+				if (lot.tiles as Array).has((sh.door as Vector2i) + d):
+					shop = true
+			if not shop:
+				no_shop.append(lot.mouth)
+			var ld: Vector2i = g.lane_dir(lot.road)
+			if not g.is_street(lot.road) or g.is_junction(lot.road) or Vector2i(-ld.y, ld.x) != -(lot.out as Vector2i) \
+					or not g.park_step_ok(lot.road, lot.mouth) or not g.park_step_ok(lot.mouth, lot.road):
+				bad_mouth.append(lot.mouth)
+			# Reachable keeping to the lanes from the map edge, and out again to an exit.
+			var ok := func(c: Vector2i) -> bool: return g.is_street(c)
+			var e: Vector2i = game.traffic.entries[0]
+			var p_in: Array[Vector2i] = g.road_path(e, {lot.road: true}, ok, true, true)
+			var p_out: Array[Vector2i] = g.road_path(lot.road, game.traffic.exits, ok, true, true)
+			if p_in.is_empty() or p_out.is_empty():
+				unreachable.append(lot.mouth)
+		check("%s: every lot is beside a shop's door" % r[0], no_shop.is_empty(), str(no_shop))
+		check("%s: every lot's mouth opens onto a lane with the lot on its right" % r[0], bad_mouth.is_empty(), str(bad_mouth))
+		check("%s: every lot can be reached from the map edge keeping to the lanes, and left again" % r[0],
+			unreachable.is_empty(), str(unreachable))
+	game.district = "elm"
+	game.city_seed = 1
+	_quiet_start()
+	var g: FireGrid = game.grid
+	var tr = game.traffic
+	var lot: Dictionary = g.park_lots[0]
+	var k: int = 0
+	# Nobody cuts across a lot: in and out only at the mouth, a spot only from its aisle tile.
+	var corner: Vector2i = lot.spots[0]
+	var side_ok := true
+	for d in g.DIRS:
+		var n: Vector2i = corner + d
+		if g.is_street(n) and g.park_step_ok(n, corner):
+			side_ok = false
+	check("a lot is entered only at its mouth, a spot only from its aisle", side_ok
+		and g.park_step_ok(g.spot_front[corner], corner) and not g.park_step_ok(lot.aisle[2], corner))
+	# Empty the lot (and keep it quiet) so one car's visit can be watched.
+	for c in tr.cars.duplicate():
+		if c.lot_k == k:
+			tr.cars.erase(c)
+			c.free()
+	var spot: Vector2i = lot.spots[lot.spots.size() - 1]
+	var start: Vector2i = lot.road - g.lane_dir(lot.road) * 6
+	var car: Node3D = tr._new_car(start)
+	var okf := func(c: Vector2i) -> bool: return g.is_street(c)
+	var pth: Array[Vector2i] = tr.car_path(start, {lot.road: true}, okf)
+	pth.remove_at(0)
+	car.start_trip(pth, "lot")
+	car.lot_k = k
+	car.lot_spot = spot
+	var overlaps := {}
+	var parked := run_until(func():
+		for o in tr.cars:
+			if o != car and not o.done and _cars_overlap(car, o):
+				overlaps[o] = "%s st %d" % [o.cell, o.st]
+		return car.st == car.St.PARKED and car.cell == spot, 90.0)
+	check("a car drives into the lot and parks in its spot", parked, "at %s st %d end %s" % [car.cell, car.st, car.end_kind])
+	var p: Vector3 = car.model.global_position
+	var mid: Vector3 = game.cell_to_world(spot)
+	var into: Vector2i = spot - g.spot_front[spot]
+	var fwd: Vector3 = -car.model.global_basis.z
+	check("... inside the spot's lines, facing into it", absf(p.x - mid.x) < 0.3 and absf(p.z - mid.z) < 0.3
+		and Vector2(fwd.x, fwd.z).normalized().dot(Vector2(into.x, into.y)) > 0.95,
+		"off %.2f,%.2f facing %s" % [p.x - mid.x, p.z - mid.z, fwd])
+	var aabb: AABB = UnitKitScript.mesh_of(car.model).mesh.get_aabb()
+	check("... the car fits in the spot (%.1f x %.1f m)" % [aabb.size.x, aabb.size.z],
+		aabb.size.x < game.TILE * 0.95 and aabb.size.z < game.TILE * 1.05)
+	check("... and no longer holds the lot", not tr.lot_busy(k) and not car.in_traffic())
+	car.park_left = 0.0
+	var crosswise := [0.0]
+	var reversed := [false]
+	var left := run_until(func():
+		for o in tr.cars:
+			if o != car and not o.done and _cars_overlap(car, o):
+				overlaps[o] = "%s st %d" % [o.cell, o.st]
+		if car.backing == 2 and not car.path.is_empty():
+			reversed[0] = true
+		var at: Vector2i = game.world_to_cell(car.position)
+		if g.is_street(at) and not g.is_junction(at) and g.lane_dir(at) != Vector2i.ZERO and car.blocked_for > 0.0:
+			var h: Vector3 = -car.model.global_basis.z
+			var ld: Vector2i = g.lane_dir(at)
+			if absf(Vector2(h.x, h.z).normalized().dot(Vector2(ld.x, ld.y))) < cos(deg_to_rad(30.0)):
+				crosswise[0] += DT
+		return car.lot_k < 0 and not g.park_set.has(car.cell) and car.cell != lot.road, 60.0)
+	check("the car backs out of its spot and drives off", left and reversed[0], "at %s st %d end %s" % [car.cell, car.st, car.end_kind])
+	check("... without standing across the road", crosswise[0] <= 3.0, "%.1f s" % crosswise[0])
+	check("... and never through another car", overlaps.is_empty(), str(overlaps.values().slice(0, 4)))
+	check("its spot is free again", not tr.spot_taken(spot) and not tr.lot_busy(k))
+	# A fire engine parks in a free spot (off the road) and keeps it.
+	var free: Array[Vector2i] = tr.free_spots(k)
+	var e: Node3D = game.bay_vehicle(0)
+	var target: Vector2i = free[0] if not free.is_empty() else Vector2i(-1, -1)
+	check("a fire engine can be sent to a lot spot", target.x >= 0 and e.order_move(target), "spot %s" % target)
+	check("... it parks in that spot", run_until(func(): return e.cell == target and e.path.is_empty(), 120.0),
+		"at %s path %d" % [e.cell, e.path.size()])
+	check("... and no car takes that spot meanwhile", tr.spot_taken(target) and not tr.free_spots(k).has(target))
+	var aisle_tap: Vector2i = lot.aisle[0]
+	var e2: Node3D = game.bay_vehicle(0)
+	e2.order_move(aisle_tap)
+	check("an engine told to park on the aisle takes a free spot instead", g.spot_front.has(e2.park), "park %s" % e2.park)
+	e.order_return()
 
 
 ## The bodies of cars a and b (80 % of their size: mirrors and bumpers may brush) overlap.
@@ -2401,6 +2539,47 @@ func _accident_tests() -> void:
 	game.tap(game.camera.unproject_position(w.centre() + Vector3(0, 0.5, 0)))
 	check("a crew far away taps the car: they get there and cut", run_until(func(): return crew4.cutting != null, 150.0),
 		"crew at %s target %s boarding %s" % [crew4.cell, crew4.target_victim, crew4.boarding])
+
+	print("  --- a parked car on fire (car fire call)")
+	_quiet_start()
+	g = game.grid
+	var cf_tr = game.traffic
+	game.step(0.5)  # the lots fill up
+	var cf_ok: bool = game._car_fire()
+	check("a car fire starts on a car parked in a lot", cf_ok and game.car_fires.size() == 1)
+	if cf_ok:
+		var cf: Node3D = game.car_fires[0]
+		var cf_car: Node3D = cf.car
+		check("... the car burns in its spot (flames out of the car)", g.is_burning(cf.tile) and g.park_set.has(cf.tile)
+			and cf_car.cell == cf.tile and game._fire_variant(g.idx(cf.tile)) == "car")
+		check("... it is an incident of its own", game.incidents() >= 1 and game.incident_near(cf.tile))
+		var cf_jobs: Array = game.hud.job_bar._find_jobs() if game.hud and game.hud.get("job_bar") else []
+		var cf_pic := false
+		for j in cf_jobs:
+			if j.icon == "car_fire":
+				cf_pic = true
+		check("... the job bar shows it with the car fire picture", cf_pic or cf_jobs.is_empty(), "%d jobs" % cf_jobs.size())
+		check("... nobody drives into or out of that lot while it burns", cf_tr.lot_busy(cf.lot_k) and cf_tr.free_spots(cf.lot_k).is_empty())
+		game.step(3.0)
+		check("... the car goes soot black", (cf_car.model as MeshInstance3D).material_override != null)
+		var cf_eng: Node3D = game.bay_vehicle(0)
+		cf_eng.set_agent(D.Agent.WATER)
+		var cf_spot: Vector2i = Autopilot._engine_spot(game, [cf.tile])
+		check("engine sent to the car fire", cf_spot.x >= 0 and cf_eng.order_move(cf_spot) and cf_eng.light_bar.active, "spot %s" % cf_spot)
+		var cf_money0: float = game.money
+		check("the engine puts the car fire out", run_until(func(): return cf.st != cf.St.BURNING, 150.0) and cf.put_out,
+			"st %d put out %s, engine at %s" % [cf.st, cf.put_out, cf_eng.cell])
+		check("... and that pays", game.money >= cf_money0 + D.MONEY_CAR_FIRE - 0.01)
+		check("... no shop caught fire from it", g.building_names.size() > 0 and g.fire_sites() == 0)
+		var cf_tow := [false]
+		check("a tow truck takes the burnt car away", run_until(func():
+			for c in cf_tr.cars:
+				if c.service:
+					cf_tow[0] = true
+			return game.car_fires.is_empty(), 150.0) and cf_tow[0], "st %d" % cf.st if is_instance_valid(cf) else "")
+		check("... and the cf_spot is free again", not g.blocked_set.has(cf.tile) and not g.car_fire_set.has(cf.tile)
+			and not cf_tr.lot_closed.has(cf.lot_k))
+		cf_eng.order_return()
 
 	print("  --- the shift waits for the crash")
 	_quiet_start()

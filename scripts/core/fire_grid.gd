@@ -27,6 +27,11 @@ const D = preload("res://scripts/core/game_data.gd")
 ##     cross ('@' ring of 4 x 4 on the crossing and its corners, '*' 2 x 2 island on the
 ##     old crossing): a roundabout. Same flow; drivers coming in give way to traffic
 ##     already on the ring (signals.gd).
+## '%' parking lot at the shops: a patch 3 tiles deep along a two-lane road (see
+##     _setup_park_lots). The row at the road holds parking spots and, in its middle,
+##     the mouth (the way in and out); the middle row is the aisle; the back row, at the
+##     shop, more spots. Cars turn in and out from the lane on the lot's side (keep
+##     right). Never burns, except a car burning in its spot.
 ## Every road is two lanes wide; traffic keeps right (see _setup_lanes).
 const MAP := [
 	"..................................................",
@@ -47,9 +52,9 @@ const MAP := [
 	"............................H.....................",
 	"..,,,;rr..,,,,++..;;,,;;..44,55,..,MMMM,..99,;;,..",
 	"..,,,;rr..,,,,++..;;,,;;..44,55,..,MMMM,..99G;;,..",
-	"..,,,,,,H.;;,,;;..yy,,zz..;;;;;;..,MMMM,..,,,,,,..",
-	"..aa,;;,..bb,,cc..yy,Gzz..66,,77..,,,,,,..,;;,,,..",
-	"..aaG;;,..bbG,cc..,,,,,,..66,G77.H;;W;;;..,;;,,,..",
+	"..,,,,,,H.;;,,;;..yy,,zz..;;;;;;..,%%%%,..,,,,,,..",
+	"..aa,;;,..bb,,cc..yy,Gzz..66,,77..,%%%%,..,;;,,,..",
+	"..aaG;;,..bbG,cc..,,,,,,..66,G77.H;%%%%W..,;;,,,..",
 	"....................H.............................",
 	"..................................................",
 	"..,,,,,,..ccG,dd..,,##==..hh,;ii..,QQQQ,,,,,,,,,..",
@@ -59,18 +64,18 @@ const MAP := [
 	"..,,,,,,..ee,Gff..;WSS==..jj,Gkk..;;Gll,..,,,,,,..",
 	"..........H.......................H...............",
 	"..................................................",
-	"..oo,;pp..,,,,,,..ss,tt,..,,,,,,..ww,;xx..yy,,zz..",
-	"..ooG;pp..,UUUU,..ss,ttG..,VVV,,..wwG;xx..yy,Gzz..",
-	"..,,,,,,..,UUUU,..;;;;;;..,VVV,,..,,,,,,..;;,;;,..",
-	"..;;,,,,..,,,,,,..uu,,vv..,VVV,,..,XXX,,..;;,,,,..",
-	"..;;W;,,..qq,Grr..uuG,vv..,,,,,,..,XXX,,..,,,,,,H.",
+	"..oo,;pp..,,,,,,..ss,tt,..,VVVV,..ww,;xx..yy,,zz..",
+	"..ooG;pp..,UUUU,..ss,ttG..,VVVV,..wwG;xx..yy,Gzz..",
+	"..,,,,,,..,UUUU,..;;;;;;..,%%%%,..,,,,,,..;;,;;,..",
+	"..;;,,,,..,,,,,,..uu,,vv..,%%%%,..,XXX,,..;;,,,,..",
+	"..;;W;,,..qq,Grr..uuG,vv..,%%%%,..,XXX,,..,,,,,,H.",
 	"..................................................",
 	"......................H...........................",
-	"..,,,,,,..11,22,..,,,,,,..55,;66..,,,,,,..aa,;bb..",
+	"..,,,,,,..11,22,..,ZZZZ,..55,;66..,,,,,,..aa,;bb..",
 	"..,YYY,,..11G22,..,ZZZZ,..55G;66..,KKK,,..aaG;bb..",
-	"..,YYY,,..;;,;;,..,ZZZZ,..;;,;;;..,KKK,,..,,,,,,..",
-	"..,YYY,,..33,,44..,,W,,,..77,88,..,KKK,,..cc,dd,..",
-	"..,,,,,,..33,G44..,,,,,,..77,88G..,,,,,,..ccGdd,..",
+	"..,YYY,,..;;,;;,..,%%%%,..;;,;;;..,KKK,,..,,,,,,..",
+	"..,YYY,,..33,,44..,%%%%W..77,88,..,KKK,,..cc,dd,..",
+	"..,,,,,,..33,G44..,%%%%,..77,88G..,,,,,,..ccGdd,..",
 	"..............................H...................",
 	"....H.............................................",
 	"..,,,,,,..ee,;ff..gg,hh,..,,,,,,..ii,;jj..,,,,,,..",
@@ -125,6 +130,16 @@ var hospital_tiles: Array[Vector2i] = []
 var hospital_set := {}
 var hospital_bays: Array[Vector2i] = []  # ambulance bays (west end), where ambulances park
 var lot_set := {}  # station + yard + hospital tiles: never burn, entered only through the doors
+## Parking lots at the shops ('%'): every lot tile, and each lot as {tiles, spots, aisle:
+## Array[Vector2i], mouth: Vector2i, road: Vector2i (the lane tile in front of the mouth),
+## out: Vector2i (mouth -> road)}. spot_front: spot tile -> the aisle tile a vehicle
+## drives into it from (and backs out onto). park_lot_of: lot tile -> index in park_lots.
+var park_set := {}
+var park_lots: Array = []
+var spot_front := {}
+var park_lot_of := {}
+## Spot tiles with a car burning (or burnt out) on them: they burn although they are paving.
+var car_fire_set := {}
 ## Car accidents (wreck.gd): wreck tiles nobody drives or walks through (only to), and
 ## fuel spills: road tiles that catch fire from any flame or spark next to them and burn
 ## as oil. Value: foam still needed to cover the spill (D.SPILL_FOAM when fresh).
@@ -177,7 +192,7 @@ func setup(seed_value: int, spread_multiplier: float) -> void:
 	for y0 in h:
 		for x0 in w:
 			var ch0: String = (map[y0] as String)[x0]
-			if ch0 in ".,;HWS#G~+<>^_=@*" or comp_of.has(Vector2i(x0, y0)):
+			if ch0 in ".,;HWS#G~+<>^_=@*%" or comp_of.has(Vector2i(x0, y0)):
 				continue
 			var k0 := comps.size()
 			comps.append({"ch": ch0, "house": ch0 != ch0.to_upper() or ch0.is_valid_int(), "order": k0})
@@ -243,6 +258,9 @@ func setup(seed_value: int, spread_multiplier: float) -> void:
 			elif ch == "@":
 				mat[i] = D.Mat.ROAD
 				circle_set[Vector2i(x, y)] = true
+			elif ch == "%":
+				mat[i] = D.Mat.ROAD
+				park_set[Vector2i(x, y)] = true
 			elif ch == "*":
 				mat[i] = D.Mat.YARD
 				island_set[Vector2i(x, y)] = true
@@ -258,7 +276,7 @@ func setup(seed_value: int, spread_multiplier: float) -> void:
 				var b: int = comp_to_id[comp_of[Vector2i(x, y)]]
 				bld[i] = b
 				(building_tiles[b] as Array).append(Vector2i(x, y))
-			fuel[i] = 0.0 if ch == "S" or ch == "#" or ch == "+" or ch == "=" else D.START_FUEL[mat[i]]
+			fuel[i] = 0.0 if ch == "S" or ch == "#" or ch == "+" or ch == "=" or ch == "%" else D.START_FUEL[mat[i]]
 			if ch == "H" or ch == "W" or ch == "~":
 				var k: int = D.Src.HYDRANT if ch == "H" else (D.Src.POND if ch == "W" else D.Src.LAKE)
 				water_points.append({"cell": Vector2i(x, y), "kind": k})
@@ -304,6 +322,7 @@ func setup(seed_value: int, spread_multiplier: float) -> void:
 		if not hospital_set.has(c - Vector2i(1, 0)):
 			hospital_bays.append(c)
 	_setup_lanes()
+	_setup_park_lots()
 	# Hazards: shuffled every mission so they can't be memorised.
 	var pool: Array[int] = []
 	for k in building_names.size():
@@ -435,6 +454,142 @@ func _setup_circles() -> void:
 					dead_end_set[t] = true
 					t -= into
 		circles.append({"tiles": tiles, "island": island, "mouth": mouth, "dir": into, "roundabout": roundabout})
+
+
+## Parking lots: each patch of '%' tiles, a full rectangle 3 deep from a two-lane road
+## along its whole front. The mouth is the middle of the front row, where the lane in
+## front runs with the lot on its right (cars turn in and out keeping right). A patch
+## that doesn't fit (no such road, or a one-way street in front) turns to grass.
+func _setup_park_lots() -> void:
+	park_lots.clear()
+	spot_front.clear()
+	park_lot_of.clear()
+	var seen := {}
+	var keys := park_set.keys()
+	keys.sort_custom(func(a, b): return a.y < b.y or (a.y == b.y and a.x < b.x))
+	for c0: Vector2i in keys:
+		if seen.has(c0):
+			continue
+		var tiles: Array[Vector2i] = []
+		var q: Array[Vector2i] = [c0]
+		seen[c0] = true
+		var lo := c0
+		var hi := c0
+		while not q.is_empty():
+			var t: Vector2i = q.pop_back()
+			tiles.append(t)
+			lo = Vector2i(mini(lo.x, t.x), mini(lo.y, t.y))
+			hi = Vector2i(maxi(hi.x, t.x), maxi(hi.y, t.y))
+			for d in DIRS:
+				var n: Vector2i = t + d
+				if park_set.has(n) and not seen.has(n):
+					seen[n] = true
+					q.append(n)
+		var lot := _fit_lot(tiles, lo, hi)
+		if lot.is_empty():
+			for t in tiles:  # no road to open onto: plain grass
+				park_set.erase(t)
+				mat[idx(t)] = D.Mat.YARD
+				fuel[idx(t)] = D.START_FUEL[D.Mat.YARD]
+			continue
+		var k := park_lots.size()
+		park_lots.append(lot)
+		for t in tiles:
+			park_lot_of[t] = k
+		for s: Vector2i in lot.spots:
+			spot_front[s] = s - lot.out if (lot.aisle as Array).has(s - lot.out) else s + lot.out
+
+
+## The layout of the lot on `tiles` (bounding box lo..hi), or {} if it fits no road.
+func _fit_lot(tiles: Array[Vector2i], lo: Vector2i, hi: Vector2i) -> Dictionary:
+	var size := hi - lo + Vector2i.ONE
+	if tiles.size() != size.x * size.y:
+		return {}
+	for d in DIRS:
+		var depth: int = size.y if d.y != 0 else size.x
+		if depth != 3:
+			continue
+		# The row (or column) along the road, in order.
+		var along := Vector2i(absi(d.y), absi(d.x))
+		var t := Vector2i(lo.x, lo.y)
+		if d.x > 0:
+			t.x = hi.x
+		if d.y > 0:
+			t.y = hi.y
+		var front: Array[Vector2i] = []
+		while t.x <= hi.x and t.y <= hi.y:
+			front.append(t)
+			t += along
+		if front.size() < 3 or not front.all(func(f): return is_street(f + d)):
+			continue
+		# The mouth: the middle of the front first, then outwards.
+		var order: Array[int] = []
+		var mid := front.size() / 2
+		for k in front.size() * 2:
+			var j: int = mid + ((k + 1) / 2) * (1 if k % 2 == 1 else -1)
+			if j >= 0 and j < front.size() and not order.has(j):
+				order.append(j)
+		for j in order:
+			var m: Vector2i = front[j]
+			var r: Vector2i = m + d
+			var ld := lane_dir(r)
+			if is_junction(r) or one_way.has(r) or circle_set.has(r) or ld == Vector2i.ZERO \
+					or Vector2i(-ld.y, ld.x) != -d:
+				continue
+			var aisle: Array[Vector2i] = []
+			var spots: Array[Vector2i] = []
+			for f in front:
+				aisle.append(f - d)
+				if f != m:
+					spots.append(f)
+				spots.append(f - d * 2)
+			return {"tiles": tiles, "spots": spots, "aisle": aisle, "mouth": m, "road": r, "out": d}
+	return {}
+
+
+## May a vehicle drive straight from c to n as far as parking lots go? A lot is entered
+## and left only through its mouth (from and to the lane in front of it), and a spot only
+## from its own aisle tile (nobody cuts across the parked cars).
+func park_step_ok(c: Vector2i, n: Vector2i) -> bool:
+	var cp := park_set.has(c)
+	var np := park_set.has(n)
+	if not cp and not np:
+		return true
+	if cp and np:
+		if spot_front.has(n):
+			return spot_front[n] == c
+		if spot_front.has(c):
+			return spot_front[c] == n
+		return true  # along the aisle, and between the aisle and the mouth
+	var p: Vector2i = c if cp else n
+	var o: Vector2i = n if cp else c
+	var lot: Dictionary = park_lots[park_lot_of[p]]
+	return p == lot.mouth and o == lot.road
+
+
+## The parking lot at tile c (its park_lots entry), or {}.
+func lot_at(c: Vector2i) -> Dictionary:
+	return park_lots[park_lot_of[c]] if park_lot_of.has(c) else {}
+
+
+## Tiles to drive through a lot, after `from`: from its road tile into spot `to` (mouth,
+## along the aisle, into the spot), or from spot `from` out to the road tile `to`.
+func lot_route(lot: Dictionary, from: Vector2i, to: Vector2i) -> Array[Vector2i]:
+	var inward: bool = from == lot.road
+	var spot: Vector2i = to if inward else from
+	var a: Vector2i = spot_front[spot]
+	var t: Vector2i = lot.mouth - lot.out  # the aisle tile behind the mouth
+	var walk: Array[Vector2i] = [lot.mouth, t]
+	var step := Vector2i(signi(a.x - t.x), signi(a.y - t.y))
+	while t != a:
+		t += step
+		walk.append(t)
+	if inward:
+		walk.append(spot)
+		return walk
+	walk.reverse()
+	walk.append(lot.road)
+	return walk
 
 
 ## The ring tile whose traffic drives on into ring tile t (one tile back round the circle).
@@ -587,7 +742,7 @@ func open_bay(k: int) -> void:
 
 ## Road tile (lots excluded: the station and hospital aprons count as their own).
 func is_street(c: Vector2i) -> bool:
-	return in_bounds(c) and mat[idx(c)] == D.Mat.ROAD and not lot_set.has(c)
+	return in_bounds(c) and mat[idx(c)] == D.Mat.ROAD and not lot_set.has(c) and not park_set.has(c)
 
 
 ## Sidewalk sides of tile c: DIRS indices of the roads it fronts. Every yard or
@@ -649,6 +804,7 @@ func burning_count() -> int:
 
 
 ## Number of separate fire sites: burning buildings, plus loose fire outside buildings.
+## (A burning parked car is a call of its own: main.gd counts those.)
 func fire_sites() -> int:
 	var seen := {}
 	var outside := false
@@ -656,6 +812,8 @@ func fire_sites() -> int:
 		if intensity[i] > 0.0:
 			if bld[i] >= 0:
 				seen[bld[i]] = true
+			elif car_fire_set.has(cell_of(i)):
+				pass
 			else:
 				outside = true
 	return seen.size() + (1 if outside else 0)
@@ -668,6 +826,8 @@ func can_burn(c: Vector2i, type: int) -> bool:
 	if intensity[i] > 0.0 or fuel[i] <= 0.0:
 		return false
 	if mat[i] == D.Mat.ROAD:
+		if park_set.has(c):
+			return car_fire_set.has(c)  # paving: only a car on it burns
 		return type == D.Fire.OIL or spill_set.has(c)
 	return true
 
@@ -701,6 +861,8 @@ func spread_factor(n: Vector2i, type: int) -> float:
 	var f: float = D.FLAMMABILITY[m]
 	if spill_set.has(n):
 		return D.SPILL_SPREAD
+	if car_fire_set.has(n):
+		return 0.0  # a parked car lights only by itself (a new call), never from next door
 	if m == D.Mat.ROAD:
 		f = D.OIL_ROAD_SPREAD
 	return f * D.TYPE_SPREAD[type]
@@ -954,7 +1116,7 @@ func road_path(from: Vector2i, goals: Dictionary, passable: Callable, obey_one_w
 				return path
 			for dir in DIRS:
 				var n: Vector2i = c + dir
-				if not in_bounds(n) or not step_ok(c, n):
+				if not in_bounds(n) or not step_ok(c, n) or not park_step_ok(c, n):
 					continue
 				if obey_one_way and (against_one_way(c, n) or (dead_end_set.has(c) and (crosses_centre(c, n) or wrong_lane(n, dir)))):
 					continue

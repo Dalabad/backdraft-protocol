@@ -267,6 +267,7 @@ const SCHEDULE := [
 	{"t": 155.0, "kind": "accident", "trapped": 2, "fire": true},
 	{"t": 175.0, "kind": "flareup"},
 	{"t": 200.0, "kind": "outbreak", "mobile": 1, "trapped": 1},
+	{"t": 225.0, "kind": "car_fire"},
 	{"t": 250.0, "kind": "flareup"},
 ]
 
@@ -279,6 +280,7 @@ const ENDLESS_GAP_STEP := 1.5
 const ENDLESS_MIN_GAP := 28.0
 const ENDLESS_FLAREUP_EVERY := 3
 const ENDLESS_ACCIDENT_EVERY := 4   # (unless it is a flare-up's turn)
+const ENDLESS_CAR_FIRE_EVERY := 5   # a parked car on fire (unless a flare-up's or crash's turn)
 const ENDLESS_MAX_MOBILE := 3
 const ENDLESS_MAX_TRAPPED := 2
 ## Endless score: per minute survived and per alarm answered (no victory bonus).
@@ -307,6 +309,21 @@ const TOW_HOOK_TIME := 3.0
 const TOW_GIVE_UP := 60.0
 const MONEY_ACCIDENT_CLEARED := 150
 const ACCIDENT_COLOR := Color(1.0, 0.62, 0.1)
+
+## Parking lots at the shops (fire_grid '%', traffic.gd): this share of the spots is taken
+## when the shift starts; a car parks LOT_STAY_MIN..MAX seconds, then backs out and
+## leaves. LOT_TRIP_SHARE of the trips that could end at the kerb end in a lot instead.
+const LOT_START_SHARE := 0.5
+const LOT_STAY_MIN := 25.0
+const LOT_STAY_MAX := 80.0
+const LOT_TRIP_SHARE := 0.4
+const LOT_PARK_BACK := 0.2  # metres a car in a spot stops short of its end (shop awnings)
+## Car fire (car_fire.gd, a "car_fire" alarm): a car parked in a lot catches fire. It
+## burns as a normal fire (water puts it out) with CAR_FIRE_FUEL; put out in time it pays
+## MONEY_CAR_FIRE. CAR_FIRE_TOW_DELAY seconds after it is out a tow truck takes it away.
+const CAR_FIRE_FUEL := 0.6
+const MONEY_CAR_FIRE := 60
+const CAR_FIRE_TOW_DELAY := 4.0
 
 ## Flames out of exterior walls of burning buildings (fire_fx.gd "side") from this heat up.
 const SIDE_FIRE_MIN_HEAT := 0.4

@@ -14,7 +14,7 @@ const VEHICLES := ["engine", "carrier", "ambulance", "tow_truck"]
 ## The engine with its hose crew off the truck: reel gone, empty bracket.
 const VEHICLE_STATES := ["engine_out"]
 const ROLES := ["rescue", "attack"]
-const ACTIONS := ["home", "let_go", "build", "crash"]
+const ACTIONS := ["home", "let_go", "build", "crash", "car_fire"]
 ## Main menu: buttons, the fire badge, times of day, modes and difficulty.
 const MENU := ["badge", "play", "new", "station", "help", "sound", "muted", "quit", "close",
 	"sun", "sunset", "moon", "day_night", "mission", "endless", "diff_1", "diff_2", "diff_3",
@@ -771,6 +771,16 @@ static func _shapes(name: String) -> Array:
 				["seg", _v(0.5, 0.16), _v(0.5, 0.84), 0.09, Color(0.35, 0.85, 0.4)],
 				["seg", _v(0.16, 0.5), _v(0.84, 0.5), 0.09, Color(0.35, 0.85, 0.4)],
 			]
+		"car_fire":
+			# A parked car with flames out of its roof (a car fire call).
+			var car := Color(0.2, 0.45, 0.85)
+			return [
+				["poly", _pts([0.08, 0.84, 0.08, 0.66, 0.2, 0.6, 0.32, 0.46, 0.68, 0.46, 0.8, 0.6, 0.92, 0.66,
+					0.92, 0.84]), car],
+				["poly", _pts([0.36, 0.6, 0.4, 0.51, 0.49, 0.51, 0.49, 0.6]), Color(0.75, 0.88, 1.0)],
+				["poly", _pts([0.53, 0.6, 0.53, 0.51, 0.63, 0.51, 0.68, 0.6]), Color(0.75, 0.88, 1.0)],
+			] + _flame(Vector2(0.5, 0.37), 0.13, Color(1.0, 0.4, 0.08), Color(1.0, 0.85, 0.2)) \
+				+ _wheels([0.27, 0.73], 0.86, 0.085)
 		"crash":
 			var body := Color(0.55, 0.6, 0.7)
 			return [

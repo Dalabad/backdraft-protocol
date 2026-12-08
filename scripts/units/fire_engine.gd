@@ -317,9 +317,16 @@ func order_move(c: Vector2i) -> bool:
 	if game.grid.blocked_set.has(c):
 		game.callout("Engine can't park on the wreck. Park it next to the crash.")
 		return false
+	if not game.lot_ok(c, self):
+		# A tap in a parking lot: the nearest free spot (keeps the aisle and the road free).
+		var sp: Vector2i = game.free_spot_near(c, self)
+		if sp.x < 0:
+			game.callout("The parking lot is full. Park next to it.")
+			return false
+		c = sp
 	c = game.park_spot(c, func(n: Vector2i) -> bool:
 		return game.grid.mat[game.grid.idx(n)] != D.Mat.BUILDING and not game.grid.lot_set.has(n) \
-			and not game.grid.lake_set.has(n))
+			and not game.grid.lake_set.has(n) and game.lot_ok(n, self))
 	if game.grid.bfs_path(cell, {c: true}, passable).is_empty():
 		game.callout("%s: no safe route there." % display_name())
 		return false
