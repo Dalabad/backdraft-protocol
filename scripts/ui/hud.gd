@@ -235,7 +235,7 @@ func setup(g: Node) -> void:
 	log_panel.add_theme_stylebox_override("panel", lsb)
 	root.add_child(log_panel)
 	# Anchored to the bottom-left above the toolbar, grows upward only as far as its text.
-	_place(log_panel, 0, 1, 0, 1, 22, -BAR_H - 14, 560, -BAR_H - 14)
+	_place(log_panel, 0, 1, 0, 1, 22, bar_top(), 560, bar_top())
 	log_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	log_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE  # clicks go through to the map
 	var lh := HBoxContainer.new()
@@ -970,7 +970,7 @@ func _build_settings_panel() -> void:
 	_setting_text(scr, "Look", "Prettier needs a faster computer")
 	var looks: Array = []
 	for k in st.QUALITY.size():
-		looks.append(["quality_%d" % (k + 1), ["Fast", "Normal", "Pretty"][k], 15])
+		looks.append(["quality_%d" % k, ["Fastest", "Fast", "Normal", "Pretty"][k], 15])
 	_tile_row(scr, looks, int(st.get_value("quality")), func(k: int): st.set_value("quality", k))
 	_setting_text(scr, "Button size", "Bigger is easier on a tablet")
 	_tile_row(scr, [["", "Aa", 18], ["", "Aa", 26], ["", "Aa", 34]], int(st.get_value("ui_size")),
@@ -1242,6 +1242,20 @@ func _refresh_menu() -> void:
 	menu_pill.icon = Icons.tex("slot_%d" % game.saves.active, 44)
 	menu_pill.text = "  $%d  ·  %d bays" % [game.bank, game.bays_built()]
 	_refresh_saves()
+
+
+## Bottom offset for panels that sit on top of the job bar (higher when the bar grew by
+## a mobile safe-area inset).
+func bar_top() -> float:
+	return -BAR_H - 14 - (job_bar.extra_bottom if job_bar != null else 0.0)
+
+
+## The job bar changed height: move the panels resting on it.
+func bar_moved() -> void:
+	for p in [log_panel, action_panel, shop_panel]:
+		if p != null:
+			p.offset_top = bar_top()
+			p.offset_bottom = bar_top()
 
 
 func _place(c: Control, al: float, at: float, ar: float, ab: float, ol: float, ot: float, orr: float, ob: float) -> void:
@@ -1525,7 +1539,7 @@ func _build_action_panel() -> void:
 	sb.content_margin_bottom = 12
 	action_panel.add_theme_stylebox_override("panel", sb)
 	root.add_child(action_panel)
-	_place(action_panel, 1, 1, 1, 1, -16, -BAR_H - 14, -16, -BAR_H - 14)
+	_place(action_panel, 1, 1, 1, 1, -16, bar_top(), -16, bar_top())
 	action_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	action_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	var v := VBoxContainer.new()
@@ -1882,7 +1896,7 @@ func _build_shop() -> void:
 	sb.set_content_margin_all(14)
 	shop_panel.add_theme_stylebox_override("panel", sb)
 	root.add_child(shop_panel)
-	_place(shop_panel, 1, 1, 1, 1, -16, -BAR_H - 14, -16, -BAR_H - 14)
+	_place(shop_panel, 1, 1, 1, 1, -16, bar_top(), -16, bar_top())
 	shop_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	shop_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	var v := VBoxContainer.new()

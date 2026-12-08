@@ -25,10 +25,26 @@ const SLATE_EDGE := Color(0.42, 0.47, 0.59)
 const GREEN := Color(0.18, 0.48, 0.17)
 const RED := Color(0.77, 0.12, 0.09)
 const ORANGE := Color(1.0, 0.54, 0.12)
+## Phones and tablets (PLAN item 7): the bar's contents sit in the middle, this far (UI px)
+## clear of each side on top of the safe area, so rounded corners and camera holes never
+## cover a button. Desktop keeps the full-width layout.
+const MOBILE_SIDE := 48.0
+const PAD_X := 16.0
+const PAD_BOTTOM := 6.0
+
+## Force the phone/tablet layout on PC (tests; or run the game with `-- --mobile-ui`).
+static var force_mobile := false
+## Tests: a pretend safe area in UI pixels of the whole viewport (size 0 = ask the display).
+static var fake_safe_area := Rect2()
 
 var hud: Node
 var game: Node
 var row: HBoxContainer            # zones and job cards, in a horizontal scroll
+var _hb: HBoxContainer            # scroll + shop button
+var _scroll: ScrollContainer
+var _sb: StyleBoxFlat
+var _mobile := false              # the layout last applied
+var extra_bottom := 0.0           # bottom safe-area inset the bar grew by (mobile)
 var shop_button: Button
 var _sig := ""
 var _live: Array[Callable] = []   # called every frame: distances, status badges, pictures
@@ -44,12 +60,14 @@ func setup(h: Node, g: Node) -> void:
 	sb.corner_radius_bottom_left = 0
 	sb.corner_radius_bottom_right = 0
 	sb.border_width_bottom = 0
-	sb.content_margin_left = 16
-	sb.content_margin_right = 16
+	sb.content_margin_left = PAD_X
+	sb.content_margin_right = PAD_X
 	sb.content_margin_top = 4
-	sb.content_margin_bottom = 6
+	sb.content_margin_bottom = PAD_BOTTOM
 	add_theme_stylebox_override("panel", sb)
+	_sb = sb
 	var hb := HBoxContainer.new()
+	_hb = hb
 	hb.add_theme_constant_override("separation", 16)
 	add_child(hb)
 	var scroll := ScrollContainer.new()
@@ -57,6 +75,7 @@ func setup(h: Node, g: Node) -> void:
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.custom_minimum_size = Vector2(0, 94)
 	hb.add_child(scroll)
+	_scroll = scroll
 	row = HBoxContainer.new()
 	row.add_theme_constant_override("separation", 14)
 	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -80,6 +99,11 @@ func setup(h: Node, g: Node) -> void:
 	hb.add_child(shop_button)
 
 
+func _ready() -> void:
+	get_viewport().size_changed.connect(apply_layout)  # resize, phone turned round
+	apply_layout()
+
+
 ## Every frame during a shift.
 func refresh() -> void:
 	_jobs = _find_jobs()
@@ -88,6 +112,10 @@ func refresh() -> void:
 	if sig != _sig:
 		_sig = sig
 		_rebuild(groups)
+	if _mobile != is_mobile():
+		apply_layout()
+	elif _mobile:
+		_fit_scroll()
 	for l in _live:
 		l.call()
 	for b in _bars:
@@ -113,6 +141,83 @@ func _collect(n: Node, out: Array[Button]) -> void:
 		if c is Button and not c.is_queued_for_deletion():
 			out.append(c)
 		_collect(c, out)
+
+
+# ---------------------------------------------------------------- phone / tablet layout
+
+static func is_mobile() -> bool:
+	return force_mobile or OS.has_feature("mobile") or OS.has_feature("web_android") \
+		or OS.has_feature("web_ios") or "--mobile-ui" in OS.get_cmdline_user_args()
+
+
+## Unsafe border of the screen in UI pixels: {left, right, bottom}. The display's safe area
+## (screen pixels) is compared with the window and scaled into the stretched UI.
+func safe_insets() -> Dictionary:
+	var ui := get_viewport_rect().size
+	var safe := fake_safe_area
+	var scale := Vector2.ONE
+	var win := Rect2(Vector2.ZERO, ui)
+	if safe.size == Vector2.ZERO:
+		var wpos := DisplayServer.window_get_position()
+		var wsize := DisplayServer.window_get_size()
+		var ds := DisplayServer.get_display_safe_area()
+		if wsize.x <= 0 or wsize.y <= 0 or ds.size == Vector2i.ZERO:
+			return {"left": 0.0, "right": 0.0, "bottom": 0.0}
+		win = Rect2(Vector2(wpos), Vector2(wsize))
+		safe = Rect2(Vector2(ds.position), Vector2(ds.size))
+		scale = ui / win.size
+	return {"left": maxf(0.0, safe.position.x - win.position.x) * scale.x,
+		"right": maxf(0.0, win.end.x - safe.end.x) * scale.x,
+		"bottom": maxf(0.0, win.end.y - safe.end.y) * scale.y}
+
+
+## The panels above the bar (log, actions, shop) move up by the same inset.
+func _set_extra_bottom(v: float) -> void:
+	if is_equal_approx(v, extra_bottom):
+		return
+	extra_bottom = v
+	if hud != null and hud.has_method("bar_moved"):
+		hud.bar_moved()
+
+
+## Desktop: full width, the scroll fills it. Mobile: inset by the safe area plus MOBILE_SIDE,
+## everything grouped in the middle (the scroll only as wide as its cards, up to the room left).
+func apply_layout() -> void:
+	if _sb == null:
+		return
+	_mobile = is_mobile()
+	if not _mobile:
+		_sb.content_margin_left = PAD_X
+		_sb.content_margin_right = PAD_X
+		_sb.content_margin_bottom = PAD_BOTTOM
+		_hb.size_flags_horizontal = Control.SIZE_FILL
+		_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_scroll.custom_minimum_size.x = 0
+		_set_extra_bottom(0.0)
+		return
+	var ins := safe_insets()
+	# Both sides the same, so the middle of the bar is the middle of the screen.
+	var side := maxf(ins.left, ins.right) + MOBILE_SIDE
+	_sb.content_margin_left = side
+	_sb.content_margin_right = side
+	_sb.content_margin_bottom = PAD_BOTTOM + ins.bottom
+	_set_extra_bottom(ins.bottom)
+	_hb.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_scroll.size_flags_horizontal = Control.SIZE_FILL
+	_fit_scroll()
+
+
+func _fit_scroll() -> void:
+	var room := get_viewport_rect().size.x - _sb.content_margin_left - _sb.content_margin_right \
+		- shop_button.custom_minimum_size.x - _hb.get_theme_constant("separation")
+	var w := clampf(row.get_combined_minimum_size().x, 0.0, maxf(0.0, room))
+	if not is_equal_approx(_scroll.custom_minimum_size.x, w):
+		_scroll.custom_minimum_size.x = w
+
+
+## The bar's buttons span this rect (global UI px): tests check it sits inside the safe area.
+func content_rect() -> Rect2:
+	return _hb.get_global_rect()
 
 
 # ---------------------------------------------------------------- who is where

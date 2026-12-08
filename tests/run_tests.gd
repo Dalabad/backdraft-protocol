@@ -534,6 +534,37 @@ func _mission_tests() -> void:
 	check("electrical fire = sparks", cues[D.Fire.ELECTRIC] != null and cues[D.Fire.ELECTRIC].get_node_or_null("ElectricSparks") != null)
 	check("normal fire = plain flames", cues[D.Fire.NORMAL] != null and cues[D.Fire.NORMAL].get_node_or_null("BlackSmoke") == null \
 		and cues[D.Fire.NORMAL].get_node_or_null("ElectricSparks") == null)
+	# Ultra low quality: one plain cone per burning tile, nothing costly; swapped live.
+	var q0: int = game.settings.get_value("quality")
+	var lights0: int = game.fire_light_count()
+	game.settings.values.quality = 0  # not set_value: tests never save settings
+	game.settings.apply()
+	var heavy := func(n: Node) -> int:
+		return n.find_children("*", "GPUParticles3D", true, false).size() + n.find_children("*", "CPUParticles3D", true, false).size() \
+			+ n.find_children("*", "OmniLight3D", true, false).size()
+	var all_cones := true
+	var all_light := true
+	for hz in cues:
+		var tc: Vector2i = game.grid.building_tiles[_building_with(game.grid, hz)][0]
+		var fx_s: Node3D = game.fire_fx[game.grid.idx(tc)]
+		all_cones = all_cones and fx_s != null and fx_s.cone != null and fx_s.get_child_count() == 1
+		all_light = all_light and fx_s != null and heavy.call(fx_s) == 0
+	check("ultra low: each burning tile is one glowing cone", all_cones)
+	check("ultra low: no particles, no lights in the fire", all_light)
+	check("ultra low: no fire glow lights, no wall flames", game.fire_light_count() == 0 and game.side_fx.all(func(f): return f == null))
+	var fx_c: Node3D = game.fire_fx[game.grid.idx(game.grid.building_tiles[_building_with(game.grid, D.Fire.NORMAL)][0])]
+	if fx_c != null and fx_c.cone != null:
+		fx_c.set_heat(0.1)
+		var low_h: float = fx_c.cone.scale.y
+		fx_c.set_heat(1.0)
+		check("ultra low: the cone grows with the heat", fx_c.cone.scale.y > low_h)
+		check("ultra low: cones share one mesh and material", fx_c.cone.mesh == fx_c._cone_mesh and fx_c.cone.material_override is StandardMaterial3D
+			and (fx_c.cone.material_override as StandardMaterial3D).shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED)
+	game.settings.values.quality = q0
+	game.settings.apply()
+	var back: Node3D = game.fire_fx[game.grid.idx(game.grid.building_tiles[_building_with(game.grid, D.Fire.NORMAL)][0])]
+	check("back from ultra low: flames, embers and smoke again", back != null and back.cone == null
+		and back.find_children("*", "GPUParticles3D", true, false).size() >= 3 and game.fire_light_count() == lights0, "lights %d / %d" % [game.fire_light_count(), lights0])
 	# Agent spray shader (water / foam / CO2) on hose crews.
 	game.money = 5000.0
 	for ag in 3:
@@ -2311,6 +2342,64 @@ func _touch_tests() -> void:
 		if (b as Button).custom_minimum_size.y < 48.0:
 			small.append((b as Button).text.replace("\n", " "))
 	check("every HUD button is at least 48 px tall", small.is_empty(), ", ".join(small))
+	_mobile_bar_tests()
+
+
+## PLAN item 7: on phones/tablets the job bar's buttons sit in the middle, inside the safe area.
+func _mobile_bar_tests() -> void:
+	var hud = game.hud
+	var bar = hud.job_bar
+	var JB = bar.get_script()
+	hud.refresh()
+	_settle_bar(bar)
+	var vp: Vector2 = bar.get_viewport_rect().size
+	var desk: Rect2 = bar.content_rect()
+	check("desktop: bar contents run the full width", desk.position.x <= 20.0 and desk.end.x >= vp.x - 20.0,
+		"%s of %s" % [desk, vp])
+	# A phone with a camera hole on the left (60 px) and a home strip at the bottom (30 px).
+	var safe := Rect2(60, 0, vp.x - 60 - 10, vp.y - 30)
+	JB.force_mobile = true
+	JB.fake_safe_area = safe
+	bar.apply_layout()
+	hud.refresh()
+	_settle_bar(bar)
+	var r: Rect2 = bar.content_rect()
+	var mid: float = r.get_center().x - vp.x / 2.0
+	check("mobile: bar contents are centred", absf(mid) < 2.0, "off by %.1f, %s" % [mid, r])
+	check("mobile: bar contents keep clear of the sides and inside the safe area",
+		r.position.x >= safe.position.x + JB.MOBILE_SIDE - 1.0 and r.end.x <= safe.end.x - JB.MOBILE_SIDE + 1.0
+		and r.end.y <= safe.end.y + 0.5, "%s safe %s" % [r, safe])
+	var outside: Array[String] = []
+	for b in bar.buttons():
+		var br: Rect2 = b.get_global_rect()
+		var view: Rect2 = bar._scroll.get_global_rect()
+		if bar._scroll.is_ancestor_of(b):  # cards scrolled out of view are clipped
+			br = br.intersection(view)
+		if b.is_visible_in_tree() and br.has_area() and not safe.encloses(br):
+			outside.append("%s" % br)
+	check("mobile: every bar button is inside the safe area", outside.is_empty(), ", ".join(outside))
+	var lift: float = hud.BAR_H + 14 + 30
+	check("mobile: log and action panels move up with the bar",
+		absf(hud.log_panel.offset_bottom + lift) < 0.5 and absf(hud.action_panel.offset_bottom + lift) < 0.5,
+		"%.1f / %.1f, want %.1f" % [hud.log_panel.offset_bottom, hud.action_panel.offset_bottom, -lift])
+	JB.force_mobile = false
+	JB.fake_safe_area = Rect2()
+	bar.apply_layout()
+	hud.refresh()
+	_settle_bar(bar)
+	var back: Rect2 = bar.content_rect()
+	check("desktop: panels back on the bar", absf(hud.log_panel.offset_bottom + hud.BAR_H + 14) < 0.5,
+		"%.1f" % hud.log_panel.offset_bottom)
+	check("desktop layout comes back", absf(back.position.x - desk.position.x) < 1.0
+		and absf(back.size.x - desk.size.x) < 1.0, "%s vs %s" % [back, desk])
+
+
+## Containers lay out on the next frame; tests run inside one, so do it now: the bar grows
+## upward to its new height (as GROW_DIRECTION_BEGIN would), then every container sorts.
+func _settle_bar(bar: Control) -> void:
+	bar.offset_top = -bar.get_combined_minimum_size().y
+	bar.offset_bottom = 0
+	bar.propagate_notification(Container.NOTIFICATION_SORT_CHILDREN)
 
 
 func _station_tests() -> void:
@@ -2830,15 +2919,18 @@ func _save_tests() -> void:
 	(game.hud.settings_sliders["vol_fx"] as HSlider).value = 0.5
 	check("a volume slider sets its bus", absf(AudioServer.get_bus_volume_db(AudioServer.get_bus_index("Master")) - linear_to_db(float(st.get_value("vol_all")))) < 0.01
 		and absf(float(st.get_value("vol_fx")) - 0.5) < 0.01 and absf(float(sv.get_global("settings", "vol_fx", 1.0)) - 0.5) < 0.01)
-	st.set_value("quality", 0)
+	st.set_value("quality", 1)
 	check("Low quality: no shadows, no anti-aliasing", not game.daylight.sun.shadow_enabled and game.get_viewport().msaa_3d == Viewport.MSAA_DISABLED)
-	st.set_value("quality", 2)
+	st.set_value("quality", 0)
+	check("Ultra low quality: no shadows, simple fires", not game.daylight.sun.shadow_enabled and game.simple_fire)
+	check("Look row: four choices, each with an icon", st.QUALITY.size() == 4 and load("res://scripts/ui/icons.gd").tex("quality_0", 34) != null)
+	st.set_value("quality", 3)
 	check("High quality: shadows, 4x anti-aliasing", game.daylight.sun.shadow_enabled and game.get_viewport().msaa_3d == Viewport.MSAA_4X)
 	st.set_value("ui_size", 2)
 	check("Big UI scales the controls", is_equal_approx(game.get_window().content_scale_factor, 1.1))
 	game.use_slot(2)
 	st.setup(game)
-	check("settings are the same in every slot and come back", int(st.get_value("quality")) == 2 and int(st.get_value("ui_size")) == 2)
+	check("settings are the same in every slot and come back", int(st.get_value("quality")) == 3 and int(st.get_value("ui_size")) == 2)
 	var sw: Dictionary = game.hud.settings_switches
 	check("Helpers: a switch per helper, big enough to tap", sw.size() >= 3 and (sw["labels"] as Button).custom_minimum_size.y >= 48)
 	(sw["labels"] as Button).button_pressed = false

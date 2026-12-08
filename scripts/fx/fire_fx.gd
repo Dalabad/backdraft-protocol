@@ -8,6 +8,8 @@ extends Node3D
 ## Variants: "roof" (a burning building tile), "ground" (yard, road, a car), "side"
 ## (flames out of an exterior wall: no smoke, smaller), "car" (a burning wreck: flames
 ## from inside the body, set at its centre).
+## Ultra low quality (simple): one plain glowing cone instead (shared mesh and material,
+## unshaded, no particles, no lights), sized by the heat and stretched over linked tiles.
 
 const D = preload("res://scripts/core/game_data.gd")
 const NoiseTex = preload("res://scripts/fx/noise_tex.gd")
@@ -53,13 +55,23 @@ var _smoke_pm: ParticleProcessMaterial
 var _ember_pm: ParticleProcessMaterial
 var _area := 1.0      # flame area relative to an isolated fire
 var _links_key := ""
+var cone: MeshInstance3D  # ultra low: the only node
+var _cone_centre := Vector3.ZERO
+var _cone_ext := Vector2.ONE  # half-width x / z of the cone's footprint (m)
+
+static var _cone_mesh: CylinderMesh
+static var _cone_mats := {}  # fire type -> StandardMaterial3D, shared by every cone
 
 
-func setup(v: String, t: int) -> void:
+func setup(v: String, t: int, simple := false) -> void:
 	variant = v
 	type = t
 	var look: Dictionary = LOOK[t]
 	var shape: Dictionary = SHAPE[v]
+	if simple:
+		_make_cone(look, shape)
+		set_heat(0.5)
+		return
 	flames = _flames(look, shape)
 	flames.position.y = float(shape.get("lift", 0.0))
 	add_child(flames)
@@ -104,6 +116,11 @@ func set_links(linked: Array[bool], dy: Array[float]) -> void:
 			ymax = maxf(ymax, dy[k] * 0.5)
 	var centre := Vector3((xmin + xmax) * 0.5, (ymin + ymax) * 0.5, (zmin + zmax) * 0.5)
 	var ext := Vector3((xmax - xmin) * 0.5, (ymax - ymin) * 0.5, (zmax - zmin) * 0.5)
+	if cone:
+		_cone_centre = Vector3(centre.x, float(SHAPE[variant].get("lift", 0.0)) + centre.y, centre.z)
+		_cone_ext = Vector2(ext.x, ext.z)
+		_apply()
+		return
 	_flame_pm.emission_shape_offset = centre
 	_flame_pm.emission_box_extents = ext + Vector3(0, 0.05, 0)
 	_ember_pm.emission_shape_offset = centre
@@ -115,6 +132,12 @@ func set_links(linked: Array[bool], dy: Array[float]) -> void:
 func _apply() -> void:
 	var h := heat
 	var shape: Dictionary = SHAPE[variant]
+	if cone:
+		var tall := float(shape.size) * lerpf(0.8, 1.6, h)
+		var wide := lerpf(1.1, 1.4, h)  # a bit past the emission box, like the flames
+		cone.scale = Vector3(_cone_ext.x * wide, tall, _cone_ext.y * wide)
+		cone.position = _cone_centre + Vector3(0, tall * 0.5, 0)
+		return
 	var k := lerpf(0.55, 1.25, h)
 	flames.amount_ratio = lerpf(0.4, 1.0, h) * _area / MAX_AREA
 	_flame_pm.scale_min = float(shape.size) * k * 0.8
@@ -126,6 +149,32 @@ func _apply() -> void:
 		smoke.amount_ratio = lerpf(0.35, 1.0, h)
 		_smoke_pm.scale_min = lerpf(1.0, 1.6, h)
 		_smoke_pm.scale_max = lerpf(1.4, 2.4, h)
+
+
+## Ultra low: the shared unit cone (1 m tall, radius 1, centred) and its material.
+func _make_cone(look: Dictionary, shape: Dictionary) -> void:
+	if _cone_mesh == null:
+		_cone_mesh = CylinderMesh.new()
+		_cone_mesh.top_radius = 0.0
+		_cone_mesh.bottom_radius = 1.0
+		_cone_mesh.height = 1.0
+		_cone_mesh.radial_segments = 8
+		_cone_mesh.rings = 0
+		_cone_mesh.cap_bottom = false
+	if not _cone_mats.has(type):
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.albedo_color = (look.mid as Color).lerp(look.core, 0.35)
+		_cone_mats[type] = m
+	cone = MeshInstance3D.new()
+	cone.name = "Cone"
+	cone.mesh = _cone_mesh
+	cone.material_override = _cone_mats[type]
+	cone.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var sp: float = shape.spread
+	_cone_ext = Vector2(sp, sp)
+	_cone_centre = Vector3(0, float(shape.get("lift", 0.0)), 0)
+	add_child(cone)
 
 
 func _flame_material(look: Dictionary) -> ShaderMaterial:

@@ -19,7 +19,7 @@ const ACTIONS := ["home", "let_go", "build", "crash"]
 const MENU := ["badge", "play", "new", "station", "help", "sound", "muted", "quit", "close",
 	"sun", "sunset", "moon", "day_night", "mission", "endless", "diff_1", "diff_2", "diff_3",
 	"saves", "trophy", "trash", "dice", "gear", "note", "window", "fullscreen",
-	"quality_1", "quality_2", "quality_3", "size_1", "size_2", "size_3", "picture", "knob", "hand", "hydrant", "person", "keys", "slot_1", "slot_2", "slot_3",
+	"quality_0", "quality_1", "quality_2", "quality_3", "size_1", "size_2", "size_3", "picture", "knob", "hand", "hydrant", "person", "keys", "slot_1", "slot_2", "slot_3",
 	"pause", "slow", "fast", "coin", "radio", "info", "menu", "hospital", "wrench", "bay"]
 const MENU_ORANGE := Color(1.0, 0.54, 0.12)
 ## Save slot colours (badges, card borders): red, blue, green.
@@ -624,6 +624,11 @@ static func _shapes(name: String) -> Array:
 				out.append(["seg", _v(c[0], c[1]), _v(c[0] + c[2] * 0.16, c[1]), 0.045, ink])
 				out.append(["seg", _v(c[0], c[1]), _v(c[0], c[1] + c[3] * 0.16), 0.045, ink])
 			return out
+		"quality_0":  # no stars: one plain flame cone, as the fires look at this level
+			return [
+				["poly", _pts([0.22, 0.84, 0.5, 0.12, 0.78, 0.84]), MENU_ORANGE],
+				["poly", _pts([0.38, 0.84, 0.5, 0.46, 0.62, 0.84]), Color(1.0, 0.85, 0.3)],
+			]
 		"quality_1", "quality_2", "quality_3":
 			var n := int(name.right(1))
 			var gold := Color(1.0, 0.78, 0.15)

@@ -63,6 +63,9 @@ var speed_mult := 1.0
 var manual_step := false
 var verbose_callouts := false
 var fx_enabled := true  # particle effects; off in tests
+## Ultra low quality (settings.gd): each burning tile is one plain glowing cone, no
+## particles, no fire lights, no wall flames, no steam puffs.
+var simple_fire := false
 var selected: Node3D = null
 var crews: Array = []
 var units: Array = []
@@ -3303,7 +3306,8 @@ func _refresh_tiles() -> void:
 		if heat <= 0.0:
 			l.visible = false
 			if fire_fx_keys[i] != "" and fx_enabled and grid.fuel[i] > 0.0:
-				FireFxScript.steam_puff(world, (fire_fx[i] as Node3D).position)  # put out: a puff of steam
+				if not simple_fire:
+					FireFxScript.steam_puff(world, (fire_fx[i] as Node3D).position)  # put out: a puff of steam
 				audio.play_at("steam", (fire_fx[i] as Node3D).position, -4.0)
 			_set_fire_fx(i, "", Vector3.ZERO)
 			(fire_lights[i] as OmniLight3D).visible = false
@@ -3433,6 +3437,8 @@ func _flicker_sparks() -> void:
 ## (as _link_fire joins flames): at the cluster's centre, sized by its summed heat,
 ## coloured by the type most of its heat burns with. Keeps the light count down.
 func _place_fire_lights(lit_pos: Dictionary) -> void:
+	if simple_fire:
+		return  # ultra low: the cones glow on their own
 	var taken := {}
 	for i: int in lit_pos:
 		if taken.has(i):
@@ -3498,7 +3504,7 @@ func _refresh_side_fire(i: int, heat: float, top: float, on_roof: bool) -> void:
 	for k in 4:
 		var key := ""
 		var pos := Vector3.ZERO
-		if on_roof and heat >= D.SIDE_FIRE_MIN_HEAT:
+		if on_roof and heat >= D.SIDE_FIRE_MIN_HEAT and not simple_fire:
 			var d: Vector2i = FireGrid.DIRS[k]
 			var n := c + d
 			if not grid.in_bounds(n) or grid.bld[grid.idx(n)] != grid.bld[i]:
@@ -3544,10 +3550,13 @@ func _set_fire_fx(i: int, key: String, pos: Vector3, heat := 0.0) -> void:
 	_set_fx_slot(fire_fx, fire_fx_keys, i, key, pos, heat)
 
 
-## key: "<variant>|<fire type>" ("" = none).
+## key: "<variant>|<fire type>" ("" = none); "|s" is added for the ultra-low cone, so
+## a quality change rebuilds every effect.
 func _set_fx_slot(fx_list: Array, keys: Array[String], i: int, key: String, pos: Vector3, heat := 0.0) -> void:
 	if not fx_enabled:
 		key = ""
+	elif key != "" and simple_fire:
+		key += "|s"
 	if keys[i] == key:
 		if key != "":
 			(fx_list[i] as Node3D).position = pos
@@ -3560,11 +3569,24 @@ func _set_fx_slot(fx_list: Array, keys: Array[String], i: int, key: String, pos:
 	if key == "":
 		return
 	var fx: Node3D = FireFxScript.new()
-	fx.setup(key.get_slice("|", 0), int(key.get_slice("|", 1)))
+	fx.setup(key.get_slice("|", 0), int(key.get_slice("|", 1)), key.ends_with("|s"))
 	world.add_child(fx)
 	fx.position = pos
 	fx.set_heat(heat)
 	fx_list[i] = fx
+
+
+## Ultra low quality on/off (settings.gd apply): swaps the effects of fires already
+## burning, and puts the fire lights out.
+func set_simple_fire(on: bool) -> void:
+	if on == simple_fire:
+		return
+	simple_fire = on
+	if grid == null or fire_fx_keys.size() != grid.intensity.size():
+		return
+	for fl in fire_lights:
+		(fl as OmniLight3D).visible = false
+	_refresh_tiles()
 
 
 ## How loud the fires should sound: the heat burning near the middle of the view.

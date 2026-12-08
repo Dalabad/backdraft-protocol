@@ -2,7 +2,11 @@ extends RefCounted
 ## Player settings, shared by every save slot (kept in the global save.cfg [settings]):
 ##   vol_all, vol_fx, vol_music   0..1 (Master, Game and Music buses)
 ##   fullscreen                   bool (PC; ignored in test runs)
-##   quality                      0 low, 1 medium, 2 high (anti-aliasing, shadows, glow)
+##   quality                      0 ultra low, 1 low, 2 medium, 3 high (anti-aliasing,
+##                                shadows, glow; ultra low also swaps the fire effects
+##                                for plain glowing cones: no particles, no fire lights)
+##   quality_levels               how many levels there were when quality was saved
+##                                (a save from before ultra low counted 3: shifted up)
 ##   ui_size                      0 small, 1 normal, 2 big (scales every 2D control)
 ##   arrows                       arrows at the screen edge to fires out of view
 ##   labels                       names over buildings, vehicles and people
@@ -11,12 +15,14 @@ extends RefCounted
 
 const MUSIC_BUS := "Music"  # the tune (scripts/audio/music.gd), full in the menu, soft in shifts
 const QUALITY := [
+	{"name": "Ultra low", "msaa": Viewport.MSAA_DISABLED, "scale": 0.67, "shadows": false, "glow": false, "atlas": 1024,
+		"simple_fire": true},
 	{"name": "Low", "msaa": Viewport.MSAA_DISABLED, "scale": 0.75, "shadows": false, "glow": false, "atlas": 2048},
 	{"name": "Medium", "msaa": Viewport.MSAA_2X, "scale": 1.0, "shadows": true, "glow": true, "atlas": 4096},
 	{"name": "High", "msaa": Viewport.MSAA_4X, "scale": 1.0, "shadows": true, "glow": true, "atlas": 8192},
 ]
 const UI_SIZES := [{"name": "Small", "f": 0.85}, {"name": "Normal", "f": 1.0}, {"name": "Big", "f": 1.1}]
-const DEFAULTS := {"vol_all": 1.0, "vol_fx": 1.0, "vol_music": 0.8, "fullscreen": false, "quality": 1, "ui_size": 1,
+const DEFAULTS := {"vol_all": 1.0, "vol_fx": 1.0, "vol_music": 0.8, "fullscreen": false, "quality": 2, "ui_size": 1,
 	"arrows": true, "labels": true, "read_aloud": false}
 
 var game: Node
@@ -27,6 +33,9 @@ func setup(g: Node) -> void:
 	game = g
 	for k in DEFAULTS:
 		values[k] = game.saves.get_global("settings", k, DEFAULTS[k])
+	var saved_q := int(game.saves.get_global("settings", "quality", -1))
+	if saved_q >= 0 and int(game.saves.get_global("settings", "quality_levels", 3)) < QUALITY.size():
+		values.quality = saved_q + 1  # saved before ultra low came in below Low
 	values.quality = clampi(int(values.quality), 0, QUALITY.size() - 1)
 	values.ui_size = clampi(int(values.ui_size), 0, UI_SIZES.size() - 1)
 	if AudioServer.get_bus_index(MUSIC_BUS) < 0:
@@ -45,6 +54,8 @@ func get_value(key: String) -> Variant:
 func set_value(key: String, v: Variant) -> void:
 	values[key] = v
 	game.saves.set_global("settings", key, v)
+	if key == "quality":
+		game.saves.set_global("settings", "quality_levels", QUALITY.size())
 	apply()
 
 
@@ -62,6 +73,8 @@ func apply() -> void:
 		game.daylight.sun.shadow_enabled = q.shadows
 		game.daylight.moon.shadow_enabled = q.shadows
 		game.daylight.env.glow_enabled = q.glow
+	if game.has_method("set_simple_fire"):
+		game.set_simple_fire(bool(q.get("simple_fire", false)))
 	if game.has_method("apply_label_layer"):
 		game.apply_label_layer()
 	if not bool(values.read_aloud) and DisplayServer.tts_is_speaking():
