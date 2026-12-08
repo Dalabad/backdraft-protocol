@@ -1265,9 +1265,16 @@ func _water_engine() -> void:
 				couple_at[0] = eng2.cell
 				beside[0] = eng2.cell != eng.cell and absi(eng2.cell.x - eng.cell.x) + absi(eng2.cell.y - eng.cell.y) == 1
 			return eng2.run == FireEngineScript.Run.LAYING, 60.0) and beside[0], "coupled at %s, eng at %s" % [couple_at[0], eng.cell])
+		check("coupling up doesn't fill the tank at once", eng2.tank < D.ENGINE_TANK * 0.5, "tank %.1f" % eng2.tank)
 		check("second engine relays water from the first", run_until(func(): return eng2.wet, 60.0) and eng2.supply == eng,
 			"src %s" % eng2.supply)
 		check("relay line ends at the source engine", eng2.hose_path[eng2.hose_path.size() - 1] == eng.cell)
+		var t_wet: float = eng2.tank
+		run_until(func(): return false, 1.0)
+		check("... hooked up, the tank climbs back up bit by bit", eng2.tank > t_wet and eng2.tank < D.ENGINE_TANK,
+			"%.1f -> %.1f" % [t_wet, eng2.tank])
+		check("... and the label shows it filling", "filling tank" in eng2.label.text, eng2.label.text.replace("\n", " / "))
+		check("tank full in the end", run_until(func(): return eng2.tank >= D.ENGINE_TANK, 30.0), "tank %.1f" % eng2.tank)
 		eng2.order_return()
 		run_until(func(): return not game.units.has(eng2), 60.0)
 	eng.order_move(Vector2i(24, 7))
@@ -2358,6 +2365,15 @@ func _station_tests() -> void:
 	check("bay keys select the vehicle", (func():
 		game.select_bay(0)
 		return game.selected == eng).call())
+	game.focus_camera(eng.position + Vector3(20, 0, 20))
+	game._last_bay_tap = -1
+	game.select_bay(0)
+	var cam_before: Vector3 = game.cam_target
+	game.select_bay(0)
+	check("double tap on the vehicle's card moves the camera to it", game.selected == eng
+		and Vector2(game.cam_target.x - eng.position.x, game.cam_target.z - eng.position.z).length() < 0.01
+		and cam_before.distance_to(game.cam_target) > 5.0, "cam %s eng %s" % [game.cam_target, eng.position])
+	game._last_bay_tap = -1
 	check("no buying units: the old shop is gone", not game.has_method("try_spawn_unit") and not game.has_method("try_place_tower"))
 	_beacon_tests()
 	_audio_tests()

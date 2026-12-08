@@ -135,6 +135,8 @@ var warn_cooldown := {}
 
 var camera: Camera3D
 var cam_target := Vector3.ZERO
+var _last_bay_tap := -1      # bay card last pressed (select_bay: a double tap moves the camera there)
+var _last_bay_tap_ms := 0
 var cam_orbiting := false  # middle mouse held: horizontal drag turns the camera
 ## Touch (tablets): finger index -> screen position. One finger taps or drags the
 ## view; two fingers pinch to zoom and drag to pan.
@@ -887,7 +889,9 @@ func on_victim_saved(v: Node3D, rescued: bool) -> void:
 
 ## A rescue crew put victim v down at the kerb: the hospital sends an ambulance.
 func on_victim_out(v: Node3D) -> void:
-	var c := world_to_cell(v.position)
+	# The crew's own kerb tile (the stretcher can hang over the next tile, maybe a junction).
+	var by = v.carried_by
+	var c: Vector2i = by.cell if by != null and is_instance_valid(by) else world_to_cell(v.position)
 	v.put_down(c, sidewalk_spot(c))
 	var a := AmbulanceScript.new()
 	world.add_child(a)
@@ -1104,10 +1108,15 @@ func sidewalk_dir(c: Vector2i) -> Vector2i:
 ## A spot on the sidewalk strip beside road tile c, where a rescued victim lies waiting
 ## for the ambulance (the tile centre if c has no sidewalk).
 func sidewalk_spot(c: Vector2i) -> Vector3:
-	var at := cell_to_world(c)
 	var d := sidewalk_dir(c)
 	if d == Vector2i.ZERO:
-		return at
+		# No sidewalk right here (a junction): the nearest road tile next to one.
+		for r in 3:
+			for n in [c + Vector2i(r + 1, 0), c - Vector2i(r + 1, 0), c + Vector2i(0, r + 1), c - Vector2i(0, r + 1)]:
+				if grid.is_street(n) and sidewalk_dir(n) != Vector2i.ZERO:
+					return sidewalk_spot(n)
+		return cell_to_world(c)
+	var at := cell_to_world(c)
 	var side := Vector3(d.x, 0, d.y)
 	var along := Vector3(d.y, 0, -d.x)
 	return at + side * (TILE * 0.5 + D.SIDEWALK_W * 0.5) + along * randf_range(-0.5, 0.5)
@@ -1735,10 +1744,20 @@ func bay_status(k: int) -> String:
 
 
 ## Keys 1-5 / bay cards: select the vehicle of bay k (and look at it).
+## Bottom-bar card (or number key) for bay k: select its vehicle; a second press
+## within D.DOUBLE_TAP_TIME moves the camera to it.
 func select_bay(k: int) -> void:
 	var v := bay_vehicle(k)
-	if v:
-		_set_selected(v)
+	if v == null:
+		return
+	var now := Time.get_ticks_msec()
+	if k == _last_bay_tap and v == selected and now - _last_bay_tap_ms <= int(D.DOUBLE_TAP_TIME * 1000.0):
+		focus_camera(v.position)
+		_last_bay_tap = -1
+		return
+	_last_bay_tap = k
+	_last_bay_tap_ms = now
+	_set_selected(v)
 
 
 ## C: next agent for the selected engine (or its attack crew), or the selected carrier's

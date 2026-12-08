@@ -210,6 +210,8 @@ const MAX_LIT_CARS := 10        # cars with headlight beams at once (2 spot ligh
 const CAR_LIGHT_MARGIN := 0.15  # beams on this far (fraction of screen width) outside the view
 ## Sidewalks: a 1 m paved strip along every road, on the block side.
 const SIDEWALK_W := 1.0
+## Bottom-bar vehicle cards: a second tap within this many seconds moves the camera to the vehicle.
+const DOUBLE_TAP_TIME := 0.4
 ## Pedestrians: at most this many at the busiest hour; walking speed (tiles per second).
 const MAX_PEDESTRIANS := 40
 const PED_SPEED := 0.65
