@@ -119,6 +119,13 @@ const HUD_CREAM := Color(1.0, 0.97, 0.93)
 var end_panel: PanelContainer
 var end_title: Label
 var end_body: Label
+## Mission failed card (fail A): dim screen, navy card with a helmet badge, the two
+## limits as picture tiles, a small stats strip and big Again / Menu buttons.
+var fail_panel: Control
+var fail_tiles: HBoxContainer
+var fail_stats: HBoxContainer
+var fail_again: Button
+var fail_menu: Button
 var help_panel: PanelContainer   # Show me how (help_card.gd)
 var guide_panel: PanelContainer   # practice shift: the step to do now
 var guide_label: Label
@@ -275,6 +282,7 @@ func setup(g: Node) -> void:
 	menu.custom_minimum_size = Vector2(160, TOUCH_MIN)
 	menu.pressed.connect(show_menu)
 	eh.add_child(menu)
+	_build_fail()
 
 	_build_guide()
 	help_panel = HelpCardScript.new()
@@ -1623,6 +1631,7 @@ func show_menu() -> void:
 	game.enter_menu()
 	menu_panel.visible = true
 	end_panel.visible = false
+	fail_panel.visible = false
 	top_bar.visible = false
 	_close_cards()
 	_set_game_ui(false)
@@ -1632,15 +1641,19 @@ func show_game() -> void:
 	_close_cards()
 	menu_panel.visible = false
 	end_panel.visible = false
+	fail_panel.visible = false
 	top_bar.visible = true
 	_set_game_ui(true)
 	end_shift_button.visible = game.endless
 
 
 func show_end(victory: bool, reason: String, score: int, best: int, lines: Array[String]) -> void:
-	end_panel.visible = true
 	toolbar.visible = false
 	shop_panel.visible = false
+	if not victory:
+		show_fail(score)
+		return
+	end_panel.visible = true
 	if game.endless:
 		end_title.text = "SHIFT OVER" if victory else "SHIFT LOST"
 	else:
@@ -1648,6 +1661,163 @@ func show_end(victory: bool, reason: String, score: int, best: int, lines: Array
 	end_title.modulate = Color(0.4, 1, 0.5) if victory else Color(1, 0.4, 0.3)
 	end_body.text = "%s\n\n%s\n\nSCORE: %d     Best (%s): %d" % [
 		reason, "\n".join(lines), score, game._best_key(game.difficulty, game.endless), best]
+
+
+## Mission failed card (fail A). Built once, filled by show_fail.
+func _build_fail() -> void:
+	fail_panel = Control.new()
+	fail_panel.theme = _menu_theme()
+	root.add_child(fail_panel)
+	_place(fail_panel, 0, 0, 1, 1, 0, 0, 0, 0)
+	fail_panel.visible = false
+	var dim := ColorRect.new()
+	dim.color = Color(0.03, 0.05, 0.12, 0.62)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP  # the town behind can't be tapped
+	fail_panel.add_child(dim)
+	_place(dim, 0, 0, 1, 1, 0, 0, 0, 0)
+	var card := PanelContainer.new()
+	var sb := _menu_box(HUD_NAVY, 36, HUD_GOLD, 4, HUD_DEEP, 8)
+	sb.content_margin_left = 48
+	sb.content_margin_right = 48
+	sb.content_margin_top = 76
+	sb.content_margin_bottom = 40
+	card.add_theme_stylebox_override("panel", sb)
+	fail_panel.add_child(card)
+	_place(card, 0.5, 0.5, 0.5, 0.5, -390, -300, 390, 270)
+	card.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	card.grow_vertical = Control.GROW_DIRECTION_BOTH
+	var v := VBoxContainer.new()
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", 22)
+	card.add_child(v)
+	var title := _hud_label(v, 64, HUD_GOLD)
+	title.text = "Oh no!"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var sub := _label(v, 22)
+	sub.text = "The fire won this time. Let's try again!"
+	sub.add_theme_color_override("font_color", Color(0.85, 0.88, 1.0))
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	fail_tiles = HBoxContainer.new()
+	fail_tiles.alignment = BoxContainer.ALIGNMENT_CENTER
+	fail_tiles.add_theme_constant_override("separation", 28)
+	v.add_child(fail_tiles)
+	fail_stats = HBoxContainer.new()
+	fail_stats.alignment = BoxContainer.ALIGNMENT_CENTER
+	fail_stats.add_theme_constant_override("separation", 36)
+	v.add_child(fail_stats)
+	var bh := HBoxContainer.new()
+	bh.alignment = BoxContainer.ALIGNMENT_CENTER
+	bh.add_theme_constant_override("separation", 24)
+	v.add_child(bh)
+	fail_again = _pill_button(bh, "retry", "Again", Color(0.3, 0.7, 0.32), Color(0.1, 0.37, 0.14), 300,
+		func(): game.start_mission(game.difficulty, -1))
+	fail_menu = _pill_button(bh, "house", "Menu", HUD_NAVY_LIGHT, HUD_DEEP, 220, show_menu)
+	# Helmet badge on the top edge, half over the rim.
+	var badge := Panel.new()
+	badge.add_theme_stylebox_override("panel", _menu_box(HUD_CREAM, 60, HUD_GOLD, 5, HUD_DEEP, 6))
+	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fail_panel.add_child(badge)
+	_place(badge, 0.5, 0.5, 0.5, 0.5, -60, -360, 60, -240)
+	var helm := TextureRect.new()
+	helm.texture = LOGO_HELMET
+	helm.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	helm.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	badge.add_child(helm)
+	_place(helm, 0, 0, 1, 1, 16, 18, -16, -14)
+
+
+## Wide chunky button: a picture and a word on a coloured pill with a hard shadow.
+func _pill_button(parent: Control, icon: String, text: String, col: Color, shade: Color, w: int, cb: Callable) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.icon = Icons.tex(icon, 52)
+	b.custom_minimum_size = Vector2(w, 92)
+	b.focus_mode = Control.FOCUS_NONE
+	b.add_theme_font_override("font", LOGO_FONT)
+	b.add_theme_font_size_override("font_size", 38)
+	for c in ["font_color", "font_hover_color", "font_pressed_color"]:
+		b.add_theme_color_override(c, Color.WHITE)
+	b.add_theme_constant_override("h_separation", 14)
+	for st in ["normal", "hover", "pressed"]:
+		var c: Color = col.lightened(0.1) if st == "hover" else (col.darkened(0.1) if st == "pressed" else col)
+		var bsb := _menu_box(c, 999, HUD_INK, 3, shade, 3 if st == "pressed" else 7)
+		bsb.content_margin_left = 22
+		bsb.content_margin_right = 34
+		b.add_theme_stylebox_override(st, bsb)
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	b.pressed.connect(cb)
+	parent.add_child(b)
+	return b
+
+
+## Fills and shows the mission failed card: people lost and buildings lost against the
+## difficulty's limits (the one that ran out glows red with a "!"), then saved, fires
+## out and the score.
+func show_fail(score: int) -> void:
+	var cfg: Dictionary = D.DIFFICULTY[game.difficulty]
+	for c in fail_tiles.get_children() + fail_stats.get_children():
+		c.queue_free()
+		c.get_parent().remove_child(c)
+	_fail_tile(game.victims_lost, int(cfg.max_victims_lost), "lost", "person")
+	_fail_tile(game.buildings_lost, int(cfg.max_buildings_lost), "burnt", "house")
+	for st in [["saved", game.victims_saved], ["fires_out", game.tiles_extinguished], ["trophy", score]]:
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 8)
+		h.set_meta("icon", st[0])
+		fail_stats.add_child(h)
+		var ic := TextureRect.new()
+		ic.texture = Icons.tex(st[0], 38)
+		h.add_child(ic)
+		var l := _hud_label(h, 30, Color.WHITE)
+		l.text = str(st[1])
+	fail_panel.visible = true
+
+
+## One limit tile: `limit` pictures, the first `lost` of them in the lost look, the rest
+## faded; "lost / limit" under them. Full: red rim and a "!" in the corner.
+func _fail_tile(lost: int, limit: int, icon: String, spare: String) -> void:
+	var full := lost >= limit
+	# A plain Control holds the tile, so the "!" can sit over its corner.
+	var holder := Control.new()
+	holder.set_meta("full", full)
+	fail_tiles.add_child(holder)
+	var tile := PanelContainer.new()
+	var sb := _menu_box(Color(1.0, 0.35, 0.29, 0.18) if full else Color(1, 1, 1, 0.08), 22,
+		Color(1.0, 0.35, 0.29) if full else HUD_INK, 4 if full else 3, HUD_DEEP, 0)
+	sb.set_content_margin_all(16)
+	tile.add_theme_stylebox_override("panel", sb)
+	holder.add_child(tile)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 6)
+	tile.add_child(v)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 4)
+	v.add_child(row)
+	var sz := 52 if limit <= 3 else 40
+	for k in limit:
+		var ic := TextureRect.new()
+		ic.texture = Icons.tex(icon if k < lost else spare, sz)
+		if k >= lost:
+			ic.modulate = Color(1, 1, 1, 0.35)
+		row.add_child(ic)
+	var l := _hud_label(v, 34, Color(1.0, 0.55, 0.5) if full else Color.WHITE)
+	l.text = "%d / %d" % [mini(lost, limit), limit]
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var ms := tile.get_combined_minimum_size()
+	holder.custom_minimum_size = ms
+	_place(tile, 0, 0, 1, 1, 0, 0, 0, 0)
+	if full:
+		var bang := Label.new()
+		bang.text = "!"
+		bang.add_theme_font_override("font", LOGO_FONT)
+		bang.add_theme_font_size_override("font_size", 28)
+		bang.add_theme_color_override("font_color", Color.WHITE)
+		bang.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		bang.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		bang.add_theme_stylebox_override("normal", _menu_box(Color(1.0, 0.23, 0.19), 20, HUD_INK, 3, HUD_DEEP, 0))
+		holder.add_child(bang)
+		_place(bang, 1, 0, 1, 0, -26, -16, 14, 24)
 
 
 ## Screen rects the HUD covers during play (top bar, bay bar, menu, log, action

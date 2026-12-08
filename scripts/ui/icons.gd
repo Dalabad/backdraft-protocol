@@ -20,7 +20,8 @@ const MENU := ["badge", "play", "new", "station", "help", "sound", "muted", "qui
 	"sun", "sunset", "moon", "day_night", "mission", "endless", "diff_1", "diff_2", "diff_3",
 	"saves", "trophy", "trash", "dice", "gear", "note", "window", "fullscreen",
 	"quality_0", "quality_1", "quality_2", "quality_3", "size_1", "size_2", "size_3", "picture", "knob", "hand", "hydrant", "person", "keys", "slot_1", "slot_2", "slot_3",
-	"pause", "slow", "fast", "coin", "radio", "info", "menu", "hospital", "wrench", "bay"]
+	"pause", "slow", "fast", "coin", "radio", "info", "menu", "hospital", "wrench", "bay",
+	"retry", "lost", "saved", "house", "burnt", "fires_out"]
 const MENU_ORANGE := Color(1.0, 0.54, 0.12)
 ## Save slot colours (badges, card borders): red, blue, green.
 const SLOT_COLORS := [Color(0.85, 0.15, 0.1), Color(0.18, 0.49, 0.88), Color(0.2, 0.65, 0.3)]
@@ -694,6 +695,38 @@ static func _shapes(name: String) -> Array:
 					out.append(["box", _v(x, y), _v(0.055, 0.045), 0.015, white])
 			out.append(["box", _v(0.5, 0.67), _v(0.24, 0.045), 0.015, white])
 			return out
+		"retry":  # a round arrow: three quarters of a circle and a head
+			var arc: Array = []
+			for k in 13:
+				var a := deg_to_rad(-60.0 + k * 22.5)  # from top right round to the top
+				arc.append(0.5 + cos(a) * 0.3)
+				arc.append(0.52 + sin(a) * 0.3)
+			return _polyline(arc, 0.07, white) + [
+				["poly", _pts([0.5, 0.06, 0.78, 0.2, 0.52, 0.38]), white]]
+		"lost", "saved":  # a person, red when lost, green when saved
+			var c := Color(1.0, 0.48, 0.43) if name == "lost" else Color(0.5, 0.88, 0.48)
+			return [
+				["circle", _v(0.5, 0.3), 0.17, c],
+				["poly", _pts([0.16, 0.88, 0.2, 0.62, 0.34, 0.54, 0.66, 0.54, 0.8, 0.62, 0.84, 0.88]), c],
+			]
+		"house", "burnt":  # a house; burnt: dark, broken roof and a small flame
+			if name == "house":
+				return [
+					["poly", _pts([0.12, 0.46, 0.5, 0.12, 0.88, 0.46, 0.88, 0.88, 0.12, 0.88]), Color(0.91, 0.88, 0.82)],
+					["box", _v(0.5, 0.74), _v(0.1, 0.14), 0.01, Color(0.56, 0.07, 0.05)],
+				]
+			return [
+				["poly", _pts([0.12, 0.46, 0.32, 0.28, 0.4, 0.38, 0.5, 0.12, 0.88, 0.46, 0.88, 0.88, 0.12, 0.88]), Color(0.29, 0.27, 0.31)],
+				["seg", _v(0.3, 0.88), _v(0.38, 0.64), 0.025, Color(0.1, 0.06, 0.12)],
+				["seg", _v(0.38, 0.64), _v(0.54, 0.56), 0.025, Color(0.1, 0.06, 0.12)],
+				["poly", _pts([0.7, 0.1, 0.84, 0.32, 0.8, 0.44, 0.6, 0.44, 0.56, 0.32]), MENU_ORANGE],
+				["circle", _v(0.7, 0.37), 0.06, Color(1.0, 0.88, 0.4)],
+			]
+		"fires_out":  # blue disc with a pale drop: a fire put out
+			return [
+				["circle", _v(0.5, 0.5), 0.42, Color(0.12, 0.44, 0.82)],
+				["poly", _pts([0.5, 0.2, 0.68, 0.52, 0.66, 0.66, 0.5, 0.76, 0.34, 0.66, 0.32, 0.52]), Color(0.75, 0.9, 1.0)],
+			]
 		"trophy":
 			var gold := Color(1.0, 0.78, 0.15)
 			return [

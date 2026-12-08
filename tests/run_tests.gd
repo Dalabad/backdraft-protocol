@@ -2343,6 +2343,34 @@ func _touch_tests() -> void:
 			small.append((b as Button).text.replace("\n", " "))
 	check("every HUD button is at least 48 px tall", small.is_empty(), ", ".join(small))
 	_mobile_bar_tests()
+	_fail_card_tests()
+
+
+## PLAN item 6: mission failed card (fail A): limits as picture tiles, big Again / Menu.
+func _fail_card_tests() -> void:
+	var hud = game.hud
+	var cfg: Dictionary = D.DIFFICULTY[game.difficulty]
+	game.victims_lost = int(cfg.max_victims_lost)
+	game.buildings_lost = 0
+	game._check_end()
+	check("failed: the fail card shows, not the old end panel", hud.fail_panel.visible and not hud.end_panel.visible)
+	var tiles: Array = hud.fail_tiles.get_children()
+	check("fail card: two limit tiles, people full, buildings not", tiles.size() == 2
+		and tiles[0].get_meta("full") and not tiles[1].get_meta("full"))
+	var pics := 0
+	for t in tiles:
+		pics += t.find_children("*", "TextureRect", true, false).size()
+	check("fail card: one picture per allowed loss", pics == int(cfg.max_victims_lost) + int(cfg.max_buildings_lost), "%d" % pics)
+	check("fail card: saved, fires out and score with icons", hud.fail_stats.get_child_count() == 3)
+	check("fail card: Again and Menu are big picture buttons", hud.fail_again.icon != null and hud.fail_menu.icon != null
+		and hud.fail_again.custom_minimum_size.y >= hud.TOUCH_MIN and hud.fail_menu.custom_minimum_size.y >= hud.TOUCH_MIN)
+	hud.fail_again.pressed.emit()
+	check("Again starts a new mission and hides the card", not hud.fail_panel.visible and game.state == game.State.PLAYING
+		and game.victims_lost == 0)
+	game.victims_lost = int(cfg.max_victims_lost)
+	game._check_end()
+	hud.fail_menu.pressed.emit()
+	check("Menu goes to the main menu", not hud.fail_panel.visible and hud.menu_panel.visible)
 
 
 ## PLAN item 7: on phones/tablets the job bar's buttons sit in the middle, inside the safe area.
