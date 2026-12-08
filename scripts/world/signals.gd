@@ -30,6 +30,10 @@ const SIGN_SHARE_DIST := 0.8
 const SIGN_STACK := 0.62  # two plates (up to 0.29 + 0.23 m from their centres) never touch
 ## Sign plates stand this far in front of their pole's centre (pole half 0.03 + plate half).
 const SIGN_OFF := 0.03 + SIGN_PLATE * 0.5 + 0.005
+## Light and sign poles stand this far behind the kerb (m): at the outer edge of the
+## sidewalk, so people walking along its middle (D.SIDEWALK_W / 2 in) pass them by
+## instead of walking into them (they stood in the walk line at 0.45 m).
+const POLE_IN := 0.15
 ## Signs on poles of their own keep at least this far apart (m).
 const SIGN_CLEAR := 1.3
 
@@ -439,13 +443,10 @@ func _build_poles(j: Dictionary) -> void:
 			continue
 		var fwd := Vector3(d.x, 0, d.y)
 		var right := Vector3(-d.y, 0, d.x)  # keep right: the kerb side of the lane
-		# Behind the kerb, on the sidewalk; on the fire station's practice yard (no sidewalk,
-		# vehicles cross it) just inside its edge, clear of the trucks.
-		var into := 0.45
-		if grid.yard_set.has(a + Vector2i(-d.y, d.x)):
-			into = 0.15
-		var base: Vector3 = game.cell_to_world(a) + right * (half + into) - fwd * (half - 0.15)  # at the stop line
-		_box(Vector3(0.07, 1.6, 0.07), base + Vector3(0, 0.8, 0), dark)
+		# Just behind the kerb (POLE_IN), clear of the walk line; on the fire station's
+		# practice yard (no sidewalk, vehicles cross it) that is just inside its edge.
+		var base: Vector3 = game.cell_to_world(a) + right * (half + POLE_IN) - fwd * (half - 0.15)  # at the stop line
+		_box(Vector3(0.07, 1.6, 0.07), base + Vector3(0, 0.8, 0), dark).set_meta("pole", true)
 		_box(Vector3(0.16, 0.36, 0.16), base + Vector3(0, 1.7, 0), dark)
 		var head := {"horizontal": d.x != 0}
 		for name in ["red", "green"]:
@@ -478,7 +479,7 @@ func _build_signs(j: Dictionary) -> void:
 			continue
 		var fwd := Vector3(d.x, 0, d.y)
 		var right := Vector3(-d.y, 0, d.x)
-		var base: Vector3 = game.cell_to_world(a) + right * (half + 0.45) + fwd * (half - 0.35)
+		var base: Vector3 = game.cell_to_world(a) + right * (half + POLE_IN) + fwd * (half - 0.35)
 		var post := Node3D.new()
 		post.set_meta("sign", j.kind)
 		add_child(post)
@@ -539,7 +540,7 @@ func _build_roundabout_signs() -> void:
 		var d: Vector2i = e[1]
 		var fwd := Vector3(d.x, 0, d.y)
 		var right := Vector3(-d.y, 0, d.x)
-		var base: Vector3 = game.cell_to_world(a) + right * (half + 0.45) + fwd * (half - 0.35)
+		var base: Vector3 = game.cell_to_world(a) + right * (half + POLE_IN) + fwd * (half - 0.35)
 		for kind in ["roundabout", "roundabout_give_way"]:
 			var post := Node3D.new()
 			post.set_meta("sign", kind)
@@ -607,7 +608,7 @@ func _build_one_way_signs() -> void:
 		post.set_meta("sign", "one_way")
 		post.set_meta("dir", d)
 		add_child(post)
-		var base: Vector3 = game.cell_to_world(a) + right * (half + 0.45) - fwd * (half - 0.35)
+		var base: Vector3 = game.cell_to_world(a) + right * (half + POLE_IN) - fwd * (half - 0.35)
 		post.transform = Transform3D(Basis.looking_at(right, Vector3.UP), base)  # +Z faces the road
 		post.set_meta("along", fwd)  # the kerb line: moved along it to keep clear of others
 		_pole(post, pole_mat)
@@ -632,7 +633,7 @@ func _build_one_way_signs() -> void:
 		no.set_meta("sign", "no_entry")
 		no.set_meta("dir", back)
 		add_child(no)
-		no.transform = Transform3D(Basis.looking_at(bf, Vector3.UP), game.cell_to_world(b) + br * (half + 0.45) - bf * (half - 0.35))
+		no.transform = Transform3D(Basis.looking_at(bf, Vector3.UP), game.cell_to_world(b) + br * (half + POLE_IN) - bf * (half - 0.35))
 		no.set_meta("along", bf)
 		_pole(no, pole_mat)
 		var disc := MeshInstance3D.new()
@@ -673,7 +674,7 @@ func _build_dead_end_signs() -> void:
 		var post := Node3D.new()
 		post.set_meta("sign", "dead_end")
 		add_child(post)
-		post.transform = Transform3D(Basis.looking_at(fwd, Vector3.UP), game.cell_to_world(a) + right * (half + 0.45) - fwd * (half - 0.35))
+		post.transform = Transform3D(Basis.looking_at(fwd, Vector3.UP), game.cell_to_world(a) + right * (half + POLE_IN) - fwd * (half - 0.35))
 		post.set_meta("along", fwd)  # the kerb line: moved along it to keep clear of others
 		_pole(post, pole_mat)
 		var z := SIGN_PLATE * 0.5 + SIGN_DECAL_GAP
