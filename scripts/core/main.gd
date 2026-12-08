@@ -693,19 +693,46 @@ func incidents() -> int:
 
 
 ## How many incidents may run at once: the difficulty's base, plus one for every
-## `bays_per_site` bays past the first two (a bigger station takes on more; not on Easy).
+## `bays_per_site` bays past the first two (a bigger station takes on more; not on Easy),
+## never above `max_sites_cap`. With `extra_site_vehicles` set (Normal) a second incident
+## only comes while the station owns that many vehicles and `extra_site_ready` of them
+## stand ready in their bay; otherwise it is one at a time. Easy: always 1. Normal: 1 or 2.
 func incident_cap() -> int:
 	var cfg: Dictionary = D.DIFFICULTY[difficulty]
 	var per: int = int(cfg.bays_per_site)
-	return int(cfg.max_sites) + (maxi(0, bays_built() - 2) / per if per > 0 else 0)
+	var cap: int = int(cfg.max_sites) + (maxi(0, bays_built() - 2) / per if per > 0 else 0)
+	var top: int = int(cfg.get("max_sites_cap", 0))
+	if top > 0:
+		cap = mini(cap, top)
+	var need: int = int(cfg.get("extra_site_vehicles", 0))
+	if cap > 1 and need > 0 and (vehicles_owned() < need or vehicles_ready() < int(cfg.get("extra_site_ready", 0))):
+		cap = 1
+	return cap
 
 
-## The burning-tile cap grows with the station too.
+## Bays with a vehicle bought for them.
+func vehicles_owned() -> int:
+	return bays_built() - station_vehicles.count("")
+
+
+## Vehicles standing in their bay ready to go out (a carrier with its crew aboard).
+func vehicles_ready() -> int:
+	var n := 0
+	for k in bays_built():
+		var v := bay_vehicle(k)
+		if v and v.at_home and (v.kind != MobileUnitScript.Kind.TRANSPORT or v.loaded):
+			n += 1
+	return n
+
+
+## The burning-tile cap grows with the station too (up to `max_tiles_cap`, if set).
 func refresh_fire_cap() -> void:
 	if grid == null:
 		return
 	var cfg: Dictionary = D.DIFFICULTY[difficulty]
-	grid.max_burning = int(cfg.max_tiles) + int(cfg.tiles_per_bay) * maxi(0, bays_built() - 2)
+	var tiles: int = int(cfg.max_tiles) + int(cfg.tiles_per_bay) * maxi(0, bays_built() - 2)
+	var top: int = int(cfg.get("max_tiles_cap", 0))
+	grid.max_burning = mini(tiles, top) if top > 0 else tiles
 
 
 ## Runs due alarms, but never more fire sites at once than the difficulty allows:

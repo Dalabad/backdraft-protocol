@@ -428,22 +428,9 @@ func _fire_load_tests() -> void:
 		g.intensity[g.idx(c)] = 0.0
 	game._refresh_tiles()
 	check("lights go out with the fire", game.fire_light_count() == 0)
-	var cfg: Dictionary = D.DIFFICULTY[game.difficulty]
-	var base_cap: int = game.incident_cap()
-	var saved: Array = game.station_vehicles.duplicate()
-	game.station_vehicles.append_array(["", ""])
-	game.refresh_fire_cap()
-	check("two more bays: one more incident at once, more burning tiles", game.incident_cap() == base_cap + 1
-		and g.max_burning == int(cfg.max_tiles) + 2 * int(cfg.tiles_per_bay), "%d / %d" % [game.incident_cap(), g.max_burning])
-	var diff0: int = game.difficulty
-	game.difficulty = 0
-	game.station_vehicles.append("")
-	check("Easy: a full station still means one incident at a time", game.incident_cap() == 1, "%d" % game.incident_cap())
-	game.station_vehicles.pop_back()
-	game.difficulty = diff0
-	game.station_vehicles = saved
-	game.refresh_fire_cap()
-	check("back to two bays: base cap", game.incident_cap() == base_cap and g.max_burning == int(cfg.max_tiles))
+	_incident_cap_tests()
+	_quiet_start()
+	g = game.grid
 	var before: int = game.incidents()
 	game._accident(0, false)
 	check("a crash counts toward the incident cap", game.incidents() == before + 1, "%d -> %d" % [before, game.incidents()])
@@ -486,6 +473,60 @@ func _fire_load_tests() -> void:
 		for b in range(a + 1, 3):
 			worst = minf(worst, (list[a].screen as Vector2).distance_to(list[b].screen))
 	check("overlapping arrows are pushed 2 sizes apart", worst >= 79.0, "%.1f px" % worst)
+
+
+## Difficulty incident caps (user, 2026-12-08): Easy one at a time, Normal at most two
+## (the second only with 3+ vehicles and one ready in its bay), Hard grows with bays.
+func _incident_cap_tests() -> void:
+	_quiet_start()
+	var g: FireGrid = game.grid
+	var saved: Array = game.station_vehicles.duplicate()
+	var diff0: int = game.difficulty
+	var set_out := func(out: bool) -> void:
+		for k in game.bays_built():
+			var v = game.bay_vehicle(k)
+			if v:
+				v.at_home = not out
+	game.difficulty = 1
+	game.refresh_fire_cap()
+	check("Normal, start station (2 vehicles): one incident at a time", game.incident_cap() == 1,
+		"%d (%d vehicles)" % [game.incident_cap(), game.vehicles_owned()])
+	while game.bays_built() < D.MAX_BAYS:
+		game.station_vehicles.append("")
+	game.refresh_fire_cap()
+	check("Normal, 5 bays but only 2 vehicles: still one at a time", game.incident_cap() == 1, "%d" % game.incident_cap())
+	for k in game.bays_built():
+		if game.station_vehicles[k] == "":
+			game.station_vehicles[k] = "engine"
+			game.spawn_vehicle("engine", k)
+	game.refresh_fire_cap()
+	check("Normal, full station, all ready: two at once, never more", game.incident_cap() == 2,
+		"%d (%d ready)" % [game.incident_cap(), game.vehicles_ready()])
+	check("Normal, full station: burning tiles capped for two sites", g.max_burning == int(D.DIFFICULTY[1].max_tiles_cap),
+		"%d" % g.max_burning)
+	set_out.call(true)
+	check("Normal: every vehicle out at the first incident, no second one", game.incident_cap() == 1, "%d" % game.incident_cap())
+	game.bay_vehicle(0).at_home = true
+	check("Normal: one engine back in its bay, a second incident may come", game.incident_cap() == 2, "%d" % game.incident_cap())
+	# A due alarm waits while the cap is reached.
+	set_out.call(true)
+	game._accident(0, false)
+	game.schedule = [{"t": 0.0, "kind": "flareup"}]
+	game._run_schedule()
+	check("Normal: a due alarm waits while no vehicle is free", game.alarm_waiting and game.schedule.size() == 1)
+	set_out.call(false)
+	game.difficulty = 0
+	check("Easy: a full station still means one incident at a time", game.incident_cap() == 1, "%d" % game.incident_cap())
+	game.difficulty = 2
+	var hard: Dictionary = D.DIFFICULTY[2]
+	set_out.call(true)
+	game.refresh_fire_cap()
+	var extra: int = D.MAX_BAYS - 2
+	check("Hard unchanged: grows with every bay, vehicles out or not",
+		game.incident_cap() == int(hard.max_sites) + extra / int(hard.bays_per_site)
+		and g.max_burning == int(hard.max_tiles) + extra * int(hard.tiles_per_bay), "%d / %d" % [game.incident_cap(), g.max_burning])
+	game.difficulty = diff0
+	game.station_vehicles.assign(saved)
 
 
 func _mission_tests() -> void:
@@ -761,6 +802,8 @@ func _mission_tests() -> void:
 
 	# Fast-forward drops back to 1x when the next alarm fires.
 	game.start_mission(1, 11)
+	for i in game.grid.intensity.size():
+		game.grid.intensity[i] = 0.0  # first fire out: on Normal a 2-vehicle station takes one at a time
 	game.toggle_fast_forward()
 	var alarms_before: int = game.schedule.size()
 	run_until(func(): return game.schedule.size() < alarms_before, 400.0)
