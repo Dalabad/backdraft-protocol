@@ -368,6 +368,7 @@ func _pack_and_go(v: Node3D) -> void:
 
 ## In a van the player drives to c: set up there (if they can) once out.
 func ride_to(c: Vector2i, _victim: Node3D = null) -> void:
+	returning = false
 	dest = c if game.can_deploy_crew(c, self) else Vector2i(-1, -1)
 
 

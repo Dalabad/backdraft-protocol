@@ -2573,6 +2573,44 @@ func _accident_tests() -> void:
 	check("... carrier tapped onto the car: the crew gets back in, rides over and cuts", run_until(
 		func(): return crew5.cutting != null, 180.0),
 		"crew at %s target %s van st %d" % [crew5.cell, crew5.target_victim, van5.st])
+	# A carrier sent home takes a new job on the way: while its crew walks over to get in,
+	# and once it is driving home with them.
+	_quiet_start()
+	var van6: Node3D = game.bay_vehicle(1)
+	var crew6: Node3D = van6.dropped if van6.dropped else van6.crew
+	var sb: Vector2i = game.station_bay()
+	var spots: Array[Vector2i] = []
+	for i in game.grid.mat.size():
+		var sc: Vector2i = game.grid.cell_of(i)
+		var dd: int = absi(sc.x - sb.x) + absi(sc.y - sb.y)
+		if game.grid.is_street(sc) and dd >= 14 and dd <= 22 and van6._drop_tile(sc).x >= 0:
+			if spots.is_empty() or absi(sc.x - spots[0].x) + absi(sc.y - spots[0].y) >= 10:
+				spots.append(sc)
+		if spots.size() >= 2:
+			break
+	check("two kerb spots away from the station", spots.size() == 2)
+	if spots.size() == 2:
+		van6.order_move(spots[0])
+		run_until(func(): return van6.st == van6.St.PARKED and not van6.loaded, 90.0)
+		van6.order_return()  # crew walks over to get in, then home
+		check("carrier sent home while its crew gets in: a new target wins", van6.order_move(spots[1])
+			and not van6.home_after_board, "st %d" % van6.st)
+		check("... it drives the crew to the new spot instead of home", run_until(func():
+			return van6.st == van6.St.PARKED and not van6.loaded, 120.0) and crew6.riding == null
+			and absi(van6.cell.x - spots[1].x) + absi(van6.cell.y - spots[1].y) <= 6,
+			"van at %s st %d, spot %s" % [van6.cell, van6.st, spots[1]])
+		van6.order_return()
+		run_until(func(): return van6.st == van6.St.RETURNING and van6.loaded and van6.path.size() > 3, 60.0)
+		check("carrier on its way home", van6.st == van6.St.RETURNING, "st %d" % van6.st)
+		check("... turns round for a new target", van6.order_move(spots[0]) and van6.st == van6.St.TO_DROP,
+			"st %d" % van6.st)
+		check("... and drops its crew there", run_until(func(): return van6.st == van6.St.PARKED and crew6.riding == null, 120.0)
+			and not crew6.returning and absi(van6.cell.x - spots[0].x) + absi(van6.cell.y - spots[0].y) <= 6,
+			"van at %s st %d" % [van6.cell, van6.st])
+		van6.order_return()
+		run_until(func(): return van6.st == van6.St.RETURNING and van6.loaded and van6.path.size() > 3, 60.0)
+		check("selecting the crew on board of a carrier going home and giving a target works too",
+			crew6.order_move(spots[1]) and van6.st == van6.St.TO_DROP, "st %d" % van6.st)
 
 	print("  --- a parked car on fire (car fire call)")
 	_quiet_start()

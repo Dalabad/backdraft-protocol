@@ -152,6 +152,7 @@ func order_return() -> bool:
 
 ## In a van the player drives to c: head there once out (for victim v, if given).
 func ride_to(c: Vector2i, victim: Node3D = null) -> void:
+	returning = false
 	target_victim = victim
 	ride_dest = c
 

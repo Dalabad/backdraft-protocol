@@ -137,6 +137,11 @@ func _crew_ok(c) -> bool:  # untyped: may be a freed node
 
 ## The crew changed its order while on board: head for the new spot.
 func retarget(dest: Vector2i) -> void:
+	if st == St.RETURNING and backing <= 1:
+		# On its way home: turn round for the crew's new job (keeping the victim they go for).
+		var v = crew.get("target_victim") if loaded and _crew_ok(crew) else null
+		order_move(dest, v)
+		return
 	target = dest
 	if st == St.TO_DROP:
 		_plan()
@@ -329,7 +334,9 @@ func call_to_board(c: Node3D, going_home := false) -> bool:
 func order_move(c: Vector2i, victim: Node3D = null) -> bool:
 	if game.grid.station_set.has(c):
 		return order_return()  # back into its bay
-	if st == St.RETURNING or st == St.UNLOADING or backing > 0:
+	# On its way home it takes a new job (also still turning on the apron); not once it
+	# is reversing into the bay.
+	if st == St.UNLOADING or backing > 1:
 		return false
 	if _drop_tile(c).x < 0:
 		game.callout("Crew transport: no kerb to park at near there.")
@@ -339,6 +346,9 @@ func order_move(c: Vector2i, victim: Node3D = null) -> bool:
 		if waiting == dropped:
 			pending_dest = c
 			pending_victim = victim
+			if home_after_board:  # they were getting in to go home: the new job comes first
+				home_after_board = false
+				dropped.returning = false
 			return true
 		if st == St.PARKED and dropped.order_board(self):
 			pending_dest = c
@@ -353,6 +363,8 @@ func order_move(c: Vector2i, victim: Node3D = null) -> bool:
 	target = c
 	if loaded and _crew_ok(crew):
 		crew.ride_to(c, victim)
+	if st == St.RETURNING:
+		game.callout("Troop carrier turning round for the new job.")
 	_leave_home()
 	st = St.TO_DROP
 	light_bar.active = true
