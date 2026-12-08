@@ -24,6 +24,7 @@ var kerb_at := {}        # road tile -> its kerbs entry
 var garages: Array = []  # [{road: Vector2i, pts: [world points from the road into the garage], door}]
 var doors: Array = []    # garage_door.gd, one per garage
 var no_stop := {}        # road tiles in front of the fire station / hospital lots: never stop there
+var garage_way := {}     # road tiles a car turns into or out of a garage on (and either side): no parking
 var entries: Array[Vector2i] = []  # map edge tiles where a lane comes in
 var exits := {}                    # map edge tiles where a lane goes out
 var rng := RandomNumberGenerator.new()
@@ -42,20 +43,6 @@ func setup(g: Node) -> void:
 		for d in grid.DIRS:
 			if grid.lot_set.has(c + d):
 				no_stop[c] = true
-	var ped = g.pedestrians
-	var hydrants := {}
-	for wp in g.water_points:
-		hydrants[wp.cell] = true
-	for nid in ped.homes:
-		var t: Vector2i = ped.node_cell[nid]
-		var d: Vector2i = grid.DIRS[ped.node_side[nid]]
-		var r: Vector2i = t + d
-		if grid.is_street(r) and grid.crossing(r) == 0 and not grid.water_at.has(r) \
-				and not grid.is_junction(r) and not kerb_at.has(r) and _kerb_on_right(r, -d) \
-				and not g.lamp_roads.has(r) and not hydrants.has(t) and not no_stop.has(r):  # no parking at a lamp or hydrant
-			var k := {"road": r, "side": -d, "point": nid}
-			kerbs.append(k)
-			kerb_at[r] = k
 	var door_mat: Material = g.make_mat(Color(0.82, 0.84, 0.86))
 	var slat_mat: Material = g.make_mat(Color(0.6, 0.62, 0.66))
 	for gt in g.garage_doors:
@@ -81,6 +68,28 @@ func setup(g: Node) -> void:
 			if grid.in_bounds(r) and grid.is_street(r) and grid.crossing(r) == 0:
 				garages.append({"road": r, "pts": [g.cell_to_world(front), g.cell_to_world(gt)], "door": door})
 				break
+	# No parking in a garage's way: on the road tile a car turns in and out of there,
+	# nor on the tiles either side of it along the lane (a parked car is nearly a tile
+	# long and stands half on them).
+	for gg in garages:
+		var ld: Vector2i = grid.lane_dir(gg.road)
+		for t in [gg.road, gg.road - ld, gg.road + ld]:
+			garage_way[t] = true
+	var ped = g.pedestrians
+	var hydrants := {}
+	for wp in g.water_points:
+		hydrants[wp.cell] = true
+	for nid in ped.homes:
+		var t: Vector2i = ped.node_cell[nid]
+		var d: Vector2i = grid.DIRS[ped.node_side[nid]]
+		var r: Vector2i = t + d
+		if grid.is_street(r) and grid.crossing(r) == 0 and not grid.water_at.has(r) \
+				and not grid.is_junction(r) and not kerb_at.has(r) and _kerb_on_right(r, -d) \
+				and not g.lamp_roads.has(r) and not hydrants.has(t) and not no_stop.has(r) \
+				and not garage_way.has(r):  # no parking at a lamp or hydrant, or a garage
+			var k := {"road": r, "side": -d, "point": nid}
+			kerbs.append(k)
+			kerb_at[r] = k
 	for y in grid.h:
 		for x in grid.w:
 			var c := Vector2i(x, y)
@@ -343,17 +352,27 @@ func plan_trip(car: Node3D, allow_kerb := true) -> bool:
 		goals = exits.duplicate()
 		goals.erase(start)
 	var ok := func(c: Vector2i) -> bool: return grid.is_street(c) and not fire_near(c)
-	var p: Array[Vector2i] = grid.road_path(start, goals, ok, true)
+	var p: Array[Vector2i] = car_path(start, goals, ok)
 	if p.size() < 4 and how != "exit":
 		how = "exit"
 		goals = exits.duplicate()
 		goals.erase(start)
-		p = grid.road_path(start, goals, ok, true)
+		p = car_path(start, goals, ok)
 	if p.size() < 2:
 		return false
 	p.remove_at(0)
 	car.start_trip(p, how, by_road.get(p[p.size() - 1], {}))
 	return true
+
+
+## A car's route: keeping to its lanes (no U-turn across the centre line in the middle
+## of a block, where it would stand across the road; no driving up the wrong lane),
+## or, only when there is no such way, any way the one-way streets allow.
+func car_path(from: Vector2i, goals: Dictionary, ok: Callable) -> Array[Vector2i]:
+	var p: Array[Vector2i] = grid.road_path(from, goals, ok, true, true)
+	if p.is_empty():
+		p = grid.road_path(from, goals, ok, true)
+	return p
 
 
 ## Re-plan after the planned end fell through (kerb taken): anywhere but a kerb.
@@ -373,8 +392,7 @@ func stuck(car: Node3D) -> void:
 			plan_exit(car)
 		return
 	if can_park(car, car.cell):
-		car.path.clear()
-		car.st = car.St.PARKED
+		car.park_here()
 		car.stepping_to = Vector2i(-1, -1)
 		return
 	car.blocked_for = 0.0
@@ -390,7 +408,7 @@ func plan_exit(car: Node3D) -> void:
 
 func _route_service(car: Node3D, goals: Dictionary, how: String) -> bool:
 	var ok := func(c: Vector2i) -> bool: return grid.is_street(c) and not fire_near(c) and not grid.blocked_set.has(c)
-	var p: Array[Vector2i] = grid.road_path(car.cell, goals, ok, true)
+	var p: Array[Vector2i] = car_path(car.cell, goals, ok)
 	if p.is_empty():
 		return false
 	p.remove_at(0)

@@ -65,6 +65,8 @@ func _run_all() -> void:
 		_suite("touch and on-screen buttons", _touch_tests)
 	if "city" in suites:
 		_suite("city life", _city_tests)
+	if "traffic" in suites:  # only the traffic flow checks (also part of "city")
+		_suite("traffic flow", _traffic_flow_tests)
 	if "accident" in suites:
 		_suite("car accidents", _accident_tests)
 	if "mission" in suites:
@@ -1982,6 +1984,7 @@ func _city_tests() -> void:
 	_test_poles_off_walk("random city 11")
 	game.district = "elm"
 	_quiet_start()
+	_traffic_flow_tests()
 
 
 ## Traffic-light and sign poles stand at the kerb edge, clear of the line people walk along
@@ -2019,6 +2022,95 @@ func _test_poles_off_walk(label: String) -> void:
 				break
 	check("%s: every light and sign pole stands clear of the walk line (%d poles)" % [label, poles.size()],
 		poles.size() > 20 and bad.is_empty(), "%d in the way: %s" % [bad.size(), ", ".join(bad.slice(0, 6))])
+
+
+## Traffic over a few minutes in Elm Park, Maple Hill and a random city: no kerb spot
+## in a garage's way, no car standing crosswise on a road for long, no two cars inside
+## each other on the road.
+func _traffic_flow_tests() -> void:
+	for r in [["elm", 1], ["maple", 0], ["random", 11]]:
+		game.district = r[0]
+		game.city_seed = r[1]
+		game.time_of_day = 0
+		_quiet_start()
+		var g: FireGrid = game.grid
+		var tr = game.traffic
+		var bad := []
+		for gg in tr.garages:
+			var ld: Vector2i = g.lane_dir(gg.road)
+			for t in [gg.road, gg.road - ld, gg.road + ld]:
+				if tr.kerb_at.has(t):
+					bad.append(t)
+		check("%s: no kerb parking in front of a garage or on its approach" % r[0],
+			bad.is_empty() and tr.garages.size() >= 5, "%d garages, %s" % [tr.garages.size(), bad])
+		var still := {}    # car -> seconds standing crosswise on a road tile
+		var last_pos := {}
+		var worst := [0.0, ""]
+		var overlaps := {}
+		var into_garage := [false]
+		run_until(func():
+			for c in tr.cars:
+				if c.done:
+					continue
+				if c.st == c.St.GLIDE and c.glide_then == "gone" and c.end_kind == "garage":
+					into_garage[0] = true
+				var at: Vector2i = game.world_to_cell(c.position)
+				var ld: Vector2i = g.lane_dir(at) if g.in_bounds(at) else Vector2i.ZERO
+				var moved: float = c.model.global_position.distance_to(last_pos.get(c, c.position + Vector3.ONE))
+				last_pos[c] = c.model.global_position
+				var cross := false
+				if g.in_bounds(at) and g.is_street(at) and not g.is_junction(at) and ld != Vector2i.ZERO:
+					var h: Vector3 = -c.model.global_basis.z
+					h.y = 0.0
+					cross = absf(h.normalized().dot(Vector3(ld.x, 0, ld.y))) < cos(deg_to_rad(30.0))
+				if cross and moved < 0.02:
+					still[c] = still.get(c, 0.0) + DT
+					if still[c] > worst[0]:
+						worst[0] = still[c]
+						worst[1] = "%s st %d then %s end %s path %s" % [at, c.st, c.glide_then, c.end_kind, c.path.slice(0, 3)]
+				else:
+					still.erase(c)
+			for i in tr.cars.size():
+				var a: Node3D = tr.cars[i]
+				if a.done or not g.is_street(game.world_to_cell(a.position)):
+					continue
+				for j in range(i + 1, tr.cars.size()):
+					var b: Node3D = tr.cars[j]
+					if b.done or (a.st == a.St.PARKED and b.st == b.St.PARKED) or not g.is_street(game.world_to_cell(b.position)):
+						continue
+					if _cars_overlap(a, b):
+						overlaps[[a, b]] = "%s/%s st %d/%d %s/%s side %.1f/%.1f yaw %.0f/%.0f" % [game.world_to_cell(a.position), game.world_to_cell(b.position), a.st, b.st, a.glide_then, b.glide_then, a._side, b._side, rad_to_deg(a.model.global_rotation.y), rad_to_deg(b.model.global_rotation.y)]
+			return false, 240.0)
+		check("%s: no car stands crosswise on a road for more than 3 s" % r[0], worst[0] <= 3.0,
+			"%.1f s (%s)" % worst)
+		check("%s: cars on the road never drive through each other" % r[0], overlaps.is_empty(),
+			"%d pairs, e.g. %s" % [overlaps.size(), overlaps.values().slice(0, 4)])
+		check("%s: cars still drive into garages" % r[0], into_garage[0])
+	game.district = "elm"
+	game.city_seed = 1
+
+
+## The bodies of cars a and b (80 % of their size: mirrors and bumpers may brush) overlap.
+func _cars_overlap(a: Node3D, b: Node3D) -> bool:
+	if a.model.global_position.distance_to(b.model.global_position) > 6.0:
+		return false
+	var boxes := []
+	for c in [a, b]:
+		var aabb: AABB = UnitKitScript.mesh_of(c.model).mesh.get_aabb()
+		var bs: Basis = c.model.global_basis
+		var x := Vector2(bs.x.x, bs.x.z).normalized()
+		var z := Vector2(bs.z.x, bs.z.z).normalized()
+		var mid := aabb.get_center()
+		var p := Vector2(c.model.global_position.x, c.model.global_position.z) + x * mid.x + z * mid.z
+		boxes.append([p, x, z, aabb.size.x * 0.4, aabb.size.z * 0.4])
+	var d: Vector2 = boxes[1][0] - boxes[0][0]
+	for k in 2:
+		for ax in [boxes[k][1], boxes[k][2]]:
+			var ra: float = boxes[0][3] * absf(ax.dot(boxes[0][1])) + boxes[0][4] * absf(ax.dot(boxes[0][2]))
+			var rb: float = boxes[1][3] * absf(ax.dot(boxes[1][1])) + boxes[1][4] * absf(ax.dot(boxes[1][2]))
+			if absf(d.dot(ax)) > ra + rb:
+				return false
+	return true
 
 
 # ------------------------------------------------------------------ accidents
