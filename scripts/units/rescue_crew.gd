@@ -147,9 +147,9 @@ func order_return() -> bool:
 	return false
 
 
-## In a van the player drives to c: head there once out.
-func ride_to(c: Vector2i) -> void:
-	target_victim = null
+## In a van the player drives to c: head there once out (for victim v, if given).
+func ride_to(c: Vector2i, victim: Node3D = null) -> void:
+	target_victim = victim
 	ride_dest = c
 
 

@@ -2119,6 +2119,22 @@ func _accident_tests() -> void:
 	game.tap(game.camera.unproject_position(w.centre() + Vector3(0, 0.5, 0)))
 	check("a crew far away taps the car: they get there and cut", run_until(func(): return crew4.cutting != null, 150.0),
 		"crew at %s target %s boarding %s" % [crew4.cell, crew4.target_victim, crew4.boarding])
+	# The carrier parked away with its crew out on foot: carrier selected, tap the car.
+	# The crew gets back in, rides over and still goes for the trapped person (they used to stand there).
+	_quiet_start()
+	game._accident(2, false)
+	w = game.accidents[0]
+	var van5: Node3D = game.bay_vehicle(1)
+	van5.order_move(game.station_bay() + Vector2i(2, 0))
+	run_until(func(): return van5.st == van5.St.PARKED and not van5.loaded, 60.0)
+	var crew5: Node3D = van5.dropped
+	check("carrier parked away, its crew out on foot", crew5 != null and crew5.riding == null and not van5.loaded)
+	game.focus_camera(w.centre())
+	game._set_selected(van5)
+	game.tap(game.camera.unproject_position(w.centre() + Vector3(0, 0.5, 0)))
+	check("... carrier tapped onto the car: the crew gets back in, rides over and cuts", run_until(
+		func(): return crew5.cutting != null, 180.0),
+		"crew at %s target %s van st %d" % [crew5.cell, crew5.target_victim, van5.st])
 
 	print("  --- the shift waits for the crash")
 	_quiet_start()

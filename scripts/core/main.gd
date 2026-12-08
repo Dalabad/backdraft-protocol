@@ -2273,10 +2273,9 @@ func _right_click(screen: Vector2) -> void:
 		return
 	if selected.kind == MobileUnitScript.Kind.TRANSPORT:
 		var tv := victim_near(c)
-		var tc = selected.crew
-		if tv and selected.loaded and tc != null and is_instance_valid(tc) and tc.kind == MobileUnitScript.Kind.CREW:
-			if selected.order_move(tv.cell):
-				tc.target_victim = tv  # out at the kerb, they go straight for the victim
+		if tv and _van_rescue_crew(selected) != null:
+			# Out at the kerb, they go straight for the victim (a crew out on foot gets back in first).
+			if selected.order_move(tv.cell, tv):
 				callout("Troop carrier taking its crew to the victim.")
 			return
 		selected.order_move(c)
@@ -2296,8 +2295,7 @@ func _send_to_wreck(sel: Node3D, screen: Vector2) -> bool:
 	if sel == null:
 		return false
 	var crew_sel: bool = sel.kind == MobileUnitScript.Kind.CREW
-	var van_sel: bool = sel.kind == MobileUnitScript.Kind.TRANSPORT and sel.loaded and sel.crew != null \
-		and is_instance_valid(sel.crew) and sel.crew.kind == MobileUnitScript.Kind.CREW
+	var van_sel: bool = sel.kind == MobileUnitScript.Kind.TRANSPORT and _van_rescue_crew(sel) != null
 	if not crew_sel and not van_sel:
 		return false
 	var w := wreck_under(screen)
@@ -2318,10 +2316,17 @@ func _send_to_wreck(sel: Node3D, screen: Vector2) -> bool:
 		if sel.order_rescue(v):
 			callout("Crew moving to the crash to free the people trapped.")
 		return true
-	if sel.order_move(v.cell):
-		sel.crew.target_victim = v
+	if sel.order_move(v.cell, v):
 		callout("Troop carrier taking its crew to the crash.")
 	return true
+
+
+## Transport van's rescue crew: on board, or out on foot (a carrier's own crew), else null.
+func _van_rescue_crew(van: Node3D) -> Node3D:
+	var c = van.crew if van.loaded else van.dropped
+	if c != null and is_instance_valid(c) and c.alive and c.kind == MobileUnitScript.Kind.CREW:
+		return c
+	return null
 
 
 ## The crash with someone still trapped under screen point `screen`, or null. Each wreck
