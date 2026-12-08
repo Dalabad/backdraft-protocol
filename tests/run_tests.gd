@@ -1645,6 +1645,7 @@ func _atmosphere_tests() -> void:
 	_test_one_way_city(g, tl)
 	_test_street_props(g, tl)
 	_test_practice_yard(g, tl)
+	_test_poles_off_walk("Elm Park")
 	# Crash: cones and tape until the tow truck hooks up.
 	game._accident(0, false)
 	var wr: Node3D = game.accidents[game.accidents.size() - 1]
@@ -1974,6 +1975,50 @@ func _city_tests() -> void:
 	var night_cars: int = game.traffic.moving_count()
 	check("night: few cars (%d vs %d by day)" % [night_cars, day_cars], night_cars <= 3 and night_cars < day_cars)
 	game.time_of_day = 0
+	# A generated city: its poles stand clear of the walk line too.
+	game.district = "random"
+	game.city_seed = 11
+	_quiet_start()
+	_test_poles_off_walk("random city 11")
+	game.district = "elm"
+	_quiet_start()
+
+
+## Traffic-light and sign poles stand at the kerb edge, clear of the line people walk along
+## (R10a: they stood in it at the corners, so walkers went into them and seemed stuck there).
+## Every visible pole is at least WALK_CLEAR from every sidewalk segment of the walk graph
+## (zebras included).
+func _test_poles_off_walk(label: String) -> void:
+	const WALK_CLEAR := 0.3  # m: walker half width (~0.2) + pole half width + a little air
+	var ped = game.pedestrians
+	var tl = game.traffic_lights
+	var segs: Array = []
+	for id in ped.node_cell:
+		for o in ped.astar.get_point_connections(id):
+			if o > id:
+				var a: Vector3 = ped.astar.get_point_position(id)
+				var b: Vector3 = ped.astar.get_point_position(o)
+				segs.append([Vector2(a.x, a.z), Vector2(b.x, b.z)])
+	var poles: Array[Vector3] = []
+	for n in tl.get_children():
+		if n.has_meta("pole"):
+			poles.append((n as Node3D).global_position)  # traffic lights
+		elif n.has_meta("sign"):
+			for c in n.get_children():
+				if c.has_meta("pole") and c.visible:
+					poles.append((n as Node3D).global_position)
+	var bad: Array[String] = []
+	for p in poles:
+		var q := Vector2(p.x, p.z)
+		for sg in segs:
+			var ab: Vector2 = sg[1] - sg[0]
+			var t := clampf((q - sg[0]).dot(ab) / maxf(ab.length_squared(), 1e-6), 0.0, 1.0)
+			var dd := q.distance_to(sg[0] + ab * t)
+			if dd < WALK_CLEAR:
+				bad.append("%s %.2fm" % [game.world_to_cell(p), dd])
+				break
+	check("%s: every light and sign pole stands clear of the walk line (%d poles)" % [label, poles.size()],
+		poles.size() > 20 and bad.is_empty(), "%d in the way: %s" % [bad.size(), ", ".join(bad.slice(0, 6))])
 
 
 # ------------------------------------------------------------------ accidents
