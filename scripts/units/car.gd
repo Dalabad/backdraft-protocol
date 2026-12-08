@@ -70,14 +70,29 @@ func may_go_wrong_way() -> bool:
 	return false
 
 
-## Holds its road tile while driving, and while gliding out onto it (cell = that tile).
+## Holds its road tile while driving, while gliding out onto it (cell = that tile),
+## while still on it turning into a garage or easing off over the map edge, and while
+## it is still easing over to the kerb to park: nobody drives into a car that stands
+## across the lane.
 func in_traffic() -> bool:
-	return st == St.DRIVING or st == St.WORKING or (st == St.GLIDE and glide_then == "drive")
+	match st:
+		St.DRIVING, St.WORKING:
+			return true
+		St.GLIDE:
+			return glide_then == "drive" or game.world_to_cell(position) == cell
+		St.PARKED:
+			return _side < D.CAR_PARK_SHIFT - 0.05
+	return false
 
 
 ## On the move (not parked at the kerb).
 func moving() -> bool:
 	return st != St.PARKED and not done
+
+
+## Re-routes (fire ahead, a one-way street) keep to the lanes too (traffic.car_path).
+func _route(goals: Dictionary) -> Array[Vector2i]:
+	return mgr.car_path(cell, goals, passable)
 
 
 func passable(c: Vector2i) -> bool:
@@ -110,6 +125,15 @@ func park_now(c: Vector2i, lane_dir: Vector2i) -> void:
 	_side = D.CAR_PARK_SHIFT
 	model.position.x = _side
 	snap_model()
+
+
+## Pull in at the kerb of this tile, facing along its lane (never left standing the
+## way it turned in).
+func park_here() -> void:
+	path.clear()
+	st = St.PARKED
+	var ld: Vector2i = mgr.lane_dir(cell)
+	_face(position + Vector3(ld.x, 0, ld.y))
 
 
 ## Move through world points `pts` off the grid, then "drive" on or be "gone".
@@ -161,8 +185,8 @@ func advance(dt: float) -> void:
 			_yield_left -= dt
 			if mgr.emergency_near(self):
 				_yield_left = D.CAR_YIELD_HOLD
-			if _yield_left <= 0.0:
-				st = St.DRIVING
+			if _yield_left <= 0.0 and not game.tile_taken(cell, self):
+				st = St.DRIVING  # back into the lane once nobody is passing on it
 			return
 	if mgr.emergency_near(self):
 		st = St.YIELDING
@@ -213,7 +237,7 @@ func _arrive() -> void:
 	match end_kind:
 		"kerb":
 			if mgr.can_park(self, cell):
-				st = St.PARKED
+				park_here()
 				stepping_to = Vector2i(-1, -1)
 				mgr.driver_gets_out(self)
 			else:

@@ -924,8 +924,11 @@ func bfs_path(from: Vector2i, goals: Dictionary, passable: Callable) -> Array[Ve
 ## On the road they keep right: a step against the lane costs D.WRONG_LANE_COST more.
 ## With obey_one_way (ambient cars, fire service vehicles without beacons) a one-way
 ## street is never driven the wrong way, and nobody U-turns on a dead-end street: they
-## turn round its circle.
-func road_path(from: Vector2i, goals: Dictionary, passable: Callable, obey_one_way := false) -> Array[Vector2i]:
+## turn round its circle. With keep_lanes (ambient cars) nobody drives up the wrong
+## lane or steps sideways across the centre line between junctions either: a car
+## never stands across the road turning in the middle of a block (it turns round at
+## a junction, or round the block).
+func road_path(from: Vector2i, goals: Dictionary, passable: Callable, obey_one_way := false, keep_lanes := false) -> Array[Vector2i]:
 	var path: Array[Vector2i] = []
 	if goals.has(from):
 		path.append(from)
@@ -957,6 +960,8 @@ func road_path(from: Vector2i, goals: Dictionary, passable: Callable, obey_one_w
 					continue
 				if obey_one_way and (circle_set.has(c) or circle_set.has(n)) and wrong_lane(n, dir):
 					continue  # into and out of a circle by the right lane only
+				if keep_lanes and mat[idx(n)] == D.Mat.ROAD and (wrong_lane(n, dir) or crosses_centre(c, n)):
+					continue
 				if island_set.has(n):
 					continue  # nobody drives over a circle's island
 				if not goals.has(n) and (lake_set.has(n) or blocked_set.has(n) or not passable.call(n)):
