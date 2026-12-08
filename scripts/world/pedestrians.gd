@@ -1,7 +1,8 @@
 extends Node3D
 ## People out walking: ambient life on the sidewalks. They walk from a front door (or a
 ## garden gate) to another one along the 1 m sidewalk strips, cross roads only on the
-## zebra crossings (waiting while a vehicle is on or near it), and go inside at the end.
+## zebra crossings (at traffic lights on the green man, elsewhere waiting while a vehicle is
+## on or near it), and go inside at the end.
 ## How many are out follows the clock (D.PEDESTRIAN_CURVE): busy at rush hour, nearly
 ## nobody at 3 am. They keep away from fire and hurry off when it gets close.
 ## They never block units (not in the traffic hitboxes).
@@ -97,12 +98,46 @@ func crossing_tiles(a: int, b: int) -> Array:
 	return crossings.get(Vector2i(mini(a, b), maxi(a, b)), [])
 
 
-## Nothing driving on or right next to the zebra: safe to step out.
+## The traffic light over this zebra: [junction, horizontal] (signals.zebra_light), or [].
+func zebra_light(tiles: Array) -> Array:
+	var tl = game.traffic_lights
+	if tl == null:
+		return []
+	for t in tiles:
+		var l: Array = tl.zebra_light(t)
+		if not l.is_empty():
+			return l
+	return []
+
+
+## May step out onto this zebra now: at a lit one only on the walkers' green, and with
+## nothing on it or driving onto it; elsewhere, nothing driving on or right next to it.
 func crossing_clear(tiles: Array) -> bool:
 	if tiles.is_empty():
 		return true
 	var d: Vector2i = tiles[tiles.size() - 1] - tiles[0]
 	var along := Vector2i(absi(signi(d.y)), absi(signi(d.x)))  # the road's direction
+	var light := zebra_light(tiles)
+	if not light.is_empty():
+		var tl = game.traffic_lights
+		if not tl.walk(light[0], light[1]):
+			return false
+		# Its cars wait at the line behind it: only what is on the zebra or about to drive
+		# onto it out of the junction (still crossing, or turning) counts. Cars standing
+		# in the junction going elsewhere do not.
+		var others: Array = game.units + game.ambulances + game.transports
+		if game.traffic:
+			others += game.traffic.cars
+		for n in others:
+			if not is_instance_valid(n) or n.is_queued_for_deletion() or not n.drives() or n.get("alive") == false:
+				continue
+			if n.has_method("moving") and not n.moving():
+				continue  # parked at the kerb
+			if tiles.has(n.cell) or tiles.has(n.stepping_to):
+				return false
+			if tl.at.has(n.cell) and n.path.size() > 0 and (tiles.has(n.path[0]) or n.path.size() > 1 and tiles.has(n.path[1])):
+				return false
+		return true
 	for t in tiles:
 		for s in [-2, -1, 0, 1, 2]:
 			var n: Vector2i = t + along * s
