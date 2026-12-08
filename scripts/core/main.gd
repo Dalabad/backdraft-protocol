@@ -141,6 +141,8 @@ var warn_cooldown := {}
 
 var camera: Camera3D
 var cam_target := Vector3.ZERO
+var _last_bay_tap := -1      # bay card last pressed (select_bay: a double tap moves the camera there)
+var _last_bay_tap_ms := 0
 var cam_orbiting := false  # middle mouse held: horizontal drag turns the camera
 ## Touch (tablets): finger index -> screen position. One finger taps or drags the
 ## view; two fingers pinch to zoom and drag to pan.
@@ -987,7 +989,10 @@ func on_victim_saved(v: Node3D, rescued: bool) -> void:
 
 ## A rescue crew put victim v down at the kerb: the hospital sends an ambulance.
 func on_victim_out(v: Node3D) -> void:
-	v.put_down(world_to_cell(v.position))
+	# The crew's own kerb tile (the stretcher can hang over the next tile, maybe a junction).
+	var by = v.carried_by
+	var c: Vector2i = by.cell if by != null and is_instance_valid(by) else world_to_cell(v.position)
+	v.put_down(c, sidewalk_spot(c))
 	var a := AmbulanceScript.new()
 	world.add_child(a)
 	a.dispatch(self, hospital_bay(), v)
@@ -1172,8 +1177,8 @@ func is_drop_tile(c: Vector2i) -> bool:
 	if not grid.in_bounds(c) or grid.lot_set.has(c) or grid.park_set.has(c) or grid.mat[grid.idx(c)] != D.Mat.ROAD \
 			or grid.blocked_set.has(c) or grid.spill_set.has(c):
 		return false
-	if vehicle_on(c):
-		return false
+	if vehicle_on(c) or sidewalk_dir(c) == Vector2i.ZERO:
+		return false  # victims are laid on the sidewalk beside the kerb, never in the road
 	for d in FireGrid.DIRS:  # not right at a crash: the ambulance would park in the tow trucks' way
 		if grid.blocked_set.has(c + d):
 			return false
@@ -1183,6 +1188,80 @@ func is_drop_tile(c: Vector2i) -> bool:
 			if grid.is_burning(Vector2i(x, y)):
 				return false
 	return true
+
+
+## Direction from road tile c to a sidewalk strip beside it (a yard rather than a
+## building when there is a choice), or ZERO if it has none (junctions, lots).
+func sidewalk_dir(c: Vector2i) -> Vector2i:
+	var out := Vector2i.ZERO
+	for d in FireGrid.DIRS:
+		var n: Vector2i = c + d
+		if grid.walk_sides(n).is_empty():
+			continue
+		if grid.bld[grid.idx(n)] < 0:
+			return d
+		if out == Vector2i.ZERO:
+			out = d
+	return out
+
+
+## A spot on the sidewalk strip beside road tile c, where a rescued victim lies waiting
+## for the ambulance (the tile centre if c has no sidewalk).
+func sidewalk_spot(c: Vector2i) -> Vector3:
+	var d := sidewalk_dir(c)
+	if d == Vector2i.ZERO:
+		# No sidewalk right here (a junction): the nearest road tile next to one.
+		for r in 3:
+			for n in [c + Vector2i(r + 1, 0), c - Vector2i(r + 1, 0), c + Vector2i(0, r + 1), c - Vector2i(0, r + 1)]:
+				if grid.is_street(n) and sidewalk_dir(n) != Vector2i.ZERO:
+					return sidewalk_spot(n)
+		return cell_to_world(c)
+	var at := cell_to_world(c)
+	var side := Vector3(d.x, 0, d.y)
+	var along := Vector3(d.y, 0, -d.x)
+	return at + side * (TILE * 0.5 + D.SIDEWALK_W * 0.5) + along * randf_range(-0.5, 0.5)
+
+
+## Where victim v is: their crash ({"wreck": w}) or building / tile ({"bld": b, "cell": c}).
+func victim_scene(v: Node3D) -> Dictionary:
+	for w in accidents:
+		if is_instance_valid(w) and w.victims.has(v):
+			return {"wreck": w}
+	return {"bld": grid.bld[grid.idx(v.cell)], "cell": v.cell}
+
+
+## The nearest person at `scene` (see victim_scene) still waiting for a rescue crew that
+## no other crew is already going for, or null once everyone there is out.
+func next_victim_at(scene: Dictionary, who: Node3D) -> Node3D:
+	var cands: Array = []
+	if scene.has("wreck"):
+		var w = scene["wreck"]
+		if not is_instance_valid(w):
+			return null
+		cands = w.victims
+	else:
+		var b: int = scene.get("bld", -1)
+		for v in victims:
+			if (b >= 0 and grid.bld[grid.idx(v.cell)] == b) or (b < 0 and v.cell == scene.get("cell")):
+				cands.append(v)
+	var best: Node3D = null
+	var best_d := INF
+	for v in cands:
+		if not is_instance_valid(v) or not v.needs_rescue() or _rescue_taken(v, who):
+			continue
+		var d := Vector2(v.cell - who.cell).length()
+		if d < best_d:
+			best_d = d
+			best = v
+	return best
+
+
+## Another crew is already on its way to, or cutting free, victim v.
+func _rescue_taken(v: Node3D, who: Node3D) -> bool:
+	for n in units + crews:
+		if n != who and is_instance_valid(n) and n.alive and (n.get("target_victim") == v or n.get("cutting") == v):
+			return true
+	return false
 
 
 ## An engine, crew van or ambulance stands on tile c (parked ones included).
@@ -1765,10 +1844,20 @@ func bay_status(k: int) -> String:
 
 
 ## Keys 1-5 / bay cards: select the vehicle of bay k (and look at it).
+## Bottom-bar card (or number key) for bay k: select its vehicle; a second press
+## within D.DOUBLE_TAP_TIME moves the camera to it.
 func select_bay(k: int) -> void:
 	var v := bay_vehicle(k)
-	if v:
-		_set_selected(v)
+	if v == null:
+		return
+	var now := Time.get_ticks_msec()
+	if k == _last_bay_tap and v == selected and now - _last_bay_tap_ms <= int(D.DOUBLE_TAP_TIME * 1000.0):
+		focus_camera(v.position)
+		_last_bay_tap = -1
+		return
+	_last_bay_tap = k
+	_last_bay_tap_ms = now
+	_set_selected(v)
 
 
 ## C: next agent for the selected engine (or its attack crew), or the selected carrier's
@@ -2373,10 +2462,9 @@ func _right_click(screen: Vector2) -> void:
 		return
 	if selected.kind == MobileUnitScript.Kind.TRANSPORT:
 		var tv := victim_near(c)
-		var tc = selected.crew
-		if tv and selected.loaded and tc != null and is_instance_valid(tc) and tc.kind == MobileUnitScript.Kind.CREW:
-			if selected.order_move(tv.cell):
-				tc.target_victim = tv  # out at the kerb, they go straight for the victim
+		if tv and _van_rescue_crew(selected) != null:
+			# Out at the kerb, they go straight for the victim (a crew out on foot gets back in first).
+			if selected.order_move(tv.cell, tv):
 				callout("Troop carrier taking its crew to the victim.")
 			return
 		selected.order_move(c)
@@ -2396,8 +2484,7 @@ func _send_to_wreck(sel: Node3D, screen: Vector2) -> bool:
 	if sel == null:
 		return false
 	var crew_sel: bool = sel.kind == MobileUnitScript.Kind.CREW
-	var van_sel: bool = sel.kind == MobileUnitScript.Kind.TRANSPORT and sel.loaded and sel.crew != null \
-		and is_instance_valid(sel.crew) and sel.crew.kind == MobileUnitScript.Kind.CREW
+	var van_sel: bool = sel.kind == MobileUnitScript.Kind.TRANSPORT and _van_rescue_crew(sel) != null
 	if not crew_sel and not van_sel:
 		return false
 	var w := wreck_under(screen)
@@ -2418,10 +2505,17 @@ func _send_to_wreck(sel: Node3D, screen: Vector2) -> bool:
 		if sel.order_rescue(v):
 			callout("Crew moving to the crash to free the people trapped.")
 		return true
-	if sel.order_move(v.cell):
-		sel.crew.target_victim = v
+	if sel.order_move(v.cell, v):
 		callout("Troop carrier taking its crew to the crash.")
 	return true
+
+
+## Transport van's rescue crew: on board, or out on foot (a carrier's own crew), else null.
+func _van_rescue_crew(van: Node3D) -> Node3D:
+	var c = van.crew if van.loaded else van.dropped
+	if c != null and is_instance_valid(c) and c.alive and c.kind == MobileUnitScript.Kind.CREW:
+		return c
+	return null
 
 
 ## The crash with someone still trapped under screen point `screen`, or null. Each wreck

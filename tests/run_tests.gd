@@ -665,6 +665,7 @@ func _mission_tests() -> void:
 	var tiles: Array = game.grid.building_tiles[b]
 	var trapped: Node3D = game.spawn_victim(VictimScript.Kind.TRAPPED, tiles[tiles.size() - 1])
 	var mobile: Node3D = game.spawn_victim(VictimScript.Kind.MOBILE, tiles[0])
+	var trapped2: Node3D = game.spawn_victim(VictimScript.Kind.TRAPPED, tiles[tiles.size() - 1])  # same room
 	check("trapped victim shows a beacon above the roof", trapped.beam.visible and trapped.label.position.y > game._tile_top(game.grid.idx(trapped.cell)),
 		"label y %.1f" % trapped.label.position.y)
 	check("right-click anywhere on the building finds the trapped victim", game.victim_near(tiles[0]) != null
@@ -682,6 +683,10 @@ func _mission_tests() -> void:
 	check("crew carries the victim out on a stretcher", out and on_stretcher[0])
 	var drop: Vector2i = trapped.cell
 	check("victim put down at a safe kerb outside", game.is_drop_tile(drop) and game.grid.bld[game.grid.idx(drop)] < 0, "at %s" % drop)
+	var lies: Vector2i = game.world_to_cell(trapped.position)
+	check("... lying on the sidewalk beside it, not in the road", not game.grid.is_street(lies)
+		and not game.grid.walk_sides(lies).is_empty() and (lies - drop).length() == 1.0, "at %s, kerb %s" % [lies, drop])
+	check("crew heads back in for the other person in the building", crew.target_victim == trapped2, "target %s" % crew.target_victim)
 	check("victim not put down on a vehicle's tile (crew van parked at the kerb)", (game.transports + game.units).all(
 		func(n): return not is_instance_valid(n) or not n.drives() or n.cell != drop),
 		"at %s, van at %s" % [drop, crew.van.cell if crew.van and is_instance_valid(crew.van) else Vector2i(-1, -1)])
@@ -698,6 +703,7 @@ func _mission_tests() -> void:
 	check("ambulance drives back into the hospital", amb != null and run_until(func(): return not game.ambulances.has(amb), 60.0)
 		and amb.cell == amb.home)
 	check("mobile victim reached an exit", run_until(func(): return mobile.st == VictimScript.St.SAVED, 60.0))
+	check("... and the second trapped person is carried out too", run_until(func(): return trapped2.is_out() or trapped2.st == VictimScript.St.SAVED, 120.0), "st %d crew at %s" % [trapped2.st, crew.cell])
 
 	# Rescue crews stay out of buildings that hold no victim.
 	var rc2: Node3D = _crew_to(Vector2i(1, 3))  # west of building A
@@ -1337,9 +1343,16 @@ func _water_engine() -> void:
 				couple_at[0] = eng2.cell
 				beside[0] = eng2.cell != eng.cell and absi(eng2.cell.x - eng.cell.x) + absi(eng2.cell.y - eng.cell.y) == 1
 			return eng2.run == FireEngineScript.Run.LAYING, 60.0) and beside[0], "coupled at %s, eng at %s" % [couple_at[0], eng.cell])
+		check("coupling up doesn't fill the tank at once", eng2.tank < D.ENGINE_TANK * 0.5, "tank %.1f" % eng2.tank)
 		check("second engine relays water from the first", run_until(func(): return eng2.wet, 60.0) and eng2.supply == eng,
 			"src %s" % eng2.supply)
 		check("relay line ends at the source engine", eng2.hose_path[eng2.hose_path.size() - 1] == eng.cell)
+		var t_wet: float = eng2.tank
+		run_until(func(): return false, 1.0)
+		check("... hooked up, the tank climbs back up bit by bit", eng2.tank > t_wet and eng2.tank < D.ENGINE_TANK,
+			"%.1f -> %.1f" % [t_wet, eng2.tank])
+		check("... and the label shows it filling", "filling tank" in eng2.label.text, eng2.label.text.replace("\n", " / "))
+		check("tank full in the end", run_until(func(): return eng2.tank >= D.ENGINE_TANK, 30.0), "tank %.1f" % eng2.tank)
 		eng2.order_return()
 		run_until(func(): return not game.units.has(eng2), 60.0)
 	eng.order_move(Vector2i(24, 7))
@@ -2413,8 +2426,12 @@ func _accident_tests() -> void:
 		"cut for %.1fs, st %d" % [cut_time[0], first.st])
 	check("the stretcher shows them", first.body.visible)
 	run_until(func(): return crew.carrying == null, 60.0)
+	var laid: Vector2i = game.world_to_cell(first.position)
+	check("the rescued person lies on the sidewalk, not in the road", first.is_out()
+		and not g.is_street(laid) and not g.walk_sides(laid).is_empty(), "at %s (crew %s)" % [laid, crew.cell])
 	var second: Node3D = w.victims[1]
-	crew.order_rescue(second)
+	check("crew goes back for the second person by itself", crew.target_victim == second or crew.cutting == second,
+		"target %s" % crew.target_victim)
 	check("second person cut free and carried out", run_until(func(): return second.is_out() or second.st == second.St.SAVED, 150.0),
 		"st %d" % second.st)
 	# Clear-up: tow trucks take the wreck away, the road opens, money paid.
@@ -2540,6 +2557,22 @@ func _accident_tests() -> void:
 	game.tap(game.camera.unproject_position(w.centre() + Vector3(0, 0.5, 0)))
 	check("a crew far away taps the car: they get there and cut", run_until(func(): return crew4.cutting != null, 150.0),
 		"crew at %s target %s boarding %s" % [crew4.cell, crew4.target_victim, crew4.boarding])
+	# The carrier parked away with its crew out on foot: carrier selected, tap the car.
+	# The crew gets back in, rides over and still goes for the trapped person (they used to stand there).
+	_quiet_start()
+	game._accident(2, false)
+	w = game.accidents[0]
+	var van5: Node3D = game.bay_vehicle(1)
+	van5.order_move(game.station_bay() + Vector2i(2, 0))
+	run_until(func(): return van5.st == van5.St.PARKED and not van5.loaded, 60.0)
+	var crew5: Node3D = van5.dropped
+	check("carrier parked away, its crew out on foot", crew5 != null and crew5.riding == null and not van5.loaded)
+	game.focus_camera(w.centre())
+	game._set_selected(van5)
+	game.tap(game.camera.unproject_position(w.centre() + Vector3(0, 0.5, 0)))
+	check("... carrier tapped onto the car: the crew gets back in, rides over and cuts", run_until(
+		func(): return crew5.cutting != null, 180.0),
+		"crew at %s target %s van st %d" % [crew5.cell, crew5.target_victim, van5.st])
 
 	print("  --- a parked car on fire (car fire call)")
 	_quiet_start()
@@ -2880,6 +2913,15 @@ func _station_tests() -> void:
 	check("bay keys select the vehicle", (func():
 		game.select_bay(0)
 		return game.selected == eng).call())
+	game.focus_camera(eng.position + Vector3(20, 0, 20))
+	game._last_bay_tap = -1
+	game.select_bay(0)
+	var cam_before: Vector3 = game.cam_target
+	game.select_bay(0)
+	check("double tap on the vehicle's card moves the camera to it", game.selected == eng
+		and Vector2(game.cam_target.x - eng.position.x, game.cam_target.z - eng.position.z).length() < 0.01
+		and cam_before.distance_to(game.cam_target) > 5.0, "cam %s eng %s" % [game.cam_target, eng.position])
+	game._last_bay_tap = -1
 	check("no buying units: the old shop is gone", not game.has_method("try_spawn_unit") and not game.has_method("try_place_tower"))
 	_beacon_tests()
 	_audio_tests()

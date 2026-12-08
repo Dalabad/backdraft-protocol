@@ -35,6 +35,7 @@ var loaded := false          # a crew is on board
 var helmets: MeshInstance3D  # the crew's helmets in the windows (kit crew_van_crew)
 var home_after_board := false  # the crew boarding now is going back to the station
 var pending_dest := Vector2i(-1, -1)  # player move waiting for the crew to get back in
+var pending_victim: Node3D = null      # ... and the victim that move is for (the crew goes for them)
 
 
 func _init() -> void:
@@ -203,6 +204,7 @@ func release(c: Node3D) -> void:
 		waiting = null
 		home_after_board = false
 		pending_dest = Vector2i(-1, -1)
+		pending_victim = null
 		st = St.PARKED
 		park_pos = position
 		path.clear()
@@ -233,9 +235,11 @@ func _try_board() -> void:
 		_go_home(true)  # crew rides back to the station
 	elif pending_dest.x >= 0:
 		var next_dest := pending_dest
+		var next_victim: Node3D = pending_victim if is_instance_valid(pending_victim) else null
 		pending_dest = Vector2i(-1, -1)
+		pending_victim = null
 		st = St.PARKED
-		order_move(next_dest)
+		order_move(next_dest, next_victim)
 	elif target.x < 0:
 		st = St.PARKED  # loaded by the player: wait here for orders
 		park_pos = position
@@ -321,7 +325,8 @@ func call_to_board(c: Node3D, going_home := false) -> bool:
 
 
 ## Player order: drive to the kerb nearest tile c and park (unloading a crew on board).
-func order_move(c: Vector2i) -> bool:
+## victim: the person at c the crew goes for once out (kept if the crew has to get back in first).
+func order_move(c: Vector2i, victim: Node3D = null) -> bool:
 	if game.grid.station_set.has(c):
 		return order_return()  # back into its bay
 	if st == St.RETURNING or st == St.UNLOADING or backing > 0:
@@ -333,9 +338,11 @@ func order_move(c: Vector2i) -> bool:
 	if not loaded and _crew_ok(dropped) and bay >= 0:
 		if waiting == dropped:
 			pending_dest = c
+			pending_victim = victim
 			return true
 		if st == St.PARKED and dropped.order_board(self):
 			pending_dest = c
+			pending_victim = victim
 			game.callout("Troop carrier: crew getting back in before it moves.")
 			return true
 		game.callout("Troop carrier: the crew can't get back in now.")
@@ -345,7 +352,7 @@ func order_move(c: Vector2i) -> bool:
 		return false
 	target = c
 	if loaded and _crew_ok(crew):
-		crew.ride_to(c)
+		crew.ride_to(c, victim)
 	_leave_home()
 	st = St.TO_DROP
 	light_bar.active = true
@@ -358,6 +365,7 @@ func order_return() -> bool:
 	if st == St.RETURNING or st == St.HOME:
 		return false
 	pending_dest = Vector2i(-1, -1)
+	pending_victim = null
 	# A carrier never leaves its own crew behind: they walk over and get in first.
 	if bay >= 0 and not loaded and _crew_ok(dropped) and waiting == null:
 		if st == St.PARKED and dropped.order_return():

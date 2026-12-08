@@ -123,6 +123,8 @@ func display_name() -> String:
 		water = ", on tank water: park within %d tiles of a hydrant or pond to hook up" % D.HOSE_REACH
 	elif not line_done:
 		water = ", charging the line"
+	elif wet and tank < D.ENGINE_TANK:
+		water = ", hooked up, filling the tank"
 	return "Fire Engine (using %s%s, tank %d%%)" % [D.AGENT_NAMES[agent], water, roundi(tank_frac() * 100.0)]
 
 
@@ -276,6 +278,8 @@ func _update_label() -> void:
 		if supply != null:
 			txt += "\ncharging"
 		txt += ("\ntank %d%%" % roundi(tank_frac() * 100.0)) if tank > 0.0 else "\nTANK EMPTY"
+	elif wet and tank < D.ENGINE_TANK:
+		txt += "\nfilling tank %d%%" % roundi(tank_frac() * 100.0)  # hooked up: the tank climbs back up
 	label.text = txt
 	label.visible = not at_home  # parked in its bay: the bay card says it all
 	label.modulate = Color(1, 1, 1) if (wet or tank > 0.0 or not path.is_empty()) else Color(1, 0.4, 0.3)
@@ -685,8 +689,7 @@ func _arrived() -> void:
 		_update_label()
 		return
 	if run == Run.TO_SOURCE:
-		tank = D.ENGINE_TANK  # tops up while coupling
-		# Coupled up: drive back to the parking spot paying out the line.
+		# Coupled up (the tank fills up gradually once the line is charged, see _refill): drive back to the parking spot paying out the line.
 		run = Run.LAYING
 		laid = [cell]
 		path.clear()

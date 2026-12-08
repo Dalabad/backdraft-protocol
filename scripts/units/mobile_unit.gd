@@ -207,7 +207,7 @@ func order_board(_v: Node3D) -> bool:
 
 
 ## On board a van the player is driving to `dest`: head there once dropped off.
-func ride_to(_dest: Vector2i) -> void:
+func ride_to(_dest: Vector2i, _victim: Node3D = null) -> void:
 	pass
 
 
