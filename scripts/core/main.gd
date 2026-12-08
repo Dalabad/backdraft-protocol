@@ -887,7 +887,8 @@ func on_victim_saved(v: Node3D, rescued: bool) -> void:
 
 ## A rescue crew put victim v down at the kerb: the hospital sends an ambulance.
 func on_victim_out(v: Node3D) -> void:
-	v.put_down(world_to_cell(v.position))
+	var c := world_to_cell(v.position)
+	v.put_down(c, sidewalk_spot(c))
 	var a := AmbulanceScript.new()
 	world.add_child(a)
 	a.dispatch(self, hospital_bay(), v)
@@ -1072,8 +1073,8 @@ func is_drop_tile(c: Vector2i) -> bool:
 	if not grid.in_bounds(c) or grid.lot_set.has(c) or grid.mat[grid.idx(c)] != D.Mat.ROAD \
 			or grid.blocked_set.has(c) or grid.spill_set.has(c):
 		return false
-	if vehicle_on(c):
-		return false
+	if vehicle_on(c) or sidewalk_dir(c) == Vector2i.ZERO:
+		return false  # victims are laid on the sidewalk beside the kerb, never in the road
 	for d in FireGrid.DIRS:  # not right at a crash: the ambulance would park in the tow trucks' way
 		if grid.blocked_set.has(c + d):
 			return false
@@ -1083,6 +1084,75 @@ func is_drop_tile(c: Vector2i) -> bool:
 			if grid.is_burning(Vector2i(x, y)):
 				return false
 	return true
+
+
+## Direction from road tile c to a sidewalk strip beside it (a yard rather than a
+## building when there is a choice), or ZERO if it has none (junctions, lots).
+func sidewalk_dir(c: Vector2i) -> Vector2i:
+	var out := Vector2i.ZERO
+	for d in FireGrid.DIRS:
+		var n: Vector2i = c + d
+		if grid.walk_sides(n).is_empty():
+			continue
+		if grid.bld[grid.idx(n)] < 0:
+			return d
+		if out == Vector2i.ZERO:
+			out = d
+	return out
+
+
+## A spot on the sidewalk strip beside road tile c, where a rescued victim lies waiting
+## for the ambulance (the tile centre if c has no sidewalk).
+func sidewalk_spot(c: Vector2i) -> Vector3:
+	var at := cell_to_world(c)
+	var d := sidewalk_dir(c)
+	if d == Vector2i.ZERO:
+		return at
+	var side := Vector3(d.x, 0, d.y)
+	var along := Vector3(d.y, 0, -d.x)
+	return at + side * (TILE * 0.5 + D.SIDEWALK_W * 0.5) + along * randf_range(-0.5, 0.5)
+
+
+## Where victim v is: their crash ({"wreck": w}) or building / tile ({"bld": b, "cell": c}).
+func victim_scene(v: Node3D) -> Dictionary:
+	for w in accidents:
+		if is_instance_valid(w) and w.victims.has(v):
+			return {"wreck": w}
+	return {"bld": grid.bld[grid.idx(v.cell)], "cell": v.cell}
+
+
+## The nearest person at `scene` (see victim_scene) still waiting for a rescue crew that
+## no other crew is already going for, or null once everyone there is out.
+func next_victim_at(scene: Dictionary, who: Node3D) -> Node3D:
+	var cands: Array = []
+	if scene.has("wreck"):
+		var w = scene["wreck"]
+		if not is_instance_valid(w):
+			return null
+		cands = w.victims
+	else:
+		var b: int = scene.get("bld", -1)
+		for v in victims:
+			if (b >= 0 and grid.bld[grid.idx(v.cell)] == b) or (b < 0 and v.cell == scene.get("cell")):
+				cands.append(v)
+	var best: Node3D = null
+	var best_d := INF
+	for v in cands:
+		if not is_instance_valid(v) or not v.needs_rescue() or _rescue_taken(v, who):
+			continue
+		var d := Vector2(v.cell - who.cell).length()
+		if d < best_d:
+			best_d = d
+			best = v
+	return best
+
+
+## Another crew is already on its way to, or cutting free, victim v.
+func _rescue_taken(v: Node3D, who: Node3D) -> bool:
+	for n in units + crews:
+		if n != who and is_instance_valid(n) and n.alive and (n.get("target_victim") == v or n.get("cutting") == v):
+			return true
+	return false
 
 
 ## An engine, crew van or ambulance stands on tile c (parked ones included).

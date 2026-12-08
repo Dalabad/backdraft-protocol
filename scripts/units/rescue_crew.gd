@@ -8,6 +8,7 @@ var target_victim: Node3D = null
 var carrying: Node3D = null
 var model_name := ""
 var cutting: Node3D = null  # victim being cut free from a wreck (they work on the spot)
+var scene := {}  # where the victim on the stretcher came from (main.victim_scene): back for the next one there
 var ride_dest := Vector2i(-1, -1)  # where to go once the transport drops them off  # rescue_crew, or rescue_carry while carrying the stretcher
 
 
@@ -75,6 +76,7 @@ func order_move(c: Vector2i) -> bool:
 	returning = false
 	target_victim = null
 	cutting = null
+	scene = {}
 	if not _may_enter(game.grid.bld[game.grid.idx(c)]):
 		game.callout("Rescue crews only enter a building to reach a victim. Tap (right-click) the victim.")
 		return false
@@ -133,6 +135,7 @@ func order_return() -> bool:
 		return riding.order_return()
 	_stop_boarding()
 	target_victim = null
+	scene = {}
 	ride_dest = Vector2i(-1, -1)
 	if van != null and is_instance_valid(van) and van.call_to_board(self, true):
 		returning = true
@@ -199,6 +202,11 @@ func _arrived() -> void:
 		label.text = "Crew"
 		_set_crew_model(false)
 		game.on_victim_out(v)
+		# More people at the same crash or building: straight back in for the next one.
+		var nxt: Node3D = game.next_victim_at(scene, self) if not scene.is_empty() else null
+		scene = {}
+		if nxt and order_rescue(nxt):
+			game.callout("Crew going back for the next person.")
 		return
 	if cutting:
 		return  # still cutting them free (see _idle)
@@ -209,6 +217,7 @@ func _arrived() -> void:
 			game.callout("Crew is cutting the victim free from the wreck (%ds)." % int(ceil(target_victim.pinned)))
 			return
 		carrying = target_victim
+		scene = game.victim_scene(carrying)
 		target_victim = null
 		_set_crew_model(true)
 		carrying.pick_up(self)

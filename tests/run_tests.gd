@@ -589,6 +589,7 @@ func _mission_tests() -> void:
 	var tiles: Array = game.grid.building_tiles[b]
 	var trapped: Node3D = game.spawn_victim(VictimScript.Kind.TRAPPED, tiles[tiles.size() - 1])
 	var mobile: Node3D = game.spawn_victim(VictimScript.Kind.MOBILE, tiles[0])
+	var trapped2: Node3D = game.spawn_victim(VictimScript.Kind.TRAPPED, tiles[tiles.size() - 1])  # same room
 	check("trapped victim shows a beacon above the roof", trapped.beam.visible and trapped.label.position.y > game._tile_top(game.grid.idx(trapped.cell)),
 		"label y %.1f" % trapped.label.position.y)
 	check("right-click anywhere on the building finds the trapped victim", game.victim_near(tiles[0]) != null
@@ -606,6 +607,10 @@ func _mission_tests() -> void:
 	check("crew carries the victim out on a stretcher", out and on_stretcher[0])
 	var drop: Vector2i = trapped.cell
 	check("victim put down at a safe kerb outside", game.is_drop_tile(drop) and game.grid.bld[game.grid.idx(drop)] < 0, "at %s" % drop)
+	var lies: Vector2i = game.world_to_cell(trapped.position)
+	check("... lying on the sidewalk beside it, not in the road", not game.grid.is_street(lies)
+		and not game.grid.walk_sides(lies).is_empty() and (lies - drop).length() == 1.0, "at %s, kerb %s" % [lies, drop])
+	check("crew heads back in for the other person in the building", crew.target_victim == trapped2, "target %s" % crew.target_victim)
 	check("victim not put down on a vehicle's tile (crew van parked at the kerb)", (game.transports + game.units).all(
 		func(n): return not is_instance_valid(n) or not n.drives() or n.cell != drop),
 		"at %s, van at %s" % [drop, crew.van.cell if crew.van and is_instance_valid(crew.van) else Vector2i(-1, -1)])
@@ -622,6 +627,7 @@ func _mission_tests() -> void:
 	check("ambulance drives back into the hospital", amb != null and run_until(func(): return not game.ambulances.has(amb), 60.0)
 		and amb.cell == amb.home)
 	check("mobile victim reached an exit", run_until(func(): return mobile.st == VictimScript.St.SAVED, 60.0))
+	check("... and the second trapped person is carried out too", run_until(func(): return trapped2.is_out() or trapped2.st == VictimScript.St.SAVED, 120.0), "st %d crew at %s" % [trapped2.st, crew.cell])
 
 	# Rescue crews stay out of buildings that hold no victim.
 	var rc2: Node3D = _crew_to(Vector2i(1, 3))  # west of building A
@@ -1992,8 +1998,12 @@ func _accident_tests() -> void:
 		"cut for %.1fs, st %d" % [cut_time[0], first.st])
 	check("the stretcher shows them", first.body.visible)
 	run_until(func(): return crew.carrying == null, 60.0)
+	var laid: Vector2i = game.world_to_cell(first.position)
+	check("the rescued person lies on the sidewalk, not in the road", first.is_out()
+		and not g.is_street(laid) and not g.walk_sides(laid).is_empty(), "at %s (crew %s)" % [laid, crew.cell])
 	var second: Node3D = w.victims[1]
-	crew.order_rescue(second)
+	check("crew goes back for the second person by itself", crew.target_victim == second or crew.cutting == second,
+		"target %s" % crew.target_victim)
 	check("second person cut free and carried out", run_until(func(): return second.is_out() or second.st == second.St.SAVED, 150.0),
 		"st %d" % second.st)
 	# Clear-up: tow trucks take the wreck away, the road opens, money paid.
