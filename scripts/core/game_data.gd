@@ -237,10 +237,16 @@ const DIFFICULTY := [
 	# bays_per_site: every this many bays past the first two allow one more incident at once
 	#   (fire sites + crashes); 0 = never (Easy stays one thing at a time, however big the station).
 	# tiles_per_bay: each bay past the first two allows this many more burning tiles.
+	# Optional (missing or 0 = no limit; Hard has none):
+	# max_sites_cap / max_tiles_cap: ceilings on the two caps above, however big the station.
+	# extra_site_vehicles / extra_site_ready: more than one incident at once only while the
+	#   station owns at least extra_site_vehicles vehicles (bays with one) AND at least
+	#   extra_site_ready of them stand ready in their bay (not out at the first incident).
 	{"name": "Easy", "spread": 0.6, "max_victims_lost": 5, "max_buildings_lost": 3, "max_sites": 1, "max_tiles": 10,
 		"bays_per_site": 0, "tiles_per_bay": 0},
 	{"name": "Normal", "spread": 0.85, "max_victims_lost": 3, "max_buildings_lost": 2, "max_sites": 2, "max_tiles": 14,
-		"bays_per_site": 2, "tiles_per_bay": 4},
+		"bays_per_site": 0, "tiles_per_bay": 4, "max_sites_cap": 2, "max_tiles_cap": 22,
+		"extra_site_vehicles": 3, "extra_site_ready": 1},
 	{"name": "Hard", "spread": 1.0, "max_victims_lost": 2, "max_buildings_lost": 2, "max_sites": 3, "max_tiles": 18,
 		"bays_per_site": 1, "tiles_per_bay": 5},
 ]
