@@ -125,8 +125,8 @@ func setup(h: Node, g: Node) -> void:
 	v.add_child(bh)
 	next_button = hud._pill_button(bh, "next", "Next shift", Color(0.3, 0.7, 0.32), Color(0.1, 0.37, 0.14), 300,
 		func(): game.start_mission(game.difficulty, -1))
-	trees_button = hud._pill_button(bh, "tree", "Skill trees", Color(0.93, 0.6, 0.12), Color(0.55, 0.32, 0.0), 330, func(): pass)
-	trees_button.visible = false
+	trees_button = hud._pill_button(bh, "tree", "Skill trees", Color(0.93, 0.6, 0.12), Color(0.55, 0.32, 0.0), 330,
+		func(): hud.skill_trees.open())
 	menu_button = hud._pill_button(bh, "home", "Menu", hud.HUD_NAVY_LIGHT, hud.HUD_DEEP, 220, hud.show_menu)
 	# Helmet badge on the top edge, half over the rim (as on the fail card).
 	var badge := Panel.new()
@@ -168,6 +168,7 @@ func show_for(score: int, best: int) -> void:
 	cap_label.text = "(at most %d a shift)" % D.ENDLESS_STAR_CAP
 	total_label.text = "Total: %s" % D.num(c.lifetime)
 	score_label.text = "%s   Best %s" % [D.num(score), D.num(best)]
+	trees_button.text = "Skill trees  %s" % D.num(c.wallet())
 	bar.setup(c.lifetime, c.lifetime_at_start)
 	visible = true
 	# Stars pop in one by one, then the new stars fill the bar.

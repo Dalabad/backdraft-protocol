@@ -335,6 +335,58 @@ const BAR_MARKS := [
 	{"stars": 70, "id": "golden_engine", "icon": "engine_gold", "name": "Golden engine", "use": "picture",
 		"for": "A shiny gold paint for your fire engine.", "soon": true},
 ]
+## Skill trees (PLAN.md section 3): spend stars, left to right, each node needs the one
+## before it. "ready": false = not in the game yet (its step is still to come): shown with
+## "Soon!" and can't be bought.
+const TREE_COSTS := [1, 1, 2, 2, 2, 3, 3, 3, 4, 4]
+const TREES := [
+	{"id": "incidents", "name": "Incidents", "color": Color(0.77, 0.12, 0.09), "icon": "t_cat", "nodes": [
+		{"id": "cat", "icon": "t_cat", "name": "Cat in a tree", "desc": "A new call: a cat is stuck up a tree. Bring a ladder and get it down.", "ready": false},
+		{"id": "bin", "icon": "t_bin", "name": "Bin fire", "desc": "A new call: a bin burns at the kerb. Small and quick.", "ready": false},
+		{"id": "fallen", "icon": "t_fallen", "name": "Fallen tree", "desc": "A new call: a tree blocks the road. Cut it up and clear it.", "ready": false},
+		{"id": "grass", "icon": "t_grass", "name": "Grass fire", "desc": "A new call: the park grass burns and spreads fast. Stop it before the houses.", "ready": false},
+		{"id": "gas", "icon": "t_gas", "name": "Gas leak", "desc": "A new call: gas in a building. Keep sparks away and get everyone out.", "ready": false},
+		{"id": "electric", "icon": "fire_electric", "name": "Electric fire", "desc": "Fires with blue sparks, and CO2 to put them out.", "ready": false},
+		{"id": "car_fire", "icon": "car_fire", "name": "Car fire", "desc": "A parked car burns in a lot.", "ready": false},
+		{"id": "fuel_leak", "icon": "crash", "name": "Fuel leak crash", "desc": "Crashed cars leak fuel that can catch fire.", "ready": false},
+		{"id": "chem", "icon": "t_chem", "name": "Chemical truck", "desc": "A new call: a truck with chemicals has crashed.", "ready": false},
+		{"id": "storm", "icon": "t_storm", "name": "Storm night", "desc": "Lightning starts small fires all over town.", "ready": false},
+	]},
+	{"id": "crew", "name": "Crew", "color": Color(0.12, 0.44, 0.82), "icon": "person", "nodes": [
+		{"id": "walk", "icon": "person", "name": "Faster walking", "desc": "Crews walk faster.", "ready": false},
+		{"id": "hookup", "icon": "hydrant", "name": "Quick hook-up", "desc": "Hoses go onto hydrants and fill with water faster.", "ready": false},
+		{"id": "hose", "icon": "t_hose", "name": "Longer hose", "desc": "Hoses reach 2 tiles further.", "ready": false},
+		{"id": "tank", "icon": "water", "name": "Bigger tank", "desc": "Fire engines carry more water.", "ready": false},
+		{"id": "cutting", "icon": "wrench", "name": "Faster cutting", "desc": "People stuck in crashed cars are cut free faster.", "ready": false},
+		{"id": "stretcher", "icon": "rescue", "name": "Quick stretcher", "desc": "Crews carry people out faster.", "ready": false},
+		{"id": "pump", "icon": "t_pump", "name": "Stronger pump", "desc": "More water comes out of every hose.", "ready": false},
+		{"id": "turnout", "icon": "bay", "name": "Faster turnout", "desc": "Trucks leave the station and crews get ready faster.", "ready": false},
+		{"id": "driving", "icon": "fast", "name": "Faster driving", "desc": "Your trucks drive faster.", "ready": false},
+		{"id": "veteran", "icon": "badge", "name": "Veteran crews", "desc": "A little better at everything.", "ready": false},
+	]},
+	{"id": "decoration", "name": "Decoration", "color": Color(0.49, 0.25, 0.77), "icon": "t_flag", "nodes": [
+		{"id": "flag", "icon": "t_flag", "name": "Station flag", "desc": "A flag waves on your fire station.", "ready": false},
+		{"id": "paint", "icon": "t_paint", "name": "Paint colours", "desc": "Pick a colour for your fire station.", "ready": false},
+		{"id": "flowers", "icon": "t_flower", "name": "Flower boxes", "desc": "Flowers under the station windows.", "ready": false},
+		{"id": "dog", "icon": "t_dog", "name": "Station dog", "desc": "A spotty dog waits at the bays.", "ready": false},
+		{"id": "uniforms", "icon": "t_uniform", "name": "Uniforms", "desc": "Pick how your crews are dressed.", "ready": false},
+		{"id": "bbq", "icon": "t_bbq", "name": "Station BBQ", "desc": "Crews with nothing to do grill at the station.", "ready": false},
+		{"id": "sign", "icon": "t_sign", "name": "Name sign", "desc": "A sign with your station's name.", "ready": false},
+		{"id": "sirens", "icon": "sound", "name": "Siren sounds", "desc": "Pick how your sirens sound.", "ready": false},
+		{"id": "lights", "icon": "t_lights", "name": "Seasonal lights", "desc": "Coloured lights on the station.", "ready": false},
+		{"id": "fireworks", "icon": "t_fireworks", "name": "Fireworks", "desc": "Fireworks over the station after a 4-star shift.", "ready": false},
+	]},
+]
+
+
+static func tree_node(id: String) -> Dictionary:
+	for t in TREES:
+		for k in t.nodes.size():
+			if t.nodes[k].id == id:
+				return {"tree": t, "k": k, "node": t.nodes[k], "cost": TREE_COSTS[k]}
+	return {}
+
+
 ## Bays from the third on need their bar mark (index = bay number - 1).
 const BAY_MARKS := {2: "bay_3", 3: "bay_4", 4: "bay_5"}
 ## Districts that need a bar mark (Elm Park is always open).

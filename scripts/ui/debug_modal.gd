@@ -1,7 +1,7 @@
 extends Control
 ## Debug modal (F12, or the bug button): change the active slot's career to try features
 ## without playing for hours. Sections top to bottom (PLAN.md section 6): Stars, Big bar,
-## Shift, Career; Skill trees and Looks join in later steps. Every change marks the
+## Skill trees, Shift, Career; Looks joins in a later step. Every change marks the
 ## slot as "debug" (career.debug_used): it keeps no best scores from then on.
 ## The game is paused while the modal is open.
 
@@ -16,6 +16,7 @@ var shift_buttons: Array[Button] = []
 var shift_note: Label
 var reset_button: Button
 var reset_confirm: Button
+var node_buttons := {}  # skill tree node id -> its toggle button
 var _was_paused := false
 
 
@@ -35,11 +36,11 @@ func setup(h: Node, g: Node) -> void:
 	sb.set_content_margin_all(22)
 	card.add_theme_stylebox_override("panel", sb)
 	add_child(card)
-	hud._place(card, 0.5, 0.5, 0.5, 0.5, -460, -280, 460, 280)  # grows to fit its sections
+	hud._place(card, 0.5, 0.5, 0.5, 0.5, -520, -330, 520, 330)  # grows to fit its sections
 	card.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	card.grow_vertical = Control.GROW_DIRECTION_BOTH
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 14)
+	v.add_theme_constant_override("separation", 10)
 	card.add_child(v)
 	# Title row: bug, "Debug", note, close.
 	var head := HBoxContainer.new()
@@ -80,9 +81,34 @@ func setup(h: Node, g: Node) -> void:
 		var mb := _button(mr, str(m.stars), str(m.icon), _jump.bind(m))
 		mb.tooltip_text = str(m.name)
 		mb.set_meta("mark", m.id)
-	var mr2 := _row(v)
+	var mr2 := mr  # (same row: the modal must fit the screen)
 	_button(mr2, "All marks", "check", func(): _act(func(): game.career.debug_set(int(D.BAR_MARKS.back().stars))))
 	_button(mr2, "Back to 0", "retry", func(): _act(func(): game.career.debug_set(0)))
+	# Skill trees: tap a node to switch it on or off (free, in any order).
+	var th := _section(v, "tree", "Skill trees")
+	_button(th, "Reset all trees", "trash", func():
+		for tr0 in D.TREES:
+			game.career.debug_tree_reset(tr0.id)
+		_act(func(): pass))
+	for tree in D.TREES:
+		var tr := _row(v)
+		tr.add_theme_constant_override("separation", 4)
+		var tl: Label = hud._hud_label(tr, 18, hud.HUD_CREAM)
+		tl.text = str(tree.name)
+		tl.custom_minimum_size = Vector2(110, 0)
+		tl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		for nd in tree.nodes:
+			var nb := Button.new()
+			nb.toggle_mode = true
+			nb.icon = Icons.tex(str(nd.icon), 30)
+			nb.custom_minimum_size = Vector2(hud.TOUCH_MIN, hud.TOUCH_MIN)
+			nb.focus_mode = Control.FOCUS_NONE
+			nb.tooltip_text = str(nd.name)
+			nb.pressed.connect(func(): _act(func(): game.career.debug_toggle(nd.id)))
+			tr.add_child(nb)
+			node_buttons[nd.id] = nb
+		_button(tr, "All", "check", func(): _act(func(): game.career.debug_tree_all(tree.id)))
+		_button(tr, "Reset", "retry", func(): _act(func(): game.career.debug_tree_reset(tree.id)))
 	# Shift
 	_section(v, "mission", "Shift")
 	var shr := _row(v)
@@ -119,6 +145,8 @@ func close() -> void:
 func refresh() -> void:
 	var c = game.career
 	stars_label.text = "%s total · %s to spend" % [D.num(c.lifetime), D.num(c.wallet())]
+	for id in node_buttons:
+		(node_buttons[id] as Button).set_pressed_no_signal(c.has(id))
 	var in_shift: bool = game.state == game.State.PLAYING and not game.demo and not game.practice
 	for b in shift_buttons:
 		b.disabled = not in_shift

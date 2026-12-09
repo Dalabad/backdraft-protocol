@@ -66,6 +66,7 @@ const JobBarScript = preload("res://scripts/ui/job_bar.gd")
 const DebugModalScript = preload("res://scripts/ui/debug_modal.gd")
 const ShiftDoneScript = preload("res://scripts/ui/shift_done.gd")
 const UnlockCardScript = preload("res://scripts/ui/unlock_card.gd")
+const SkillTreesScript = preload("res://scripts/ui/skill_trees.gd")
 ## The job bar's height (px at the 1600x900 base size): panels above it sit this high.
 const BAR_H := 108.0  # job bar height (bar 5E, slim strip)
 ## Icon sizes (px): action buttons, bay cards, info box.
@@ -137,6 +138,9 @@ const HUD_CREAM := Color(1.0, 0.97, 0.93)
 var end_panel: Control
 ## "NEW!" card when the big bar passes a mark (unlock_card.gd).
 var unlock_card: Control
+## Skill tree page (skill_trees.gd), from the end card and the Station card.
+var skill_trees: Control
+var station_trees_button: Button
 ## Mission failed card (fail A): dim screen, navy card with a helmet badge, the two
 ## limits as picture tiles, a small stats strip and big Again / Menu buttons.
 var fail_panel: Control
@@ -290,6 +294,9 @@ func setup(g: Node) -> void:
 	_place(help_panel, 0.5, 0.5, 0.5, 0.5, -570, -295, 570, 295)
 	help_panel.visible = false
 	_build_star_toast()
+	skill_trees = SkillTreesScript.new()
+	root.add_child(skill_trees)
+	skill_trees.setup(self, game)
 	unlock_card = UnlockCardScript.new()
 	root.add_child(unlock_card)
 	unlock_card.setup(self, game)
@@ -843,6 +850,12 @@ func _build_station_panel() -> void:
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	(made[1] as VBoxContainer).add_child(sc)
+	# Skill trees: a big button at the top, with the stars there are to spend.
+	station_trees_button = _pill_button(made[1], "tree", "Skill trees", Color(0.93, 0.6, 0.12), Color(0.55, 0.32, 0.0), 0,
+		func(): skill_trees.open())
+	station_trees_button.add_theme_font_size_override("font_size", 30)
+	station_trees_button.custom_minimum_size.y = 72
+	(made[1] as VBoxContainer).move_child(station_trees_button, 1)
 	station_box = VBoxContainer.new()
 	station_box.add_theme_constant_override("separation", 8)
 	station_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1656,6 +1669,7 @@ func _confirm_sig() -> String:
 func show_menu() -> void:
 	game.enter_menu()
 	unlock_card.visible = false
+	skill_trees.visible = false
 	menu_panel.visible = true
 	end_panel.visible = false
 	fail_panel.visible = false
@@ -1667,6 +1681,7 @@ func show_menu() -> void:
 func show_game() -> void:
 	_close_cards()
 	unlock_card.visible = false
+	skill_trees.visible = false
 	menu_panel.visible = false
 	end_panel.visible = false
 	fail_panel.visible = false
@@ -2391,6 +2406,10 @@ func _build_debug() -> void:
 
 
 func _refresh_debug_bits() -> void:
+	if station_trees_button and station_panel.visible:
+		var st_txt := "Skill trees   %s ★" % D.num(game.career.wallet())
+		if station_trees_button.text != st_txt:
+			station_trees_button.text = st_txt
 	debug_tag.visible = game.career.debug_used
 	debug_button.visible = bool(game.saves.get_global("debug", "on", false))
 	if debug_modal.visible:

@@ -1,7 +1,8 @@
 extends RefCounted
 ## One save slot's career: its stars. Every shift earns stars; the lifetime total fills
 ## the big bar (never spent), the unspent ones are the skill-tree wallet.
-##   slot_N.cfg [career] lifetime, spent, debug, kept
+##   slot_N.cfg [career] lifetime, spent, debug, kept, nodes
+## nodes: skill tree node ids bought (D.TREES).
 ## kept: big bar unlocks a slot from before stars already had (bays built, the district
 ## it plays), so it never loses them.
 ## A slot from before stars starts with one star per shift already played.
@@ -14,6 +15,8 @@ var lifetime := 0
 var spent := 0
 var debug_used := false
 var kept: Array = []  # bar mark ids owned without the stars (old saves)
+var nodes: Array = []  # skill tree node ids owned
+var ready_override := {}  # tests: node id -> true, as if that node were in the game already
 ## Endless shift: stars earned so far, 5-minute blocks counted, and the losses
 ## (victims, buildings) when the current block began.
 var shift_stars := 0
@@ -38,6 +41,7 @@ func load_slot() -> void:
 	spent = clampi(int(saves.get_value("career", "spent", 0)), 0, lifetime)
 	debug_used = bool(saves.get_value("career", "debug", false))
 	kept = Array(saves.get_value("career", "kept", []))
+	nodes = Array(saves.get_value("career", "nodes", []))
 	if int(saves.get_value("career", "lifetime", -1)) < 0:
 		_keep_owned()  # a slot from before stars
 
@@ -56,7 +60,52 @@ func _keep_owned() -> void:
 
 func save() -> void:
 	saves.set_values({"career/lifetime": lifetime, "career/spent": spent, "career/debug": debug_used,
-		"career/kept": kept})
+		"career/kept": kept, "career/nodes": nodes})
+
+
+# ---------------------------------------------------------------- skill trees
+
+## A skill tree node is owned.
+func has(id: String) -> bool:
+	return id in nodes
+
+
+## Nodes owned in tree tree_id.
+func tree_count(tree_id: String) -> int:
+	var n := 0
+	for t in D.TREES:
+		if t.id == tree_id:
+			for nd in t.nodes:
+				if nd.id in nodes:
+					n += 1
+	return n
+
+
+## Why node id can't be bought now: "" (it can), "owned", "soon" (not in the game
+## yet), "before" (the node before it isn't owned), "stars" (wallet too small).
+func unlock_block(id: String) -> String:
+	var info := D.tree_node(id)
+	if info.is_empty():
+		return "soon"
+	if has(id):
+		return "owned"
+	if not (info.node.get("ready", false) or ready_override.get(id, false)):
+		return "soon"
+	if info.k > 0 and not has(str(info.tree.nodes[info.k - 1].id)):
+		return "before"
+	if wallet() < int(info.cost):
+		return "stars"
+	return ""
+
+
+## Buy node id with stars. False if it can't be bought (see unlock_block).
+func unlock(id: String) -> bool:
+	if unlock_block(id) != "":
+		return false
+	nodes.append(id)
+	spent += int(D.tree_node(id).cost)
+	save()
+	return true
 
 
 ## A big bar unlock is open: its mark reached, or kept from before stars.
@@ -162,8 +211,44 @@ func debug_empty_wallet() -> void:
 
 ## A fresh career: no stars (later also no tree nodes and default looks). The station
 ## and money are not part of the career and stay.
+## Debug: switch node id on (free, no matter what comes before it) or off (its stars
+## come back only if they were paid: never more than was spent).
+func debug_toggle(id: String) -> void:
+	debug_used = true
+	if has(id):
+		nodes.erase(id)
+	else:
+		nodes.append(id)
+	save()
+
+
+## Debug: every node of a tree on (free).
+func debug_tree_all(tree_id: String) -> void:
+	debug_used = true
+	for t in D.TREES:
+		if t.id == tree_id:
+			for nd in t.nodes:
+				if not nd.id in nodes:
+					nodes.append(nd.id)
+	save()
+
+
+## Debug: a tree back to nothing owned, its nodes' stars back in the wallet.
+func debug_tree_reset(tree_id: String) -> void:
+	debug_used = true
+	for t in D.TREES:
+		if t.id == tree_id:
+			for k in t.nodes.size():
+				if t.nodes[k].id in nodes:
+					nodes.erase(t.nodes[k].id)
+					spent -= int(D.TREE_COSTS[k])
+	spent = clampi(spent, 0, lifetime)
+	save()
+
+
 func debug_reset() -> void:
 	debug_used = true
+	nodes.clear()
 	kept.clear()
 	lifetime = 0
 	spent = 0

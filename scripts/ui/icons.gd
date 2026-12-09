@@ -22,7 +22,8 @@ const MENU := ["badge", "play", "new", "station", "help", "sound", "muted", "qui
 	"quality_0", "quality_1", "quality_2", "quality_3", "size_1", "size_2", "size_3", "picture", "knob", "hand", "hydrant", "person", "keys", "slot_1", "slot_2", "slot_3",
 	"pause", "slow", "fast", "coin", "radio", "info", "menu", "hospital", "wrench", "bay",
 	"retry", "lost", "saved", "house", "burnt", "fires_out", "star", "star_empty", "bug",
-	"heart", "clock", "next", "tree", "map", "ladder", "engine_gold", "check", "cross", "lock"]
+	"heart", "clock", "next", "tree", "map", "ladder", "engine_gold", "check", "cross", "lock",
+	"t_cat", "t_bin", "t_fallen", "t_grass", "t_gas", "t_chem", "t_storm", "t_hose", "t_pump", "t_flag", "t_paint", "t_flower", "t_dog", "t_uniform", "t_bbq", "t_sign", "t_lights", "t_fireworks", "back"]
 const MENU_ORANGE := Color(1.0, 0.54, 0.12)
 ## Save slot colours (badges, card borders): red, blue, green.
 const SLOT_COLORS := [Color(0.85, 0.15, 0.1), Color(0.18, 0.49, 0.88), Color(0.2, 0.65, 0.3)]
@@ -773,10 +774,161 @@ static func _shapes(name: String) -> Array:
 				["circle", _v(0.5, 0.6), 0.06, Color(0.1, 0.06, 0.12)],
 				["box", _v(0.5, 0.7), _v(0.025, 0.08), 0.0, Color(0.1, 0.06, 0.12)],
 			]
+		# ---- skill tree nodes (t_*)
+		"t_cat":  # an orange cat in a green tree
+			var catc := Color(1.0, 0.6, 0.2)
+			return [
+				["box", _v(0.5, 0.82), _v(0.07, 0.16), 0.02, Color(0.55, 0.35, 0.2)],
+				["circle", _v(0.5, 0.42), 0.36, Color(0.3, 0.7, 0.32)],
+				["circle", _v(0.5, 0.5), 0.16, catc],
+				["poly", _pts([0.37, 0.42, 0.4, 0.26, 0.47, 0.38]), catc],
+				["poly", _pts([0.63, 0.42, 0.6, 0.26, 0.53, 0.38]), catc],
+				["circle", _v(0.44, 0.48), 0.025, Color(0.1, 0.06, 0.12)],
+				["circle", _v(0.56, 0.48), 0.025, Color(0.1, 0.06, 0.12)],
+			]
+		"t_bin":  # a wheelie bin with a flame
+			return _flame(Vector2(0.5, 0.3), 0.1, Color(1.0, 0.45, 0.1), Color(1.0, 0.85, 0.3)) + [
+				["box", _v(0.5, 0.66), _v(0.24, 0.26), 0.04, Color(0.25, 0.55, 0.3)],
+				["box", _v(0.5, 0.4), _v(0.28, 0.05), 0.02, Color(0.2, 0.45, 0.25)],
+				["circle", _v(0.32, 0.92), 0.06, Color(0.16, 0.16, 0.19)],
+				["circle", _v(0.68, 0.92), 0.06, Color(0.16, 0.16, 0.19)],
+			]
+		"t_fallen":  # a tree lying across a grey road
+			return [
+				["box", _v(0.5, 0.7), _v(0.48, 0.18), 0.02, Color(0.45, 0.47, 0.52)],
+				["box", _v(0.5, 0.7), _v(0.4, 0.015), 0.0, Color(1, 1, 1)],
+				["seg", _v(0.12, 0.62), _v(0.62, 0.72), 0.06, Color(0.55, 0.35, 0.2)],
+				["circle", _v(0.72, 0.62), 0.2, Color(0.3, 0.7, 0.32)],
+				["circle", _v(0.84, 0.76), 0.13, Color(0.26, 0.62, 0.28)],
+			]
+		"t_grass":  # grass blades with flames
+			var blade := Color(0.4, 0.75, 0.3)
+			return [
+				["poly", _pts([0.1, 0.9, 0.2, 0.5, 0.3, 0.9]), blade],
+				["poly", _pts([0.62, 0.9, 0.74, 0.46, 0.86, 0.9]), blade],
+				["box", _v(0.5, 0.9), _v(0.44, 0.05), 0.02, Color(0.35, 0.65, 0.28)],
+			] + _flame(Vector2(0.48, 0.66), 0.17, Color(1.0, 0.45, 0.1), Color(1.0, 0.85, 0.3))
+		"t_gas":  # a yellow warning sign with a gas cloud
+			return [
+				["poly", _pts([0.5, 0.08, 0.94, 0.86, 0.06, 0.86]), Color(1.0, 0.81, 0.23)],
+				["circle", _v(0.42, 0.62), 0.12, Color(0.6, 0.85, 0.55)],
+				["circle", _v(0.58, 0.6), 0.14, Color(0.6, 0.85, 0.55)],
+				["circle", _v(0.5, 0.5), 0.11, Color(0.6, 0.85, 0.55)],
+			]
+		"t_chem":  # an orange hazard diamond with a drop
+			return [
+				["poly", _pts([0.5, 0.06, 0.94, 0.5, 0.5, 0.94, 0.06, 0.5]), Color(1.0, 0.54, 0.12)],
+				["poly", _pts([0.5, 0.26, 0.64, 0.52, 0.62, 0.64, 0.5, 0.72, 0.38, 0.64, 0.36, 0.52]), Color(0.1, 0.06, 0.12)],
+			]
+		"t_storm":  # a dark cloud with a lightning bolt
+			return [
+				["circle", _v(0.34, 0.38), 0.18, Color(0.4, 0.43, 0.55)],
+				["circle", _v(0.6, 0.32), 0.22, Color(0.4, 0.43, 0.55)],
+				["box", _v(0.5, 0.48), _v(0.34, 0.1), 0.08, Color(0.4, 0.43, 0.55)],
+				["poly", _pts([0.52, 0.52, 0.36, 0.76, 0.5, 0.76, 0.42, 0.96, 0.66, 0.68, 0.52, 0.68, 0.6, 0.52]), Color(1.0, 0.85, 0.25)],
+			]
+		"t_hose":  # a rolled hose with a long line and a nozzle
+			return [
+				["circle", _v(0.32, 0.5), 0.24, Color(0.12, 0.17, 0.35)],
+				["ring", _v(0.32, 0.5), 0.16, 0.04, Color(0.29, 0.66, 1.0)],
+				["seg", _v(0.32, 0.74), _v(0.86, 0.74), 0.05, Color(0.29, 0.66, 1.0)],
+				["box", _v(0.88, 0.74), _v(0.07, 0.07), 0.02, Color(0.75, 0.77, 0.8)],
+			]
+		"t_pump":  # a gauge with the needle far right
+			return [
+				["circle", _v(0.5, 0.55), 0.4, Color(0.75, 0.77, 0.8)],
+				["circle", _v(0.5, 0.55), 0.32, Color(1.0, 0.97, 0.93)],
+				["seg", _v(0.5, 0.55), _v(0.74, 0.38), 0.04, Color(0.85, 0.16, 0.11)],
+				["circle", _v(0.5, 0.55), 0.06, Color(0.1, 0.06, 0.12)],
+			]
+		"t_flag":  # a red flag on a pole
+			return [
+				["seg", _v(0.26, 0.1), _v(0.26, 0.92), 0.035, Color(0.75, 0.77, 0.8)],
+				["poly", _pts([0.28, 0.12, 0.86, 0.22, 0.7, 0.34, 0.86, 0.46, 0.28, 0.48]), Color(0.88, 0.15, 0.11)],
+			]
+		"t_paint":  # a paint bucket and brush
+			return [
+				["box", _v(0.42, 0.64), _v(0.24, 0.24), 0.04, Color(0.75, 0.77, 0.8)],
+				["box", _v(0.42, 0.44), _v(0.24, 0.05), 0.02, Color(0.18, 0.49, 0.88)],
+				["seg", _v(0.62, 0.48), _v(0.86, 0.12), 0.04, Color(0.55, 0.35, 0.2)],
+				["box", _v(0.6, 0.52), _v(0.06, 0.06), 0.02, Color(0.18, 0.49, 0.88)],
+			]
+		"t_flower":  # a flower box with three flowers
+			return [
+				["box", _v(0.5, 0.78), _v(0.4, 0.13), 0.03, Color(0.55, 0.35, 0.2)],
+				["seg", _v(0.3, 0.66), _v(0.3, 0.44), 0.025, Color(0.3, 0.7, 0.32)],
+				["seg", _v(0.5, 0.66), _v(0.5, 0.36), 0.025, Color(0.3, 0.7, 0.32)],
+				["seg", _v(0.7, 0.66), _v(0.7, 0.44), 0.025, Color(0.3, 0.7, 0.32)],
+				["circle", _v(0.3, 0.38), 0.1, Color(0.95, 0.35, 0.5)],
+				["circle", _v(0.5, 0.28), 0.1, Color(1.0, 0.81, 0.23)],
+				["circle", _v(0.7, 0.38), 0.1, Color(0.6, 0.4, 0.9)],
+			]
+		"t_dog":  # a dalmatian's head
+			var spot := Color(0.1, 0.06, 0.12)
+			return [
+				["circle", _v(0.5, 0.52), 0.32, Color(1, 1, 1)],
+				["poly", _pts([0.2, 0.3, 0.34, 0.24, 0.3, 0.62, 0.16, 0.56]), spot],
+				["poly", _pts([0.8, 0.3, 0.66, 0.24, 0.7, 0.62, 0.84, 0.56]), spot],
+				["circle", _v(0.42, 0.46), 0.035, spot],
+				["circle", _v(0.58, 0.46), 0.035, spot],
+				["circle", _v(0.5, 0.62), 0.06, spot],
+				["circle", _v(0.62, 0.74), 0.04, spot],
+				["circle", _v(0.36, 0.34), 0.035, spot],
+			]
+		"t_uniform":  # a black jacket with yellow stripes
+			var ystr := Color(1.0, 0.82, 0.23)
+			return [
+				["poly", _pts([0.3, 0.14, 0.7, 0.14, 0.92, 0.36, 0.82, 0.48, 0.76, 0.42, 0.76, 0.9, 0.24, 0.9, 0.24, 0.42, 0.18, 0.48, 0.08, 0.36]), Color(0.16, 0.16, 0.2)],
+				["box", _v(0.5, 0.62), _v(0.26, 0.03), 0.0, ystr],
+				["box", _v(0.5, 0.78), _v(0.26, 0.03), 0.0, ystr],
+				["seg", _v(0.5, 0.16), _v(0.5, 0.9), 0.015, Color(0.5, 0.5, 0.55)],
+			]
+		"t_bbq":  # a round grill with smoke
+			return [
+				["circle", _v(0.5, 0.46), 0.3, Color(0.16, 0.16, 0.2)],
+				["box", _v(0.5, 0.3), _v(0.32, 0.14), 0.0, Color(0, 0, 0, 0)],
+				["seg", _v(0.32, 0.7), _v(0.24, 0.94), 0.03, Color(0.16, 0.16, 0.2)],
+				["seg", _v(0.68, 0.7), _v(0.76, 0.94), 0.03, Color(0.16, 0.16, 0.2)],
+				["box", _v(0.5, 0.44), _v(0.3, 0.025), 0.0, Color(0.75, 0.77, 0.8)],
+				["circle", _v(0.42, 0.38), 0.07, Color(0.75, 0.35, 0.2)],
+				["circle", _v(0.6, 0.38), 0.07, Color(0.75, 0.35, 0.2)],
+				["circle", _v(0.5, 0.12), 0.06, Color(0.85, 0.87, 0.9)],
+			]
+		"t_sign":  # a sign board on two posts
+			return [
+				["seg", _v(0.24, 0.5), _v(0.24, 0.92), 0.03, Color(0.55, 0.35, 0.2)],
+				["seg", _v(0.76, 0.5), _v(0.76, 0.92), 0.03, Color(0.55, 0.35, 0.2)],
+				["box", _v(0.5, 0.4), _v(0.42, 0.2), 0.04, Color(0.85, 0.16, 0.11)],
+				["box", _v(0.5, 0.36), _v(0.28, 0.03), 0.0, Color(1, 1, 1)],
+				["box", _v(0.5, 0.46), _v(0.2, 0.03), 0.0, Color(1, 1, 1)],
+			]
+		"t_lights":  # a string of coloured bulbs
+			return [
+				["seg", _v(0.06, 0.3), _v(0.5, 0.46), 0.015, Color(0.3, 0.32, 0.36)],
+				["seg", _v(0.5, 0.46), _v(0.94, 0.3), 0.015, Color(0.3, 0.32, 0.36)],
+				["circle", _v(0.2, 0.48), 0.09, Color(0.95, 0.3, 0.25)],
+				["circle", _v(0.4, 0.58), 0.09, Color(1.0, 0.81, 0.23)],
+				["circle", _v(0.6, 0.58), 0.09, Color(0.3, 0.75, 0.35)],
+				["circle", _v(0.8, 0.48), 0.09, Color(0.29, 0.66, 1.0)],
+			]
+		"t_fireworks":  # a gold burst over a rocket trail
+			return [["seg", _v(0.620, 0.420), _v(0.820, 0.420), 0.03, Color(1.0, 0.81, 0.23)],
+				["seg", _v(0.585, 0.505), _v(0.726, 0.646), 0.03, Color(1.0, 0.81, 0.23)],
+				["seg", _v(0.500, 0.540), _v(0.500, 0.740), 0.03, Color(1.0, 0.81, 0.23)],
+				["seg", _v(0.415, 0.505), _v(0.274, 0.646), 0.03, Color(1.0, 0.81, 0.23)],
+				["seg", _v(0.380, 0.420), _v(0.180, 0.420), 0.03, Color(1.0, 0.81, 0.23)],
+				["seg", _v(0.415, 0.335), _v(0.274, 0.194), 0.03, Color(1.0, 0.81, 0.23)],
+				["seg", _v(0.500, 0.300), _v(0.500, 0.100), 0.03, Color(1.0, 0.81, 0.23)],
+				["seg", _v(0.585, 0.335), _v(0.726, 0.194), 0.03, Color(1.0, 0.81, 0.23)],
+				["circle", _v(0.5, 0.42), 0.07, Color(0.95, 0.3, 0.25)],
+				["seg", _v(0.5, 0.94), _v(0.5, 0.78), 0.025, Color(1.0, 0.6, 0.2)],
+			]
 		"check":  # white tick (goal met, unlocked)
 			return [["seg", _v(0.2, 0.52), _v(0.42, 0.74), 0.09, Color(1, 1, 1)], ["seg", _v(0.42, 0.74), _v(0.82, 0.28), 0.09, Color(1, 1, 1)]]
 		"cross":  # white cross (goal missed)
 			return [["seg", _v(0.26, 0.26), _v(0.74, 0.74), 0.09, Color(1, 1, 1)], ["seg", _v(0.74, 0.26), _v(0.26, 0.74), 0.09, Color(1, 1, 1)]]
+		"back":  # back: a white arrow to the left
+			return [["box", _v(0.62, 0.5), _v(0.26, 0.1), 0.03, Color(1, 1, 1)], ["poly", _pts([0.48, 0.2, 0.1, 0.5, 0.48, 0.8]), Color(1, 1, 1)]]
 		"next":  # next shift: a white arrow
 			var arrow_w := Color(1, 1, 1)
 			return [["box", _v(0.38, 0.5), _v(0.26, 0.1), 0.03, arrow_w], ["poly", _pts([0.52, 0.2, 0.9, 0.5, 0.52, 0.8]), arrow_w]]

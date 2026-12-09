@@ -3744,6 +3744,37 @@ func _career_tests() -> void:
 	check("debug: jump to a bar mark shows its card", c.lifetime == 28 and uc.visible and uc.mark.id == "maple"
 		and not game.hud.debug_modal.visible)
 	uc.next()
+	# Skill trees: buy left to right with stars; "Soon!" nodes can't be bought.
+	c.nodes.clear()
+	c.lifetime = 3
+	c.spent = 0
+	check("a node not in the game yet can't be bought", c.unlock_block("cat") == "soon" and not c.unlock("cat"))
+	c.ready_override = {"walk": true, "hookup": true, "hose": true}  # (as if they were built)
+	check("a node needs the one before it", c.unlock_block("hookup") == "before")
+	check("buying a node spends its stars", c.unlock("walk") and c.has("walk") and c.wallet() == 2)
+	check("then the next one opens", c.unlock_block("hookup") == "" and c.unlock("hookup") and c.wallet() == 1)
+	check("not enough stars", c.unlock_block("hose") == "stars" and not c.unlock("hose"))
+	var page = game.hud.skill_trees
+	page.open()
+	page.select("hose")
+	check("tree page: 30 nodes, owned ones ticked, the card says why it's locked", page.buttons.size() == 30
+		and str(page.buttons["walk"].get_meta("state")) == "owned" and str(page.unlock_button.get_meta("block")) == "stars"
+		and page.unlock_button.disabled)
+	c.lifetime = 10
+	page._sig = ""
+	page.refresh()
+	page.unlock_button.pressed.emit()
+	check("Unlock on the page buys the node", c.has("hose") and c.wallet() == 10 - 4)
+	page.close()
+	m = game.hud.debug_modal
+	m.node_buttons["storm"].pressed.emit()
+	check("debug: any node on for free, in any order", c.has("storm") and c.wallet() == 6 and c.debug_used)
+	m._act(func(): c.debug_tree_reset("crew"))
+	check("debug: reset a tree gives its stars back", not c.has("walk") and not c.has("hose") and c.wallet() == 10 and c.has("storm"))
+	m._act(func(): c.debug_tree_all("decoration"))
+	check("debug: unlock a whole tree", c.tree_count("decoration") == 10)
+	c.ready_override = {}
+	c.nodes.clear()
 	# Practice earns nothing.
 	game.practice = true
 	game.start_mission(0, 4244)
