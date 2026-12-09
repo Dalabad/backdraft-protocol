@@ -9,6 +9,7 @@ extends SceneTree
 
 const D = preload("res://scripts/core/game_data.gd")
 const FireGrid = preload("res://scripts/core/fire_grid.gd")
+const FireFx = preload("res://scripts/fx/fire_fx.gd")
 const MainScript = preload("res://scripts/core/main.gd")
 const VictimScript = preload("res://scripts/units/victim.gd")
 const MobileUnitScript = preload("res://scripts/units/mobile_unit.gd")
@@ -532,6 +533,36 @@ func _incident_cap_tests() -> void:
 	game.station_vehicles.assign(saved)
 
 
+## Flare-ups relight only a spot put out lately; otherwise a fresh fire in a building that
+## has not burned yet (not the same house over and over).
+func _flareup_tests() -> void:
+	var g = game.grid
+	var burned := {}
+	for i in g.intensity.size():
+		if g.ever_burned[i] == 1:
+			burned[g.bld[i]] = true
+		g.intensity[i] = 0.0
+	game.out_at.clear()
+	game._flareup()
+	var lit := -1
+	for i in g.intensity.size():
+		if g.intensity[i] > 0.0:
+			lit = g.bld[i]
+	check("flare-up with nothing put out lately: a new fire in a building that never burned",
+		lit >= 0 and not burned.has(lit), "building %d" % lit)
+	for i in g.intensity.size():
+		g.intensity[i] = 0.0
+	var spot: Vector2i = g.building_tiles[lit][0]
+	g.fuel[g.idx(spot)] = 1.0
+	game.out_at[spot] = game.mission_time - 10.0
+	game._flareup()
+	check("flare-up relights a spot put out seconds ago", g.is_burning(spot))
+	g.intensity[g.idx(spot)] = 0.0
+	game.out_at[spot] = game.mission_time - D.FLAREUP_WINDOW - 5.0
+	game._flareup()
+	check("... but not one put out long ago", not g.is_burning(spot) and not game.out_at.has(spot))
+
+
 func _mission_tests() -> void:
 	_fire_load_tests()
 	# Time of day picked in the menu: fixed options hold, "Day to night" moves on.
@@ -555,6 +586,8 @@ func _mission_tests() -> void:
 	game.start_mission(1, 42)
 	check("initial outbreak burning", game.grid.burning_count() >= 1)
 	check("initial victims spawned", game.victims.size() >= 2, "%d victims" % game.victims.size())
+	_flareup_tests()
+	game.start_mission(1, 42)
 
 	# Fire-type cues come from the effect itself (fire_fx.gd).
 	game.fx_enabled = true
@@ -602,8 +635,13 @@ func _mission_tests() -> void:
 		var low_h: float = fx_c.cone.scale.y
 		fx_c.set_heat(1.0)
 		check("ultra low: the cone grows with the heat", fx_c.cone.scale.y > low_h)
-		check("ultra low: cones share one mesh and material", fx_c.cone.mesh == fx_c._cone_mesh and fx_c.cone.material_override is StandardMaterial3D
-			and (fx_c.cone.material_override as StandardMaterial3D).shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED)
+		check("ultra low: cones share one mesh and an animated material", fx_c.cone.mesh == fx_c._cone_mesh
+			and fx_c.cone.material_override is ShaderMaterial
+			and (fx_c.cone.material_override as ShaderMaterial).shader == FireFx.CONE_SHADER)
+		var tips := {}
+		for t in [D.Fire.NORMAL, D.Fire.OIL, D.Fire.ELECTRIC]:
+			tips[str(FireFx.CONE_LOOK[t].base) + str(FireFx.CONE_LOOK[t].tip)] = true
+		check("ultra low: each fire type has its own cone colours", tips.size() == 3)
 	game.settings.values.quality = q0
 	game.settings.apply()
 	var back: Node3D = game.fire_fx[game.grid.idx(game.grid.building_tiles[_building_with(game.grid, D.Fire.NORMAL)][0])]

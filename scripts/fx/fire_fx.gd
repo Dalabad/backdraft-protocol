@@ -8,13 +8,16 @@ extends Node3D
 ## Variants: "roof" (a burning building tile), "ground" (yard, road, a car), "side"
 ## (flames out of an exterior wall: no smoke, smaller), "car" (a burning wreck: flames
 ## from inside the body, set at its centre).
-## Ultra low quality (simple): one plain glowing cone instead (shared mesh and material,
-## unshaded, no particles, no lights), sized by the heat and stretched over linked tiles.
+## Ultra low quality (simple): one glowing cone instead (shared mesh, one shared material
+## per fire type, unshaded, no particles, no lights), sized by the heat and stretched over
+## linked tiles. shaders/fire_cone.gdshader makes it sway, pulse and flicker; CONE_LOOK
+## keeps the types apart (colour, shape and motion).
 
 const D = preload("res://scripts/core/game_data.gd")
 const NoiseTex = preload("res://scripts/fx/noise_tex.gd")
 const FIRE_SHADER = preload("res://shaders/fire.gdshader")
 const SMOKE_SHADER = preload("res://shaders/smoke.gdshader")
+const CONE_SHADER = preload("res://shaders/fire_cone.gdshader")
 
 ## Particles outside the view are not simulated: a fire the camera pans to would
 ## start from nothing (no smoke column for seconds). A box this big keeps them going.
@@ -35,6 +38,18 @@ const LOOK := {
 		"soot": 0.8, "smoke": Color(0.05, 0.045, 0.045), "smoke_op": 0.92, "ember": Color(1.0, 0.45, 0.1)},
 	D.Fire.ELECTRIC: {"core": Color(0.7, 0.85, 1.0), "mid": Color(0.3, 0.5, 1.0), "edge": Color(0.15, 0.1, 0.5),
 		"soot": 0.0, "smoke": Color(0.3, 0.31, 0.34), "smoke_op": 0.45, "ember": Color(0.6, 0.8, 1.0)},
+}
+## Ultra low cones, per fire type: colour base -> tip, pace, side tongues, and shape
+## (wide / tall: times the normal cone).
+##   normal: yellow to orange, lively     oil: orange into a black sooty tip, squat, slow
+##   electrical: white to blue, thin and tall, jumps about and flashes
+const CONE_LOOK := {
+	D.Fire.NORMAL: {"base": Color(1.0, 0.85, 0.2), "tip": Color(1.0, 0.25, 0.03), "speed": 1.0,
+		"tongues": 3.0, "lump": 0.35, "pulse": 0.22, "jitter": 0.0, "wide": 1.0, "tall": 1.0},
+	D.Fire.OIL: {"base": Color(1.0, 0.4, 0.03), "tip": Color(0.06, 0.04, 0.04), "speed": 0.6,
+		"tongues": 2.0, "lump": 0.25, "pulse": 0.15, "jitter": 0.0, "wide": 1.3, "tall": 0.85},
+	D.Fire.ELECTRIC: {"base": Color(0.85, 0.95, 1.0), "tip": Color(0.1, 0.3, 1.0), "speed": 1.6,
+		"tongues": 5.0, "lump": 0.5, "pulse": 0.35, "jitter": 1.0, "wide": 0.75, "tall": 1.2},
 }
 ## Per variant: flame count, flame size (m), base spread (m), smoke count.
 const SHAPE := {
@@ -133,8 +148,9 @@ func _apply() -> void:
 	var h := heat
 	var shape: Dictionary = SHAPE[variant]
 	if cone:
-		var tall := float(shape.size) * lerpf(0.8, 1.6, h)
-		var wide := lerpf(1.1, 1.4, h)  # a bit past the emission box, like the flames
+		var cl: Dictionary = CONE_LOOK[type]
+		var tall := float(shape.size) * lerpf(0.8, 1.6, h) * float(cl.tall)
+		var wide := lerpf(1.1, 1.4, h) * float(cl.wide)  # a bit past the emission box, like the flames
 		cone.scale = Vector3(_cone_ext.x * wide, tall, _cone_ext.y * wide)
 		cone.position = _cone_centre + Vector3(0, tall * 0.5, 0)
 		return
@@ -151,20 +167,25 @@ func _apply() -> void:
 		_smoke_pm.scale_max = lerpf(1.4, 2.4, h)
 
 
-## Ultra low: the shared unit cone (1 m tall, radius 1, centred) and its material.
+## Ultra low: the shared unit cone (1 m tall, radius 1, centred; rings so its side can
+## bulge) and its fire type's shared material.
 func _make_cone(look: Dictionary, shape: Dictionary) -> void:
 	if _cone_mesh == null:
 		_cone_mesh = CylinderMesh.new()
 		_cone_mesh.top_radius = 0.0
 		_cone_mesh.bottom_radius = 1.0
 		_cone_mesh.height = 1.0
-		_cone_mesh.radial_segments = 8
-		_cone_mesh.rings = 0
+		_cone_mesh.radial_segments = 12
+		_cone_mesh.rings = 3
 		_cone_mesh.cap_bottom = false
 	if not _cone_mats.has(type):
-		var m := StandardMaterial3D.new()
-		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		m.albedo_color = (look.mid as Color).lerp(look.core, 0.35)
+		var cl: Dictionary = CONE_LOOK[type]
+		var m := ShaderMaterial.new()
+		m.shader = CONE_SHADER
+		m.set_shader_parameter("base_color", cl.base)
+		m.set_shader_parameter("tip_color", cl.tip)
+		for k in ["speed", "tongues", "lump", "pulse", "jitter"]:
+			m.set_shader_parameter(k, cl[k])
 		_cone_mats[type] = m
 	cone = MeshInstance3D.new()
 	cone.name = "Cone"

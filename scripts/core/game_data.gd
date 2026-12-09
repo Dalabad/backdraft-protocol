@@ -140,6 +140,9 @@ const CREW_DEPLOY_TIME := 1.0
 const CREW_WALK_SPEED := 1.8  # tiles per second
 ## Minimum gap between alarms, so a deferred backlog doesn't land all at once.
 const MIN_EVENT_GAP := 20.0
+## A flare-up relights only a spot put out at most this long ago (s); with none, a fresh
+## outbreak starts in a building that has not burned yet.
+const FLAREUP_WINDOW := 90.0
 
 const MONEY_TRICKLE := 2.0
 const MONEY_EXTINGUISH := 15

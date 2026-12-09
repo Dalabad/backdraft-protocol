@@ -138,6 +138,8 @@ var hover := Vector2i(-1, -1)
 var alarm_waiting := false  # next alarm is held back because the fire cap is reached
 var rng := RandomNumberGenerator.new()
 var warn_cooldown := {}
+## Tile -> mission_time it was put out: flare-ups only relight recent ones.
+var out_at := {}
 
 var camera: Camera3D
 var cam_target := Vector3.ZERO
@@ -593,6 +595,7 @@ func start_mission(diff: int, seed_value := -1, demo_run := false) -> void:
 	accidents_cleared = 0
 	buildings_lost = 0
 	tiles_extinguished = 0
+	out_at.clear()
 	won = false
 	last_score = -1
 	manual_slow = false
@@ -774,18 +777,26 @@ func _run_schedule() -> void:
 
 
 func _outbreak(mobile: int, trapped: int) -> void:
-	var candidates: Array[int] = []
+	var fresh: Array[int] = []       # never burned: the first choice
+	var candidates: Array[int] = []  # not burning now
 	var fallback: Array[int] = []
 	for b in grid.building_names.size():
 		if grid.building_destroyed[b]:
 			continue
 		fallback.append(b)
 		var burning := false
+		var burned := false
 		for c in grid.building_tiles[b]:
 			if grid.is_burning(c):
 				burning = true
+			if grid.ever_burned[grid.idx(c)] == 1:
+				burned = true
 		if not burning:
 			candidates.append(b)
+			if not burned:
+				fresh.append(b)
+	if not fresh.is_empty():
+		candidates = fresh
 	if candidates.is_empty():
 		candidates = fallback
 	if candidates.is_empty():
@@ -943,22 +954,18 @@ func on_accident_cleared(w: Node3D) -> void:
 
 func _flareup() -> void:
 	var cand: Array[Vector2i] = []
-	for i in grid.intensity.size():
-		if grid.ever_burned[i] == 1 and grid.intensity[i] <= 0.0 and grid.fuel[i] > 0.2:
-			cand.append(grid.cell_of(i))
-	var c: Vector2i
+	for t: Vector2i in out_at.keys():
+		var i := grid.idx(t)
+		var ob := grid.bld[i]
+		if mission_time - float(out_at[t]) > D.FLAREUP_WINDOW or (ob >= 0 and grid.building_destroyed[ob]):
+			out_at.erase(t)
+		elif grid.intensity[i] <= 0.0 and grid.fuel[i] > 0.2:
+			cand.append(t)
 	if cand.is_empty():
-		var tiles: Array[Vector2i] = []
-		for b in grid.building_names.size():
-			if not grid.building_destroyed[b]:
-				for t in grid.building_tiles[b]:
-					if not grid.is_burning(t):
-						tiles.append(t)
-		if tiles.is_empty():
-			return
-		c = tiles[rng.randi_range(0, tiles.size() - 1)]
-	else:
-		c = cand[rng.randi_range(0, cand.size() - 1)]
+		_outbreak(0, 0)  # nothing put out lately: a new fire somewhere else
+		return
+	var c: Vector2i = cand[rng.randi_range(0, cand.size() - 1)]
+	out_at.erase(c)
 	grid.ignite(c, grid.ftype[grid.idx(c)], 0.4, false, false, true)
 	var b := grid.bld[grid.idx(c)]
 	var where := ("Building %s" % grid.building_names[b]) if b >= 0 else "tile %s" % c
@@ -1309,6 +1316,7 @@ func spray(from: Vector3, target: Vector2i, agent: int, power: float) -> void:
 		return
 	if r.extinguished:
 		tiles_extinguished += 1
+		out_at[target] = mission_time
 		money += D.MONEY_EXTINGUISH
 		visuals_dirty = true
 	if (r.spread as Array).size() > 0:
