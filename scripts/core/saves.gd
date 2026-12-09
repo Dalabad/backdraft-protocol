@@ -73,6 +73,11 @@ func set_values(values: Dictionary) -> void:
 	cfg.save(slot_path(active))
 
 
+## A value from slot k (any slot, not just the active one).
+func get_slot_value(k: int, section: String, key: String, default: Variant) -> Variant:
+	return _load(slot_path(k)).get_value(section, key, default)
+
+
 func set_value(section: String, key: String, value: Variant) -> void:
 	set_values({"%s/%s" % [section, key]: value})
 

@@ -56,6 +56,7 @@ func _run_all() -> void:
 	game.district = "elm"  # nor the player's district: tests are written for Elm Park
 	game.time_of_day = 0
 	game.reset_station()  # tests start from a new station (never saved in test runs)
+	_open_all_marks()
 	if "grid" in suites:
 		_suite("grid rules", _grid_tests)
 	if "station" in suites:
@@ -3425,6 +3426,11 @@ func _save_tests() -> void:
 	# New card: a new career. Nothing is saved while choosing; Start goes into a free
 	# slot, and replaces a used one only on a second tap.
 	game.hud._close_cards()
+	# Slot 2 has reached Maple Hill's mark: the town is open on the New card.
+	var s2cfg := ConfigFile.new()
+	s2cfg.load(sv.slot_path(2))
+	s2cfg.set_value("career", "lifetime", 30)
+	s2cfg.save(sv.slot_path(2))
 	var slot1_before := FileAccess.get_file_as_string(sv.slot_path(1))
 	game.hud._open_setup()
 	var db: Dictionary = game.hud.district_buttons
@@ -3552,6 +3558,14 @@ func _save_tests() -> void:
 
 # ------------------------------------------------------------------ career
 
+## Tests don't depend on the player's stars: every big bar unlock is open.
+func _open_all_marks() -> void:
+	game.career.lifetime = 999
+	game.career.spent = 0
+	game.career.kept.clear()
+	game.career.debug_used = false
+
+
 func _career_tests() -> void:
 	var sv = game.saves
 	var c = game.career
@@ -3677,6 +3691,59 @@ func _career_tests() -> void:
 	game.endless = false
 	game.hud._refresh_debug_bits()
 	check("the DEBUG tag shows on a debug slot", game.hud.debug_tag.visible)
+	# Big bar unlocks: bays 3-5 and the towns need their mark.
+	game.start_mission(1, 4246)
+	game.set_menu_state()
+	game.reset_station()
+	c.lifetime = 4
+	c.kept.clear()
+	check("bay 3 is locked below 5 stars", game.bay_lock(2) == 5 and game.next_bay_cost() == -1 and not game.build_bay())
+	game.hud.station_panel.visible = true
+	game.hud._station_sig = ""
+	game.hud._refresh_station_panel()
+	var locked_btn: Array = game.hud.station_box.get_children().filter(func(n): return n is Button and n.has_meta("lock"))
+	check("the station shows bay 3 locked with its stars", locked_btn.size() == 1 and int(locked_btn[0].get_meta("lock")) == 5)
+	game.hud.station_panel.visible = false
+	c.lifetime = 5
+	check("5 stars open bay 3 for money", game.bay_lock(2) == 0 and game.next_bay_cost() == int(D.BAY_COSTS[2]))
+	check("bay 4 still needs 22", game.bay_lock(3) == 22)
+	check("Maple Hill locked until 28 stars", game.district_lock("maple") == 28 and game.district_lock("elm") == 0)
+	var other := ConfigFile.new()
+	other.set_value("career", "lifetime", 30)
+	other.save(sv.slot_path(2))
+	check("a town opens for every slot once one slot reached it", game.district_lock("maple") == 0
+		and game.district_lock("random") == 55)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(sv.slot_path(2)))
+	var crossed: Array = CareerS.marks_between(4, 16)
+	check("marks passed between 4 and 16 stars: three", crossed.size() == 3 and crossed[0].id == "bay_3" and crossed[2].id == "ladder")
+	# An old slot keeps the bays and town it already has.
+	var old2 := ConfigFile.new()
+	old2.set_value("station", "bays", ["engine", "carrier", "engine"])
+	old2.set_value("settings", "district", "maple")
+	old2.set_value("meta", "shifts", 2)
+	old2.save(sv.slot_path(1))
+	c.load_slot()
+	check("old save keeps bay 3 and Maple Hill, not bay 4", c.has_mark("bay_3") and c.has_mark("maple")
+		and not c.has_mark("bay_4") and c.lifetime == 2, str(c.kept))
+	# A shift passing marks shows their NEW! cards one after another.
+	c.kept.clear()
+	c.lifetime = 3
+	game.endless = false
+	game.start_mission(1, 4247)
+	game._end_mission(true, "test")  # +4 at most: passes 5
+	game.hud.end_panel.finish()
+	var uc = game.hud.unlock_card
+	check("passing a mark shows its NEW! card", uc.visible and uc.mark.get("id", "") == "bay_3", str(uc.mark.get("id", "")))
+	var shop_chip: Array = uc.chips.get_children().filter(func(n): return str(n.get_meta("text", "")).begins_with("in the shop"))
+	check("the card says where to get it", shop_chip.size() == 1)
+	uc.great.pressed.emit()
+	check("Great! closes the card", not uc.visible)
+	# Debug: jump to a mark.
+	game.hud.toggle_debug()
+	game.hud.debug_modal._jump(D.bar_mark("maple"))
+	check("debug: jump to a bar mark shows its card", c.lifetime == 28 and uc.visible and uc.mark.id == "maple"
+		and not game.hud.debug_modal.visible)
+	uc.next()
 	# Practice earns nothing.
 	game.practice = true
 	game.start_mission(0, 4244)
@@ -3690,7 +3757,7 @@ func _career_tests() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(tdir))
 	sv.dir = sv.DEFAULT_DIR
 	sv.active = 1
-	c.load_slot()
+	_open_all_marks()
 	game.set_menu_state()
 	game.reset_station()
 

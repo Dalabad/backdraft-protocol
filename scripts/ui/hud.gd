@@ -65,6 +65,7 @@ const HelpCardScript = preload("res://scripts/ui/help_card.gd")
 const JobBarScript = preload("res://scripts/ui/job_bar.gd")
 const DebugModalScript = preload("res://scripts/ui/debug_modal.gd")
 const ShiftDoneScript = preload("res://scripts/ui/shift_done.gd")
+const UnlockCardScript = preload("res://scripts/ui/unlock_card.gd")
 ## The job bar's height (px at the 1600x900 base size): panels above it sit this high.
 const BAR_H := 108.0  # job bar height (bar 5E, slim strip)
 ## Icon sizes (px): action buttons, bay cards, info box.
@@ -134,6 +135,8 @@ const HUD_DEEP := Color(0.04, 0.06, 0.14)
 const HUD_CREAM := Color(1.0, 0.97, 0.93)
 ## Shift done card (shift_done.gd): goal tiles or endless blocks, stars, the big bar.
 var end_panel: Control
+## "NEW!" card when the big bar passes a mark (unlock_card.gd).
+var unlock_card: Control
 ## Mission failed card (fail A): dim screen, navy card with a helmet badge, the two
 ## limits as picture tiles, a small stats strip and big Again / Menu buttons.
 var fail_panel: Control
@@ -287,6 +290,9 @@ func setup(g: Node) -> void:
 	_place(help_panel, 0.5, 0.5, 0.5, 0.5, -570, -295, 570, 295)
 	help_panel.visible = false
 	_build_star_toast()
+	unlock_card = UnlockCardScript.new()
+	root.add_child(unlock_card)
+	unlock_card.setup(self, game)
 	_build_debug()
 	show_menu()
 
@@ -619,6 +625,9 @@ func _fill_setup() -> void:
 		var made := _pick_button(row2, id == game.district, MENU_RED, Vector2(0, 112))
 		var b: Button = made[0]
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var lock: int = game.district_lock(id)
+		b.disabled = lock > 0
+		b.set_meta("lock", lock)
 		var pic := TextureRect.new()
 		pic.texture = Districts.preview(Districts.layout(id, game.city_seed), 2)
 		pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -634,6 +643,21 @@ func _fill_setup() -> void:
 		var sub := _label(tv, 15)
 		sub.text = DISTRICT_NOTES.get(id, "")
 		sub.add_theme_color_override("font_color", MENU_MUTED)
+		if lock > 0:
+			# Locked: a padlock and the stars the big bar needs, the picture greyed out.
+			pic.modulate = Color(1, 1, 1, 0.35)
+			sub.text = ""
+			var lr := HBoxContainer.new()
+			lr.add_theme_constant_override("separation", 4)
+			lr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			tv.add_child(lr)
+			_icon_rect(lr, "lock", 26)
+			_icon_rect(lr, "star", 24)
+			var ln := _label(lr, 18)
+			ln.text = str(lock)
+			b.pressed.connect(func(): pass)
+			district_buttons[id] = b
+			continue
 		if id == "random":
 			var dice := _square_button(made[1], "dice", func():
 				game.new_city_seed()
@@ -1631,6 +1655,7 @@ func _confirm_sig() -> String:
 
 func show_menu() -> void:
 	game.enter_menu()
+	unlock_card.visible = false
 	menu_panel.visible = true
 	end_panel.visible = false
 	fail_panel.visible = false
@@ -1641,6 +1666,7 @@ func show_menu() -> void:
 
 func show_game() -> void:
 	_close_cards()
+	unlock_card.visible = false
 	menu_panel.visible = false
 	end_panel.visible = false
 	fail_panel.visible = false
@@ -1769,6 +1795,12 @@ func show_fail(score: int) -> void:
 		l.text = D.num(int(st[1]))
 	_fill_stars(fail_star_row)
 	fail_panel.visible = true
+	# Stars from a lost shift can pass a mark too: its card comes after a moment.
+	var marks: Array = game.career.marks_between(game.career.lifetime_at_start, game.career.lifetime)
+	if not marks.is_empty():
+		var tw := fail_panel.create_tween()
+		tw.tween_interval(1.2)
+		tw.tween_callback(unlock_card.show_marks.bind(marks))
 
 
 ## One limit tile: `limit` pictures, the first `lost` of them in the lost look, the rest
@@ -2114,7 +2146,7 @@ func bar_buttons() -> Array[Button]:
 
 
 func _refresh_shop() -> void:
-	var sig := "%d|%s" % [int(game.money) / 10, _confirm_sig()]
+	var sig := "%d|%d|%s" % [int(game.money) / 10, game.career.lifetime, _confirm_sig()]
 	for k in D.MAX_BAYS:
 		sig += "|" + game.bay_status(k)
 	if sig == _bay_sig:
@@ -2141,6 +2173,11 @@ func _refresh_shop() -> void:
 			lb.disabled = true
 		elif k == built:
 			var cost: int = game.next_bay_cost()
+			if cost < 0 and game.bay_lock(k) > 0:
+				var lkb := _bay_button("Bay %d\n%d stars needed" % [k + 1, game.bay_lock(k)], 300)
+				_set_icon(lkb, Icons.tex("lock", BAY_ICON))
+				lkb.disabled = true
+				lkb.set_meta("lock", game.bay_lock(k))
 			if cost >= 0:
 				var nb := _bay_button("Build bay %d\n$%s (%ds)" % [k + 1, D.num(cost), int(D.BAY_BUILD_TIME)], 300)
 				_set_icon(nb, Icons.tex("bay", BAY_ICON))
@@ -2178,7 +2215,7 @@ func _bay_button(text: String, width: float) -> Button:
 func _refresh_station_panel() -> void:
 	if not station_panel.visible:
 		return
-	var sig := "%d|%s|%s" % [game.bank, ",".join(game.station_vehicles), _confirm_sig()]
+	var sig := "%d|%d|%s|%s" % [game.bank, game.career.lifetime, ",".join(game.station_vehicles), _confirm_sig()]
 	if sig == _station_sig:
 		return
 	_station_sig = sig
@@ -2213,6 +2250,11 @@ func _refresh_station_panel() -> void:
 		_set_icon(nb, Icons.tex("bay", 32))
 		nb.disabled = game.bank < cost
 		_confirm_button(nb, "sbay", func(): game.build_bay())
+	elif game.bay_lock(built) > 0:
+		var lkb := _station_button(station_box, "Bay %d: %d stars needed" % [built + 1, game.bay_lock(built)])
+		_set_icon(lkb, Icons.tex("lock", 32))
+		lkb.disabled = true
+		lkb.set_meta("lock", game.bay_lock(built))
 	else:
 		_label(station_box, 14).text = "All %d bays built." % D.MAX_BAYS
 	var hint := _label(station_box, 13)

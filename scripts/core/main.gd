@@ -558,7 +558,8 @@ func set_district(id: String, save := true) -> void:
 
 
 func load_district() -> String:
-	return Districts.info(str(saves.get_value("settings", "district", "elm"))).id
+	var id: String = Districts.info(str(saves.get_value("settings", "district", "elm"))).id
+	return "elm" if district_lock(id) > 0 else id  # (a locked town falls back to Elm Park)
 
 
 func new_city_seed() -> void:
@@ -1667,9 +1668,37 @@ func bay_build_left(k: int) -> float:
 ## Cost of the next bay, or -1 when the station is complete (or a bay is already going up).
 func next_bay_cost() -> int:
 	var k := bays_built()
-	if k >= mini(D.MAX_BAYS, _bay_slots()) or (in_mission() and bay_building(k)):
+	if k >= mini(D.MAX_BAYS, _bay_slots()) or (in_mission() and bay_building(k)) or bay_lock(k) > 0:
 		return -1
 	return int(D.BAY_COSTS[k])
+
+
+## Stars the big bar needs before bay k (0-based) can be built; 0 = open.
+func bay_lock(k: int) -> int:
+	if not D.BAY_MARKS.has(k) or career.has_mark(D.BAY_MARKS[k]):
+		return 0
+	return int(D.bar_mark(D.BAY_MARKS[k]).stars)
+
+
+## Stars the big bar needs before district id can be played; 0 = open. A town is picked
+## on New game (a new career), so it opens for every slot once any slot's bar passed its
+## mark (or a slot from before stars already played it).
+func district_lock(id: String) -> int:
+	if not D.DISTRICT_MARKS.has(id) or career.has_mark(D.DISTRICT_MARKS[id]):
+		return 0
+	var mid: String = D.DISTRICT_MARKS[id]
+	var need := int(D.bar_mark(mid).stars)
+	for k in range(1, saves.SLOTS + 1):
+		if k == saves.active or not saves.slot_used(k):
+			continue
+		var shifts := int(saves.get_slot_value(k, "meta", "shifts", 0))
+		var lt := int(saves.get_slot_value(k, "career", "lifetime", -1))
+		if lt < 0:  # from before stars: it keeps the town it plays
+			if str(saves.get_slot_value(k, "settings", "district", "elm")) == id or shifts >= need:
+				return 0
+		elif lt >= need or mid in Array(saves.get_slot_value(k, "career", "kept", [])):
+			return 0
+	return need
 
 
 func _bay_slots() -> int:
@@ -2882,6 +2911,7 @@ func new_game(k: int) -> void:
 	if saves.slot_used(k):
 		saves.delete_slot(k)
 	use_slot(k)
+	career.save()  # a new career: marks it as one from after stars (nothing kept)
 	set_time_of_day(picks[0])
 	set_difficulty(picks[1])
 	set_endless(picks[2])

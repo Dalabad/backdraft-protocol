@@ -1,7 +1,7 @@
 extends Control
 ## Debug modal (F12, or the bug button): change the active slot's career to try features
-## without playing for hours. Sections top to bottom (PLAN.md section 6): Stars, Shift,
-## Career; Big bar, Skill trees and Looks join in later steps. Every change marks the
+## without playing for hours. Sections top to bottom (PLAN.md section 6): Stars, Big bar,
+## Shift, Career; Skill trees and Looks join in later steps. Every change marks the
 ## slot as "debug" (career.debug_used): it keeps no best scores from then on.
 ## The game is paused while the modal is open.
 
@@ -35,7 +35,7 @@ func setup(h: Node, g: Node) -> void:
 	sb.set_content_margin_all(22)
 	card.add_theme_stylebox_override("panel", sb)
 	add_child(card)
-	hud._place(card, 0.5, 0.5, 0.5, 0.5, -400, -200, 400, 200)  # grows to fit its sections
+	hud._place(card, 0.5, 0.5, 0.5, 0.5, -460, -280, 460, 280)  # grows to fit its sections
 	card.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	card.grow_vertical = Control.GROW_DIRECTION_BOTH
 	var v := VBoxContainer.new()
@@ -72,6 +72,17 @@ func setup(h: Node, g: Node) -> void:
 	set_field.get_line_edit().add_theme_font_size_override("font_size", 20)
 	br.add_child(set_field)
 	_button(br, "Set total", "", func(): _act(func(): game.career.debug_set(int(set_field.value))))
+	# Big bar: tap a mark to jump the lifetime stars to it (and see its unlock card).
+	_section(v, "trophy", "Big bar")
+	var mr := _row(v)
+	mr.add_theme_constant_override("separation", 6)
+	for m in D.BAR_MARKS:
+		var mb := _button(mr, str(m.stars), str(m.icon), _jump.bind(m))
+		mb.tooltip_text = str(m.name)
+		mb.set_meta("mark", m.id)
+	var mr2 := _row(v)
+	_button(mr2, "All marks", "check", func(): _act(func(): game.career.debug_set(int(D.BAR_MARKS.back().stars))))
+	_button(mr2, "Back to 0", "retry", func(): _act(func(): game.career.debug_set(0)))
 	# Shift
 	_section(v, "mission", "Shift")
 	var shr := _row(v)
@@ -128,6 +139,13 @@ func _act(fn: Callable) -> void:
 func _skip_block() -> void:
 	var block := D.ENDLESS_STAR_BLOCK
 	game.mission_time = (floorf(game.mission_time / block) + 1.0) * block
+
+
+## Lifetime stars to mark m, then its unlock card (the modal closes to show it).
+func _jump(m: Dictionary) -> void:
+	_act(func(): game.career.debug_set(int(m.stars)))
+	close()
+	hud.unlock_card.show_marks([m])
 
 
 ## End the shift now, won or lost: the end card shows the stars it earned.

@@ -22,7 +22,7 @@ const MENU := ["badge", "play", "new", "station", "help", "sound", "muted", "qui
 	"quality_0", "quality_1", "quality_2", "quality_3", "size_1", "size_2", "size_3", "picture", "knob", "hand", "hydrant", "person", "keys", "slot_1", "slot_2", "slot_3",
 	"pause", "slow", "fast", "coin", "radio", "info", "menu", "hospital", "wrench", "bay",
 	"retry", "lost", "saved", "house", "burnt", "fires_out", "star", "star_empty", "bug",
-	"heart", "clock", "next", "tree", "map", "ladder", "engine_gold", "check", "cross"]
+	"heart", "clock", "next", "tree", "map", "ladder", "engine_gold", "check", "cross", "lock"]
 const MENU_ORANGE := Color(1.0, 0.54, 0.12)
 ## Save slot colours (badges, card borders): red, blue, green.
 const SLOT_COLORS := [Color(0.85, 0.15, 0.1), Color(0.18, 0.49, 0.88), Color(0.2, 0.65, 0.3)]
@@ -765,6 +765,13 @@ static func _shapes(name: String) -> Array:
 				["seg", _v(0.5, 0.52), _v(0.66, 0.6), 0.035, clock_ink],
 				["circle", _v(0.5, 0.52), 0.045, clock_ink],
 				["box", _v(0.5, 0.08), _v(0.09, 0.05), 0.02, Color(0.18, 0.49, 0.88)],
+			]
+		"lock":  # a padlock: needs more stars on the big bar
+			return [
+				["ring", _v(0.5, 0.38), 0.2, 0.06, Color(0.62, 0.66, 0.74)],
+				["box", _v(0.5, 0.64), _v(0.3, 0.24), 0.06, Color(1.0, 0.78, 0.15)],
+				["circle", _v(0.5, 0.6), 0.06, Color(0.1, 0.06, 0.12)],
+				["box", _v(0.5, 0.7), _v(0.025, 0.08), 0.0, Color(0.1, 0.06, 0.12)],
 			]
 		"check":  # white tick (goal met, unlocked)
 			return [["seg", _v(0.2, 0.52), _v(0.42, 0.74), 0.09, Color(1, 1, 1)], ["seg", _v(0.42, 0.74), _v(0.82, 0.28), 0.09, Color(1, 1, 1)]]

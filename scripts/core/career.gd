@@ -1,7 +1,9 @@
 extends RefCounted
 ## One save slot's career: its stars. Every shift earns stars; the lifetime total fills
 ## the big bar (never spent), the unspent ones are the skill-tree wallet.
-##   slot_N.cfg [career] lifetime, spent, debug
+##   slot_N.cfg [career] lifetime, spent, debug, kept
+## kept: big bar unlocks a slot from before stars already had (bays built, the district
+## it plays), so it never loses them.
 ## A slot from before stars starts with one star per shift already played.
 ## debug: the debug modal changed this slot (its best scores are no longer kept).
 
@@ -11,6 +13,7 @@ var saves  # saves.gd
 var lifetime := 0
 var spent := 0
 var debug_used := false
+var kept: Array = []  # bar mark ids owned without the stars (old saves)
 ## Endless shift: stars earned so far, 5-minute blocks counted, and the losses
 ## (victims, buildings) when the current block began.
 var shift_stars := 0
@@ -34,10 +37,43 @@ func load_slot() -> void:
 	lifetime = maxi(0, int(saves.get_value("career", "lifetime", shifts)))
 	spent = clampi(int(saves.get_value("career", "spent", 0)), 0, lifetime)
 	debug_used = bool(saves.get_value("career", "debug", false))
+	kept = Array(saves.get_value("career", "kept", []))
+	if int(saves.get_value("career", "lifetime", -1)) < 0:
+		_keep_owned()  # a slot from before stars
+
+
+## An old slot keeps what it already has: its built bays and the district it plays.
+func _keep_owned() -> void:
+	kept.clear()
+	var bays: Array = saves.get_value("station", "bays", [])
+	for k in D.BAY_MARKS:
+		if bays.size() > k:
+			kept.append(D.BAY_MARKS[k])
+	var district := str(saves.get_value("settings", "district", "elm"))
+	if D.DISTRICT_MARKS.has(district):
+		kept.append(D.DISTRICT_MARKS[district])
 
 
 func save() -> void:
-	saves.set_values({"career/lifetime": lifetime, "career/spent": spent, "career/debug": debug_used})
+	saves.set_values({"career/lifetime": lifetime, "career/spent": spent, "career/debug": debug_used,
+		"career/kept": kept})
+
+
+## A big bar unlock is open: its mark reached, or kept from before stars.
+func has_mark(id: String) -> bool:
+	if id in kept:
+		return true
+	var m := D.bar_mark(id)
+	return not m.is_empty() and lifetime >= int(m.stars)
+
+
+## The bar marks passed going from `from` to `to` lifetime stars, in order.
+static func marks_between(from: int, to: int) -> Array:
+	var out := []
+	for m in D.BAR_MARKS:
+		if from < int(m.stars) and int(m.stars) <= to:
+			out.append(m)
+	return out
 
 
 ## The first big bar mark not reached yet ({} when all are).
@@ -128,6 +164,7 @@ func debug_empty_wallet() -> void:
 ## and money are not part of the career and stay.
 func debug_reset() -> void:
 	debug_used = true
+	kept.clear()
 	lifetime = 0
 	spent = 0
 	start_shift()

@@ -182,7 +182,12 @@ func show_for(score: int, best: int) -> void:
 		_tween.tween_property(s, "scale", Vector2.ONE, 0.3).set_delay(POP_START if k == 0 else POP_GAP - 0.3) \
 			.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	var wait := POP_START + stars.size() * POP_GAP + 0.2
-	bar.fill_to(c.lifetime, wait, 1.0)
+	var fill: Tween = bar.fill_to(c.lifetime, wait, 1.0)
+	# Then a "NEW!" card for every mark the bar passed.
+	var marks: Array = c.marks_between(c.lifetime_at_start, c.lifetime)
+	if not marks.is_empty():
+		fill.tween_interval(0.4)
+		fill.tween_callback(hud.unlock_card.show_marks.bind(marks))
 
 
 ## Jump every animation to its end (tests, or a tap to skip).

@@ -312,17 +312,40 @@ const ENDLESS_STAR_BLOCK := 300.0
 const ENDLESS_STAR_CAP := 8
 ## The big bar (PLAN.md section 2): lifetime stars unlock these. P4 makes them gate the
 ## game (bays, districts); until then the bar only shows them.
+## Unlock card (shift_done.gd / unlock_card.gd): "for" says what it is for (with the
+## picture `use`), "where" where to get it (shop: a price in D.BAY_COSTS / on the New card),
+## "soon": not in the game yet (P9-P12), the card says so.
 const BAR_MARKS := [
-	{"stars": 5, "id": "bay_3", "icon": "bay", "name": "Bay 3"},
-	{"stars": 10, "id": "engine_models", "icon": "engine", "name": "Engine models"},
-	{"stars": 16, "id": "ladder", "icon": "ladder", "name": "Ladder truck"},
-	{"stars": 22, "id": "bay_4", "icon": "bay", "name": "Bay 4"},
-	{"stars": 28, "id": "maple", "icon": "map", "name": "Maple Hill"},
-	{"stars": 35, "id": "carrier_models", "icon": "carrier", "name": "Carrier models"},
-	{"stars": 42, "id": "bay_5", "icon": "bay", "name": "Bay 5"},
-	{"stars": 55, "id": "random", "icon": "dice", "name": "Random city"},
-	{"stars": 70, "id": "golden_engine", "icon": "engine_gold", "name": "Golden engine"},
+	{"stars": 5, "id": "bay_3", "icon": "bay", "name": "Bay 3", "use": "engine",
+		"for": "Room for one more truck.", "where": "bay", "bay": 2},
+	{"stars": 10, "id": "engine_models", "icon": "engine", "name": "Engine models", "use": "picture",
+		"for": "Pick how your fire engine looks.", "soon": true},
+	{"stars": 16, "id": "ladder", "icon": "ladder", "name": "Ladder truck", "use": "rescue",
+		"for": "Its ladder reaches people high up in tall buildings.", "soon": true},
+	{"stars": 22, "id": "bay_4", "icon": "bay", "name": "Bay 4", "use": "engine",
+		"for": "Room for one more truck.", "where": "bay", "bay": 3},
+	{"stars": 28, "id": "maple", "icon": "map", "name": "Maple Hill", "use": "new",
+		"for": "A new town to play in. Pick it on New game.", "where": "district"},
+	{"stars": 35, "id": "carrier_models", "icon": "carrier", "name": "Carrier models", "use": "picture",
+		"for": "Pick how your troop carrier looks.", "soon": true},
+	{"stars": 42, "id": "bay_5", "icon": "bay", "name": "Bay 5", "use": "engine",
+		"for": "Room for one more truck.", "where": "bay", "bay": 4},
+	{"stars": 55, "id": "random", "icon": "dice", "name": "Random city", "use": "new",
+		"for": "New streets every time. Pick it on New game.", "where": "district"},
+	{"stars": 70, "id": "golden_engine", "icon": "engine_gold", "name": "Golden engine", "use": "picture",
+		"for": "A shiny gold paint for your fire engine.", "soon": true},
 ]
+## Bays from the third on need their bar mark (index = bay number - 1).
+const BAY_MARKS := {2: "bay_3", 3: "bay_4", 4: "bay_5"}
+## Districts that need a bar mark (Elm Park is always open).
+const DISTRICT_MARKS := {"maple": "maple", "random": "random"}
+
+
+static func bar_mark(id: String) -> Dictionary:
+	for m in BAR_MARKS:
+		if m.id == id:
+			return m
+	return {}
 
 ## Car accidents (wreck.gd): one or two cars smashed on the road near a junction. The
 ## wreck blocks the road; trapped occupants have to be cut free by a rescue crew
