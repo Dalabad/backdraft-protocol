@@ -23,7 +23,7 @@ const MENU := ["badge", "play", "new", "station", "help", "sound", "muted", "qui
 	"pause", "slow", "fast", "coin", "radio", "info", "menu", "hospital", "wrench", "bay",
 	"retry", "lost", "saved", "house", "burnt", "fires_out", "star", "star_empty", "bug",
 	"heart", "clock", "next", "tree", "map", "ladder", "engine_gold", "check", "cross", "lock",
-	"t_cat", "t_bin", "t_fallen", "t_grass", "t_gas", "t_chem", "t_storm", "t_hose", "t_pump", "t_flag", "t_paint", "t_flower", "t_dog", "t_uniform", "t_bbq", "t_sign", "t_lights", "t_fireworks", "back"]
+	"t_cat", "t_bin", "t_fallen", "t_grass", "t_gas", "t_chem", "t_storm", "t_hose", "t_pump", "t_flag", "t_paint", "t_flower", "t_dog", "t_uniform", "t_bbq", "t_sign", "t_lights", "t_fireworks", "back", "tree_incidents", "tree_crew", "tree_decoration"]
 const MENU_ORANGE := Color(1.0, 0.54, 0.12)
 ## Save slot colours (badges, card borders): red, blue, green.
 const SLOT_COLORS := [Color(0.85, 0.15, 0.1), Color(0.18, 0.49, 0.88), Color(0.2, 0.65, 0.3)]
@@ -927,6 +927,39 @@ static func _shapes(name: String) -> Array:
 			return [["seg", _v(0.2, 0.52), _v(0.42, 0.74), 0.09, Color(1, 1, 1)], ["seg", _v(0.42, 0.74), _v(0.82, 0.28), 0.09, Color(1, 1, 1)]]
 		"cross":  # white cross (goal missed)
 			return [["seg", _v(0.26, 0.26), _v(0.74, 0.74), 0.09, Color(1, 1, 1)], ["seg", _v(0.74, 0.26), _v(0.26, 0.74), 0.09, Color(1, 1, 1)]]
+		"tree_incidents":  # skill tree header: a ringing alarm bell
+			var bell := Color(1.0, 0.81, 0.23)
+			var ring := Color(1, 1, 1)
+			return [
+				["poly", _pts([0.5, 0.14, 0.7, 0.26, 0.74, 0.62, 0.84, 0.72, 0.16, 0.72, 0.26, 0.62, 0.3, 0.26]), bell],
+				["circle", _v(0.5, 0.8), 0.08, bell],
+				["circle", _v(0.5, 0.12), 0.05, bell],
+				["seg", _v(0.1, 0.26), _v(0.16, 0.4), 0.035, ring],
+				["seg", _v(0.04, 0.46), _v(0.12, 0.5), 0.035, ring],
+				["seg", _v(0.9, 0.26), _v(0.84, 0.4), 0.035, ring],
+				["seg", _v(0.96, 0.46), _v(0.88, 0.5), 0.035, ring],
+			]
+		"tree_crew":  # skill tree header: a black and yellow firefighter helmet
+			var shell := Color(0.16, 0.16, 0.2)
+			var ystripe := Color(1.0, 0.82, 0.23)
+			return [
+				["box", _v(0.5, 0.7), _v(0.44, 0.07), 0.05, shell],
+				["poly", _pts([0.18, 0.66, 0.22, 0.4, 0.34, 0.24, 0.5, 0.18, 0.66, 0.24, 0.78, 0.4, 0.82, 0.66]), shell],
+				["seg", _v(0.5, 0.2), _v(0.5, 0.64), 0.04, ystripe],
+				["box", _v(0.5, 0.58), _v(0.3, 0.03), 0.0, ystripe],
+				["poly", _pts([0.5, 0.34, 0.6, 0.42, 0.56, 0.54, 0.44, 0.54, 0.4, 0.42]), ystripe],
+			]
+		"tree_decoration":  # skill tree header: a little station with bunting and a sparkle
+			return [
+				["box", _v(0.5, 0.66), _v(0.32, 0.24), 0.02, Color(1.0, 0.97, 0.93)],
+				["poly", _pts([0.5, 0.18, 0.1, 0.44, 0.9, 0.44]), Color(0.88, 0.15, 0.11)],
+				["box", _v(0.5, 0.74), _v(0.12, 0.16), 0.01, Color(0.85, 0.16, 0.11)],
+				["poly", _pts([0.22, 0.48, 0.3, 0.48, 0.26, 0.56]), Color(1.0, 0.81, 0.23)],
+				["poly", _pts([0.38, 0.5, 0.46, 0.5, 0.42, 0.58]), Color(0.29, 0.66, 1.0)],
+				["poly", _pts([0.54, 0.5, 0.62, 0.5, 0.58, 0.58]), Color(0.3, 0.75, 0.35)],
+				["poly", _pts([0.7, 0.48, 0.78, 0.48, 0.74, 0.56]), Color(0.95, 0.35, 0.5)],
+				["poly", _pts([0.82, 0.04, 0.85, 0.13, 0.94, 0.16, 0.85, 0.19, 0.82, 0.28, 0.79, 0.19, 0.7, 0.16, 0.79, 0.13]), Color(1.0, 0.92, 0.4)],
+			]
 		"back":  # back: a white arrow to the left
 			return [["box", _v(0.62, 0.5), _v(0.26, 0.1), 0.03, Color(1, 1, 1)], ["poly", _pts([0.48, 0.2, 0.1, 0.5, 0.48, 0.8]), Color(1, 1, 1)]]
 		"next":  # next shift: a white arrow

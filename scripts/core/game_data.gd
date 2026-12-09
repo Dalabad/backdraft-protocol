@@ -340,7 +340,7 @@ const BAR_MARKS := [
 ## "Soon!" and can't be bought.
 const TREE_COSTS := [1, 1, 2, 2, 2, 3, 3, 3, 4, 4]
 const TREES := [
-	{"id": "incidents", "name": "Incidents", "color": Color(0.77, 0.12, 0.09), "icon": "t_cat", "nodes": [
+	{"id": "incidents", "name": "Incidents", "color": Color(0.77, 0.12, 0.09), "icon": "tree_incidents", "nodes": [
 		{"id": "cat", "icon": "t_cat", "name": "Cat in a tree", "desc": "A new call: a cat is stuck up a tree. Bring a ladder and get it down.", "ready": false},
 		{"id": "bin", "icon": "t_bin", "name": "Bin fire", "desc": "A new call: a bin burns at the kerb. Small and quick.", "ready": false},
 		{"id": "fallen", "icon": "t_fallen", "name": "Fallen tree", "desc": "A new call: a tree blocks the road. Cut it up and clear it.", "ready": false},
@@ -352,7 +352,7 @@ const TREES := [
 		{"id": "chem", "icon": "t_chem", "name": "Chemical truck", "desc": "A new call: a truck with chemicals has crashed.", "ready": false},
 		{"id": "storm", "icon": "t_storm", "name": "Storm night", "desc": "Lightning starts small fires all over town.", "ready": false},
 	]},
-	{"id": "crew", "name": "Crew", "color": Color(0.12, 0.44, 0.82), "icon": "person", "nodes": [
+	{"id": "crew", "name": "Crew", "color": Color(0.12, 0.44, 0.82), "icon": "tree_crew", "nodes": [
 		{"id": "walk", "icon": "person", "name": "Faster walking", "desc": "Crews walk faster.", "ready": false},
 		{"id": "hookup", "icon": "hydrant", "name": "Quick hook-up", "desc": "Hoses go onto hydrants and fill with water faster.", "ready": false},
 		{"id": "hose", "icon": "t_hose", "name": "Longer hose", "desc": "Hoses reach 2 tiles further.", "ready": false},
@@ -364,7 +364,7 @@ const TREES := [
 		{"id": "driving", "icon": "fast", "name": "Faster driving", "desc": "Your trucks drive faster.", "ready": false},
 		{"id": "veteran", "icon": "badge", "name": "Veteran crews", "desc": "A little better at everything.", "ready": false},
 	]},
-	{"id": "decoration", "name": "Decoration", "color": Color(0.49, 0.25, 0.77), "icon": "t_flag", "nodes": [
+	{"id": "decoration", "name": "Decoration", "color": Color(0.49, 0.25, 0.77), "icon": "tree_decoration", "nodes": [
 		{"id": "flag", "icon": "t_flag", "name": "Station flag", "desc": "A flag waves on your fire station.", "ready": false},
 		{"id": "paint", "icon": "t_paint", "name": "Paint colours", "desc": "Pick a colour for your fire station.", "ready": false},
 		{"id": "flowers", "icon": "t_flower", "name": "Flower boxes", "desc": "Flowers under the station windows.", "ready": false},
