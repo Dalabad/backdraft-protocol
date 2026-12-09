@@ -41,6 +41,10 @@ func _make_model() -> Node3D:
 	return UnitKit.make_rigged("attack_crew", game.make_mat(D.AGENT_COLORS[_agent()]))
 
 
+func _move_speed() -> float:
+	return game.walk_speed()
+
+
 func _setup_extra() -> void:
 	label.font_size = 40
 	label.position.y = 1.9
@@ -304,7 +308,7 @@ func _fire(delta: float) -> void:
 	var nozzle := nozzle_tip()
 	if spray_fx:
 		spray_fx.aim(nozzle, game.impact_point(target, cell))
-	game.spray(nozzle, target, a, D.HANDLINE_FLOW * delta)
+	game.spray(nozzle, target, a, D.HANDLINE_FLOW * game.career.mult("pump") * delta)
 	if not engine.wet:
 		engine.tank = maxf(engine.tank - delta, 0.0)
 

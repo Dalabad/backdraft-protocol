@@ -22,6 +22,11 @@ func _make_model() -> Node3D:
 	return UnitKit.make_rigged(model_name, game.make_mat(Color(0.95, 0.95, 0.95)))
 
 
+## Walks like the other crews (training), quicker with a stretcher once trained.
+func _move_speed() -> float:
+	return speed * game.career.mult("walk") * (game.career.mult("stretcher") if carrying else 1.0)
+
+
 func _setup_extra() -> void:
 	label.text = "Crew"
 	set_world_icon("rescue")

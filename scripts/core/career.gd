@@ -65,6 +65,19 @@ func save() -> void:
 
 # ---------------------------------------------------------------- skill trees
 
+## Crew training: how much better stat gets (1.0 = untrained). Speeds and amounts are
+## multiplied by it, times divided. Veteran crews add a little on top of every stat,
+## trained or not.
+func mult(stat: String) -> float:
+	var m: float = D.TRAINING[stat] if has(stat) else 1.0
+	return m * (D.VETERAN_MULT if has("veteran") else 1.0)
+
+
+## Longer hose: extra tiles of supply line.
+func extra_hose() -> int:
+	return D.TRAINING_HOSE_TILES if has("hose") else 0
+
+
 ## A skill tree node is owned.
 func has(id: String) -> bool:
 	return id in nodes

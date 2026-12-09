@@ -58,7 +58,7 @@ func setup(g: Node, at: Array[Vector2i], trapped: int, leaking: bool) -> void:
 		grid.fuel[grid.idx(t)] = maxf(grid.fuel[grid.idx(t)], D.WRECK_FUEL)
 	for k in trapped:
 		var v: Node3D = game.spawn_victim(VictimScript.Kind.TRAPPED, tiles[k % tiles.size()])
-		v.pin_in_wreck(D.EXTRICATE_TIME)
+		v.pin_in_wreck(game.train_time(D.EXTRICATE_TIME, "cutting"))
 		victims.append(v)
 	# Fuel on the road: the wreck tiles if it leaks, and a tile or two next to it.
 	var near: Array[Vector2i] = []

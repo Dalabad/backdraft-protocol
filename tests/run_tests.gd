@@ -3765,15 +3765,42 @@ func _career_tests() -> void:
 	page.refresh()
 	page.unlock_button.pressed.emit()
 	check("Unlock on the page buys the node", c.has("hose") and c.wallet() == 10 - 4)
+	check("after Unlock the next node is picked, its Unlock button ready", page.selected == "tank"
+		and page.unlock_button.visible and not page.unlock_button.disabled)
+	page.unlock_button.pressed.emit()
+	check("tapping Unlock again buys that one too", c.has("tank") and page.selected == "cutting")
 	page.close()
 	m = game.hud.debug_modal
 	m.node_buttons["storm"].pressed.emit()
-	check("debug: any node on for free, in any order", c.has("storm") and c.wallet() == 6 and c.debug_used)
+	check("debug: any node on for free, in any order", c.has("storm") and c.wallet() == 4 and c.debug_used)
 	m._act(func(): c.debug_tree_reset("crew"))
-	check("debug: reset a tree gives its stars back", not c.has("walk") and not c.has("hose") and c.wallet() == 10 and c.has("storm"))
+	check("debug: reset a tree gives its stars back", not c.has("walk") and not c.has("tank") and c.wallet() == 10 and c.has("storm"))
 	m._act(func(): c.debug_tree_all("decoration"))
 	check("debug: unlock a whole tree", c.tree_count("decoration") == 10)
 	c.ready_override = {}
+	# Crew training: every Crew node changes its number.
+	c.nodes.clear()
+	var base_walk: float = game.walk_speed()
+	var base_charge: float = game.charge_time()
+	var base_reach: int = game.hose_reach()
+	var eng0 = null
+	for u in game.units:
+		if u.get("kind") == u.Kind.ENGINE:
+			eng0 = u
+	var base_drive: float = eng0._move_speed() if eng0 else 0.0
+	c.nodes = ["walk", "hookup", "hose", "tank", "cutting", "stretcher", "pump", "turnout", "driving"]
+	check("training: faster walking", is_equal_approx(game.walk_speed(), base_walk * 1.15))
+	check("training: quicker hook-up", is_equal_approx(game.charge_time(), base_charge * 0.7))
+	check("training: longer hose", game.hose_reach() == base_reach + 2)
+	check("training: faster cutting and turnout", is_equal_approx(game.train_time(D.EXTRICATE_TIME, "cutting"), D.EXTRICATE_TIME * 0.75)
+		and is_equal_approx(game.train_time(D.DOOR_TIME, "turnout"), D.DOOR_TIME * 0.6))
+	check("training: bigger tank and faster driving on an engine", eng0 != null and is_equal_approx(eng0.tank_max(), D.ENGINE_TANK * 1.3)
+		and is_equal_approx(eng0._move_speed(), base_drive * 1.1))
+	c.nodes.append("veteran")
+	check("training: veteran crews add 5% on top", is_equal_approx(game.walk_speed(), base_walk * 1.15 * 1.05)
+		and is_equal_approx(c.mult("pump"), 1.2 * 1.05))
+	check("crew nodes are in the game now (no Soon!)", c.unlock_block("walk") != "soon")
+	c.nodes.clear()
 	c.nodes.clear()
 	# Practice earns nothing.
 	game.practice = true

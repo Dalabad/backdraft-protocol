@@ -284,18 +284,18 @@ func order_move(c: Vector2i) -> bool:
 		walked = [cell]
 		path.clear()
 		st = St.PACKING
-		timer = D.CREW_PACK_TIME * 0.5  # just shut the nozzle, the line stays coupled
+		timer = game.train_time(D.CREW_PACK_TIME, "turnout") * 0.5  # just shut the nozzle, the line stays coupled
 		_update_label()
 		return true
 	if game.find_supply(c, self).is_empty():
-		game.callout("No free water source within %d tiles of hose there." % D.HOSE_REACH)
+		game.callout("No free water source within %d tiles of hose there." % game.hose_reach())
 		return false
 	dest = c
 	_drop_line()
 	path.clear()
 	if st == St.DEPLOYED or st == St.DEPLOYING or st == St.CHARGING:
 		st = St.PACKING
-		timer = D.CREW_PACK_TIME
+		timer = game.train_time(D.CREW_PACK_TIME, "turnout")
 	else:
 		_head_out()
 	_update_label()
@@ -364,7 +364,7 @@ func _pack_and_go(v: Node3D) -> void:
 	path.clear()
 	if st == St.DEPLOYED or st == St.DEPLOYING or st == St.CHARGING:
 		st = St.PACKING
-		timer = D.CREW_PACK_TIME
+		timer = game.train_time(D.CREW_PACK_TIME, "turnout")
 	else:
 		_head_out()
 	_update_label()
@@ -384,7 +384,7 @@ func _can_drag_to(c: Vector2i) -> bool:
 		return false
 	var src_tile: Vector2i = hose_path[hose_path.size() - 1]
 	var p: Array[Vector2i] = game.grid.bfs_path(c, {src_tile: true}, game.hose_passable)
-	return not p.is_empty() and p.size() - 1 <= D.HOSE_REACH
+	return not p.is_empty() and p.size() - 1 <= game.hose_reach()
 
 
 func _update_label() -> void:
@@ -459,7 +459,7 @@ func advance(delta: float) -> void:
 	match st:
 		St.PACKING:
 			timer -= delta
-			hose.scale = Vector3.ONE * clampf(timer / D.CREW_PACK_TIME, 0.01, 1.0)
+			hose.scale = Vector3.ONE * clampf(timer / game.train_time(D.CREW_PACK_TIME, "turnout"), 0.01, 1.0)
 			if timer <= 0.0:
 				if dragging:
 					_walk_to_dest()
@@ -495,7 +495,7 @@ func advance(delta: float) -> void:
 			_draw_line()
 		St.DEPLOYING:
 			timer -= delta
-			hose.scale = Vector3.ONE * clampf(1.0 - timer / D.CREW_DEPLOY_TIME, 0.01, 1.0)
+			hose.scale = Vector3.ONE * clampf(1.0 - timer / game.train_time(D.CREW_DEPLOY_TIME, "turnout"), 0.01, 1.0)
 			if timer <= 0.0:
 				dest = Vector2i(-1, -1)
 				idle_time = 0.0
@@ -503,7 +503,7 @@ func advance(delta: float) -> void:
 					_finish_drag()
 				elif supply != null and not hose_path.is_empty():
 					st = St.CHARGING
-					timer = D.HOSE_CHARGE_TIME / game.hose_speed_mult()
+					timer = game.charge_time()
 				else:
 					st = St.DEPLOYED
 				_update_label()
@@ -553,12 +553,12 @@ func _finish_drag() -> void:
 
 func _begin_deploy() -> void:
 	st = St.DEPLOYING
-	timer = D.CREW_DEPLOY_TIME
+	timer = game.train_time(D.CREW_DEPLOY_TIME, "turnout")
 	_update_label()
 
 
 func _move_speed() -> float:
-	return D.HOSE_LAY_SPEED * game.hose_speed_mult() if st == St.LAYING else D.CREW_WALK_SPEED
+	return D.HOSE_LAY_SPEED * game.hose_speed_mult() if st == St.LAYING else game.walk_speed()
 
 
 ## The hose follows where they actually walk.
@@ -595,7 +595,7 @@ func _fire(delta: float) -> void:
 	var nozzle := nozzle_tip()
 	if spray_fx:
 		spray_fx.aim(nozzle, game.impact_point(target, cell))
-	game.spray(nozzle, target, agent, D.HANDLINE_FLOW * delta)
+	game.spray(nozzle, target, agent, D.HANDLINE_FLOW * game.career.mult("pump") * delta)
 
 
 ## Fire in range that this agent would make worse: hold, and say so once.

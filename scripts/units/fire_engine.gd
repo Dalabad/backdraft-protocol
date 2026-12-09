@@ -68,6 +68,7 @@ func _make_model() -> Node3D:
 
 
 func _setup_extra() -> void:
+	tank = tank_max()
 	supply_line = HoseLineScript.new()
 	add_child(supply_line)
 	# Red and blue light bar on the cab roof (front = -Z), plus coloured glow.
@@ -120,10 +121,10 @@ func display_name() -> String:
 	elif not path.is_empty():
 		water = ", driving"
 	elif supply == null:
-		water = ", on tank water: park within %d tiles of a hydrant or pond to hook up" % D.HOSE_REACH
+		water = ", on tank water: park within %d tiles of a hydrant or pond to hook up" % game.hose_reach()
 	elif not line_done:
 		water = ", charging the line"
-	elif wet and tank < D.ENGINE_TANK:
+	elif wet and tank < tank_max():
 		water = ", hooked up, filling the tank"
 	return "Fire Engine (using %s%s, tank %d%%)" % [D.AGENT_NAMES[agent], water, roundi(tank_frac() * 100.0)]
 
@@ -138,11 +139,11 @@ func _supply_name() -> String:
 
 
 func tank_frac() -> float:
-	return clampf(tank / D.ENGINE_TANK, 0.0, 1.0)
+	return clampf(tank / tank_max(), 0.0, 1.0)
 
 
 func order_hint() -> String:
-	return "C: switch agent (Water / Foam / CO2). Two crews: one lays the supply line, one attacks on a hand line. Sprays from its tank (%ds), refills at a hydrant/pond. Hooks up to a hydrant/pond, or relays from another hooked-up engine, in reach and feeds up to %d hose crews or engines. Tap (right-click) to move. R: back to its bay." % [roundi(D.ENGINE_TANK), D.OUTLETS_ENGINE]
+	return "C: switch agent (Water / Foam / CO2). Two crews: one lays the supply line, one attacks on a hand line. Sprays from its tank (%ds), refills at a hydrant/pond. Hooks up to a hydrant/pond, or relays from another hooked-up engine, in reach and feeds up to %d hose crews or engines. Tap (right-click) to move. R: back to its bay." % [roundi(tank_max()), D.OUTLETS_ENGINE]
 
 
 func set_agent(a: int) -> void:
@@ -232,11 +233,11 @@ func _pack_step(delta: float) -> void:
 	if rolling:
 		var prev := layer.global_position
 		if lay_phase == Lay.ROLL_OUT:
-			lay_pos = minf(lay_pos + D.CREW_WALK_SPEED * delta, float(lay_end))
+			lay_pos = minf(lay_pos + game.walk_speed() * delta, float(lay_end))
 			if lay_pos >= float(lay_end):
 				lay_phase = Lay.ROLL_BACK  # uncoupled: walk back with the rolled-up hose
 		else:
-			lay_pos = maxf(lay_pos - D.CREW_WALK_SPEED * delta, 0.0)
+			lay_pos = maxf(lay_pos - game.walk_speed() * delta, 0.0)
 			if lay_pos <= 0.0:
 				rolling = false
 				layer.visible = false
@@ -278,7 +279,7 @@ func _update_label() -> void:
 		if supply != null:
 			txt += "\ncharging"
 		txt += ("\ntank %d%%" % roundi(tank_frac() * 100.0)) if tank > 0.0 else "\nTANK EMPTY"
-	elif wet and tank < D.ENGINE_TANK:
+	elif wet and tank < tank_max():
 		txt += "\nfilling tank %d%%" % roundi(tank_frac() * 100.0)  # hooked up: the tank climbs back up
 	label.text = txt
 	label.visible = not at_home  # parked in its bay: the bay card says it all
@@ -366,7 +367,7 @@ func on_sim_tick() -> void:
 	if not alive or is_queued_for_deletion() or at_home or backing > 0 or run == Run.PACKING:
 		return
 	if path.is_empty() and not returning and run == Run.NONE and supply == null \
-			and tank < D.ENGINE_TANK and _source_here() and not game.incident_near(cell):
+			and tank < tank_max() and _source_here() and not game.incident_near(cell):
 		park = cell  # driven right onto a hydrant or pond: fill up on the spot
 		run = Run.FILLING  # (at a fire it hooks up instead, which tops up the tank too)
 		game.callout("Engine: filling the tank here.")
@@ -418,7 +419,14 @@ func _beacons_off() -> void:
 
 
 func _move_speed() -> float:
-	return speed * (D.HOSE_LAY_SPEED * game.hose_speed_mult() / D.CREW_WALK_SPEED if run == Run.LAYING else 1.0)
+	if run == Run.LAYING:
+		return speed * D.HOSE_LAY_SPEED * game.hose_speed_mult() / D.CREW_WALK_SPEED
+	return speed * game.career.mult("driving")
+
+
+## A full tank in seconds of spray (Bigger tank).
+func tank_max() -> float:
+	return D.ENGINE_TANK * (game.career.mult("tank") if game else 1.0)
 
 
 func _entered_cell() -> void:
@@ -433,7 +441,7 @@ func _after_step() -> void:
 ## Parked: charge the line once it is laid, then spray. Unhooked, spray from the tank.
 func _idle(delta: float) -> void:
 	if at_home:
-		tank = minf(tank + D.ENGINE_REFILL_RATE * delta, D.ENGINE_TANK)  # topped up in the bay
+		tank = minf(tank + D.ENGINE_REFILL_RATE * delta, tank_max())  # topped up in the bay
 		return
 	if run == Run.PACKING:
 		_pack_step(delta)
@@ -478,8 +486,8 @@ func _source_here() -> bool:
 ## Top up the tank at the source. A refill stop ends when the tank is full: back to the parking spot.
 func _refill(delta: float) -> void:
 	var before := tank
-	tank = minf(tank + D.ENGINE_REFILL_RATE * delta, D.ENGINE_TANK)
-	if run == Run.FILLING and tank >= D.ENGINE_TANK:
+	tank = minf(tank + D.ENGINE_REFILL_RATE * delta, tank_max())
+	if run == Run.FILLING and tank >= tank_max():
 		run = Run.NONE
 		if park != cell:
 			_path_to({park: true}, true)
@@ -579,7 +587,7 @@ func _crew_step(delta: float) -> void:
 		return
 	var prev := layer.global_position
 	if lay_phase == Lay.OUT:
-		lay_pos = minf(lay_pos + D.CREW_WALK_SPEED * delta, float(lay_end))
+		lay_pos = minf(lay_pos + game.walk_speed() * delta, float(lay_end))
 		if lay_pos >= float(lay_end):
 			lay_phase = Lay.BACK
 			_update_label()
@@ -590,7 +598,7 @@ func _crew_step(delta: float) -> void:
 		# Back at the engine: line complete, crew climbs aboard, charge it.
 		layer.visible = false
 		run = Run.NONE
-		hook_timer = D.HOSE_CHARGE_TIME / game.hose_speed_mult()
+		hook_timer = game.charge_time()
 		_update_label()
 		return
 	_walk_layer(prev, at, delta)
@@ -676,7 +684,7 @@ func _fire(delta: float) -> bool:
 	var nozzle := position + Vector3(0, 1.2, 0)
 	if spray_fx:
 		spray_fx.aim(nozzle, game.impact_point(target, cell))
-	game.spray(nozzle, target, agent, D.ENGINE_FLOW * delta)
+	game.spray(nozzle, target, agent, D.ENGINE_FLOW * game.career.mult("pump") * delta)
 	return true
 
 
@@ -719,7 +727,7 @@ func _arrived() -> void:
 			hose_path.append(laid[k])
 		game.close_line(hose_path, supply)
 		run = Run.NONE
-		hook_timer = D.HOSE_CHARGE_TIME / game.hose_speed_mult()
+		hook_timer = game.charge_time()
 	_update_label()
 
 

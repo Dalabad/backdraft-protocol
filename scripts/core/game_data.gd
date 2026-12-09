@@ -339,6 +339,12 @@ const BAR_MARKS := [
 ## before it. "ready": false = not in the game yet (its step is still to come): shown with
 ## "Soon!" and can't be bought.
 const TREE_COSTS := [1, 1, 2, 2, 2, 3, 3, 3, 4, 4]
+## Crew training (PLAN.md section 3): node id -> how much better that stat gets
+## (career.mult: speeds and amounts are multiplied by it, times divided by it).
+const TRAINING := {"walk": 1.15, "hookup": 1.0 / 0.7, "tank": 1.3, "cutting": 1.0 / 0.75,
+	"stretcher": 1.2, "pump": 1.2, "turnout": 1.0 / 0.6, "driving": 1.1}
+const TRAINING_HOSE_TILES := 2  # Longer hose: supply lines reach this much further
+const VETERAN_MULT := 1.05      # Veteran crews: every trained stat a bit better again
 const TREES := [
 	{"id": "incidents", "name": "Incidents", "color": Color(0.77, 0.12, 0.09), "icon": "tree_incidents", "nodes": [
 		{"id": "cat", "icon": "t_cat", "name": "Cat in a tree", "desc": "A new call: a cat is stuck up a tree. Bring a ladder and get it down.", "ready": false},
@@ -353,16 +359,16 @@ const TREES := [
 		{"id": "storm", "icon": "t_storm", "name": "Storm night", "desc": "Lightning starts small fires all over town.", "ready": false},
 	]},
 	{"id": "crew", "name": "Crew", "color": Color(0.12, 0.44, 0.82), "icon": "tree_crew", "nodes": [
-		{"id": "walk", "icon": "person", "name": "Faster walking", "desc": "Crews walk faster.", "ready": false},
-		{"id": "hookup", "icon": "hydrant", "name": "Quick hook-up", "desc": "Hoses go onto hydrants and fill with water faster.", "ready": false},
-		{"id": "hose", "icon": "t_hose", "name": "Longer hose", "desc": "Hoses reach 2 tiles further.", "ready": false},
-		{"id": "tank", "icon": "water", "name": "Bigger tank", "desc": "Fire engines carry more water.", "ready": false},
-		{"id": "cutting", "icon": "wrench", "name": "Faster cutting", "desc": "People stuck in crashed cars are cut free faster.", "ready": false},
-		{"id": "stretcher", "icon": "rescue", "name": "Quick stretcher", "desc": "Crews carry people out faster.", "ready": false},
-		{"id": "pump", "icon": "t_pump", "name": "Stronger pump", "desc": "More water comes out of every hose.", "ready": false},
-		{"id": "turnout", "icon": "bay", "name": "Faster turnout", "desc": "Trucks leave the station and crews get ready faster.", "ready": false},
-		{"id": "driving", "icon": "fast", "name": "Faster driving", "desc": "Your trucks drive faster.", "ready": false},
-		{"id": "veteran", "icon": "badge", "name": "Veteran crews", "desc": "A little better at everything.", "ready": false},
+		{"id": "walk", "icon": "person", "name": "Faster walking", "desc": "Crews walk 15% faster.", "ready": true},
+		{"id": "hookup", "icon": "hydrant", "name": "Quick hook-up", "desc": "Hoses go onto hydrants and fill with water 30% faster.", "ready": true},
+		{"id": "hose", "icon": "t_hose", "name": "Longer hose", "desc": "Hoses reach 2 tiles further.", "ready": true},
+		{"id": "tank", "icon": "water", "name": "Bigger tank", "desc": "Fire engines carry 30% more water.", "ready": true},
+		{"id": "cutting", "icon": "wrench", "name": "Faster cutting", "desc": "People stuck in crashed cars are cut free 25% faster.", "ready": true},
+		{"id": "stretcher", "icon": "rescue", "name": "Quick stretcher", "desc": "Crews carry people out on the stretcher 20% faster.", "ready": true},
+		{"id": "pump", "icon": "t_pump", "name": "Stronger pump", "desc": "20% more water comes out of every hose.", "ready": true},
+		{"id": "turnout", "icon": "bay", "name": "Faster turnout", "desc": "Bay doors open and crews unpack and pack their hoses 40% faster.", "ready": true},
+		{"id": "driving", "icon": "fast", "name": "Faster driving", "desc": "Your fire engines and crew trucks drive 10% faster.", "ready": true},
+		{"id": "veteran", "icon": "badge", "name": "Veteran crews", "desc": "5% better at everything above.", "ready": true},
 	]},
 	{"id": "decoration", "name": "Decoration", "color": Color(0.49, 0.25, 0.77), "icon": "tree_decoration", "nodes": [
 		{"id": "flag", "icon": "t_flag", "name": "Station flag", "desc": "A flag waves on your fire station.", "ready": false},

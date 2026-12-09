@@ -73,6 +73,10 @@ func _make_model() -> Node3D:
 	return UnitKit.make("crew_van", game.make_mat(Color(0.95, 0.95, 0.95)))
 
 
+func _move_speed() -> float:
+	return speed * game.career.mult("driving")
+
+
 func _setup_extra() -> void:
 	light_bar = BeaconsScript.new()
 	light_bar.setup(model, "crew_van")  # on the model: turns with it

@@ -108,6 +108,11 @@ func setup(h: Node, g: Node) -> void:
 	detail_name = hud._hud_label(dv, 34, hud.MENU_RED)
 	detail_desc = hud._label(dv, 20)
 	detail_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	# Fixed size: the card never jumps with longer or shorter text (3 lines fit).
+	detail_desc.max_lines_visible = 3
+	detail_desc.custom_minimum_size.y = 84
+	detail_desc.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	card.custom_minimum_size.y = 160
 	unlock_button = hud._pill_button(ch, "star", "Unlock", Color(0.3, 0.7, 0.32), Color(0.1, 0.37, 0.14), 290, _unlock)
 	unlock_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	for st in ["disabled"]:
@@ -312,12 +317,30 @@ func _fill_detail() -> void:
 		"stars": "Earn more stars on your shifts."}
 	detail_desc.text = str(nd.desc) + ("" if block == "" else "\n" + str(why[block]))
 	unlock_button.disabled = block != ""
-	unlock_button.visible = block != "owned"
+	# Owned: hidden but still taking its place, so the text keeps the same width.
+	unlock_button.modulate.a = 0.0 if block == "owned" else 1.0
+	unlock_button.mouse_filter = Control.MOUSE_FILTER_IGNORE if block == "owned" else Control.MOUSE_FILTER_STOP
 	unlock_button.text = "Unlock  %d" % int(info.cost)
 	unlock_button.set_meta("block", block)
 
 
 func _unlock() -> void:
 	if game.career.unlock(selected):
+		selected = _next_after(selected)
 		_sig = ""
 		refresh()
+
+
+## After buying id: the next node in the same tree, so tapping Unlock again buys that
+## one (the button stays under the finger). At the end of a tree: the first node that
+## can be bought anywhere, else the first one not owned.
+func _next_after(id: String) -> String:
+	var info := D.tree_node(id)
+	var nodes: Array = info.tree.nodes
+	if info.k + 1 < nodes.size():
+		return str(nodes[info.k + 1].id)
+	for t in D.TREES:
+		for nd in t.nodes:
+			if game.career.unlock_block(nd.id) == "":
+				return str(nd.id)
+	return _first_open()

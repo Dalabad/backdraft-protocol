@@ -432,7 +432,7 @@ func _practice_tick(dt: float) -> void:
 			elif selected != eng:
 				_set_practice_step(1)
 		3:
-			if eng.wet or eng.tank < D.ENGINE_TANK - 0.3:
+			if eng.wet or eng.tank < eng.tank_max() - 0.3:
 				_set_practice_step(4)
 	if practice_step in [2, 3, 4] and practice_fire_out():
 		_practice_done_left = 6.0
@@ -1501,18 +1501,18 @@ func find_supply(c: Vector2i, requester = null, for_engine := false) -> Dictiona
 	var path: Array[Vector2i] = []
 	for ok in [hose_walkable, hose_passable]:
 		path = grid.cheap_path(c, goals, ok, hose_cost)
-		if path.is_empty() or path.size() - 1 > D.HOSE_REACH:
+		if path.is_empty() or path.size() - 1 > hose_reach():
 			path = grid.bfs_path(c, goals, ok)
-		if not path.is_empty() and path.size() - 1 <= D.HOSE_REACH:
+		if not path.is_empty() and path.size() - 1 <= hose_reach():
 			break
-	if path.is_empty() or path.size() - 1 > D.HOSE_REACH:
+	if path.is_empty() or path.size() - 1 > hose_reach():
 		return {}
 	var out := {"src": goals[path[path.size() - 1]], "path": path}
 	if for_engine:
 		# An engine that drives its line back lays it along the road: that route in
 		# "drive" (for that, see drive_supply), the crew's sidewalk route in "path".
 		var drive := grid.road_path(c, goals, hose_passable)
-		if not drive.is_empty() and drive.size() - 1 <= D.HOSE_REACH:
+		if not drive.is_empty() and drive.size() - 1 <= hose_reach():
 			out["drive"] = {"src": goals[drive[drive.size() - 1]], "path": drive}
 	return out
 
@@ -2075,6 +2075,26 @@ func _tick_station(dt: float) -> void:
 		_on_bay_built(k)
 	if practice_yard:
 		practice_yard.advance(dt)
+
+
+## Crew walking speed (tiles/s), with training.
+func walk_speed() -> float:
+	return D.CREW_WALK_SPEED * career.mult("walk")
+
+
+## Seconds to charge a freshly laid line (practice drills and Quick hook-up).
+func charge_time() -> float:
+	return D.HOSE_CHARGE_TIME / hose_speed_mult() / career.mult("hookup")
+
+
+## Longest supply line in tiles (Longer hose).
+func hose_reach() -> int:
+	return D.HOSE_REACH + career.extra_hose()
+
+
+## A time shortened by a training stat (Faster turnout: train_time(D.DOOR_TIME, "turnout")).
+func train_time(t: float, stat: String) -> float:
+	return t / career.mult(stat)
 
 
 ## Hose laying / charging speed factor: crews drilled on the practice yard are quicker.
