@@ -3792,6 +3792,25 @@ func _career_tests() -> void:
 	m._act(func(): c.debug_tree_all("decoration"))
 	check("debug: unlock a whole tree", c.tree_count("decoration") == 10)
 	c.ready_override = {}
+	# Station styles: the picked style only once Station styles is bought; every model exists.
+	var UK = load("res://scripts/world/unit_kit.gd")
+	c.nodes.clear()
+	c.style = "old_brick"
+	check("station style: today's until Station styles is bought", game.station_style() == "today")
+	c.nodes = ["paint"]
+	check("... then the picked one", game.station_style() == "old_brick")
+	var models_ok := true
+	for sid in D.STATION_STYLES:
+		for part in ["bay", "office", "tower"]:
+			var mi = UK.make(str(D.STATION_STYLES[sid][part]), StandardMaterial3D.new())
+			models_ok = models_ok and mi.mesh != null
+			mi.free()
+	var wing = UK.make("barn_wing", StandardMaterial3D.new())
+	models_ok = models_ok and wing.mesh != null
+	wing.free()
+	check("every station style's models are in the kit (and the barn door wing)", models_ok)
+	c.style = "today"
+	c.nodes.clear()
 	# Decoration tree: flower boxes and the dog on the station only once bought.
 	if game.station:
 		var DecoScript = load("res://scripts/world/station_deco.gd")

@@ -16,6 +16,7 @@ var spent := 0
 var debug_used := false
 var kept: Array = []  # bar mark ids owned without the stars (old saves)
 var nodes: Array = []  # skill tree node ids owned
+var style := "today"  # station style picked (D.STATION_STYLES; needs the "paint" node)
 var ready_override := {}  # tests: node id -> true, as if that node were in the game already
 ## Endless shift: stars earned so far, 5-minute blocks counted, and the losses
 ## (victims, buildings) when the current block began.
@@ -42,6 +43,7 @@ func load_slot() -> void:
 	debug_used = bool(saves.get_value("career", "debug", false))
 	kept = Array(saves.get_value("career", "kept", []))
 	nodes = Array(saves.get_value("career", "nodes", []))
+	style = str(saves.get_value("career", "style", "today"))
 	if int(saves.get_value("career", "lifetime", -1)) < 0 and shifts > 0:
 		_keep_owned()  # a slot from before stars, played already
 
@@ -64,7 +66,7 @@ func _keep_owned() -> void:
 
 func save() -> void:
 	saves.set_values({"career/lifetime": lifetime, "career/spent": spent, "career/debug": debug_used,
-		"career/kept": kept, "career/nodes": nodes})
+		"career/kept": kept, "career/nodes": nodes, "career/style": style})
 
 
 # ---------------------------------------------------------------- skill trees
@@ -260,6 +262,15 @@ func debug_tree_reset(tree_id: String) -> void:
 					nodes.erase(t.nodes[k].id)
 					spent -= int(D.TREE_COSTS[k])
 	spent = clampi(spent, 0, lifetime)
+	save()
+
+
+## Debug: pick station style s (Station styles switched on, free).
+func debug_style(s: String) -> void:
+	debug_used = true
+	style = s
+	if not has("paint"):
+		nodes.append("paint")
 	save()
 
 

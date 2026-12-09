@@ -23,11 +23,15 @@ var bays: Array = []
 var annex: Node3D = null  # second office storey over bays 3 and 4
 var label: Label3D
 var deco: Node3D = null  # station_deco.gd: flower boxes and the dog
+var style := "today"
+var look: Dictionary = D.STATION_STYLES.today  # model names for the style
 
 
 func setup(g: Node, built: int) -> void:
 	game = g
 	grid = g.grid
+	style = game.station_style()
+	look = D.STATION_STYLES[style]
 	var red: Material = game.make_mat(Color(0.8, 0.08, 0.06))
 	for k in grid.station_bays.size():
 		var b := {"built": false, "build_left": 0.0, "module": null, "door": null, "site": null,
@@ -41,10 +45,10 @@ func setup(g: Node, built: int) -> void:
 		_finish(k)
 	# Office storey and hose tower over the first two bays.
 	if bays.size() >= 2:
-		var office := UnitKit.make("station_office", red)
+		var office := UnitKit.make(str(look.office), red)
 		office.position = (bay_center(0) + bay_center(1)) * 0.5
 		add_child(office)
-		var tower := UnitKit.make("station_tower", red)
+		var tower := UnitKit.make(str(look.tower), red)
 		tower.position = bay_center(0) + Vector3(-1.45, 0, -0.45)
 		add_child(tower)
 		var flood := SpotLight3D.new()
@@ -108,7 +112,7 @@ func start_construction(k: int) -> void:
 	if b.built or float(b.build_left) > 0.0:
 		return
 	b.build_left = D.BAY_BUILD_TIME
-	b.module = UnitKit.make("station_bay", game.make_mat(Color(0.8, 0.08, 0.06)))
+	b.module = UnitKit.make(str(look.bay), game.make_mat(Color(0.8, 0.08, 0.06)))
 	b.module.position = bay_center(k)
 	b.module.scale = Vector3(1, 0.05, 1)
 	add_child(b.module)
@@ -120,15 +124,26 @@ func _finish(k: int) -> void:
 	b.built = true
 	b.build_left = 0.0
 	if b.module == null:
-		b.module = UnitKit.make("station_bay", game.make_mat(Color(0.8, 0.08, 0.06)))
+		b.module = UnitKit.make(str(look.bay), game.make_mat(Color(0.8, 0.08, 0.06)))
 		b.module.position = bay_center(k)
 		add_child(b.module)
 	b.module.scale = Vector3.ONE
 	if b.site:
 		b.site.queue_free()
 		b.site = null
-	var door := UnitKit.make("roller_door", game.make_mat(Color.WHITE))
-	door.position = bay_center(k) + Vector3(DOOR_X, DOOR_TOP, 0)
+	var door: Node3D
+	if look.door == "barn":
+		# Two wings on hinges at the sides of the opening; they swing out over the apron.
+		door = Node3D.new()
+		door.position = bay_center(k) + Vector3(DOOR_X, 0, 0)
+		for side in [-1.0, 1.0]:
+			var wing := UnitKit.make("barn_wing", game.make_mat(Color.WHITE))
+			wing.position = Vector3(0, 0, side * 0.85)
+			wing.set_meta("side", side)
+			door.add_child(wing)
+	else:
+		door = UnitKit.make("roller_door", game.make_mat(Color.WHITE))
+		door.position = bay_center(k) + Vector3(DOOR_X, DOOR_TOP, 0)
 	add_child(door)
 	b.door = door
 	b.open = 0.0
@@ -148,7 +163,8 @@ func _finish(k: int) -> void:
 ## Door signal: a post on the apron beside bay k's door, red over green. Green only
 ## while the door is all the way up; brighter at night (a small glow light).
 func _add_signal(k: int) -> void:
-	var at := bay_center(k) + Vector3(DOOR_X + 0.25, 0, game.TILE * 0.5 - 0.12)
+	# Barn doors swing out 0.85 m: their signal stands past the wings.
+	var at := bay_center(k) + Vector3(DOOR_X + (1.0 if look.door == "barn" else 0.25), 0, game.TILE * 0.5 - 0.12)
 	var post := MeshInstance3D.new()
 	var pm := BoxMesh.new()
 	pm.size = Vector3(0.06, 1.3, 0.06)
@@ -214,7 +230,7 @@ func _pose_signal(k: int) -> void:
 func _update_annex() -> void:
 	if annex != null or bays.size() < 4 or not bays[2].built or not bays[3].built:
 		return
-	annex = UnitKit.make("station_office", game.make_mat(Color(0.8, 0.08, 0.06)))
+	annex = UnitKit.make(str(look.office), game.make_mat(Color(0.8, 0.08, 0.06)))
 	annex.position = (bay_center(2) + bay_center(3)) * 0.5
 	add_child(annex)
 
@@ -266,5 +282,11 @@ func advance(dt: float) -> Array[int]:
 func _pose_door(k: int) -> void:
 	var b: Dictionary = bays[k]
 	if b.door == null:
+		return
+	if look.door == "barn":
+		# Left wing (hinge at -Z) turns +Z towards +X; the right one (hinge at +Z) the mirror.
+		var a := float(b.open) * PI * 0.5
+		for wing in (b.door as Node3D).get_children():
+			wing.rotation.y = a if float(wing.get_meta("side")) < 0.0 else PI - a
 		return
 	(b.door as Node3D).scale = Vector3(1, lerpf(1.0, DOOR_ROLLED, float(b.open)), 1)

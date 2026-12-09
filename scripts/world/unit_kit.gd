@@ -20,6 +20,7 @@ const PART_COLORS := {
 	"hair_blond": Color(0.72, 0.58, 0.32), "hair_grey": Color(0.62, 0.6, 0.58),
 	"jeans": Color(0.3, 0.42, 0.6), "khaki": Color(0.5, 0.45, 0.33),
 	"amber": Color(1.0, 0.55, 0.05), "board": Color(1.0, 0.45, 0.05),
+	"brick_old": Color(0.45, 0.17, 0.1), "stone": Color(0.78, 0.74, 0.66), "wood": Color(0.55, 0.33, 0.15),
 }
 ## Rigged civilians (pedestrians and victims): one person each, three looks. Besides idle and
 ## walk they have run, wait (at the kerb), wave (calling for help), cough (walking out of smoke)
@@ -70,9 +71,49 @@ static func _load() -> void:
 	root.free()
 
 
+## Brick walls: courses of bricks with mortar lines, laid in world space so they line up
+## across neighbouring pieces (no UVs needed), a little colour change brick to brick.
+const BRICK_SHADER := """shader_type spatial;
+uniform vec3 colour : source_color;
+uniform vec3 mortar : source_color = vec3(0.78, 0.74, 0.68);
+varying vec3 wpos;
+varying vec3 wnrm;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+void vertex() {
+	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	wnrm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+}
+void fragment() {
+	vec3 n = abs(wnrm);
+	// Along the wall and up it; roofs and floors (facing up) get no bricks.
+	float along = n.x > n.z ? wpos.z : wpos.x;
+	vec2 b = vec2(along / 0.24, wpos.y / 0.09);
+	float row = floor(b.y);
+	b.x += mod(row, 2.0) * 0.5;
+	vec2 cell = floor(b);
+	vec2 f = fract(b);
+	float line = step(f.x, 0.06) + step(f.y, 0.12);
+	float shade = 0.88 + 0.24 * hash(cell);
+	vec3 c = colour * shade;
+	float wall = step(n.y, 0.5);
+	ALBEDO = mix(colour, mix(c, mortar * colour * 1.6, clamp(line, 0.0, 1.0) * 0.55), wall);
+	ROUGHNESS = 0.85;
+}
+"""
+const BRICK_PARTS := ["brick", "brick_old"]
+
+
 static func _part_mat(part: String) -> Material:
 	if _mats.has(part):
 		return _mats[part]
+	if part in BRICK_PARTS:
+		var sm := ShaderMaterial.new()
+		var sh := Shader.new()
+		sh.code = BRICK_SHADER
+		sm.shader = sh
+		sm.set_shader_parameter("colour", PART_COLORS[part])
+		_mats[part] = sm
+		return sm
 	var m := StandardMaterial3D.new()
 	var c: Color = PART_COLORS.get(part, Color(1, 0, 1))
 	m.albedo_color = c

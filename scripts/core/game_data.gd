@@ -90,6 +90,7 @@ const START_VEHICLES := ["engine", "carrier"]
 ## Roller doors: seconds to roll fully up (or down), and how long they stay up after
 ## the last vehicle went through.
 const DOOR_TIME := 1.2
+const BAY_PULL_FORWARD := 1.5  # metres a vehicle stands forward of its bay's back tile: nose just behind the door, so it shows through an open door (and its tail is clear of the back wall)
 const DOOR_HOLD := 1.5
 ## Seconds to swing round on the apron before backing into the bay.
 const BACK_IN_TURN_TIME := 0.6
@@ -339,6 +340,13 @@ const BAR_MARKS := [
 ## before it. "ready": false = not in the game yet (its step is still to come): shown with
 ## "Soon!" and can't be bought.
 const TREE_COSTS := [1, 1, 2, 2, 2, 3, 3, 3, 4, 4]
+## Station styles (Decoration node 2 "paint", PLAN.md P8b): the models each style builds
+## the station from. door: "roller" (slides up) or "barn" (two wings on hinges).
+const STATION_STYLES := {
+	"today": {"name": "Today's", "bay": "station_bay", "office": "station_office", "tower": "station_tower", "door": "roller"},
+	"old_brick": {"name": "Old brick", "bay": "station_bay_old", "office": "station_office_old", "tower": "station_tower_old", "door": "barn"},
+}
+
 ## Crew training (PLAN.md section 3): node id -> how much better that stat gets
 ## (career.mult: speeds and amounts are multiplied by it, times divided by it).
 const TRAINING := {"walk": 1.15, "hookup": 1.0 / 0.7, "tank": 1.3, "cutting": 1.0 / 0.75,

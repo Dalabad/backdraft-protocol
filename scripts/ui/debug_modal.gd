@@ -17,6 +17,7 @@ var shift_note: Label
 var reset_button: Button
 var reset_confirm: Button
 var node_buttons := {}  # skill tree node id -> its toggle button
+var style_buttons := {}  # station style id -> its button (pressed = the one picked)
 var _was_paused := false
 
 
@@ -90,6 +91,14 @@ func setup(h: Node, g: Node) -> void:
 		for tr0 in D.TREES:
 			game.career.debug_tree_reset(tr0.id)
 		_act(func(): pass))
+	# Station style (from the next shift): switches Station styles on too.
+	var stl: Label = hud._hud_label(th, 18, hud.HUD_CREAM)
+	stl.text = "  Station (next shift):"
+	stl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	for sid in D.STATION_STYLES:
+		var stb := _button(th, str(D.STATION_STYLES[sid].name), "shift", func(): _act(func(): game.career.debug_style(sid)))
+		stb.toggle_mode = true
+		style_buttons[sid] = stb
 	for tree in D.TREES:
 		var tr := _row(v)
 		tr.add_theme_constant_override("separation", 4)
@@ -147,6 +156,8 @@ func refresh() -> void:
 	stars_label.text = "%s total · %s to spend" % [D.num(c.lifetime), D.num(c.wallet())]
 	for id in node_buttons:
 		(node_buttons[id] as Button).set_pressed_no_signal(c.has(id))
+	for sid in style_buttons:
+		(style_buttons[sid] as Button).set_pressed_no_signal(c.style == sid and c.has("paint"))
 	var in_shift: bool = game.state == game.State.PLAYING and not game.demo and not game.practice
 	for b in shift_buttons:
 		b.disabled = not in_shift

@@ -46,6 +46,12 @@ rigidly on one bone): "<name>.root", and per figure k "<name>.f<k>.body" / ".leg
                   light bar over the cab, the driver's helmet in the first window on the left
   crew_van_crew   the carrier's two crew helmets (one each side) in its windows, in crew_van space (hidden while they are out)
   street_lamp     lamp post, ~2.3 m, arm reaching toward -Z; the bulb is the accent part (lit at night)
+  station_bay_old / station_office_old / station_tower_old
+                  the "Old brick" station style (1905): dark brick, stone trim, a segmental
+                  stone arch over each bay, arched office windows under a gabled slate roof,
+                  a tall hose tower with a clock and a pointed spire (same footprints as today's)
+  barn_wing       one wing of the old style's hinged bay doors: hinge on the origin's Y axis,
+                  0.85 m along +Z, 1.45 m tall, planks with an X brace. Two per bay.
   station_bay     one fire station bay, 4 x 2 m (2 x 1 tiles), door opening to Godot +X; the station
                   is built from these, one per bay, so it grows as bays are added
   roller_door     slatted roller door for a bay, hanging down from its origin (rolled up = scaled in Y)
@@ -97,6 +103,9 @@ PARTS = {
     "jeans": (0.3, 0.42, 0.6, 1),
     "khaki": (0.5, 0.45, 0.33, 1),
     "amber": (1.0, 0.55, 0.05, 1),
+    "brick_old": (0.45, 0.17, 0.1, 1),
+    "stone": (0.78, 0.74, 0.66, 1),
+    "wood": (0.55, 0.33, 0.15, 1),
 }
 
 argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
@@ -763,7 +772,9 @@ def station_office(coll):
     station's office with windows all round, the red sign board facing +X (the station's
     flag flies on the hose tower: scripts/fx/ambient_fx.gd)."""
     b = Builder("station_office")
-    x0, x1, z0, z1 = -2.0, 1.85, -2.0, 2.0
+    # A hair wider than the two bays under it: their parapets end inside these walls
+    # instead of sharing a face with them (which flickered as a white stripe).
+    x0, x1, z0, z1 = -2.03, 1.85, -2.05, 2.05
     y0, y1 = BAY_TOP, OFFICE_TOP
     b.box("brick", x0, x1, y0, y1, z0, z1)
     for zc in (-1.4, -0.5, 0.5, 1.4):
@@ -793,6 +804,163 @@ def station_tower(coll):
         b.box("glass", -0.15, 0.15, y, y + 0.24, 0.49, 0.51)
     b.cyl("metal", (0, h + 0.22, 0), 0.05, 0.2, "y", 8)
     b.cyl("light", (0, h + 0.36, 0), 0.09, 0.1, "y", 10)
+    return b.finish(coll)
+
+
+# ---------------------------------------------------------------- station style: Old brick (1905)
+
+def station_bay_old(coll):
+    """Old brick bay, same footprint as station_bay (opening to +X): dark brick, stone base
+    course and cornice, a segmental stone arch over the door, a flat roof behind a brick
+    parapet with stone coping. The doors are two barn_wing models on hinges."""
+    b = Builder("station_bay_old")
+    x0, x1, z0, z1 = -2.0, 1.85, -1.0, 1.0
+    t = 0.06
+    b.box("concrete", -2.0, 2.0, 0.0, 0.02, z0, z1)
+    b.box("hivis", -1.9, -1.84, 0.02, 0.025, -0.5, 0.5)
+    b.box("brick_old", x0, x0 + 0.12, 0.0, BAY_TOP, z0, z1)
+    b.box("brick_old", x0, x1, 0.0, BAY_TOP, z0, z0 + t)
+    b.box("brick_old", x0, x1, 0.0, BAY_TOP, z1 - t, z1)
+    b.box("dark", x0 + 0.12, x0 + 0.13, 0.02, BAY_H, z0 + t, z1 - t)
+    b.box("dark", x0 + 0.12, x1 - 0.2, BAY_H - 0.01, BAY_H, z0 + t, z1 - t)
+    # Front: brick pillars with a stone base, brick header, stone arch over the door.
+    for zc in (z0 + 0.08, z1 - 0.08):
+        b.box("brick_old", x1 - 0.14, x1 + 0.03, 0.0, BAY_TOP, zc - 0.08, zc + 0.08)
+        b.box("stone", x1 - 0.15, x1 + 0.05, 0.0, 0.22, zc - 0.1, zc + 0.1)
+    b.box("brick_old", x1 - 0.12, x1 + 0.03, BAY_H, BAY_TOP, z0, z1)
+    # Segmental arch: stone voussoirs side by side along a flat arc, centre 0.17 higher.
+    r = 1.9
+    n = 23
+    span = math.asin(0.86 / r)
+    wd = 1.72 / n
+    for k in range(n):
+        zc = -0.86 + wd * (k + 0.5)
+        yc = BAY_H + 0.02 + math.sqrt(r * r - zc * zc) - r * math.cos(span)
+        b.box("stone", x1 - 0.02, x1 + 0.05, yc - 0.05, yc + 0.07, zc - wd / 2, zc + wd / 2)
+    b.box("stone", x1 - 0.02, x1 + 0.06, BAY_H + 0.1, BAY_H + 0.2, -0.08, 0.08)  # keystone
+    b.box("lamp", x1 + 0.03, x1 + 0.07, BAY_TOP - 0.12, BAY_TOP - 0.04, -0.12, 0.12)
+    # A stone band all round at roof level (front header, back and both sides), like the
+    # office's band above: one line round the whole building.
+    b.box("stone", x0 - 0.015, x0, BAY_TOP - 0.1, BAY_TOP - 0.02, z0, z1)
+    for zf in (z0 - 0.015, z1):
+        b.box("stone", x0, x1 + 0.03, BAY_TOP - 0.1, BAY_TOP - 0.02, zf, zf + 0.015)
+    b.box("stone", x1 + 0.03, x1 + 0.045, BAY_TOP - 0.1, BAY_TOP - 0.02, z0, z1)
+    # Roof behind a parapet with stone coping.
+    b.box("roofing", x0, x1, BAY_TOP, BAY_TOP + 0.04, z0, z1)
+    b.box("brick_old", x1 - 0.1, x1 + 0.03, BAY_TOP, BAY_TOP + 0.2, z0, z1)
+    b.box("stone", x1 - 0.12, x1 + 0.05, BAY_TOP + 0.2, BAY_TOP + 0.25, z0, z1)
+    b.box("brick_old", x0, x0 + 0.1, BAY_TOP, BAY_TOP + 0.2, z0, z1)
+    b.box("stone", x0 - 0.02, x0 + 0.12, BAY_TOP + 0.2, BAY_TOP + 0.25, z0, z1)
+    for zc in (z0, z1):
+        b.box("brick_old", x0, x1, BAY_TOP, BAY_TOP + 0.2, zc - 0.04, zc + 0.04)
+    # No bollards: the door wings swing out over the apron's edge.
+    return b.finish(coll)
+
+
+def barn_wing(coll):
+    """One hinged bay door wing: hinge along the origin's Y axis, the wing 0.85 m along +Z
+    and BAY_H tall, thin along X. Shut = flat in the door plane; the game swings it out
+    (+X) about Y. Vertical planks, a white X brace and a black handle."""
+    b = Builder("barn_wing")
+    w = 0.85
+    b.box("wood", -0.025, 0.025, 0.0, BAY_H, 0.0, w)
+    ln = math.hypot(w - 0.06, BAY_H - 0.36)
+    ang = math.degrees(math.atan2(BAY_H - 0.36, w - 0.06))
+    # The same on both faces: the right wing is the left one turned round (180 degrees).
+    for f in (1, -1):
+        def fx(a, c):
+            return (min(f * a, f * c), max(f * a, f * c))
+        for k in range(1, 6):
+            z = w * k / 6
+            b.box("dark", *fx(0.025, 0.03), 0.02, BAY_H - 0.02, z - 0.006, z + 0.006)
+        for (y0, y1) in ((0.08, 0.18), (BAY_H - 0.18, BAY_H - 0.08)):
+            b.box("white", *fx(0.026, 0.05), y0, y1, 0.02, w - 0.02)
+        for sgn in (1, -1):
+            b.box("white", *fx(0.03, 0.05), BAY_H / 2 - 0.04, BAY_H / 2 + 0.04, w / 2 - ln / 2, w / 2 + ln / 2, rx=sgn * ang)
+        b.box("dark", *fx(0.05, 0.09), BAY_H * 0.45, BAY_H * 0.55, w - 0.12, w - 0.08)
+        for y in (0.25, BAY_H - 0.25):  # hinge straps
+            b.box("dark", *fx(0.026, 0.045), y - 0.03, y + 0.03, 0.0, 0.3)
+    return b.finish(coll)
+
+
+def station_office_old(coll):
+    """Old brick upper storey over two bays (4 x 4 m, on the bay roofs): arched windows all
+    round, a stone band and cornice, a gabled slate roof running along Z (gable ends
+    facing the neighbours), a stone plaque "1905" over the front."""
+    b = Builder("station_office_old")
+    x0, x1, z0, z1 = -2.05, 1.85, -2.07, 2.07  # covers the bays' parapets (see station_office)
+    y0, y1 = BAY_TOP, OFFICE_TOP
+    b.box("brick_old", x0, x1, y0, y1, z0, z1)
+    b.box("stone", x0 - 0.02, x1 + 0.02, y0, y0 + 0.08, z0 - 0.02, z1 + 0.02)
+    b.box("stone", x0 - 0.04, x1 + 0.04, y1 - 0.08, y1, z0 - 0.04, z1 + 0.04)
+    def arch_window(face, c):
+        h0, h1, hw = y0 + 0.22, y0 + 0.58, 0.18
+        if face == "x":
+            # Stone surround (flat against the wall), the glass a little proud of it.
+            b.box("stone", x1, x1 + 0.012, h0 - 0.03, h1, c - hw - 0.035, c + hw + 0.035)
+            b.cyl("stone", (x1 + 0.006, h1, c), hw + 0.035, 0.012, "x", 12)
+            b.box("glass", x1 + 0.012, x1 + 0.024, h0, h1, c - hw, c + hw)
+            b.cyl("glass", (x1 + 0.018, h1, c), hw, 0.012, "x", 12)
+            b.box("stone", x1, x1 + 0.06, h0 - 0.05, h0, c - hw - 0.05, c + hw + 0.05)
+        else:
+            for zf in (z0, z1):
+                b.box("glass", c - hw, c + hw, h0, h1, zf - 0.01, zf + 0.01)
+                b.cyl("glass", (c, h1, zf), hw, 0.02, "z", 12)
+    for zc in (-1.4, -0.5, 0.5, 1.4):
+        arch_window("x", zc)
+    for xc in (-1.3, -0.4, 0.5, 1.3):
+        arch_window("z", xc)
+    # Gabled roof along Z: two slopes meeting at a ridge over x = -0.07.
+    xm, rise = (x0 + x1) / 2, 0.9
+    half = (x1 - x0) / 2 + 0.12
+    slope = math.degrees(math.atan2(rise, half))
+    ln = math.hypot(half, rise)
+    for sgn in (1, -1):
+        cx = xm + sgn * half / 2
+        b.box("roofing", cx - ln / 2, cx + ln / 2, y1 + rise / 2 - 0.03, y1 + rise / 2 + 0.03, z0 - 0.1, z1 + 0.1, rz=-sgn * slope)
+    # Gable ends: brick triangles (stacked boxes) at both Z ends.
+    steps = 16
+    for k in range(steps):
+        hgt = rise * (k + 0.5) / steps
+        wdt = half * (1 - (k + 0.5) / steps)
+        for zf in (z0, z1):
+            b.box("brick_old", xm - wdt, xm + wdt, y1 + rise * k / steps, y1 + rise * (k + 1) / steps, zf - 0.04, zf + 0.04)
+    b.box("stone", x1 - 0.02, x1 + 0.08, y1 - 0.02, y1 + 0.2, -0.45, 0.45)  # plaque "1905"
+    for k, zc in enumerate((-0.27, -0.09, 0.09, 0.27)):
+        b.box("dark", x1 + 0.08, x1 + 0.09, y1 + 0.03, y1 + 0.15, zc - 0.05, zc + 0.05)
+    b.box("brick_old", -0.6, -0.3, y1 + 0.3, y1 + 1.05, 1.2, 1.5)  # chimney
+    b.box("stone", -0.64, -0.26, y1 + 1.05, y1 + 1.1, 1.16, 1.54)
+    return b.finish(coll)
+
+
+def station_tower_old(coll):
+    """Old brick hose-drying tower, 1 x 1 m like station_tower but taller: stone corners,
+    narrow arched slits, a clock face on the front (+X) and the side, a pointed slate spire
+    with a gold ball on top (the flag pole goes there). Siren lamp under the spire."""
+    b = Builder("station_tower_old")
+    h = 4.7
+    b.box("brick_old", -0.5, 0.5, 0.0, h, -0.5, 0.5)
+    for (xc, zc) in ((-0.5, -0.5), (0.5, -0.5), (-0.5, 0.5), (0.5, 0.5)):
+        for k in range(0, int(h / 0.4)):
+            y = k * 0.4
+            b.box("stone", xc - 0.06, xc + 0.06, y, y + 0.2, zc - 0.06, zc + 0.06)
+    b.box("stone", -0.56, 0.56, h, h + 0.1, -0.56, 0.56)
+    for k in range(3):
+        y = OFFICE_TOP + 0.1 + k * 0.42
+        b.box("glass", 0.49, 0.51, y, y + 0.22, -0.07, 0.07)
+        b.cyl("glass", (0.5, y + 0.22, 0), 0.07, 0.02, "x", 8)
+    for (axis, c) in (("x", (0.51, h - 0.45, 0.0)), ("z", (0.0, h - 0.45, 0.51))):
+        b.cyl("white", c, 0.26, 0.03, axis, 16)
+        b.cyl("dark", c, 0.29, 0.02, axis, 16)
+        if axis == "x":
+            b.box("dark", 0.53, 0.545, h - 0.45, h - 0.29, -0.012, 0.012)
+            b.box("dark", 0.53, 0.545, h - 0.462, h - 0.438, -0.012, 0.13)
+        else:
+            b.box("dark", -0.012, 0.012, h - 0.45, h - 0.29, 0.53, 0.545)
+            b.box("dark", -0.012, 0.13, h - 0.462, h - 0.438, 0.53, 0.545)
+    b.cyl("light", (0, h + 0.18, 0), 0.08, 0.14, "y", 10)
+    b.cyl("roofing", (0, h + 0.1 + 0.75, 0), 0.74, 1.5, "y", 4, r2=0.02)
+    b.sphere("gear", (0, h + 1.65, 0), 0.07)
     return b.finish(coll)
 
 
@@ -1126,7 +1294,8 @@ def main():
             ambulance(coll), station_bay(coll), street_lamp(coll), crew_van(coll), hospital(coll),
             roller_door(coll), station_office(coll), station_tower(coll), construction_site(coll),
             civ_rig(coll, "civ_a"), civ_rig(coll, "civ_b"), civ_rig(coll, "civ_c"),
-            car(coll, "car_sedan", False), car(coll, "car_hatch", True), tow_truck(coll), engine_reel(coll), crew_van_crew(coll)]
+            car(coll, "car_sedan", False), car(coll, "car_hatch", True), tow_truck(coll), engine_reel(coll), crew_van_crew(coll),
+            station_bay_old(coll), barn_wing(coll), station_office_old(coll), station_tower_old(coll)]
     if OUT_GLB:
         bpy.ops.object.select_all(action="DESELECT")
         for ob in objs:

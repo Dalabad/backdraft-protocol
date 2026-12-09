@@ -708,6 +708,14 @@ func incident_on(id: String) -> bool:
 	return demo or career.has(id)
 
 
+## The station style this save builds (today's until Station styles is bought).
+func station_style() -> String:
+	var s: String = career.style
+	if demo or not career.has("paint") or not D.STATION_STYLES.has(s):
+		return "today"
+	return s
+
+
 ## Decoration tree: thing id ("flag", "flowers", "dog") is on the station in this save.
 ## The menu's demo city shows everything.
 func deco_on(id: String) -> bool:

@@ -12,11 +12,24 @@ extends Node3D
 
 ## Per station style (P8b adds old_brick, village, modern):
 ##   boxes: flower boxes, offsets from each office's centre (x out of the front face)
-##   dog: offset from the end bay's corner on the apron (z away from the other bays)
+##   tubs: big flower tubs on the apron, offsets from the first office's centre (z is
+##         along the bays, towards the later ones; always on a wall line, between lanes)
+##   dog: offset from the end bay's centre on the apron (z away from the other bays)
+##   step: the dog sits on a stone front step
 const STYLE_SPOTS := {
 	"today": {
 		"boxes": [Vector3(1.94, 1.97, -1.4), Vector3(1.94, 1.97, -0.5), Vector3(1.94, 1.97, 0.5), Vector3(1.94, 1.97, 1.4)],
+		"tubs": [],
 		"dog": Vector3(2.55, 0, 0.9),
+		"step": false,
+	},
+	# Old brick: boxes under the arched windows (lower sills), tubs either side of the
+	# doors past where the barn wings swing, the dog on a stone step past them too.
+	"old_brick": {
+		"boxes": [Vector3(1.94, 1.89, -1.4), Vector3(1.94, 1.89, -0.5), Vector3(1.94, 1.89, 0.5), Vector3(1.94, 1.89, 1.4)],
+		"tubs": [Vector3(2.8, 0, 0.0), Vector3(2.8, 0, 2.0)],
+		"dog": Vector3(3.0, 0.08, 0.95),
+		"step": true,
 	},
 }
 const PETALS := [Color(1.0, 0.35, 0.62), Color(1.0, 0.81, 0.23), Color(0.69, 0.48, 1.0)]
@@ -25,7 +38,7 @@ const WAG_TIME := 2.5
 
 var game: Node
 var station: Node3D
-var style := "today"  # the station style picked in Looks (P8b/P9)
+var style := "today"  # the station's style (fire_station.gd)
 var flowers: Array[Node3D] = []  # one box per window
 var _office_boxes := 0  # offices that have boxes (the annex comes later)
 var dog: Node3D = null
@@ -40,8 +53,10 @@ var _t := 0.0
 func setup(g: Node, st: Node3D) -> void:
 	game = g
 	station = st
+	style = str(st.style)
 	if game.deco_on("flowers"):
 		_add_office_boxes()
+		_add_tubs()
 	if game.deco_on("dog") and station.bays.size() > 0:
 		_build_dog()
 	for k in station.bays.size():
@@ -59,6 +74,41 @@ func _add_office_boxes() -> void:
 		for off in _spots().boxes:
 			flowers.append(_flower_box(offices[k] + off))
 	_office_boxes = offices.size()
+
+
+## Big round flower tubs on the apron (styles that have them).
+func _add_tubs() -> void:
+	if station.bays.size() < 2:
+		return
+	var mid: Vector3 = (station.bay_center(0) + station.bay_center(1)) * 0.5
+	var side := signf(station.bay_center(1).z - station.bay_center(0).z)
+	for off in _spots().tubs:
+		var tub := Node3D.new()
+		tub.position = mid + Vector3(off.x, off.y, off.z * side)
+		add_child(tub)
+		var pot := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.13
+		cm.bottom_radius = 0.1
+		cm.height = 0.24
+		cm.radial_segments = 10
+		pot.mesh = cm
+		pot.material_override = game.make_mat(Color(0.72, 0.38, 0.2))
+		pot.position.y = 0.12
+		tub.add_child(pot)
+		for k in 5:
+			var f := MeshInstance3D.new()
+			var sm := SphereMesh.new()
+			sm.radius = 0.06
+			sm.height = 0.11
+			sm.radial_segments = 8
+			sm.rings = 4
+			f.mesh = sm
+			f.material_override = game.make_mat(PETALS[k % PETALS.size()])
+			var a := k * TAU / 5.0
+			f.position = Vector3(cos(a) * 0.06, 0.27 + (k % 2) * 0.03, sin(a) * 0.06)
+			tub.add_child(f)
+		flowers.append(tub)
 
 
 func _flower_box(at: Vector3) -> Node3D:
@@ -107,6 +157,14 @@ func _build_dog() -> void:
 		end_z = minf(end_z * side, station.bay_center(k).z * side) * side
 	var off: Vector3 = _spots().dog
 	dog_home = Vector3(b0.x + off.x, off.y, end_z - side * off.z)
+	if _spots().step:
+		var slab := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.6, off.y, 0.5)
+		slab.mesh = bm
+		slab.material_override = game.make_mat(Color(0.78, 0.74, 0.66))
+		slab.position = dog_home - Vector3(0, off.y * 0.5, 0)
+		add_child(slab)
 	dog = Node3D.new()
 	dog.position = dog_home
 	dog.rotation.y = -PI * 0.5  # faces the street (+X)

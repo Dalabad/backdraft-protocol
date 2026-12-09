@@ -420,6 +420,7 @@ func advance(delta: float) -> void:
 	if drives() and model != null:
 		_ease_model(delta)
 		_pass_kerb_cars(delta)
+		_bay_pull(delta)
 	if backing > 0:
 		_back_in(delta)
 		return
@@ -439,6 +440,14 @@ func _ease_model(delta: float) -> void:
 	var diff := wrapf(want - model_yaw, -PI, PI)
 	model_yaw = wrapf(model_yaw + clampf(diff, -D.VEHICLE_TURN_RATE * delta, D.VEHICLE_TURN_RATE * delta), -PI, PI)
 	model.rotation.y = wrapf(model_yaw - want, -PI, PI)
+
+
+## In its bay the vehicle sits on the back tile's centre, which would put its tail
+## through the back wall: ease the body forward (towards the door) while it is on a bay
+## tile, back into line once it is out on the apron.
+func _bay_pull(delta: float) -> void:
+	var want := -D.BAY_PULL_FORWARD if bay >= 0 and game.grid.station_set.has(cell) else 0.0
+	model.position.z = move_toward(model.position.z, want, delta * 1.2)
 
 
 ## Snap the body to the node's heading (placed, not driven there).
