@@ -589,6 +589,7 @@ func start_mission(diff: int, seed_value := -1, demo_run := false) -> void:
 	rng.seed = seed_value
 	grid = FireGrid.new()
 	grid.map = Districts.layout(district, city_seed)
+	grid.electric = incident_on("electric")
 	grid.setup(seed_value, cfg.spread)
 	grid.max_burning = int(cfg.max_tiles)  # raised by built bays in refresh_fire_cap()
 	money = bank
@@ -635,7 +636,8 @@ func start_mission(diff: int, seed_value := -1, demo_run := false) -> void:
 	if practice:
 		visuals_dirty = true
 		return  # _practice_opening sets the scene; the alarms wait for the guide
-	callout("Dispatch: Fire reported on the block. Read the fire: blue sparks = electrical, heavy black smoke = oil, clean flames = normal.")
+	callout("Dispatch: Fire reported on the block. Read the fire: %sheavy black smoke = oil, clean flames = normal."
+		% ("blue sparks = electrical, " if incident_on("electric") else ""))
 	_run_schedule()
 	visuals_dirty = true
 
@@ -686,17 +688,31 @@ func _extend_endless() -> void:
 		var ev := {"t": last_t + gap, "gap": gap}  # gap: as planned (t may be pushed later)
 		if endless_wave % D.ENDLESS_FLAREUP_EVERY == 0:
 			ev.kind = "flareup"
-		elif endless_wave % D.ENDLESS_ACCIDENT_EVERY == 0:
+		elif endless_wave % D.ENDLESS_ACCIDENT_EVERY == 0 and incident_on("fuel_leak"):
 			ev.kind = "accident"
 			ev.trapped = mini(3, 1 + endless_wave / 8)
 			ev.fire = endless_wave % 2 == 0
-		elif endless_wave % D.ENDLESS_CAR_FIRE_EVERY == 0:
+		elif endless_wave % D.ENDLESS_CAR_FIRE_EVERY == 0 and incident_on("car_fire"):
 			ev.kind = "car_fire"
 		else:
 			ev.kind = "outbreak"
 			ev.mobile = mini(D.ENDLESS_MAX_MOBILE, rng.randi_range(0, 1) + endless_wave / 6)
 			ev.trapped = mini(D.ENDLESS_MAX_TRAPPED, (endless_wave % 2) + endless_wave / 10)
 		schedule.append(ev)
+
+
+## Incidents tree: kind id ("electric", "car_fire", "fuel_leak") happens in this save.
+## The menu's demo city shows everything.
+func incident_on(id: String) -> bool:
+	return demo or career.has(id)
+
+
+## The agent after a (C key): CO2 only once electrical fires are unlocked.
+func next_agent(a: int) -> int:
+	var n := (a + 1) % D.AGENT_NAMES.size()
+	if n == D.Agent.CO2 and not incident_on("electric"):
+		n = D.Agent.WATER
+	return n
 
 
 ## Endless mode: the player calls it a day; scored like a finished shift.
@@ -770,18 +786,26 @@ func _run_schedule() -> void:
 		callout("New alarm: back to normal speed.")
 	alarms_run += 1
 	audio.play_ui("alarm", -2.0)
-	if ev.kind == "outbreak":
-		_outbreak(int(ev.mobile), int(ev.trapped))
-	elif ev.kind == "accident":
-		_accident(int(ev.trapped), bool(ev.get("fire", false)))
-	elif ev.kind == "car_fire":
-		if not _car_fire():
-			_flareup()  # no car parked in a lot right now
-	else:
-		_flareup()
+	_dispatch(ev)
 	_extend_endless()
 	if not schedule.is_empty():
 		schedule[0].t = maxf(float(schedule[0].t), mission_time + D.MIN_EVENT_GAP)
+
+
+## Start alarm ev (a SCHEDULE entry). Locked incidents (Incidents tree) are swapped.
+func _dispatch(ev: Dictionary) -> void:
+	if ev.kind == "outbreak":
+		_outbreak(int(ev.mobile), int(ev.trapped))
+	elif ev.kind == "accident":
+		if incident_on("fuel_leak"):
+			_accident(int(ev.trapped), bool(ev.get("fire", false)))
+		else:
+			_outbreak(0, int(ev.trapped))  # crashes locked (Incidents tree): a house fire instead
+	elif ev.kind == "car_fire":
+		if not incident_on("car_fire") or not _car_fire():
+			_flareup()  # no car parked in a lot right now
+	else:
+		_flareup()
 
 
 func _outbreak(mobile: int, trapped: int) -> void:
@@ -1926,7 +1950,7 @@ func cycle_agent() -> void:
 		return
 	var crew := _carrier_crew(s)
 	if crew is HoseCrewScript:
-		crew.set_agent((crew.agent + 1) % D.AGENT_NAMES.size())
+		crew.set_agent(next_agent(crew.agent))
 		callout("Carrier crew switched to %s." % D.AGENT_NAMES[crew.agent])
 
 
@@ -1956,6 +1980,8 @@ func selection_actions() -> Dictionary:
 ## Action bar: pick agent a for the selected engine (or the carrier crew's hand line;
 ## a carrier on rescue switches to attack with that agent).
 func set_selected_agent(a: int) -> void:
+	if a == D.Agent.CO2 and not incident_on("electric"):
+		return
 	var s := selected
 	if s == null or not is_instance_valid(s):
 		return
@@ -2931,7 +2957,11 @@ func new_game(k: int) -> void:
 	if saves.slot_used(k):
 		saves.delete_slot(k)
 	use_slot(k)
-	career.save()  # a new career: marks it as one from after stars (nothing kept)
+	# A new career: nothing kept, no tree nodes (an empty slot looks like a save from
+	# before stars to load_slot, which hands those their old things for free).
+	career.kept.clear()
+	career.nodes.clear()
+	career.save()
 	set_time_of_day(picks[0])
 	set_difficulty(picks[1])
 	set_endless(picks[2])

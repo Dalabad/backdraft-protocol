@@ -3564,6 +3564,7 @@ func _open_all_marks() -> void:
 	game.career.spent = 0
 	game.career.kept.clear()
 	game.career.debug_used = false
+	game.career.nodes = ["electric", "car_fire", "fuel_leak"]  # every incident on for the old tests
 
 
 func _career_tests() -> void:
@@ -3725,6 +3726,19 @@ func _career_tests() -> void:
 	c.load_slot()
 	check("old save keeps bay 3 and Maple Hill, not bay 4", c.has_mark("bay_3") and c.has_mark("maple")
 		and not c.has_mark("bay_4") and c.lifetime == 2, str(c.kept))
+	var keep_nodes: Array = c.nodes.duplicate()
+	var prev_slot: int = sv.active
+	if sv.slot_used(3):
+		sv.delete_slot(3)
+	sv.set_active(3)  # an empty slot, as New game starts from
+	c.load_slot()
+	check("an empty slot gets no incident nodes and keeps nothing", c.nodes.is_empty() and c.kept.is_empty()
+		and not game.incident_on("electric"), str(c.nodes))
+	sv.set_active(prev_slot)
+	c.load_slot()
+	c.nodes = keep_nodes
+	check("old save keeps electrical fires, car fires and fuel leaks", c.has("electric") and c.has("car_fire")
+		and c.has("fuel_leak") and c.wallet() == 2)
 	# A shift passing marks shows their NEW! cards one after another.
 	c.kept.clear()
 	c.lifetime = 3
@@ -3800,6 +3814,26 @@ func _career_tests() -> void:
 	check("training: veteran crews add 5% on top", is_equal_approx(game.walk_speed(), base_walk * 1.15 * 1.05)
 		and is_equal_approx(c.mult("pump"), 1.2 * 1.05))
 	check("crew nodes are in the game now (no Soon!)", c.unlock_block("walk") != "soon")
+	c.nodes.clear()
+	# Incidents tree (P7): electrical + CO2, car fire and fuel leak only once bought.
+	check("incidents off without their nodes", not game.incident_on("electric") and not game.incident_on("car_fire")
+		and not game.incident_on("fuel_leak"))
+	var acc_before: int = game.accidents.size()
+	game._dispatch({"kind": "accident", "trapped": 0, "fire": false})
+	check("no car crash while Car crash is locked", game.accidents.size() == acc_before)
+	check("no CO2 on C while electrical is locked", game.next_agent(D.Agent.FOAM) == D.Agent.WATER)
+	check("electric node waits for the one before it", c.unlock_block("electric") == "before")
+	var gq := FireGrid.new()
+	gq.map = game.grid.map
+	gq.electric = false
+	gq.setup(7, 1.0)
+	check("no electrical buildings while locked", not D.Fire.ELECTRIC in gq.building_hazard)
+	var gq2 := FireGrid.new()
+	gq2.map = game.grid.map
+	gq2.setup(7, 1.0)
+	check("... and there are some once unlocked", D.Fire.ELECTRIC in gq2.building_hazard)
+	c.nodes = ["electric"]
+	check("electric node on: CO2 back on C", game.incident_on("electric") and game.next_agent(D.Agent.FOAM) == D.Agent.CO2)
 	c.nodes.clear()
 	c.nodes.clear()
 	# Practice earns nothing.

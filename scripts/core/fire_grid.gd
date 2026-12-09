@@ -108,6 +108,7 @@ var exposure := PackedFloat32Array()  # heat a tile has soaked up from burning n
 
 var building_names: Array[String] = []
 var building_tiles: Array = []       # Array of Array[Vector2i]
+var electric := true  # false: no electrical buildings (Incidents tree not that far yet)
 var building_hazard: Array[int] = [] # fire type a building produces (hidden)
 var building_scouted: Array[bool] = []
 var building_destroyed: Array[bool] = []
@@ -326,7 +327,7 @@ func setup(seed_value: int, spread_multiplier: float) -> void:
 	# Hazards: shuffled every mission so they can't be memorised.
 	var pool: Array[int] = []
 	for k in building_names.size():
-		pool.append(k % 3)
+		pool.append(k % (3 if electric else 2))  # Fire.NORMAL, OIL (, ELECTRIC)
 	for k in range(pool.size() - 1, 0, -1):
 		var j := rng.randi_range(0, k)
 		var tmp := pool[k]

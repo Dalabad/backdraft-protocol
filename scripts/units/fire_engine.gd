@@ -164,7 +164,7 @@ func set_agent(a: int) -> void:
 
 ## Player: next agent (Water -> Foam -> CO2).
 func cycle_agent() -> void:
-	set_agent((agent + 1) % D.AGENT_NAMES.size())
+	set_agent(game.next_agent(agent))
 	game.callout("Engine switched to %s." % D.AGENT_NAMES[agent])
 
 

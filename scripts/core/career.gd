@@ -42,8 +42,8 @@ func load_slot() -> void:
 	debug_used = bool(saves.get_value("career", "debug", false))
 	kept = Array(saves.get_value("career", "kept", []))
 	nodes = Array(saves.get_value("career", "nodes", []))
-	if int(saves.get_value("career", "lifetime", -1)) < 0:
-		_keep_owned()  # a slot from before stars
+	if int(saves.get_value("career", "lifetime", -1)) < 0 and shifts > 0:
+		_keep_owned()  # a slot from before stars, played already
 
 
 ## An old slot keeps what it already has: its built bays and the district it plays.
@@ -56,6 +56,10 @@ func _keep_owned() -> void:
 	var district := str(saves.get_value("settings", "district", "elm"))
 	if D.DISTRICT_MARKS.has(district):
 		kept.append(D.DISTRICT_MARKS[district])
+	# They have played with these already: keep them (free, ticked in the tree).
+	for id in ["electric", "car_fire", "fuel_leak"]:
+		if not id in nodes:
+			nodes.append(id)
 
 
 func save() -> void:

@@ -1635,7 +1635,8 @@ func _refresh_actions() -> void:
 	agent_buttons[0].get_parent().visible = show_agents
 	for a in agent_buttons.size():
 		_hud_ring(agent_buttons[a], a == int(act.agent))
-		agent_buttons[a].tooltip_text = D.AGENT_NAMES[a] + (" [C]" if a == (int(act.agent) + 1) % agent_buttons.size() and int(act.agent) >= 0 else "")
+		agent_buttons[a].tooltip_text = D.AGENT_NAMES[a] + (" [C]" if a == game.next_agent(int(act.agent)) and int(act.agent) >= 0 else "")
+	agent_buttons[D.Agent.CO2].visible = game.incident_on("electric")  # CO2 comes with electrical fires
 	role_buttons[0].get_parent().visible = act.kind == "carrier"
 	_hud_ring(role_buttons[0], act.role == "rescue")
 	_hud_ring(role_buttons[1], act.role == "attack")
