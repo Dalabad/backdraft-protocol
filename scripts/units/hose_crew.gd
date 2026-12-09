@@ -266,6 +266,10 @@ func order_move(c: Vector2i) -> bool:
 		riding.retarget(c)
 		return true
 	_stop_boarding()
+	# Never set up right next to the fire: the nearest tile 2 away instead.
+	var safe: Vector2i = game.safe_spot(c, func(n: Vector2i) -> bool: return game.can_deploy_crew(n, self))
+	if safe.x >= 0:
+		c = safe
 	if c == cell and st == St.DEPLOYED:
 		return false
 	if not game.can_deploy_crew(c, self):

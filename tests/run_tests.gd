@@ -1000,14 +1000,21 @@ func _mission_tests() -> void:
 		var teng: Node3D = _engine_to(dry)
 		teng.set_agent(game.grid.ftype[game.grid.idx(tank_tile)])
 		check("dry engine starts with a full tank", teng.tank == D.ENGINE_TANK)
-		check("dry engine sprays from its tank", run_until(func(): return teng.cell == dry and teng.tank < D.ENGINE_TANK, 60.0),
+		check("dry engine sprays from its tank", run_until(func(): return teng.cell == teng.park and teng.tank < D.ENGINE_TANK, 60.0),
 			"at %s tank %.1f" % [teng.cell, teng.tank])
+		var near_fire := false
+		for y in range(teng.cell.y - 1, teng.cell.y + 2):
+			for x in range(teng.cell.x - 1, teng.cell.x + 2):
+				near_fire = near_fire or (Vector2i(x, y) == tank_tile)
+		check("engine parks at least 2 tiles from the fire", not near_fire, "asked %s, parked %s" % [dry, teng.cell])
+		check("a parked engine's tile is taken for every other vehicle", game.vehicle_claims(teng.cell, null)
+			and not game.vehicle_claims(teng.cell, teng))
 		game.grid.ignite(tank_tile, -1, 1.0, false, false, true)
 		teng.tank = 0.3
 		check("empty engine drives off to refill", run_until(func(): return teng.run == FireEngineScript.Run.TO_REFILL \
 			or teng.run == FireEngineScript.Run.FILLING, 10.0), "run %d tank %.2f" % [teng.run, teng.tank])
 		check("engine refills and returns to its spot", run_until(func(): return teng.run == FireEngineScript.Run.NONE \
-			and teng.cell == dry and teng.path.is_empty() and teng.tank > D.ENGINE_TANK * 0.5, 90.0),
+			and teng.cell == teng.park and teng.path.is_empty() and teng.tank > D.ENGINE_TANK * 0.5, 90.0),
 			"at %s run %d tank %.1f" % [teng.cell, teng.run, teng.tank])
 
 	# Unattended: must end, cap must hold, alarms must queue.
@@ -3633,6 +3640,41 @@ func _career_tests() -> void:
 	check("win now ends the shift with stars", game.state == game.State.ENDED and game.won and not m.visible
 		and c.lifetime == game.last_stars.size())
 	check("a debug slot keeps no best scores", game.best_score(1) == best_before)
+	# Shift done card: goal tiles, stars, big bar.
+	var sd = game.hud.end_panel
+	sd.finish()
+	var tl: Array = sd.tiles.get_children()
+	var met: Array = tl.filter(func(t): return bool(t.get_meta("met", false)))
+	check("shift done card: four goal tiles, one gold per star earned", sd.visible and tl.size() == 4
+		and met.size() == game.last_stars.size(), "%d tiles, %d met" % [tl.size(), met.size()])
+	var clock_tile: Array = tl.filter(func(t): return t.get_meta("goal", "") == "clock")
+	check("the Fast tile shows time taken against the target", clock_tile.size() == 1
+		and str(clock_tile[0].get_meta("time", "")).ends_with(" / 6:00"), str(clock_tile[0].get_meta("time", "")) if clock_tile.size() == 1 else "")
+	check("the big bar fills from where the shift began", is_equal_approx(sd.bar.shown, float(c.lifetime))
+		and is_equal_approx(sd.bar.before, float(c.lifetime_at_start)))
+	var bb = sd.bar
+	bb.setup(16, 10)
+	check("big bar marks: reached, next glows, later ones locked",
+		bb.mark_state(2) == "reached" and bb.mark_state(3) == "next" and bb.mark_state(4) == "locked")
+	# Endless shift done: one tile per block plus the unfinished one.
+	game.endless = true
+	game.start_mission(0, 4245)
+	c.endless_tick(D.ENDLESS_STAR_BLOCK, 0, 0)
+	c.endless_tick(D.ENDLESS_STAR_BLOCK * 2, 1, 0)
+	game.mission_time = D.ENDLESS_STAR_BLOCK * 2 + 60.0
+	game.end_shift()
+	sd.finish()
+	tl = sd.tiles.get_children()
+	check("endless shift done: two blocks and the unfinished one", sd.visible and tl.size() == 3
+		and int(tl[0].get_meta("stars")) == 2 and int(tl[1].get_meta("stars")) == 1 and int(tl[2].get_meta("block")) == -1,
+		"%d tiles" % tl.size())
+	check("endless shift done: minutes in the title, +3, how stars are earned", sd.title.text == "11 minutes on shift!"
+		and sd.plus_label.text == "+3" and sd.legend.visible and not sd.cap_label.visible, sd.title.text + " " + sd.plus_label.text)
+	check("endless: the unfinished block shows how far it got", str(tl[2].get_meta("progress", "")) == "1 / 5 min",
+		str(tl[2].get_meta("progress", "")))
+	check("numbers get thousands points", D.num(26804) == "26.804" and D.num(999) == "999" and D.num(1234567) == "1.234.567"
+		and D.num(-4200) == "-4.200")
+	game.endless = false
 	game.hud._refresh_debug_bits()
 	check("the DEBUG tag shows on a debug slot", game.hud.debug_tag.visible)
 	# Practice earns nothing.

@@ -155,7 +155,7 @@ func _drop_tile(dest: Vector2i) -> Vector2i:
 	for i in g.mat.size():
 		var c: Vector2i = g.cell_of(i)
 		if g.mat[i] != D.Mat.ROAD or g.lot_set.has(c) or g.water_at.has(c) or g.intensity[i] >= D.ENGINE_MAX_HEAT \
-				or not game.park_clear(c):
+				or not game.park_clear(c, self):
 			continue
 		if _kerb_of(c) != Vector2i.ZERO:
 			goals[c] = true
@@ -429,6 +429,12 @@ func on_sim_tick() -> void:
 		_go_home()  # crew dismissed or lost
 		return
 	if st == St.TO_DROP and (_route_blocked() or (path.is_empty() and cell != drop)):
+		_plan()
+
+
+## Its drop-off tile turned out taken (another vehicle stands there): pick another.
+func repick_stop() -> void:
+	if st == St.TO_DROP:
 		_plan()
 
 

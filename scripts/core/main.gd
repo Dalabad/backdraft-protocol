@@ -912,7 +912,7 @@ func _car_fire() -> bool:
 func on_car_fire_out(f: Node3D) -> void:
 	if f.put_out:
 		money += D.MONEY_CAR_FIRE
-		callout("Car fire out. +$%d. A tow truck comes for the car." % D.MONEY_CAR_FIRE)
+		callout("Car fire out. +$%s. A tow truck comes for the car." % D.num(D.MONEY_CAR_FIRE))
 	else:
 		callout("The car burnt out. A tow truck comes for it.")
 	visuals_dirty = true
@@ -954,7 +954,7 @@ func on_accident_cleared(w: Node3D) -> void:
 	accidents.erase(w)
 	accidents_cleared += 1
 	money += D.MONEY_ACCIDENT_CLEARED
-	callout("Road open again: crash cleared. +$%d" % D.MONEY_ACCIDENT_CLEARED)
+	callout("Road open again: crash cleared. +$%s" % D.num(D.MONEY_ACCIDENT_CLEARED))
 	w.queue_free()
 	visuals_dirty = true
 
@@ -996,7 +996,7 @@ func on_victim_saved(v: Node3D, rescued: bool) -> void:
 	audio.play_ui("saved")
 	var reward := D.MONEY_RESCUE if rescued else D.MONEY_ESCAPE
 	money += reward
-	callout("%s Victim safe. +$%d" % ["Crew:" if rescued else "Civilian reached an exit.", reward])
+	callout("%s Victim safe. +$%s" % ["Crew:" if rescued else "Civilian reached an exit.", D.num(int(reward))])
 	victims.erase(v)
 	v.queue_free()
 
@@ -1038,6 +1038,15 @@ func tile_taken(c: Vector2i, who: Node) -> bool:
 func traffic_gate(who: Node, next: Vector2i, delta: float) -> bool:
 	if who.stepping_to == next:
 		return true
+	# Never park on top of another vehicle: the last step waits while one stands there,
+	# and after a while the vehicle looks for another spot.
+	if who.drives() and who.path.size() == 1 and not grid.lot_set.has(next) and who.get("returning") != true \
+			and vehicle_parked_at(next, who):
+		who.blocked_for += delta
+		if who.blocked_for >= D.BLOCK_REPLAN_TIME and who.has_method("repick_stop"):
+			who.blocked_for = 0.0
+			who.repick_stop()
+		return false
 	if not tile_taken(next, who) or (who.blocked_for >= D.BLOCK_SQUEEZE_TIME and may_squeeze(who, next)):
 		who.stepping_to = next
 		who.blocked_for = 0.0
@@ -1674,7 +1683,7 @@ func build_bay() -> bool:
 	if cost < 0:
 		return false
 	if _cash() < cost:
-		callout("Not enough money for a new bay ($%d)." % cost)
+		callout("Not enough money for a new bay ($%s)." % D.num(cost))
 		return false
 	_spend(cost)
 	var k := bays_built()
@@ -1702,7 +1711,7 @@ func buy_vehicle(k: int, kind: String) -> bool:
 		return false
 	var cost := int(D.VEHICLE_INFO[kind].cost)
 	if _cash() < cost:
-		callout("Not enough money for a %s ($%d)." % [D.VEHICLE_INFO[kind].name, cost])
+		callout("Not enough money for a %s ($%s)." % [D.VEHICLE_INFO[kind].name, D.num(cost)])
 		return false
 	_spend(cost)
 	station_vehicles[k] = kind
@@ -2147,8 +2156,12 @@ func crew_near(p: Vector3) -> Node3D:
 ## building (closest to the click), else on a neighbouring tile.
 ## Fire vehicles keep a bit away from people and wrecks (D.PARK_CLEARANCE tiles), so a
 ## victim is never hidden under one (and stays easy to right-click), and off supply lines.
-func park_clear(c: Vector2i) -> bool:
+func park_clear(c: Vector2i, who: Node = null) -> bool:
 	if grid.blocked_set.has(c) or grid.spill_set.has(c):
+		return false
+	if who != null and vehicle_claims(c, who):
+		return false  # another vehicle stands there or is on its way to park there
+	if fire_close(c):
 		return false
 	var r: int = D.PARK_CLEARANCE
 	for v in victims:
@@ -2166,10 +2179,64 @@ func park_clear(c: Vector2i) -> bool:
 	return true
 
 
+## Fire burns on tile c or closer to it than D.FIRE_KEEP_OFF tiles (also diagonally):
+## no vehicle parks and no hose or attack crew sets up there.
+func fire_close(c: Vector2i) -> bool:
+	var r: int = D.FIRE_KEEP_OFF - 1
+	for y in range(maxi(c.y - r, 0), mini(c.y + r + 1, grid.h)):
+		for x in range(maxi(c.x - r, 0), mini(c.x + r + 1, grid.w)):
+			if grid.intensity[y * grid.w + x] > 0.0:
+				return true
+	return false
+
+
+## The nearest tile to c (within a few tiles) that `ok` accepts and that is far enough
+## from the fire; c itself if it already is; (-1, -1) if there is none.
+func safe_spot(c: Vector2i, ok: Callable) -> Vector2i:
+	if ok.call(c) and not fire_close(c):
+		return c
+	var seen := {c: true}
+	var q: Array[Vector2i] = [c]
+	var head := 0
+	while head < q.size():
+		var cur := q[head]
+		head += 1
+		for d in FireGrid.DIRS:
+			var n: Vector2i = cur + d
+			if seen.has(n) or not grid.in_bounds(n) or maxi(absi(n.x - c.x), absi(n.y - c.y)) > 4:
+				continue
+			seen[n] = true
+			if ok.call(n) and not fire_close(n):
+				return n
+			q.append(n)
+	return Vector2i(-1, -1)
+
+
+## Another engine, crew van or ambulance than `who` stands still on tile c, or is on
+## its way to park there (the end of its route, an engine's parking spot, a van's
+## drop-off tile). Two vehicles never park on the same tile.
+func vehicle_claims(c: Vector2i, who: Node) -> bool:
+	for n in units + ambulances + transports:
+		if n == who or not is_instance_valid(n) or n.is_queued_for_deletion() or not n.alive or not n.drives():
+			continue
+		if grid.lot_set.has(n.cell) and n.path.is_empty():
+			continue  # in its bay or a lot: off the street
+		if n.path.is_empty() and n.cell == c:
+			return true
+		if not n.path.is_empty() and n.path.back() == c:
+			return true
+		if n.get("returning") != true and n.get("at_home") != true and n.get("park") == c:
+			return true
+		if n.get("drop") == c and n.get("st") == 0:  # crew van on its way to drop off (St.TO_DROP)
+			return true
+	return false
+
+
 ## Where a vehicle told to park at c actually parks: c if it is clear, else the
-## nearest clear tile `ok` accepts (within a few tiles), else c.
-func park_spot(c: Vector2i, ok: Callable) -> Vector2i:
-	if park_clear(c):
+## nearest clear tile `ok` accepts (within a few tiles), else c. With `who`, tiles other
+## vehicles stand on or are heading for don't count as clear.
+func park_spot(c: Vector2i, ok: Callable, who: Node = null) -> Vector2i:
+	if park_clear(c, who):
 		return c
 	var seen := {c: true}
 	var q: Array[Vector2i] = [c]
@@ -2184,7 +2251,7 @@ func park_spot(c: Vector2i, ok: Callable) -> Vector2i:
 			seen[n] = true
 			if not ok.call(n):
 				continue
-			if park_clear(n):
+			if park_clear(n, who):
 				return n
 			q.append(n)
 	return c

@@ -141,7 +141,7 @@ func _pick_spot() -> Vector2i:
 	var best_score := INF
 	var g = game.grid
 	for c in reach:
-		if c == engine.cell or g.is_burning(c) or game.vehicle_on(c):
+		if c == engine.cell or game.fire_close(c) or game.vehicle_on(c):
 			continue
 		var t: Vector2i = g.find_target(c, D.HANDLINE_RANGE - 0.5, _agent())
 		if t.x < 0:

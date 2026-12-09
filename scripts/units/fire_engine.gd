@@ -328,9 +328,7 @@ func order_move(c: Vector2i) -> bool:
 			game.callout("The parking lot is full. Park next to it.")
 			return false
 		c = sp
-	c = game.park_spot(c, func(n: Vector2i) -> bool:
-		return game.grid.mat[game.grid.idx(n)] != D.Mat.BUILDING and not game.grid.lot_set.has(n) \
-			and not game.grid.lake_set.has(n) and game.lot_ok(n, self))
+	c = game.park_spot(c, _park_ok, self)
 	if game.grid.bfs_path(cell, {c: true}, passable).is_empty():
 		game.callout("%s: no safe route there." % display_name())
 		return false
@@ -344,6 +342,23 @@ func order_move(c: Vector2i) -> bool:
 	park = c
 	_plan_run()
 	return true
+
+
+func _park_ok(n: Vector2i) -> bool:
+	return game.grid.mat[game.grid.idx(n)] != D.Mat.BUILDING and not game.grid.lot_set.has(n) \
+		and not game.grid.lake_set.has(n) and game.lot_ok(n, self)
+
+
+## The parking spot turned out taken (another vehicle stands there): drive to the
+## nearest free one instead. Only on a plain drive; a hose run keeps its spot and waits.
+func repick_stop() -> void:
+	if returning or run != Run.NONE or path.size() != 1 or path[0] != park:
+		return
+	var c: Vector2i = game.park_spot(park, _park_ok, self)
+	if c == park:
+		return
+	park = c
+	_plan_run()
 
 
 func on_sim_tick() -> void:

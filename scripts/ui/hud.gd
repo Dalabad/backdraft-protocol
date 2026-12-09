@@ -64,6 +64,7 @@ const Icons = preload("res://scripts/ui/icons.gd")
 const HelpCardScript = preload("res://scripts/ui/help_card.gd")
 const JobBarScript = preload("res://scripts/ui/job_bar.gd")
 const DebugModalScript = preload("res://scripts/ui/debug_modal.gd")
+const ShiftDoneScript = preload("res://scripts/ui/shift_done.gd")
 ## The job bar's height (px at the 1600x900 base size): panels above it sit this high.
 const BAR_H := 108.0  # job bar height (bar 5E, slim strip)
 ## Icon sizes (px): action buttons, bay cards, info box.
@@ -73,7 +74,6 @@ const INFO_ICON := 36
 
 var game: Node
 ## Stars: a row of them on the end cards; a toast when an endless block earns some.
-var end_star_row: HBoxContainer
 var fail_star_row: HBoxContainer
 var star_toast_panel: PanelContainer
 var star_toast_row: HBoxContainer
@@ -132,9 +132,8 @@ const HUD_GOLD := Color(1.0, 0.81, 0.23)
 const HUD_INK := Color(0.1, 0.06, 0.12)
 const HUD_DEEP := Color(0.04, 0.06, 0.14)
 const HUD_CREAM := Color(1.0, 0.97, 0.93)
-var end_panel: PanelContainer
-var end_title: Label
-var end_body: Label
+## Shift done card (shift_done.gd): goal tiles or endless blocks, stars, the big bar.
+var end_panel: Control
 ## Mission failed card (fail A): dim screen, navy card with a helmet badge, the two
 ## limits as picture tiles, a small stats strip and big Again / Menu buttons.
 var fail_panel: Control
@@ -276,29 +275,9 @@ func setup(g: Node) -> void:
 
 	_build_menu()
 
-	end_panel = _panel(root)
-	_place(end_panel, 0.5, 0.5, 0.5, 0.5, -300, -230, 300, 230)
-	var ev := VBoxContainer.new()
-	ev.add_theme_constant_override("separation", 10)
-	end_panel.add_child(ev)
-	end_title = _label(ev, 36)
-	end_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	end_star_row = _star_row(ev)
-	end_body = _label(ev, 16)
-	var eh := HBoxContainer.new()
-	eh.alignment = BoxContainer.ALIGNMENT_CENTER
-	eh.add_theme_constant_override("separation", 12)
-	ev.add_child(eh)
-	var retry := Button.new()
-	retry.text = "Play again"
-	retry.custom_minimum_size = Vector2(160, TOUCH_MIN)
-	retry.pressed.connect(func(): game.start_mission(game.difficulty, -1))
-	eh.add_child(retry)
-	var menu := Button.new()
-	menu.text = "Main menu"
-	menu.custom_minimum_size = Vector2(160, TOUCH_MIN)
-	menu.pressed.connect(show_menu)
-	eh.add_child(menu)
+	end_panel = ShiftDoneScript.new()
+	root.add_child(end_panel)
+	end_panel.setup(self, game)
 	_build_fail()
 
 	_build_guide()
@@ -617,7 +596,7 @@ func _fill_setup() -> void:
 		var l1 := _label(tv, 19)
 		var l2 := _label(tv, 15)
 		if info.used:
-			l1.text = "$%d  ·  %d trucks" % [info.bank, trucks]
+			l1.text = "$%s  ·  %d trucks" % [D.num(int(info.bank)), trucks]
 			l2.text = "Used: starting here wipes it"
 			l2.add_theme_color_override("font_color", Color(0.63, 0.2, 0.12))
 		else:
@@ -912,12 +891,12 @@ func _refresh_saves() -> void:
 		for kind in info.bays:
 			if str(kind) != "":
 				_icon_rect(vr, str(kind), 40)
-		_label(v, 24).text = "$%d" % info.bank
+		_label(v, 24).text = "$%s" % D.num(int(info.bank))
 		var tr := HBoxContainer.new()
 		tr.add_theme_constant_override("separation", 6)
 		v.add_child(tr)
 		_icon_rect(tr, "trophy", 32)
-		_label(tr, 20).text = str(info.best)
+		_label(tr, 20).text = D.num(int(info.best))
 		var when := _label(v, 15)
 		when.text = game.saves.when_text(int(info.last_played))
 		when.add_theme_color_override("font_color", Color(0.45, 0.38, 0.32))
@@ -1271,7 +1250,7 @@ func _refresh_menu() -> void:
 	menu_badge.offset_top = 28 + sin(t * 2.1) * 6.0
 	menu_badge.offset_bottom = menu_badge.offset_top + MENU_LOGO_H
 	menu_pill.icon = Icons.tex("slot_%d" % game.saves.active, 44)
-	menu_pill.text = "  $%d  ·  %d bays" % [game.bank, game.bays_built()]
+	menu_pill.text = "  $%s  ·  %d bays" % [D.num(game.bank), game.bays_built()]
 	_refresh_saves()
 
 
@@ -1469,7 +1448,7 @@ func _hud_ring(b: Button, on: bool) -> void:
 
 
 func _refresh_top() -> void:
-	money_label.text = "$%d" % int(game.money)
+	money_label.text = "$%s" % D.num(int(game.money))
 	clock_label.text = game.clock_text()
 	var hr: float = fmod(game.clock_hour(), 24.0)
 	var sky := "moon" if hr < 6.5 or hr >= 20.5 else ("sunset" if hr >= 18.0 else "sun")
@@ -1677,15 +1656,7 @@ func show_end(victory: bool, reason: String, score: int, best: int, lines: Array
 	if not victory:
 		show_fail(score)
 		return
-	end_panel.visible = true
-	if game.endless:
-		end_title.text = "SHIFT OVER" if victory else "SHIFT LOST"
-	else:
-		end_title.text = "BLOCK SECURED" if victory else "MISSION FAILED"
-	end_title.modulate = Color(0.4, 1, 0.5) if victory else Color(1, 0.4, 0.3)
-	end_body.text = "%s\n\n%s\n\nSCORE: %d     Best (%s): %d" % [
-		reason, "\n".join(lines), score, game._best_key(game.difficulty, game.endless), best]
-	_fill_stars(end_star_row)
+	end_panel.show_for(score, best)
 
 
 ## Mission failed card (fail A). Built once, filled by show_fail.
@@ -1795,7 +1766,7 @@ func show_fail(score: int) -> void:
 		ic.texture = Icons.tex(st[0], 38)
 		h.add_child(ic)
 		var l := _hud_label(h, 30, Color.WHITE)
-		l.text = str(st[1])
+		l.text = D.num(int(st[1]))
 	_fill_stars(fail_star_row)
 	fail_panel.visible = true
 
@@ -2159,7 +2130,7 @@ func _refresh_shop() -> void:
 				continue
 			for vk in D.VEHICLE_INFO:
 				var info: Dictionary = D.VEHICLE_INFO[vk]
-				var bb := _bay_button("Bay %d: buy %s\n$%d" % [k + 1, info.name, info.cost], 300)
+				var bb := _bay_button("Bay %d: buy %s\n$%s" % [k + 1, info.name, D.num(int(info.cost))], 300)
 				_set_icon(bb, Icons.tex(vk, BAY_ICON))
 				bb.disabled = game.money < int(info.cost)
 				_confirm_button(bb, "buy%d%s" % [k, vk], func(): game.buy_vehicle(k, vk))
@@ -2171,7 +2142,7 @@ func _refresh_shop() -> void:
 		elif k == built:
 			var cost: int = game.next_bay_cost()
 			if cost >= 0:
-				var nb := _bay_button("Build bay %d\n$%d (%ds)" % [k + 1, cost, int(D.BAY_BUILD_TIME)], 300)
+				var nb := _bay_button("Build bay %d\n$%s (%ds)" % [k + 1, D.num(cost), int(D.BAY_BUILD_TIME)], 300)
 				_set_icon(nb, Icons.tex("bay", BAY_ICON))
 				nb.disabled = game.money < cost
 				_confirm_button(nb, "bay", func(): game.build_bay())
@@ -2214,7 +2185,7 @@ func _refresh_station_panel() -> void:
 	for ch in station_box.get_children():
 		ch.queue_free()
 	var bank := _label(station_box, 22)
-	bank.text = "Bank: $%d" % game.bank
+	bank.text = "Bank: $%s" % D.num(game.bank)
 	var built: int = game.bays_built()
 	for k in built:
 		var row := HBoxContainer.new()
@@ -2229,16 +2200,16 @@ func _refresh_station_panel() -> void:
 		if kind == "":
 			for vk in D.VEHICLE_INFO:
 				var info: Dictionary = D.VEHICLE_INFO[vk]
-				var b := _station_button(row, "%s $%d" % [info.name, info.cost])
+				var b := _station_button(row, "%s $%s" % [info.name, D.num(int(info.cost))])
 				_set_icon(b, Icons.tex(vk, 32))
 				b.disabled = game.bank < int(info.cost)
 				_confirm_button(b, "sbuy%d%s" % [k, vk], func(): game.buy_vehicle(k, vk))
 		else:
-			var sb := _station_button(row, "Sell +$%d" % int(int(D.VEHICLE_INFO[kind].cost) * D.VEHICLE_RESALE))
+			var sb := _station_button(row, "Sell +$%s" % D.num(int(int(D.VEHICLE_INFO[kind].cost) * D.VEHICLE_RESALE)))
 			_confirm_button(sb, "sell%d" % k, func(): game.sell_vehicle(k))
 	var cost: int = game.next_bay_cost()
 	if cost >= 0:
-		var nb := _station_button(station_box, "Build bay %d  $%d" % [built + 1, cost])
+		var nb := _station_button(station_box, "Build bay %d  $%s" % [built + 1, D.num(cost)])
 		_set_icon(nb, Icons.tex("bay", 32))
 		nb.disabled = game.bank < cost
 		_confirm_button(nb, "sbay", func(): game.build_bay())
@@ -2287,7 +2258,7 @@ func _fill_stars(row: HBoxContainer) -> void:
 		if game.last_stars.is_empty():
 			_icon_rect(row, "star_empty", 56)
 		return
-	var goal_icon := {"heart": "saved", "house": "house", "clock": "fast", "shift": "station"}
+	var goal_icon := {"heart": "heart", "house": "house", "clock": "clock", "shift": "station"}
 	for g in D.STAR_GOALS:
 		var got: bool = g in game.last_stars
 		var v := VBoxContainer.new()
@@ -2335,7 +2306,7 @@ func star_toast(n: int, clean: bool) -> void:
 	for k in n:
 		_icon_rect(star_toast_row, "star", 40)
 	if clean:
-		_icon_rect(star_toast_row, "saved", 34)
+		_icon_rect(star_toast_row, "heart", 34)
 	star_toast_label.text = "+%d%s" % [n, " · clean 5 minutes!" if clean else ""]
 	star_toast_panel.visible = true
 	_star_toast_ms = Time.get_ticks_msec()

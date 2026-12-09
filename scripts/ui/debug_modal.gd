@@ -107,7 +107,7 @@ func close() -> void:
 ## Labels and which buttons work right now (the HUD calls this every frame while open).
 func refresh() -> void:
 	var c = game.career
-	stars_label.text = "%d total · %d to spend" % [c.lifetime, c.wallet()]
+	stars_label.text = "%s total · %s to spend" % [D.num(c.lifetime), D.num(c.wallet())]
 	var in_shift: bool = game.state == game.State.PLAYING and not game.demo and not game.practice
 	for b in shift_buttons:
 		b.disabled = not in_shift

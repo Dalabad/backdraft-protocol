@@ -15,6 +15,11 @@ var debug_used := false
 ## (victims, buildings) when the current block began.
 var shift_stars := 0
 var blocks_done := 0
+## Endless: each finished block's [stars, clean, victims lost, buildings lost in it]
+## (stars 0 once the cap is reached).
+var blocks: Array = []
+## Lifetime stars when the shift began (the end card fills the bar from here).
+var lifetime_at_start := 0
 var _block_lost := Vector2i.ZERO
 
 
@@ -33,6 +38,14 @@ func load_slot() -> void:
 
 func save() -> void:
 	saves.set_values({"career/lifetime": lifetime, "career/spent": spent, "career/debug": debug_used})
+
+
+## The first big bar mark not reached yet ({} when all are).
+func next_mark() -> Dictionary:
+	for m in D.BAR_MARKS:
+		if lifetime < int(m.stars):
+			return m
+	return {}
 
 
 ## Stars that can still be spent in the skill trees.
@@ -63,6 +76,8 @@ static func shift_goals(won: bool, victims_lost: int, buildings_lost: int, time:
 func start_shift() -> void:
 	shift_stars = 0
 	blocks_done = 0
+	blocks.clear()
+	lifetime_at_start = lifetime
 	_block_lost = Vector2i.ZERO
 
 
@@ -74,9 +89,11 @@ func endless_tick(time: float, victims_lost: int, buildings_lost: int) -> Array:
 		return []
 	blocks_done += 1
 	var lost := Vector2i(victims_lost, buildings_lost)
-	var clean := lost == _block_lost
+	var in_block := lost - _block_lost
+	var clean := in_block == Vector2i.ZERO
 	_block_lost = lost
-	var n := mini(2 if clean else 1, D.ENDLESS_STAR_CAP - shift_stars)
+	var n := maxi(0, mini(2 if clean else 1, D.ENDLESS_STAR_CAP - shift_stars))
+	blocks.append([n, clean, in_block.x, in_block.y])
 	if n <= 0:
 		return []
 	shift_stars += n

@@ -21,7 +21,8 @@ const MENU := ["badge", "play", "new", "station", "help", "sound", "muted", "qui
 	"saves", "trophy", "trash", "dice", "gear", "note", "window", "fullscreen",
 	"quality_0", "quality_1", "quality_2", "quality_3", "size_1", "size_2", "size_3", "picture", "knob", "hand", "hydrant", "person", "keys", "slot_1", "slot_2", "slot_3",
 	"pause", "slow", "fast", "coin", "radio", "info", "menu", "hospital", "wrench", "bay",
-	"retry", "lost", "saved", "house", "burnt", "fires_out", "star", "star_empty", "bug"]
+	"retry", "lost", "saved", "house", "burnt", "fires_out", "star", "star_empty", "bug",
+	"heart", "clock", "next", "tree", "map", "ladder", "engine_gold", "check", "cross"]
 const MENU_ORANGE := Color(1.0, 0.54, 0.12)
 ## Save slot colours (badges, card borders): red, blue, green.
 const SLOT_COLORS := [Color(0.85, 0.15, 0.1), Color(0.18, 0.49, 0.88), Color(0.2, 0.65, 0.3)]
@@ -366,6 +367,23 @@ static func _shapes(name: String) -> Array:
 			]
 		"engine", "engine_out", "carrier", "ambulance", "tow_truck":
 			return _vehicle(name)
+		"ladder":  # big bar: the ladder truck, its long ladder raised
+			var rail := Color(0.91, 0.88, 0.82)
+			var lad := _vehicle("engine")
+			for lw in [[1.9, _INK], [1.0, rail]]:
+				lad += [_gseg(16, 8, 66, -15, lw[0], lw[1]), _gseg(20, 12, 70, -11, lw[0], lw[1])]
+			for k in 7:
+				var rx := 22.0 + k * 7.0
+				var ry := 6.0 - k * 3.2
+				lad.append(_gseg(rx - 2, ry - 1, rx + 2, ry + 3, 0.6, _INK))
+			return lad
+		"engine_gold":  # big bar: the golden engine (red parts turned gold)
+			var gold_eng := _vehicle("engine")
+			for sh in gold_eng:
+				var c: Color = sh[sh.size() - 1]
+				if c.r > 0.6 and c.g < 0.5 and c.b < 0.4:
+					sh[sh.size() - 1] = Color(1.0, 0.78, 0.15).darkened(0.15 if c.r < 0.85 else 0.0)
+			return gold_eng
 		"st_ready", "st_nocrew", "st_drive", "st_back", "st_spray", "st_rescue":
 			var disc: Color = {"st_ready": Color(0.22, 0.7, 0.29), "st_nocrew": Color(0.5, 0.53, 0.6),
 				"st_drive": Color(0.88, 0.48, 0.07), "st_back": Color(0.18, 0.49, 0.88),
@@ -730,6 +748,53 @@ static func _shapes(name: String) -> Array:
 		"star", "star_empty":  # five points; empty: a pale grey star (a goal not met yet)
 			var c := Color(1.0, 0.81, 0.23) if name == "star" else Color(0.55, 0.58, 0.68)
 			return [["poly", _pts([0.5, 0.08, 0.618, 0.378, 0.937, 0.398, 0.69, 0.602, 0.77, 0.912, 0.5, 0.74, 0.23, 0.912, 0.31, 0.602, 0.063, 0.398, 0.382, 0.378]), c]]
+		"heart":  # shift star: nobody lost
+			var heart_red := Color(0.93, 0.2, 0.25)
+			return [
+				["circle", _v(0.33, 0.38), 0.2, heart_red],
+				["circle", _v(0.67, 0.38), 0.2, heart_red],
+				["poly", _pts([0.15, 0.47, 0.5, 0.88, 0.85, 0.47, 0.5, 0.36]), heart_red],
+				["circle", _v(0.3, 0.33), 0.06, Color(1.0, 0.65, 0.68)],
+			]
+		"clock":  # shift star: fast; endless: 5 minutes on shift
+			var clock_ink := Color(0.1, 0.06, 0.12)
+			return [
+				["circle", _v(0.5, 0.52), 0.4, Color(0.18, 0.49, 0.88)],
+				["circle", _v(0.5, 0.52), 0.31, Color(1.0, 0.97, 0.93)],
+				["seg", _v(0.5, 0.52), _v(0.5, 0.3), 0.035, clock_ink],
+				["seg", _v(0.5, 0.52), _v(0.66, 0.6), 0.035, clock_ink],
+				["circle", _v(0.5, 0.52), 0.045, clock_ink],
+				["box", _v(0.5, 0.08), _v(0.09, 0.05), 0.02, Color(0.18, 0.49, 0.88)],
+			]
+		"check":  # white tick (goal met, unlocked)
+			return [["seg", _v(0.2, 0.52), _v(0.42, 0.74), 0.09, Color(1, 1, 1)], ["seg", _v(0.42, 0.74), _v(0.82, 0.28), 0.09, Color(1, 1, 1)]]
+		"cross":  # white cross (goal missed)
+			return [["seg", _v(0.26, 0.26), _v(0.74, 0.74), 0.09, Color(1, 1, 1)], ["seg", _v(0.74, 0.26), _v(0.26, 0.74), 0.09, Color(1, 1, 1)]]
+		"next":  # next shift: a white arrow
+			var arrow_w := Color(1, 1, 1)
+			return [["box", _v(0.38, 0.5), _v(0.26, 0.1), 0.03, arrow_w], ["poly", _pts([0.52, 0.2, 0.9, 0.5, 0.52, 0.8]), arrow_w]]
+		"tree":  # skill trees: a tree whose crown carries three gold dots (nodes)
+			var leaf := Color(0.3, 0.7, 0.32)
+			var node_gold := Color(1.0, 0.81, 0.23)
+			return [
+				["box", _v(0.5, 0.78), _v(0.07, 0.16), 0.02, Color(0.55, 0.35, 0.2)],
+				["circle", _v(0.32, 0.5), 0.2, leaf],
+				["circle", _v(0.68, 0.5), 0.2, leaf],
+				["circle", _v(0.5, 0.32), 0.24, leaf],
+				["circle", _v(0.5, 0.26), 0.07, node_gold],
+				["circle", _v(0.3, 0.52), 0.07, node_gold],
+				["circle", _v(0.7, 0.52), 0.07, node_gold],
+			]
+		"map":  # a district: a folded town map with a pin
+			return [
+				["poly", _pts([0.08, 0.24, 0.36, 0.14, 0.36, 0.78, 0.08, 0.88]), Color(0.62, 0.84, 0.55)],
+				["poly", _pts([0.36, 0.14, 0.64, 0.24, 0.64, 0.88, 0.36, 0.78]), Color(0.91, 0.88, 0.82)],
+				["poly", _pts([0.64, 0.24, 0.92, 0.14, 0.92, 0.78, 0.64, 0.88]), Color(0.62, 0.84, 0.55)],
+				["seg", _v(0.1, 0.56), _v(0.9, 0.46), 0.03, Color(0.55, 0.57, 0.6)],
+				["circle", _v(0.5, 0.36), 0.12, Color(0.88, 0.15, 0.11)],
+				["poly", _pts([0.4, 0.42, 0.5, 0.6, 0.6, 0.42]), Color(0.88, 0.15, 0.11)],
+				["circle", _v(0.5, 0.36), 0.045, Color(1, 1, 1)],
+			]
 		"bug":  # a ladybird: the debug button
 			var ink := Color(0.1, 0.06, 0.12)
 			return [

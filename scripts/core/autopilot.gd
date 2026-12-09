@@ -118,7 +118,7 @@ static func _engine_spot(game: Node, tiles: Array, avoid: Array = []) -> Vector2
 	var cands: Array = []
 	for i in g.mat.size():
 		var c := g.cell_of(i)
-		if g.mat[i] == D.Mat.BUILDING or g.is_burning(c) or g.lot_set.has(c) or g.lake_set.has(c) \
+		if g.mat[i] == D.Mat.BUILDING or game.fire_close(c) or g.lot_set.has(c) or g.lake_set.has(c) \
 				or g.blocked_set.has(c) or g.spill_set.has(c) or not game.lot_ok(c):
 			continue
 		var cov := 0

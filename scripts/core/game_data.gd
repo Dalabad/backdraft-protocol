@@ -296,10 +296,33 @@ const SCORE_PER_ALARM := 100
 ## heart = nobody lost, house = no building lost, clock = won under par time, shift = the
 ## shift ended (a failed one too). Endless: one star per block on shift, +1 if nobody and
 ## no house was lost in that block, at most ENDLESS_STAR_CAP per shift.
+## A whole number for the screen, thousands split by points: 26804 -> "26.804".
+static func num(n: int) -> String:
+	var digits := str(absi(n))
+	var out := ""
+	while digits.length() > 3:
+		out = "." + digits.right(3) + out
+		digits = digits.left(digits.length() - 3)
+	return ("-" if n < 0 else "") + digits + out
+
+
 const STAR_GOALS := ["heart", "house", "clock", "shift"]
 const STAR_PAR_TIME := 360.0  # seconds (draft)
 const ENDLESS_STAR_BLOCK := 300.0
 const ENDLESS_STAR_CAP := 8
+## The big bar (PLAN.md section 2): lifetime stars unlock these. P4 makes them gate the
+## game (bays, districts); until then the bar only shows them.
+const BAR_MARKS := [
+	{"stars": 5, "id": "bay_3", "icon": "bay", "name": "Bay 3"},
+	{"stars": 10, "id": "engine_models", "icon": "engine", "name": "Engine models"},
+	{"stars": 16, "id": "ladder", "icon": "ladder", "name": "Ladder truck"},
+	{"stars": 22, "id": "bay_4", "icon": "bay", "name": "Bay 4"},
+	{"stars": 28, "id": "maple", "icon": "map", "name": "Maple Hill"},
+	{"stars": 35, "id": "carrier_models", "icon": "carrier", "name": "Carrier models"},
+	{"stars": 42, "id": "bay_5", "icon": "bay", "name": "Bay 5"},
+	{"stars": 55, "id": "random", "icon": "dice", "name": "Random city"},
+	{"stars": 70, "id": "golden_engine", "icon": "engine_gold", "name": "Golden engine"},
+]
 
 ## Car accidents (wreck.gd): one or two cars smashed on the road near a junction. The
 ## wreck blocks the road; trapped occupants have to be cut free by a rescue crew
@@ -313,6 +336,9 @@ const ENDLESS_STAR_CAP := 8
 const EXTRICATE_TIME := 8.0
 ## Fire vehicles park at least this many tiles (Chebyshev) from a victim or a wreck.
 const PARK_CLEARANCE := 2
+## Vehicles park, and hose and attack crews set up, at least this many tiles (also
+## diagonally) from any burning tile, a burning car included (user, 2026-12-09).
+const FIRE_KEEP_OFF := 2
 const SPILL_FOAM := 0.5
 const SPILL_SPREAD := 1.2
 const SPILL_SPARK_CHANCE := 0.04
