@@ -863,17 +863,23 @@ static func _shapes(name: String) -> Array:
 				["circle", _v(0.5, 0.28), 0.1, Color(1.0, 0.81, 0.23)],
 				["circle", _v(0.7, 0.38), 0.1, Color(0.6, 0.4, 0.9)],
 			]
-		"t_dog":  # a dalmatian's head
-			var spot := Color(0.1, 0.06, 0.12)
+		"t_dog":  # a border collie's head: black, thin white blaze, white chin and ruff, tongue out
+			var coat := Color(0.07, 0.07, 0.09)
+			var wh := Color(1, 1, 1)
 			return [
-				["circle", _v(0.5, 0.52), 0.32, Color(1, 1, 1)],
-				["poly", _pts([0.2, 0.3, 0.34, 0.24, 0.3, 0.62, 0.16, 0.56]), spot],
-				["poly", _pts([0.8, 0.3, 0.66, 0.24, 0.7, 0.62, 0.84, 0.56]), spot],
-				["circle", _v(0.42, 0.46), 0.035, spot],
-				["circle", _v(0.58, 0.46), 0.035, spot],
-				["circle", _v(0.5, 0.62), 0.06, spot],
-				["circle", _v(0.62, 0.74), 0.04, spot],
-				["circle", _v(0.36, 0.34), 0.035, spot],
+				["circle", _v(0.5, 0.86), 0.3, wh],
+				["poly", _pts([0.17, 0.46, 0.2, 0.14, 0.42, 0.3]), coat],
+				["poly", _pts([0.83, 0.46, 0.8, 0.14, 0.58, 0.3]), coat],
+				["poly", _pts([0.2, 0.15, 0.1, 0.24, 0.26, 0.24]), coat],
+				["poly", _pts([0.8, 0.15, 0.9, 0.24, 0.74, 0.24]), coat],
+				["circle", _v(0.5, 0.5), 0.31, coat],
+				["poly", _pts([0.49, 0.2, 0.53, 0.2, 0.47, 0.64, 0.44, 0.64]), wh],
+				["circle", _v(0.5, 0.65), 0.12, coat],
+				["circle", _v(0.5, 0.77), 0.08, wh],
+				["circle", _v(0.37, 0.45), 0.045, Color(0.55, 0.27, 0.1)],
+				["circle", _v(0.63, 0.45), 0.045, Color(0.55, 0.27, 0.1)],
+				["circle", _v(0.47, 0.62), 0.055, coat],
+				["box", _v(0.55, 0.81), _v(0.045, 0.07), 0.04, Color(0.93, 0.52, 0.62)],
 			]
 		"t_uniform":  # a black jacket with yellow stripes
 			var ystr := Color(1.0, 0.82, 0.23)

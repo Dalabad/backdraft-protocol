@@ -57,7 +57,7 @@ func _keep_owned() -> void:
 	if D.DISTRICT_MARKS.has(district):
 		kept.append(D.DISTRICT_MARKS[district])
 	# They have played with these already: keep them (free, ticked in the tree).
-	for id in ["electric", "car_fire", "fuel_leak"]:
+	for id in ["electric", "car_fire", "fuel_leak", "flag"]:
 		if not id in nodes:
 			nodes.append(id)
 

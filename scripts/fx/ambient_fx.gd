@@ -209,7 +209,7 @@ func _build_aviation_lights() -> void:
 
 
 func _build_flag() -> void:
-	if game.station == null:
+	if game.station == null or not game.deco_on("flag"):  # Decoration tree, node 1
 		return
 	var tower_at: Vector3 = game.station.bay_center(0) + Vector3(-1.45, 0, -0.45)
 	var probe := UnitKit.make("station_tower", StandardMaterial3D.new())

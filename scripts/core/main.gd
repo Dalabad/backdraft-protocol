@@ -33,6 +33,7 @@ const StreetPropsScript = preload("res://scripts/world/street_props.gd")
 const PracticeYardScript = preload("res://scripts/world/practice_yard.gd")
 const HelicopterScript = preload("res://scripts/world/helicopter.gd")
 const AmbientFxScript = preload("res://scripts/fx/ambient_fx.gd")
+const StationDecoScript = preload("res://scripts/world/station_deco.gd")
 const NoiseTex = preload("res://scripts/fx/noise_tex.gd")
 const WreckScript = preload("res://scripts/world/wreck.gd")
 const CarFireScript = preload("res://scripts/world/car_fire.gd")
@@ -704,6 +705,12 @@ func _extend_endless() -> void:
 ## Incidents tree: kind id ("electric", "car_fire", "fuel_leak") happens in this save.
 ## The menu's demo city shows everything.
 func incident_on(id: String) -> bool:
+	return demo or career.has(id)
+
+
+## Decoration tree: thing id ("flag", "flowers", "dog") is on the station in this save.
+## The menu's demo city shows everything.
+func deco_on(id: String) -> bool:
 	return demo or career.has(id)
 
 
@@ -3263,6 +3270,10 @@ func _build_station() -> void:
 	station = FireStationScript.new()
 	world.add_child(station)
 	station.setup(self, fleet().size())
+	var deco := StationDecoScript.new()
+	world.add_child(deco)
+	deco.setup(self, station)
+	station.deco = deco
 
 
 ## Middle of the H on the hospital's roof pad.

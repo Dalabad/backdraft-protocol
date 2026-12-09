@@ -3792,6 +3792,27 @@ func _career_tests() -> void:
 	m._act(func(): c.debug_tree_all("decoration"))
 	check("debug: unlock a whole tree", c.tree_count("decoration") == 10)
 	c.ready_override = {}
+	# Decoration tree: flower boxes and the dog on the station only once bought.
+	if game.station:
+		var DecoScript = load("res://scripts/world/station_deco.gd")
+		c.nodes.clear()
+		var d0 = DecoScript.new()
+		game.world.add_child(d0)
+		d0.setup(game, game.station)
+		check("no flower boxes or dog without their nodes", d0.flowers.is_empty() and d0.dog == null)
+		d0.queue_free()
+		c.nodes = ["flag", "flowers", "dog"]
+		var d1 = DecoScript.new()
+		game.world.add_child(d1)
+		d1.setup(game, game.station)
+		check("flower boxes under the office windows, and the dog", d1.flowers.size() >= 4 and d1.dog != null, str(d1.flowers.size()))
+		var lane: float = game.station.bay_center(0).z
+		check("the dog sits at the outer edge, out of the trucks' lanes", absf(d1.dog_home.z - lane) >= 0.85 and absf(d1.dog_home.z - game.station.bay_center(1).z) >= 0.85)
+		d1._wag_left = 0.0
+		d1._door_moved(99)  # no truck in that bay: one coming back
+		check("a truck coming back: the dog wags its tail", d1._wag_left > 0.0 and d1._lap_left == 0.0)
+		d1.queue_free()
+		c.nodes.clear()
 	# Crew training: every Crew node changes its number.
 	c.nodes.clear()
 	var base_walk: float = game.walk_speed()

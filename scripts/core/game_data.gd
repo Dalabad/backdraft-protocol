@@ -371,10 +371,10 @@ const TREES := [
 		{"id": "veteran", "icon": "badge", "name": "Veteran crews", "desc": "5% better at everything above.", "ready": true},
 	]},
 	{"id": "decoration", "name": "Decoration", "color": Color(0.49, 0.25, 0.77), "icon": "tree_decoration", "nodes": [
-		{"id": "flag", "icon": "t_flag", "name": "Station flag", "desc": "A flag waves on your fire station.", "ready": false},
+		{"id": "flag", "icon": "t_flag", "name": "Station flag", "desc": "A flag with the helmet waves on your hose tower.", "ready": true},
 		{"id": "paint", "icon": "station", "name": "Station styles", "desc": "Pick another building for your fire station.", "ready": false},
-		{"id": "flowers", "icon": "t_flower", "name": "Flower boxes", "desc": "Flowers under the station windows.", "ready": false},
-		{"id": "dog", "icon": "t_dog", "name": "Station dog", "desc": "A spotty dog waits at the bays.", "ready": false},
+		{"id": "flowers", "icon": "t_flower", "name": "Flower boxes", "desc": "Pink, yellow and purple flowers under the office windows.", "ready": true},
+		{"id": "dog", "icon": "t_dog", "name": "Station dog", "desc": "A black and white sheepdog sits by the bays. It runs a lap when a truck leaves and wags its tail when one comes back.", "ready": true},
 		{"id": "uniforms", "icon": "t_uniform", "name": "Uniforms", "desc": "Pick how your crews are dressed.", "ready": false},
 		{"id": "bbq", "icon": "t_bbq", "name": "Station BBQ", "desc": "Crews with nothing to do grill at the station.", "ready": false},
 		{"id": "sign", "icon": "t_sign", "name": "Name sign", "desc": "A sign with your station's name.", "ready": false},

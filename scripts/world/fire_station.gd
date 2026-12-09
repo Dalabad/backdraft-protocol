@@ -22,6 +22,7 @@ var grid  # FireGrid
 var bays: Array = []
 var annex: Node3D = null  # second office storey over bays 3 and 4
 var label: Label3D
+var deco: Node3D = null  # station_deco.gd: flower boxes and the dog
 
 
 func setup(g: Node, built: int) -> void:
