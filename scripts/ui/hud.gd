@@ -63,6 +63,7 @@ const Districts = preload("res://scripts/core/districts.gd")
 const Icons = preload("res://scripts/ui/icons.gd")
 const HelpCardScript = preload("res://scripts/ui/help_card.gd")
 const JobBarScript = preload("res://scripts/ui/job_bar.gd")
+const DebugModalScript = preload("res://scripts/ui/debug_modal.gd")
 ## The job bar's height (px at the 1600x900 base size): panels above it sit this high.
 const BAR_H := 108.0  # job bar height (bar 5E, slim strip)
 ## Icon sizes (px): action buttons, bay cards, info box.
@@ -71,6 +72,21 @@ const BAY_ICON := 48
 const INFO_ICON := 36
 
 var game: Node
+## Stars: a row of them on the end cards; a toast when an endless block earns some.
+var end_star_row: HBoxContainer
+var fail_star_row: HBoxContainer
+var star_toast_panel: PanelContainer
+var star_toast_row: HBoxContainer
+var star_toast_label: Label
+var _star_toast_ms := -100000
+const STAR_TOAST_MS := 3500
+## Debug (debug_modal.gd): the modal, the orange DEBUG tag (slot was changed with it) and
+## a bug button for tablets once it was switched on by 7 taps on the Settings logo.
+var debug_modal: Control
+var debug_tag: PanelContainer
+var debug_button: Button
+var _logo_taps := 0
+var _logo_tap_ms := 0
 var fire_indicators: Control  # arrows to fires outside the view
 var root: Control
 var top_bar: PanelContainer
@@ -267,6 +283,7 @@ func setup(g: Node) -> void:
 	end_panel.add_child(ev)
 	end_title = _label(ev, 36)
 	end_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	end_star_row = _star_row(ev)
 	end_body = _label(ev, 16)
 	var eh := HBoxContainer.new()
 	eh.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -290,6 +307,8 @@ func setup(g: Node) -> void:
 	help_panel.setup(self, game)
 	_place(help_panel, 0.5, 0.5, 0.5, 0.5, -570, -295, 570, 295)
 	help_panel.visible = false
+	_build_star_toast()
+	_build_debug()
 	show_menu()
 
 
@@ -962,6 +981,10 @@ func _build_settings_panel() -> void:
 	note.add_theme_color_override("font_color", MENU_MUTED)
 	head.move_child(note, 2)
 	var st = game.settings
+	# The logo: 7 taps switch the debug modal on or off (for exported games and tablets).
+	var logo: TextureRect = head.get_child(0)
+	logo.mouse_filter = Control.MOUSE_FILTER_STOP
+	logo.gui_input.connect(_on_settings_logo)
 	var cols := HBoxContainer.new()
 	cols.add_theme_constant_override("separation", 16)
 	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -1648,6 +1671,7 @@ func show_game() -> void:
 
 
 func show_end(victory: bool, reason: String, score: int, best: int, lines: Array[String]) -> void:
+	star_toast_panel.visible = false
 	toolbar.visible = false
 	shop_panel.visible = false
 	if not victory:
@@ -1661,6 +1685,7 @@ func show_end(victory: bool, reason: String, score: int, best: int, lines: Array
 	end_title.modulate = Color(0.4, 1, 0.5) if victory else Color(1, 0.4, 0.3)
 	end_body.text = "%s\n\n%s\n\nSCORE: %d     Best (%s): %d" % [
 		reason, "\n".join(lines), score, game._best_key(game.difficulty, game.endless), best]
+	_fill_stars(end_star_row)
 
 
 ## Mission failed card (fail A). Built once, filled by show_fail.
@@ -1685,7 +1710,7 @@ func _build_fail() -> void:
 	fail_panel.add_child(card)
 	_place(card, 0.5, 0.5, 0.5, 0.5, -390, -300, 390, 270)
 	card.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	card.grow_vertical = Control.GROW_DIRECTION_BOTH
+	card.grow_vertical = Control.GROW_DIRECTION_END  # the top stays under the helmet badge
 	var v := VBoxContainer.new()
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.add_theme_constant_override("separation", 22)
@@ -1697,6 +1722,7 @@ func _build_fail() -> void:
 	sub.text = "The fire won this time. Let's try again!"
 	sub.add_theme_color_override("font_color", Color(0.85, 0.88, 1.0))
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	fail_star_row = _star_row(v)
 	fail_tiles = HBoxContainer.new()
 	fail_tiles.alignment = BoxContainer.ALIGNMENT_CENTER
 	fail_tiles.add_theme_constant_override("separation", 28)
@@ -1770,6 +1796,7 @@ func show_fail(score: int) -> void:
 		h.add_child(ic)
 		var l := _hud_label(h, 30, Color.WHITE)
 		l.text = str(st[1])
+	_fill_stars(fail_star_row)
 	fail_panel.visible = true
 
 
@@ -1965,6 +1992,9 @@ func _refresh_log() -> void:
 
 func refresh() -> void:
 	_update_guide()
+	_refresh_debug_bits()
+	if star_toast_panel.visible and Time.get_ticks_msec() - _star_toast_ms > STAR_TOAST_MS:
+		star_toast_panel.visible = false
 	if game.grid == null or game.is_in_menu():
 		_refresh_menu()
 		_refresh_station_panel()
@@ -2228,3 +2258,152 @@ func _station_button(parent: Control, text: String) -> Button:
 	b.custom_minimum_size = Vector2(0, TOUCH_MIN)
 	parent.add_child(b)
 	return b
+
+
+# ---------------------------------------------------------------- stars
+
+## A row for the stars a shift earned (filled by _fill_stars), centred.
+func _star_row(parent: Control) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 10)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(row)
+	return row
+
+
+## Normal shift: the four goals, each its picture on a gold star when met, a grey star
+## when not. Endless: one gold star per star earned. Nothing in practice.
+func _fill_stars(row: HBoxContainer) -> void:
+	for c in row.get_children():
+		row.remove_child(c)
+		c.queue_free()
+	row.visible = not game.practice
+	if game.practice:
+		return
+	if game.endless:
+		for k in game.last_stars.size():
+			_icon_rect(row, "star", 56)
+		if game.last_stars.is_empty():
+			_icon_rect(row, "star_empty", 56)
+		return
+	var goal_icon := {"heart": "saved", "house": "house", "clock": "fast", "shift": "station"}
+	for g in D.STAR_GOALS:
+		var got: bool = g in game.last_stars
+		var v := VBoxContainer.new()
+		v.add_theme_constant_override("separation", 2)
+		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.set_meta("goal", g)
+		v.set_meta("got", got)
+		row.add_child(v)
+		_icon_rect(v, "star" if got else "star_empty", 56)
+		var ic := _icon_rect(v, goal_icon[g], 34)
+		ic.modulate.a = 1.0 if got else 0.4
+
+
+func _build_star_toast() -> void:
+	star_toast_panel = PanelContainer.new()
+	var sb := _menu_box(HUD_NAVY, 22, HUD_GOLD, 3, HUD_DEEP, 5)
+	sb.content_margin_left = 16
+	sb.content_margin_right = 20
+	sb.content_margin_top = 6
+	sb.content_margin_bottom = 6
+	star_toast_panel.add_theme_stylebox_override("panel", sb)
+	star_toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(star_toast_panel)
+	_place(star_toast_panel, 0.5, 0, 0.5, 0, 0, 70, 0, 70)
+	star_toast_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 10)
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	star_toast_panel.add_child(h)
+	star_toast_row = HBoxContainer.new()
+	star_toast_row.add_theme_constant_override("separation", 2)
+	star_toast_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_child(star_toast_row)
+	star_toast_label = _hud_label(h, 26, Color.WHITE)
+	star_toast_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	star_toast_panel.visible = false
+
+
+## Endless: an on-screen "+2 · clean 5 minutes!" with that many stars (and a heart when
+## nobody and no house was lost in the block).
+func star_toast(n: int, clean: bool) -> void:
+	for c in star_toast_row.get_children():
+		star_toast_row.remove_child(c)
+		c.queue_free()
+	for k in n:
+		_icon_rect(star_toast_row, "star", 40)
+	if clean:
+		_icon_rect(star_toast_row, "saved", 34)
+	star_toast_label.text = "+%d%s" % [n, " · clean 5 minutes!" if clean else ""]
+	star_toast_panel.visible = true
+	_star_toast_ms = Time.get_ticks_msec()
+
+
+# ---------------------------------------------------------------- debug
+
+func _build_debug() -> void:
+	debug_modal = DebugModalScript.new()
+	root.add_child(debug_modal)
+	debug_modal.setup(self, game)
+	# Orange DEBUG tag, bottom right corner: this slot was changed with the debug modal.
+	debug_tag = PanelContainer.new()
+	var sb := _menu_box(Color(1.0, 0.54, 0.12), 10, HUD_INK, 2, HUD_DEEP, 0)
+	sb.content_margin_left = 8
+	sb.content_margin_right = 10
+	sb.content_margin_top = 2
+	sb.content_margin_bottom = 2
+	debug_tag.add_theme_stylebox_override("panel", sb)
+	debug_tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(debug_tag)
+	_place(debug_tag, 1, 1, 1, 1, -8, -6, -8, -6)
+	debug_tag.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	debug_tag.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 4)
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	debug_tag.add_child(h)
+	_icon_rect(h, "bug", 20)
+	var l := _hud_label(h, 16, Color.WHITE)
+	l.text = "DEBUG"
+	debug_tag.visible = false
+	# Bug button (right edge, middle) once debug was switched on by the logo taps.
+	debug_button = _square_button(root, "bug", toggle_debug)
+	_place(debug_button, 1, 0.5, 1, 0.5, -76, -34, -8, 34)
+	debug_button.tooltip_text = "Debug (F12)"
+	debug_button.visible = false
+	# The modal over everything else.
+	root.move_child(debug_modal, root.get_child_count() - 1)
+
+
+func _refresh_debug_bits() -> void:
+	debug_tag.visible = game.career.debug_used
+	debug_button.visible = bool(game.saves.get_global("debug", "on", false))
+	if debug_modal.visible:
+		debug_modal.refresh()
+
+
+func debug_open() -> bool:
+	return debug_modal != null and debug_modal.visible
+
+
+func toggle_debug() -> void:
+	if debug_modal.visible:
+		debug_modal.close()
+	elif game.debug_available():
+		debug_modal.open()
+
+
+## Settings logo: 7 taps in a row (at most 1.5 s apart) switch debug on or off.
+func _on_settings_logo(event: InputEvent) -> void:
+	var tap: bool = (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT) \
+		or (event is InputEventScreenTouch and event.pressed)
+	if not tap or (event is InputEventMouse and event.device == InputEvent.DEVICE_ID_EMULATION):
+		return  # (a mouse click made from a touch: the touch itself counted)
+	var now := Time.get_ticks_msec()
+	_logo_taps = _logo_taps + 1 if now - _logo_tap_ms < 1500 else 1
+	_logo_tap_ms = now
+	if _logo_taps >= 7:
+		_logo_taps = 0
+		game.saves.set_global("debug", "on", not bool(game.saves.get_global("debug", "on", false)))

@@ -1,0 +1,176 @@
+extends Control
+## Debug modal (F12, or the bug button): change the active slot's career to try features
+## without playing for hours. Sections top to bottom (PLAN.md section 6): Stars, Shift,
+## Career; Big bar, Skill trees and Looks join in later steps. Every change marks the
+## slot as "debug" (career.debug_used): it keeps no best scores from then on.
+## The game is paused while the modal is open.
+
+const Icons = preload("res://scripts/ui/icons.gd")
+const D = preload("res://scripts/core/game_data.gd")
+
+var hud: Node
+var game: Node
+var stars_label: Label
+var set_field: SpinBox
+var shift_buttons: Array[Button] = []
+var shift_note: Label
+var reset_button: Button
+var reset_confirm: Button
+var _was_paused := false
+
+
+func setup(h: Node, g: Node) -> void:
+	hud = h
+	game = g
+	theme = hud._menu_theme()
+	hud._place(self, 0, 0, 1, 1, 0, 0, 0, 0)
+	visible = false
+	var dim := ColorRect.new()
+	dim.color = Color(0.03, 0.05, 0.12, 0.6)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP  # nothing behind can be tapped
+	add_child(dim)
+	hud._place(dim, 0, 0, 1, 1, 0, 0, 0, 0)
+	var card := PanelContainer.new()
+	var sb: StyleBoxFlat = hud._menu_box(hud.HUD_NAVY, 26, hud.HUD_GOLD, 4, hud.HUD_DEEP, 8)
+	sb.set_content_margin_all(22)
+	card.add_theme_stylebox_override("panel", sb)
+	add_child(card)
+	hud._place(card, 0.5, 0.5, 0.5, 0.5, -400, -200, 400, 200)  # grows to fit its sections
+	card.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	card.grow_vertical = Control.GROW_DIRECTION_BOTH
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 14)
+	card.add_child(v)
+	# Title row: bug, "Debug", note, close.
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 12)
+	v.add_child(head)
+	hud._icon_rect(head, "bug", 44)
+	var t: Label = hud._hud_label(head, 34, hud.HUD_GOLD)
+	t.text = "Debug"
+	var note := _note(head, "F12 or Esc closes · changes this save only")
+	note.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	note.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var close := Button.new()
+	close.icon = Icons.tex("close", 28)
+	close.custom_minimum_size = Vector2(hud.TOUCH_MIN, hud.TOUCH_MIN)
+	close.focus_mode = Control.FOCUS_NONE
+	close.tooltip_text = "Close"
+	close.pressed.connect(self.close)
+	head.add_child(close)
+	# Stars
+	var sr := _section(v, "star", "Stars")
+	stars_label = hud._hud_label(sr, 24, Color.WHITE)
+	var br := _row(v)
+	for n in [1, 5, 20]:
+		_button(br, "+%d" % n, "star", func(): _act(func(): game.career.debug_add(n)))
+	_button(br, "Wallet 0", "coin", func(): _act(game.career.debug_empty_wallet))
+	set_field = SpinBox.new()
+	set_field.min_value = 0
+	set_field.max_value = 999
+	set_field.custom_minimum_size = Vector2(110, hud.TOUCH_MIN)
+	set_field.get_line_edit().add_theme_font_size_override("font_size", 20)
+	br.add_child(set_field)
+	_button(br, "Set total", "", func(): _act(func(): game.career.debug_set(int(set_field.value))))
+	# Shift
+	_section(v, "mission", "Shift")
+	var shr := _row(v)
+	shift_buttons.append(_button(shr, "+5 min", "fast", func(): _act(_skip_block)))
+	shift_buttons.append(_button(shr, "Win now", "trophy", func(): _act(_end.bind(true))))
+	shift_buttons.append(_button(shr, "Fail now", "burnt", func(): _act(_end.bind(false))))
+	shift_note = _note(shr, "")
+	# Career
+	_section(v, "saves", "Career")
+	var cr := _row(v)
+	reset_button = _button(cr, "Reset career", "trash", func(): reset_confirm.visible = true)
+	reset_confirm = _button(cr, "Yes, reset stars", "retry", func():
+		reset_confirm.visible = false
+		_act(game.career.debug_reset))
+	reset_confirm.visible = false
+	_note(cr, "Station and money stay")
+
+
+func open() -> void:
+	_was_paused = game.paused
+	game.paused = true
+	reset_confirm.visible = false
+	set_field.value = game.career.lifetime
+	visible = true
+	refresh()
+
+
+func close() -> void:
+	visible = false
+	game.paused = _was_paused
+
+
+## Labels and which buttons work right now (the HUD calls this every frame while open).
+func refresh() -> void:
+	var c = game.career
+	stars_label.text = "%d total · %d to spend" % [c.lifetime, c.wallet()]
+	var in_shift: bool = game.state == game.State.PLAYING and not game.demo and not game.practice
+	for b in shift_buttons:
+		b.disabled = not in_shift
+	shift_buttons[0].tooltip_text = "Endless: earns the next 5-minute stars"
+	shift_note.text = "" if in_shift else "Only during a shift"
+
+
+## Run a change; the slot is now a debug slot.
+func _act(fn: Callable) -> void:
+	game.career.debug_used = true
+	fn.call()
+	game.career.save()
+	refresh()
+
+
+## Jump the shift clock to the end of the current 5-minute block (endless earns its
+## stars on the next tick).
+func _skip_block() -> void:
+	var block := D.ENDLESS_STAR_BLOCK
+	game.mission_time = (floorf(game.mission_time / block) + 1.0) * block
+
+
+## End the shift now, won or lost: the end card shows the stars it earned.
+func _end(victory: bool) -> void:
+	close()
+	game.paused = false
+	game._end_mission(victory, "Debug: shift %s." % ("won" if victory else "lost"))
+
+
+# ---------------------------------------------------------------- building blocks
+
+func _section(parent: Control, icon: String, title: String) -> HBoxContainer:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 10)
+	parent.add_child(h)
+	hud._icon_rect(h, icon, 32)
+	var l: Label = hud._hud_label(h, 24, hud.HUD_GOLD)
+	l.text = title
+	return h
+
+
+func _row(parent: Control) -> HBoxContainer:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 10)
+	parent.add_child(h)
+	return h
+
+
+func _button(parent: Control, text: String, icon: String, cb: Callable) -> Button:
+	var b := Button.new()
+	b.text = text
+	if icon != "":
+		b.icon = Icons.tex(icon, 28)
+	b.custom_minimum_size = Vector2(0, hud.TOUCH_MIN)
+	b.focus_mode = Control.FOCUS_NONE
+	b.pressed.connect(cb)
+	parent.add_child(b)
+	return b
+
+
+func _note(parent: Control, text: String) -> Label:
+	var l: Label = hud._label(parent, 16)
+	l.text = text
+	l.add_theme_color_override("font_color", Color(0.75, 0.8, 0.95))
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	return l

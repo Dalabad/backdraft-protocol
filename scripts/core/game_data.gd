@@ -292,6 +292,15 @@ const ENDLESS_MAX_TRAPPED := 2
 const SCORE_PER_MINUTE := 60
 const SCORE_PER_ALARM := 100
 
+## Stars (career.gd, PLAN.md section 1). A normal shift earns one star per goal met:
+## heart = nobody lost, house = no building lost, clock = won under par time, shift = the
+## shift ended (a failed one too). Endless: one star per block on shift, +1 if nobody and
+## no house was lost in that block, at most ENDLESS_STAR_CAP per shift.
+const STAR_GOALS := ["heart", "house", "clock", "shift"]
+const STAR_PAR_TIME := 360.0  # seconds (draft)
+const ENDLESS_STAR_BLOCK := 300.0
+const ENDLESS_STAR_CAP := 8
+
 ## Car accidents (wreck.gd): one or two cars smashed on the road near a junction. The
 ## wreck blocks the road; trapped occupants have to be cut free by a rescue crew
 ## (EXTRICATE_TIME each) and carried out to the ambulance. Fuel leaks onto the road

@@ -62,6 +62,7 @@ func _run_all() -> void:
 		_suite("fire station", _station_tests)
 		_suite("practice yard", _drill_tests)
 		_suite("save slots", _save_tests)
+		_suite("career stars and debug", _career_tests)
 	if "touch" in suites:
 		_suite("touch and on-screen buttons", _touch_tests)
 	if "city" in suites:
@@ -1056,8 +1057,10 @@ func _mission_tests() -> void:
 	check("endless: still on shift after 25 minutes with every fire out", game.is_playing() and queued_ok,
 		"%d alarms, playing %s" % [alarms_seen, game.is_playing()])
 	check("endless: alarms keep coming past the mission schedule", alarms_seen > D.SCHEDULE.size() + 10, "%d alarms" % alarms_seen)
-	if game.schedule.size() >= 2:
-		gap_last = float(game.schedule[1].t) - float(game.schedule[0].t)
+	# The newest alarm's planned gap (an alarm that has to wait is pushed later, which
+	# would shorten the gap measured between queued times).
+	if not game.schedule.is_empty():
+		gap_last = float(game.schedule.back().get("gap", 0.0))
 	check("endless: alarms come faster as the shift goes on", gap_last < D.ENDLESS_START_GAP and gap_last >= D.ENDLESS_MIN_GAP, "gap %.1fs" % gap_last)
 	game.end_shift()
 	check("endless: End shift scores the run", not game.is_playing() and game.last_score > 0
@@ -3537,6 +3540,116 @@ func _save_tests() -> void:
 	sv.set_global("settings", "quality", 0)
 	check("test runs never write the player's settings", not FileAccess.file_exists(sv.global_path())
 		or int(sv.get_global("settings", "quality", -1)) != 0)
+	game.reset_station()
+
+
+# ------------------------------------------------------------------ career
+
+func _career_tests() -> void:
+	var sv = game.saves
+	var c = game.career
+	var CareerS = load("res://scripts/core/career.gd")
+	var tdir := "user://_test_career"
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(tdir))
+	for f in DirAccess.get_files_at(tdir):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(tdir.path_join(f)))
+	sv.dir = tdir
+	sv.active = 1
+	# Star goals of a normal shift.
+	var all4: Array = CareerS.shift_goals(true, 0, 0, D.STAR_PAR_TIME - 1.0)
+	check("a perfect quick win earns all four stars", all4 == ["heart", "house", "clock", "shift"], str(all4))
+	var slow: Array = CareerS.shift_goals(true, 1, 0, D.STAR_PAR_TIME + 1.0)
+	check("a slow win with a victim lost: house + shift", slow == ["house", "shift"], str(slow))
+	var lost: Array = CareerS.shift_goals(false, 0, 3, 10.0)
+	check("a lost shift still earns the shift star (no clock)", lost == ["heart", "shift"], str(lost))
+	# A slot from before stars starts with one star per shift played.
+	var old := ConfigFile.new()
+	old.set_value("meta", "shifts", 6)
+	old.save(sv.slot_path(1))
+	c.load_slot()
+	check("old save: one star per shift already played", c.lifetime == 6 and c.wallet() == 6, str(c.lifetime))
+	c.spent = 2
+	c.save()
+	c.lifetime = 0
+	c.spent = 0
+	c.load_slot()
+	check("stars round-trip through the slot", c.lifetime == 6 and c.spent == 2 and c.wallet() == 4)
+	# Endless blocks: 1 star per 5 minutes, +1 when clean, at most 8 per shift.
+	c.start_shift()
+	var before: int = c.lifetime
+	check("no star before the first block ends", c.endless_tick(D.ENDLESS_STAR_BLOCK - 1.0, 0, 0).is_empty())
+	var b1: Array = c.endless_tick(D.ENDLESS_STAR_BLOCK, 0, 0)
+	check("a clean block earns 2 stars at once", b1 == [2, true] and c.lifetime == before + 2, str(b1))
+	var b2: Array = c.endless_tick(D.ENDLESS_STAR_BLOCK * 2, 1, 0)
+	check("a block with someone lost earns 1", b2 == [1, false], str(b2))
+	var got := 3
+	for k in range(3, 12):
+		var r: Array = c.endless_tick(D.ENDLESS_STAR_BLOCK * k, 1, 0)
+		if not r.is_empty():
+			got += int(r[0])
+	check("endless stars stop at the cap", got == D.ENDLESS_STAR_CAP and c.shift_stars == D.ENDLESS_STAR_CAP, str(got))
+	# A real normal shift ends: its stars go onto the career and the end card.
+	game.endless = false
+	game.practice = false
+	game.start_mission(1, 4242)
+	before = c.lifetime
+	game._end_mission(false, "test")
+	check("a lost shift: stars added and shown", game.last_stars.size() >= 1 and c.lifetime == before + game.last_stars.size()
+		and game.hud.fail_star_row.get_child_count() == D.STAR_GOALS.size(), str(game.last_stars))
+	# Debug modal (F12).
+	check("F12 is bound to the debug modal", InputMap.has_action("debug"))
+	check("debug works in a debug build (editor)", game.debug_available())
+	game.start_mission(1, 4243)
+	c.debug_used = false
+	var best_before: int = game.best_score(1)
+	game.paused = false
+	game.hud.toggle_debug()
+	var m = game.hud.debug_modal
+	check("debug modal opens and pauses the shift", m.visible and game.paused and game.hud.debug_open())
+	before = c.lifetime
+	var plus5: Button = null
+	for b in m.find_children("*", "Button", true, false):
+		if (b as Button).text == "+5":
+			plus5 = b
+	plus5.pressed.emit()
+	check("+5 adds five stars and marks the slot debug", c.lifetime == before + 5 and c.debug_used)
+	m._act(c.debug_empty_wallet)
+	check("wallet to 0 keeps the lifetime stars", c.wallet() == 0 and c.lifetime == before + 5)
+	m.set_field.value = 3
+	m._act(func(): c.debug_set(int(m.set_field.value)))
+	check("set total", c.lifetime == 3 and c.wallet() == 0)
+	var t0: float = game.mission_time
+	m._act(m._skip_block)
+	check("+5 min jumps to the next block", game.mission_time >= t0 and fmod(game.mission_time, D.ENDLESS_STAR_BLOCK) == 0.0)
+	game.bank = 1234
+	m.reset_button.pressed.emit()
+	check("reset career asks first", m.reset_confirm.visible and c.lifetime == 3)
+	m.reset_confirm.pressed.emit()
+	check("reset career: no stars, station and money kept", c.lifetime == 0 and c.spent == 0 and game.bank == 1234)
+	game.hud.toggle_debug()
+	check("debug modal closes and the shift runs again", not m.visible and not game.paused)
+	game.hud.toggle_debug()
+	m._end(true)
+	check("win now ends the shift with stars", game.state == game.State.ENDED and game.won and not m.visible
+		and c.lifetime == game.last_stars.size())
+	check("a debug slot keeps no best scores", game.best_score(1) == best_before)
+	game.hud._refresh_debug_bits()
+	check("the DEBUG tag shows on a debug slot", game.hud.debug_tag.visible)
+	# Practice earns nothing.
+	game.practice = true
+	game.start_mission(0, 4244)
+	before = c.lifetime
+	game._end_mission(true, "test")
+	check("practice earns no stars", c.lifetime == before and game.last_stars.is_empty())
+	game.practice = false
+	# Clean up: back to the player's save dir (never written by tests).
+	for f in DirAccess.get_files_at(tdir):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(tdir.path_join(f)))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(tdir))
+	sv.dir = sv.DEFAULT_DIR
+	sv.active = 1
+	c.load_slot()
+	game.set_menu_state()
 	game.reset_station()
 
 

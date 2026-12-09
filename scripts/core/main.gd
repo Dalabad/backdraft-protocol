@@ -38,6 +38,7 @@ const WreckScript = preload("res://scripts/world/wreck.gd")
 const CarFireScript = preload("res://scripts/world/car_fire.gd")
 const Autopilot = preload("res://scripts/core/autopilot.gd")
 const SavesScript = preload("res://scripts/core/saves.gd")
+const CareerScript = preload("res://scripts/core/career.gd")
 const Districts = preload("res://scripts/core/districts.gd")
 const SettingsScript = preload("res://scripts/core/settings.gd")
 
@@ -109,6 +110,9 @@ var district := "elm"
 var city_seed := 1
 var settings := SettingsScript.new()  # volumes, fullscreen, quality, UI size (settings.gd)
 var saves := SavesScript.new()  # save slots and global settings (saves.gd)
+var career := CareerScript.new()  # the active slot's stars (career.gd)
+## Stars the last shift earned: goal ids (normal shift) or one "clock" per endless star.
+var last_stars: Array[String] = []
 ## The city behind the main menu: an Easy shift run by the autopilot (alarms never stop),
 ## the camera drifting between the action. Never saves, never ends, takes no input.
 var demo := false
@@ -216,6 +220,7 @@ func _ready() -> void:
 	if "--perf-log" in OS.get_cmdline_args():
 		add_child(preload("res://scripts/debug/perf_probe.gd").new())
 	saves.setup(self)
+	career.setup(saves)
 	load_station()
 	district = load_district()
 	new_city_seed()
@@ -246,7 +251,7 @@ func _setup_input() -> void:
 		"bay_1": [KEY_1], "bay_2": [KEY_2], "bay_3": [KEY_3], "bay_4": [KEY_4], "bay_5": [KEY_5],
 		"slowmo": [KEY_SPACE], "fast_forward": [KEY_F], "pause": [KEY_P], "cancel": [KEY_ESCAPE],
 		"help": [KEY_F1], "info": [KEY_I], "agent": [KEY_C], "role": [KEY_T], "log": [KEY_L], "return_unit": [KEY_R],
-		"mute": [KEY_M],
+		"mute": [KEY_M], "debug": [KEY_F12],
 	}
 	for action in binds:
 		if InputMap.has_action(action):
@@ -596,6 +601,8 @@ func start_mission(diff: int, seed_value := -1, demo_run := false) -> void:
 	buildings_lost = 0
 	tiles_extinguished = 0
 	out_at.clear()
+	career.start_shift()
+	last_stars.clear()
 	won = false
 	last_score = -1
 	manual_slow = false
@@ -675,7 +682,7 @@ func _extend_endless() -> void:
 		endless_wave += 1
 		var last_t: float = float(schedule.back().t) if not schedule.is_empty() else mission_time
 		var gap := maxf(D.ENDLESS_MIN_GAP, D.ENDLESS_START_GAP - endless_wave * D.ENDLESS_GAP_STEP)
-		var ev := {"t": last_t + gap}
+		var ev := {"t": last_t + gap, "gap": gap}  # gap: as planned (t may be pushed later)
 		if endless_wave % D.ENDLESS_FLAREUP_EVERY == 0:
 			ev.kind = "flareup"
 		elif endless_wave % D.ENDLESS_ACCIDENT_EVERY == 0:
@@ -2213,6 +2220,13 @@ func victim_at(c: Vector2i) -> Node3D:
 # ---------------------------------------------------------------- input
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("debug") and debug_available():
+		hud.toggle_debug()
+		return
+	if hud.debug_open():  # the debug modal takes every key while it is open
+		if event.is_action_pressed("cancel"):
+			hud.toggle_debug()
+		return
 	if event.is_action_pressed("help"):
 		hud.toggle_help()
 	if state != State.PLAYING or demo:
@@ -2631,6 +2645,10 @@ func _tick_mission(delta: float) -> void:
 	_tick_power(delta)
 	daylight.update(light_time())
 	money += D.MONEY_TRICKLE * delta
+	if endless and not demo and not practice:
+		var got := career.endless_tick(mission_time, victims_lost, buildings_lost)
+		if not got.is_empty():
+			hud.star_toast(int(got[0]), bool(got[1]))
 	_run_schedule()
 	sim_accum += delta
 	while sim_accum >= SIM_TICK:
@@ -2718,9 +2736,30 @@ func _end_mission(victory: bool, reason: String) -> void:
 	_bank_built_bays()
 	save_station()
 	var best := _save_best(last_score)
+	_earn_stars(victory)
 	Engine.time_scale = 1.0
 	callout(reason)
 	hud.show_end(victory, reason, last_score, best, score_lines)
+
+
+## Stars for the shift that just ended (none in practice or the menu city). Endless
+## stars were already earned block by block during play.
+func _earn_stars(victory: bool) -> void:
+	last_stars.clear()
+	if practice or demo:
+		return
+	if endless:
+		for k in career.shift_stars:
+			last_stars.append("clock")
+		return
+	last_stars = CareerScript.shift_goals(victory, victims_lost, buildings_lost, mission_time)
+	career.add(last_stars.size())
+
+
+## The debug modal (F12): always in editor / debug builds; in an exported game only once
+## it was switched on (7 taps on the Settings logo).
+func debug_available() -> bool:
+	return OS.is_debug_build() or bool(saves.get_global("debug", "on", false))
 
 
 ## Bays still going up when the mission ends are finished off (they are paid for).
@@ -2738,7 +2777,7 @@ func _save_best(score: int) -> int:
 		return 0
 	var key := _best_key(difficulty, endless)
 	var best := int(saves.get_value("best", key, 0))
-	if score > best:
+	if score > best and not career.debug_used:  # a debug-changed slot keeps no best scores
 		best = score
 		saves.set_value("best", key, best)  # never from a test run
 	saves.count_shift()
@@ -2752,6 +2791,7 @@ func best_score(diff: int, endless_mode := false) -> int:
 ## Switch to save slot k (1..3): its station and settings. An empty slot is a new station.
 func use_slot(k: int) -> void:
 	saves.set_active(k)
+	career.load_slot()
 	load_station()
 	time_of_day = load_time_of_day()
 	difficulty = load_difficulty()

@@ -21,7 +21,7 @@ const MENU := ["badge", "play", "new", "station", "help", "sound", "muted", "qui
 	"saves", "trophy", "trash", "dice", "gear", "note", "window", "fullscreen",
 	"quality_0", "quality_1", "quality_2", "quality_3", "size_1", "size_2", "size_3", "picture", "knob", "hand", "hydrant", "person", "keys", "slot_1", "slot_2", "slot_3",
 	"pause", "slow", "fast", "coin", "radio", "info", "menu", "hospital", "wrench", "bay",
-	"retry", "lost", "saved", "house", "burnt", "fires_out"]
+	"retry", "lost", "saved", "house", "burnt", "fires_out", "star", "star_empty", "bug"]
 const MENU_ORANGE := Color(1.0, 0.54, 0.12)
 ## Save slot colours (badges, card borders): red, blue, green.
 const SLOT_COLORS := [Color(0.85, 0.15, 0.1), Color(0.18, 0.49, 0.88), Color(0.2, 0.65, 0.3)]
@@ -726,6 +726,24 @@ static func _shapes(name: String) -> Array:
 			return [
 				["circle", _v(0.5, 0.5), 0.42, Color(0.12, 0.44, 0.82)],
 				["poly", _pts([0.5, 0.2, 0.68, 0.52, 0.66, 0.66, 0.5, 0.76, 0.34, 0.66, 0.32, 0.52]), Color(0.75, 0.9, 1.0)],
+			]
+		"star", "star_empty":  # five points; empty: a pale grey star (a goal not met yet)
+			var c := Color(1.0, 0.81, 0.23) if name == "star" else Color(0.55, 0.58, 0.68)
+			return [["poly", _pts([0.5, 0.08, 0.618, 0.378, 0.937, 0.398, 0.69, 0.602, 0.77, 0.912, 0.5, 0.74, 0.23, 0.912, 0.31, 0.602, 0.063, 0.398, 0.382, 0.378]), c]]
+		"bug":  # a ladybird: the debug button
+			var ink := Color(0.1, 0.06, 0.12)
+			return [
+				["seg", _v(0.2, 0.42), _v(0.08, 0.34), 0.03, ink],
+				["seg", _v(0.8, 0.42), _v(0.92, 0.34), 0.03, ink],
+				["seg", _v(0.18, 0.62), _v(0.06, 0.64), 0.03, ink],
+				["seg", _v(0.82, 0.62), _v(0.94, 0.64), 0.03, ink],
+				["circle", _v(0.5, 0.24), 0.14, ink],
+				["circle", _v(0.5, 0.58), 0.33, Color(0.95, 0.27, 0.2)],
+				["seg", _v(0.5, 0.3), _v(0.5, 0.9), 0.025, ink],
+				["circle", _v(0.36, 0.5), 0.06, ink],
+				["circle", _v(0.64, 0.5), 0.06, ink],
+				["circle", _v(0.38, 0.72), 0.05, ink],
+				["circle", _v(0.62, 0.72), 0.05, ink],
 			]
 		"trophy":
 			var gold := Color(1.0, 0.78, 0.15)
