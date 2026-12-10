@@ -343,10 +343,50 @@ func tick_power(delta: float) -> void:
 		(l.get_meta("bulb") as Material).set_meta("power", pw)
 
 
-## Storeys and roof shapes. Apartment blocks: 2-3 storeys (big ones 3-4), flat roofs.
-## Houses: 1-2 storeys under a pitched roof, ridge along the longer side; garages: 1 storey.
+## The few apartment blocks that are built tall: at most D.TALL_SHARE of the blocks big
+## enough (D.TALL_MIN_TILES), at least one, no two closer than D.TALL_MIN_GAP tiles
+## (centre to centre), so they stand alone round the town and never form a wall that
+## hides the streets. Picked with a hash of the town seed, not game.rng, so the rest of
+## the town stays as it was.
+func _tall_buildings() -> Dictionary:
+	var grid: FireGrid = game.grid
+	var cands: Array = []
+	var blocks := 0
+	for b in grid.building_names.size():
+		if grid.building_is_house[b]:
+			continue
+		blocks += 1
+		var tiles: Array = grid.building_tiles[b]
+		if tiles.size() >= D.TALL_MIN_TILES:
+			var mid := Vector2.ZERO
+			for c in tiles:
+				mid += Vector2(c)
+			cands.append({"b": b, "at": mid / tiles.size(), "key": BuildingKit._h(tiles[0], 41)})
+	cands.sort_custom(func(x, y): return x.key < y.key)
+	var want := maxi(1, int(round(blocks * D.TALL_SHARE)))
+	var out := {}
+	var picked: Array[Vector2] = []
+	for cd in cands:
+		if out.size() >= want:
+			break
+		var ok := true
+		for p in picked:
+			if maxf(absf(p.x - cd.at.x), absf(p.y - cd.at.y)) < D.TALL_MIN_GAP:
+				ok = false
+				break
+		if ok:
+			out[cd.b] = true
+			picked.append(cd.at)
+	return out
+
+
+## Storeys and roof shapes. Apartment blocks: 2-3 storeys (big ones 3), flat roofs; a few
+## big blocks, scattered over the town (_tall_buildings), are tall: D.TALL_STOREYS, high
+## enough to need the ladder truck. Houses: 1-2 storeys under a pitched roof, ridge along
+## the longer side; garages: 1 storey.
 func _plan_building_heights() -> void:
 	var grid: FireGrid = game.grid
+	var tall := _tall_buildings()
 	game.tile_storeys = PackedInt32Array()
 	game.tile_storeys.resize(grid.mat.size())
 	game.tile_tops = PackedFloat32Array()
@@ -358,8 +398,11 @@ func _plan_building_heights() -> void:
 		var storeys: int
 		if grid.building_is_house[b]:
 			storeys = game.rng.randi_range(1, 2)
+		elif tall.has(b):
+			storeys = game.rng.randi_range(D.TALL_STOREYS[0], D.TALL_STOREYS[1])
 		elif tiles.size() >= 12:
-			storeys = game.rng.randi_range(3, 4)
+			storeys = 3
+			game.rng.randi()  # keeps the random stream as it was, so the rest of the town comes out unchanged
 		else:
 			storeys = game.rng.randi_range(2, 3)
 		var top: float = game.FLOOR_HEIGHT * storeys
@@ -397,7 +440,7 @@ func _plan_building_heights() -> void:
 		if grid.bld[i] >= 0 and not seen.has(game.tile_tops[i]):
 			seen[game.tile_tops[i]] = true
 			game.pick_heights.append(game.tile_tops[i])
-	game.pick_heights.append(0.3)  # rubble
+	game.pick_heights.append(game.RUBBLE_TOP)  # rubble
 	game.pick_heights.sort()
 	game.pick_heights.reverse()
 

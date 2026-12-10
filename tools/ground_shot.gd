@@ -9,7 +9,7 @@ func _initialize() -> void:
 	_run.call_deferred()
 func _shot(at: Vector3, name: String, zoom: float) -> void:
 	game.cam_zoom = zoom
-	game._apply_zoom()
+	game.view.apply_zoom()
 	game.focus_camera(at)
 	for i in 8:
 		await process_frame

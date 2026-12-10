@@ -107,6 +107,16 @@ const VEHICLE_INFO := {
 }
 
 
+## Tall buildings (real scale, 3 m storeys): from LADDER_STOREYS up, people on the upper
+## floors can only be reached with the ladder truck. Only a few apartment blocks are that
+## tall (town_builder._tall_buildings): at most TALL_SHARE of them, each at least
+## TALL_MIN_TILES big, TALL_MIN_GAP tiles apart, so they stand alone and the streets stay
+## in view (user, 2026-12-10). Their storeys: TALL_STOREYS[0]..[1].
+const LADDER_STOREYS := 4
+const TALL_STOREYS := [4, 5]
+const TALL_SHARE := 0.08
+const TALL_MIN_TILES := 6
+const TALL_MIN_GAP := 12.0
 ## Real-scale size of every vehicle, [length, width, height] in game units
 ## (1 u = 1.67 real m; people and lanes already match this scale). Keyed by the player's
 ## vehicle type (VEHICLE_INFO id) or, for the others, by their model name.

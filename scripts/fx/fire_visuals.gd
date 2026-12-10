@@ -178,8 +178,15 @@ func _refresh_side(i: int, heat: float, top: float, on_roof: bool) -> void:
 			var n := c + d
 			if not grid.in_bounds(n) or grid.bld[grid.idx(n)] != grid.bld[i]:
 				key = "side|%d" % grid.ftype[i]
-				pos = game.cell_to_world(c) + Vector3(d.x, 0, d.y) * (TILE * 0.5 + 0.2) + Vector3(0, maxf(0.2, top * 0.35), 0)
+				pos = game.cell_to_world(c) + Vector3(d.x, 0, d.y) * (TILE * 0.5 + 0.2) + Vector3(0, _window_y(i, top), 0)
 		_set_fx_slot(game.side_fx, game.side_fx_keys, i * 4 + k, key, pos, heat)
+
+
+## Height of the flames bursting from tile i's walls: the middle of the top storey's
+## windows (the storey under the burning roof), on any building height.
+func _window_y(i: int, top: float) -> float:
+	var storeys: int = maxi(1, game.tile_storeys[i]) if i < game.tile_storeys.size() else 1
+	return minf(top, (storeys - 1) * game.FLOOR_HEIGHT + game.FLOOR_HEIGHT * 0.55)
 
 
 ## Which fire effect tile i burns with: "roof", "car" (a wreck) or "ground".

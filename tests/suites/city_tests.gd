@@ -536,6 +536,7 @@ func _city_tests() -> void:
 	_traffic_flow_tests()
 	_parking_tests()
 	_vehicle_length_tests()
+	_building_height_tests()
 
 
 ## Traffic-light and sign poles stand at the kerb edge, clear of the line people walk along
@@ -1345,3 +1346,58 @@ func _vehicle_length_tests() -> void:
 	e2.trail = [Vector2i(1, 1)] as Array[Vector2i]
 	game.on_unit_returned(e2)
 	check("home in its bay, a vehicle's tail holds no road", e2.trail.is_empty())
+
+
+## Real scale (S3): storeys are 3 m (1.8 u), taller than a person; only a few apartment
+## blocks are tall enough to need the ladder truck, standing apart round the town; flames
+## burst from the top storey's windows.
+func _building_height_tests() -> void:
+	check("a storey (1.8 u = 3 m) is taller than a person (1.08 u)", game.FLOOR_HEIGHT == 1.8 and game.FLOOR_HEIGHT > 1.08 + 0.5)
+	for r in [["elm", 1], ["maple", 0], ["random", 11], ["random", 4]]:
+		game.district = r[0]
+		game.city_seed = r[1]
+		_quiet_start()
+		var g: FireGrid = game.grid
+		var tall: Array = []
+		var blocks := 0
+		var too_high := []
+		for b in g.building_names.size():
+			var tiles: Array = g.building_tiles[b]
+			var st := 0
+			for c in tiles:
+				if not g.garage_set.has(c):
+					st = game.tile_storeys[g.idx(c)]
+			if g.building_is_house[b]:
+				if st > 2:
+					too_high.append(b)
+				continue
+			blocks += 1
+			if st >= D.LADDER_STOREYS:
+				var mid := Vector2.ZERO
+				for c in tiles:
+					mid += Vector2(c)
+				tall.append(mid / tiles.size())
+		var cap := maxi(1, int(round(blocks * D.TALL_SHARE)))
+		check("%s %d: only a few ladder-height blocks (%d of %d, at most %d)" % [r[0], r[1], tall.size(), blocks, cap],
+			tall.size() >= 1 and tall.size() <= cap)
+		var close := []
+		for i in tall.size():
+			for j in range(i + 1, tall.size()):
+				var dd: Vector2 = tall[i] - tall[j]
+				if maxf(absf(dd.x), absf(dd.y)) < D.TALL_MIN_GAP:
+					close.append([tall[i], tall[j]])
+		check("%s %d: tall blocks stand apart (%d tiles or more)" % [r[0], r[1], int(D.TALL_MIN_GAP)], close.is_empty(), str(close))
+		check("%s %d: houses stay at 1-2 storeys" % [r[0], r[1]], too_high.is_empty(), str(too_high))
+	# Flames out of the walls sit in the top storey's windows.
+	var fv = game.fire_vis
+	var bad := []
+	for i in game.grid.mat.size():
+		if game.grid.bld[i] < 0 or game.grid.garage_set.has(game.grid.cell_of(i)):
+			continue
+		var st: int = game.tile_storeys[i]
+		var y: float = fv._window_y(i, game.tile_tops[i])
+		if y < (st - 1) * game.FLOOR_HEIGHT or y > st * game.FLOOR_HEIGHT:
+			bad.append([game.grid.cell_of(i), st, y])
+	check("side flames come out of the top storey", bad.is_empty(), str(bad.slice(0, 4)))
+	game.district = "elm"
+	game.city_seed = 1

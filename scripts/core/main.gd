@@ -39,8 +39,11 @@ const TILE := D.TILE_M
 const SIM_TICK := 0.5
 const SLOW_SCALE := 0.3
 const FAST_SCALE := 4.0
-## Building heights are whole storeys so the window rows always fit.
-const FLOOR_HEIGHT := 0.9
+## Building heights are whole storeys so the window rows always fit. Real scale: a
+## storey is 3 m (1 u = 1.67 m; the building kit is made for this height).
+const FLOOR_HEIGHT := 1.8
+## Height of the heap a burnt-out building tile leaves (building kit "rubble").
+const RUBBLE_TOP := 0.45
 
 enum State { MENU, PLAYING, ENDED }
 
@@ -1853,7 +1856,7 @@ func _tile_top(i: int) -> float:
 	if b < 0:
 		return 0.0
 	if grid.fuel[i] <= 0.0:
-		return 0.3
+		return RUBBLE_TOP
 	return tile_tops[i]
 
 

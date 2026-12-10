@@ -8,13 +8,14 @@ Run (from WSL):
 Everything is authored in GODOT coordinates (Y up, metres) and converted on the way in:
 Godot (x, y, z) -> Blender (x, -z, y). The glTF exporter's +Y-up option converts back.
 
-Module conventions (tile = 2 x 2 m, storey = 0.9 m, origin = tile centre at floor level):
+Module conventions (tile = 2 x 2 u, storey = 1.8 u, origin = tile centre at floor level).
+Real scale: 1 game unit (u) = 1.67 real m, so a storey is 3 m and a person (1.08 u) is 1.8 m:
   wall_*     one storey of facade facing Godot +Z; outer face on z = +1.0 (the tile edge).
              main.gd rotates it around Y for the other three faces.
   roof       roof slab, top surface at y = 0 (main.gd places it at the building height).
   parapet    low wall along the +Z edge of a roof, sits on y = 0.
   prop_*     rooftop clutter, sits on y = 0, inside the tile.
-  rubble     collapsed tile, about 0.3 m tall, fills the tile.
+  rubble     collapsed tile, about 0.45 u tall, fills the tile.
 
 Each part is a separate material; the material NAME is the part id read by main.gd:
   wall, trim, glass, door, roof, metal, rubble, plinth
@@ -33,7 +34,9 @@ from mathutils import Matrix, Vector
 
 TILE = 2.0
 H = TILE * 0.5
-FLOOR = 0.9
+FLOOR = 1.8
+PROP_SCALE = 1.6    # rooftop props at real size next to 3 m storeys
+RUBBLE_RISE = 1.5   # a collapsed taller storey leaves a higher heap
 PARTS = {
     # name: preview colour (the game shader recolours everything per building)
     "wall": (0.84, 0.76, 0.62, 1),
@@ -124,6 +127,14 @@ class Builder:
         return ob
 
 
+def scaled(ob, s, rise=None):
+    """Bake a scale about the module origin into the mesh (the game reads mesh data only).
+    s: horizontal, rise: vertical (default s)."""
+    rise = s if rise is None else rise
+    ob.data.transform(Matrix.Diagonal((s, s, rise, 1.0)))  # Blender z is Godot y (up)
+    return ob
+
+
 # ---------------------------------------------------------------- facade pieces
 
 def wall_hidden(f, eps=1e-3):
@@ -194,7 +205,7 @@ def storey_band(b, plinth=False):
     Extended past the tile edge so neighbouring faces meet cleanly at corners."""
     e = 0.04
     if plinth:
-        b.box("plinth", -H - e, H + e, 0.0, 0.14, H - 0.05, H + 0.035)
+        b.box("plinth", -H - e, H + e, 0.0, 0.22, H - 0.05, H + 0.035)
     else:
         b.box("trim", -H - e, H + e, 0.0, 0.05, H - 0.05, H + 0.04)
 
@@ -202,7 +213,7 @@ def storey_band(b, plinth=False):
 def wall_window_a(collection, ground):
     """Two mullioned windows per tile face (the classic look of the old shader)."""
     b = Builder("wall_window_a_g" if ground else "wall_window_a")
-    w, wy0, wy1 = 0.44, 0.28, 0.74
+    w, wy0, wy1 = 0.6, 0.55, 1.4   # 1.0 x 1.4 m, sill at 0.9 m
     cxs = (-H * 0.5, H * 0.5)
     facade_with_openings(b, [(c - w / 2, c + w / 2, wy0, wy1) for c in cxs])
     for c in cxs:
@@ -214,7 +225,7 @@ def wall_window_a(collection, ground):
 def wall_window_b(collection, ground):
     """One wide picture window with a flower box: breaks up the rhythm."""
     b = Builder("wall_window_b_g" if ground else "wall_window_b")
-    w, wy0, wy1 = 1.0, 0.3, 0.74
+    w, wy0, wy1 = 1.1, 0.55, 1.4
     facade_with_openings(b, [(-w / 2, w / 2, wy0, wy1)])
     window(b, 0.0, w, wy0, wy1)
     b.box("trim", -0.17, -0.14, wy0, wy1, GLASS_Z, GLASS_Z + 0.025)
@@ -230,8 +241,8 @@ def wall_window_b(collection, ground):
 def wall_door(collection):
     """Ground-floor entrance: recessed double door, canopy, step, small side windows."""
     b = Builder("wall_door")
-    dw, dh = 0.54, 0.72
-    sw, sy0, sy1, scx = 0.3, 0.3, 0.72, H * 0.68
+    dw, dh = 0.8, 1.3                 # double door 1.35 x 2.2 m
+    sw, sy0, sy1, scx = 0.26, 0.55, 1.3, H * 0.72
     facade_with_openings(b, [(-scx - sw / 2, -scx + sw / 2, sy0, sy1),
                              (-dw / 2, dw / 2, 0.0, dh),
                              (scx - sw / 2, scx + sw / 2, sy0, sy1)])
@@ -241,25 +252,25 @@ def wall_door(collection):
     dz = H - 0.14
     b.box("door", -dw / 2, -0.01, 0.0, dh - 0.03, dz - 0.02, dz)
     b.box("door", 0.01, dw / 2, 0.0, dh - 0.03, dz - 0.02, dz)
-    b.box("glass", -dw / 2 + 0.06, -0.06, 0.4, dh - 0.09, dz, dz + 0.01)
-    b.box("glass", 0.06, dw / 2 - 0.06, 0.4, dh - 0.09, dz, dz + 0.01)
+    b.box("glass", -dw / 2 + 0.06, -0.06, 0.7, dh - 0.09, dz, dz + 0.01)
+    b.box("glass", 0.06, dw / 2 - 0.06, 0.7, dh - 0.09, dz, dz + 0.01)
     b.box("trim", -dw / 2 - 0.06, dw / 2 + 0.06, dh, dh + 0.06, H - 0.01, H + 0.03)
     for sx in (-1, 1):
         x = sx * (dw / 2 + 0.03)
         b.box("trim", x - 0.03, x + 0.03, 0.0, dh, H - 0.01, H + 0.03)
     # Canopy on two brackets and a front step.
-    b.box("metal", -dw / 2 - 0.14, dw / 2 + 0.14, 0.8, 0.84, H, H + 0.32)
-    b.box("trim", -dw / 2 - 0.14, dw / 2 + 0.14, 0.77, 0.8, H + 0.29, H + 0.32)
+    b.box("metal", -dw / 2 - 0.14, dw / 2 + 0.14, 1.46, 1.5, H, H + 0.4)
+    b.box("trim", -dw / 2 - 0.14, dw / 2 + 0.14, 1.43, 1.46, H + 0.37, H + 0.4)
     for sx in (-1, 1):
         x = sx * (dw / 2 + 0.08)
-        b.box("metal", x - 0.015, x + 0.015, 0.66, 0.8, H, H + 0.04)
+        b.box("metal", x - 0.015, x + 0.015, 1.3, 1.46, H, H + 0.04)
     b.box("plinth", -dw / 2 - 0.1, dw / 2 + 0.1, 0.0, 0.05, H, H + 0.2)
     # House number plaque (reads as a lit dot at night via glass id).
-    b.box("trim", dw / 2 + 0.1, dw / 2 + 0.2, 0.5, 0.58, H, H + 0.015)
+    b.box("trim", dw / 2 + 0.06, dw / 2 + 0.16, 0.95, 1.03, H, H + 0.015)
     # The plinth runs either side of the door only.
     e = 0.04
-    b.box("plinth", -H - e, -dw / 2 - 0.06, 0.0, 0.14, H - 0.05, H + 0.035)
-    b.box("plinth", dw / 2 + 0.06, H + e, 0.0, 0.14, H - 0.05, H + 0.035)
+    b.box("plinth", -H - e, -dw / 2 - 0.06, 0.0, 0.22, H - 0.05, H + 0.035)
+    b.box("plinth", dw / 2 + 0.06, H + e, 0.0, 0.22, H - 0.05, H + 0.035)
     return b.finish(collection)
 
 
@@ -274,8 +285,8 @@ def roof(collection):
 def parapet(collection):
     b = Builder("parapet")
     t = 0.12
-    b.box("wall", -H, H, 0.0, 0.2, H - t, H)
-    b.box("trim", -H - 0.03, H + 0.03, 0.2, 0.25, H - t - 0.02, H + 0.035)  # coping
+    b.box("wall", -H, H, 0.0, 0.3, H - t, H)
+    b.box("trim", -H - 0.03, H + 0.03, 0.3, 0.35, H - t - 0.02, H + 0.035)  # coping
     return b.finish(collection)
 
 
@@ -430,8 +441,9 @@ def main():
     for ob in (wall_window_a(kit_coll, False), wall_window_a(kit_coll, True),
                wall_window_b(kit_coll, False), wall_window_b(kit_coll, True),
                wall_door(kit_coll), roof(kit_coll), parapet(kit_coll),
-               prop_ac(kit_coll), prop_vents(kit_coll), prop_tank(kit_coll),
-               prop_skylight(kit_coll), rubble(kit_coll)):
+               scaled(prop_ac(kit_coll), PROP_SCALE), scaled(prop_vents(kit_coll), PROP_SCALE),
+               scaled(prop_tank(kit_coll), PROP_SCALE), scaled(prop_skylight(kit_coll), 1.25, PROP_SCALE),
+               scaled(rubble(kit_coll), 1.0, RUBBLE_RISE)):
         kit[ob.name] = ob
     # Spread the kit out in the .blend so it is easy to inspect by hand (export resets nothing:
     # main.gd only reads mesh data, never object positions).
