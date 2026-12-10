@@ -12,6 +12,10 @@ const FOCUS_SECS := 14.0   # pick something new to look at this often
 const PAN_RATE := 0.35     # how quickly the view glides to it (1/s)
 const TURN_RATE := 0.025   # slow orbit (rad/s)
 const RESPONSE_DELAY := 20.0  # seconds after an alarm before the station reacts
+## The menu city stays busy: once nothing has burned for QUIET_GAP seconds, a new fire
+## starts at once instead of waiting for the next alarm on the schedule (which may be
+## far off, or held back while a crash is still being cleared).
+const QUIET_GAP := 6.0
 
 var game: Node  # main.gd
 var _think := 0.0
@@ -22,6 +26,7 @@ var _alarms_seen := 0
 var _hold := 0.0
 var _followed: Node3D = null
 var _convoy: Array = []  # [engine, spot, seconds left] still to set off
+var _quiet := 0.0  # seconds with nothing burning
 
 
 func _init(g: Node) -> void:
@@ -35,6 +40,7 @@ func reset() -> void:
 	_focus_left = 0.0
 	_alarms_seen = 0
 	_hold = 0.0
+	_quiet = 0.0
 
 
 ## The world is built and the vehicles are in: frame the station, light the opening fire.
@@ -122,6 +128,7 @@ func _send_convoy(dt: float) -> void:
 ## (so the fire gets going before the trucks roll).
 func think(dt: float) -> void:
 	_send_convoy(dt)
+	_keep_busy(dt)
 	if game.alarms_run != _alarms_seen:
 		_alarms_seen = game.alarms_run
 		_hold = RESPONSE_DELAY
@@ -130,6 +137,22 @@ func think(dt: float) -> void:
 	if _think <= 0.0 and _hold <= 0.0:
 		_think = 1.0
 		Autopilot.think(game, false)
+
+
+## Nothing burning for QUIET_GAP seconds: a new house fire now (an alarm like any other,
+## so the trucks wait RESPONSE_DELAY), and the next scheduled alarm keeps its distance.
+func _keep_busy(dt: float) -> void:
+	if game.grid == null or game.grid.burning_count() > 0:
+		_quiet = 0.0
+		return
+	_quiet += dt
+	if _quiet < QUIET_GAP:
+		return
+	_quiet = 0.0
+	game.alarms_run += 1
+	game.incident_dir.dispatch({"kind": "outbreak", "mobile": 0, "trapped": 0})
+	if not game.schedule.is_empty():
+		game.schedule[0].t = maxf(float(game.schedule[0].t), game.mission_time + D.MIN_EVENT_GAP)
 
 
 ## Something worth watching: a vehicle out on a call (followed while it drives),
