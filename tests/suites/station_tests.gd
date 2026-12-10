@@ -401,20 +401,20 @@ func _save_tests() -> void:
 	s2cfg.set_value("career", "lifetime", 30)
 	s2cfg.save(sv.slot_path(2))
 	var slot1_before := FileAccess.get_file_as_string(sv.slot_path(1))
-	game.hud._open_setup()
-	var db: Dictionary = game.hud.district_buttons
+	game.hud.setup_card.open_setup()
+	var db: Dictionary = game.hud.setup_card.district_buttons
 	check("New card: a picture button per district", db.size() == 3 and (db["elm"] as Button).find_children("*", "TextureRect", true, false).size() > 0
 		and (db["elm"] as Button).custom_minimum_size.y >= 48)
-	check("New card picks the free slot", game.hud.new_slot == 3)
+	check("New card picks the free slot", game.hud.setup_card.new_slot == 3)
 	(db["maple"] as Button).pressed.emit()
 	game.set_time_of_day(2, false)
 	check("choosing saves nothing", game.district == "maple" and game.load_district() == "elm"
 		and FileAccess.get_file_as_string(sv.slot_path(1)) == slot1_before and not sv.slot_used(3))
 	game.hud._close_cards()
 	check("closing the New card forgets the picks", game.district == "elm" and game.time_of_day == 2)
-	game.hud._open_setup()
-	(game.hud.district_buttons["maple"] as Button).pressed.emit()
-	game.hud._press_start()
+	game.hud.setup_card.open_setup()
+	(game.hud.setup_card.district_buttons["maple"] as Button).pressed.emit()
+	game.hud.setup_card.press_start()
 	check("Start: a new career in the free slot, in that district", sv.active == 3 and sv.slot_used(3)
 		and game.load_district() == "maple" and game.grid.map == Districts.layout("maple") and game.bank == D.START_BANK)
 	check("the other saves are untouched", FileAccess.get_file_as_string(sv.slot_path(1)) == slot1_before)
@@ -461,9 +461,9 @@ func _save_tests() -> void:
 	check("practice is never saved", FileAccess.get_file_as_string(sv.slot_path(1)) == slot1_now)
 	game.set_menu_state()
 	check("back in the menu, the player's own station returns", not game.practice and game.bank == 777)
-	game.hud._open_setup(1)
-	game.hud._press_start()
-	check("Start on a used slot asks first", game.hud.setup_start_title.text == "Replace?"
+	game.hud.setup_card.open_setup(1)
+	game.hud.setup_card.press_start()
+	check("Start on a used slot asks first", game.hud.setup_card.setup_start_title.text == "Replace?"
 		and not game.in_mission() and FileAccess.get_file_as_string(sv.slot_path(1)) == slot1_before)
 	game.hud._close_cards()
 	game.use_slot(2)
