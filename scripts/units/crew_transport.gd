@@ -104,7 +104,7 @@ func _frame() -> void:
 	var c = dropped
 	var aboard: bool = c != null and is_instance_valid(c) and c.alive and c.riding == self
 	sync_helmets()
-	set_world_icon("" if not aboard else (Icons.agent(c.agent) if game.carrier_role(self) == "attack" else "rescue"))
+	set_world_icon("" if not aboard else (Icons.agent(c.agent) if game.station_mgr.carrier_role(self) == "attack" else "rescue"))
 
 
 func display_name() -> String:

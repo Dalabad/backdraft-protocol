@@ -365,7 +365,7 @@ func _ball(parent: Node3D, at: Vector3, radii: Vector3, mat: Material) -> void:
 
 ## A door started to open: its truck is leaving (lap) or coming back (wag).
 func _door_moved(k: int) -> void:
-	var v: Node3D = game.bay_vehicle(k)
+	var v: Node3D = game.station_mgr.bay_vehicle(k)
 	if v != null and v.at_home:
 		_lap_left = LAP_TIME
 	else:

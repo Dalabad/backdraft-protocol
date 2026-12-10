@@ -50,7 +50,7 @@ func setup(g: Node) -> void:
 	_build_star()
 
 
-## Called every step (main._tick_station): the drill meter, and drills on or off per bay.
+## Called every step (station_manager.gd tick): the drill meter, and drills on or off per bay.
 func advance(dt: float) -> void:
 	if grid == null or grid.yard_set.is_empty():
 		return
@@ -58,7 +58,7 @@ func advance(dt: float) -> void:
 	var drilling := 0
 	var day: bool = game.daylight == null or game.daylight.night < 0.5
 	for k in grid.station_bays.size():
-		var v: Node3D = game.bay_vehicle(k)
+		var v: Node3D = game.station_mgr.bay_vehicle(k)
 		var in_bay: bool = v != null and v.at_home and game.station != null and game.station.is_built(k)
 		if in_bay:
 			home += 1

@@ -90,12 +90,12 @@ static func think(game: Node, grow := true) -> void:
 	# Grow the station: a bay when it can be afforded, then an engine for it.
 	if not grow:
 		return
-	for k in game.bays_built():
+	for k in game.station_mgr.bays_built():
 		if game.station_vehicles[k] == "" and game.money >= D.VEHICLE_INFO["engine"].cost:
-			game.buy_vehicle(k, "engine")
-	var cost: int = game.next_bay_cost()
+			game.station_mgr.buy_vehicle(k, "engine")
+	var cost: int = game.station_mgr.next_bay_cost()
 	if cost >= 0 and game.money >= cost + D.VEHICLE_INFO["engine"].cost:
-		game.build_bay()
+		game.station_mgr.build_bay()
 
 
 ## The agent for most of a fire site's tiles.

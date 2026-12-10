@@ -277,8 +277,8 @@ func _dest(v: Node3D) -> Vector3:
 ## {home: [[bay, v]], jobs: {key: {mine: [[bay, v]], city: [[kind, node]]}}, back: [...], road: [...]}
 func _assign() -> Dictionary:
 	var out := {"home": [], "jobs": {}, "back": [], "road": []}
-	for k in game.bays_built():
-		var v: Node3D = game.bay_vehicle(k)
+	for k in game.station_mgr.bays_built():
+		var v: Node3D = game.station_mgr.bay_vehicle(k)
 		if v == null:
 			continue
 		if v.at_home or v.backing > 0:
@@ -440,7 +440,7 @@ func _mine_card(parent: Control, k: int, v: Node3D, job) -> void:
 		b.add_theme_stylebox_override(st, hud._menu_box(c, 14, hud.HUD_GOLD if sel else hud.HUD_INK,
 			4 if sel else 3, hud.HUD_DEEP, 1 if st == "pressed" else 3))
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-	b.pressed.connect(Callable(game, "select_bay").bind(k))
+	b.pressed.connect(Callable(game.station_mgr, "select_bay").bind(k))
 	parent.add_child(b)
 	var pic := TextureRect.new()
 	pic.texture = Icons.tex(_card_icon(kind, v), ICON)
@@ -511,7 +511,7 @@ func _status_icon(v: Node3D, job, text: String) -> String:
 	if v.returning:
 		return "st_back"
 	if text == "on the job":
-		return "st_spray" if not ("dropped" in v) or game.carrier_role(v) == "attack" else "st_rescue"
+		return "st_spray" if not ("dropped" in v) or game.station_mgr.carrier_role(v) == "attack" else "st_rescue"
 	return "st_drive"
 
 

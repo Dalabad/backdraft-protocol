@@ -161,7 +161,7 @@ func handle(event: InputEvent) -> void:
 		return
 	for k in D.MAX_BAYS:
 		if event.is_action_pressed("bay_%d" % (k + 1)):
-			game.select_bay(k)
+			game.station_mgr.select_bay(k)
 	if event.is_action_pressed("log"):
 		game.hud.toggle_log()
 	if event.is_action_pressed("mute"):
@@ -177,9 +177,9 @@ func handle(event: InputEvent) -> void:
 	elif event.is_action_pressed("cancel"):
 		game._set_selected(null)
 	elif event.is_action_pressed("agent"):
-		game.cycle_agent()
+		game.station_mgr.cycle_agent()
 	elif event.is_action_pressed("role"):
-		game.toggle_role()
+		game.station_mgr.toggle_role()
 	elif event.is_action_pressed("return_unit"):
 		game.return_selected()
 	elif event.is_action_pressed("zoom_in"):
@@ -209,7 +209,7 @@ func bay_vehicle_under(screen: Vector2) -> Node3D:
 	if game.station and grid.in_bounds(c) and grid.station_set.has(c):
 		var k: int = game.station.bay_at(c)
 		if k >= 0:
-			return game.bay_vehicle(k)
+			return game.station_mgr.bay_vehicle(k)
 	return null
 
 

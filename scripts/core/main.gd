@@ -30,6 +30,7 @@ const DemoDirector = preload("res://scripts/core/demo_director.gd")
 const TownBuilder = preload("res://scripts/world/town_builder.gd")
 const FireVisuals = preload("res://scripts/fx/fire_visuals.gd")
 const CameraInput = preload("res://scripts/core/camera_input.gd")
+const StationManager = preload("res://scripts/core/station_manager.gd")
 
 const TILE := D.TILE_M
 const SIM_TICK := 0.5
@@ -109,6 +110,7 @@ var demo_dir := DemoDirector.new(self)  # demo_director.gd: autopilot and drifti
 var town := TownBuilder.new(self)  # town_builder.gd: builds the town, runs power cuts
 var fire_vis := FireVisuals.new(self)  # fire_visuals.gd: flames, glow, char, rubble
 var view := CameraInput.new(self)  # camera_input.gd: camera, keys, mouse, touch, picking, orders
+var station_mgr := StationManager.new(self)  # station_manager.gd: bank, bays, fleet, bay status, selection actions
 var street_lamps: Array = []  # OmniLight3D per lamp post
 var lamp_roads := {}          # Vector2i road tile -> true: a street lamp stands at its kerb
 ## The menu city is for watching: fires burn a while, crews take their time.
@@ -131,8 +133,6 @@ var out_at := {}
 
 var camera: Camera3D
 var cam_target := Vector3.ZERO
-var _last_bay_tap := -1      # bay card last pressed (select_bay: a double tap moves the camera there)
-var _last_bay_tap_ms := 0
 ## View angle below the horizon, in degrees. -35.264 is true isometric; steeper
 ## (towards -90) looks more top-down, so buildings hide less of the streets behind them.
 const CAM_PITCH := -35.264
@@ -190,7 +190,7 @@ func _ready() -> void:
 		add_child(preload("res://scripts/debug/perf_probe.gd").new())
 	saves.setup(self)
 	career.setup(saves)
-	load_station()
+	station_mgr.load_station()
 	district = load_district()
 	new_city_seed()
 	_setup_input()
@@ -350,7 +350,7 @@ func _practice_opening() -> void:
 		if d >= 6.0 and score < best_score:
 			best_score = score
 			best = b
-	practice_engine = bay_vehicle(0)
+	practice_engine = station_mgr.bay_vehicle(0)
 	if best < 0 or practice_engine == null:
 		practice_step = 0
 		return
@@ -430,7 +430,7 @@ func _end_practice() -> void:
 	if not practice:
 		return
 	practice = false
-	load_station()
+	station_mgr.load_station()
 	restore_picks()
 
 
@@ -518,7 +518,7 @@ func set_district(id: String, save := true) -> void:
 
 func load_district() -> String:
 	var id: String = Districts.info(str(saves.get_value("settings", "district", "elm"))).id
-	return "elm" if district_lock(id) > 0 else id  # (a locked town falls back to Elm Park)
+	return "elm" if station_mgr.district_lock(id) > 0 else id  # (a locked town falls back to Elm Park)
 
 
 func new_city_seed() -> void:
@@ -572,7 +572,7 @@ func start_mission(diff: int, seed_value := -1, demo_run := false) -> void:
 	alarm_waiting = false
 	daylight.update(light_time())
 	town.build()
-	_roll_in_vehicles()
+	station_mgr.roll_in_vehicles()
 	state = State.PLAYING
 	hud.clear_callouts()
 	apply_label_layer()
@@ -699,7 +699,7 @@ func incidents() -> int:
 func incident_cap() -> int:
 	var cfg: Dictionary = D.DIFFICULTY[difficulty]
 	var per: int = int(cfg.bays_per_site)
-	var cap: int = int(cfg.max_sites) + (maxi(0, bays_built() - 2) / per if per > 0 else 0)
+	var cap: int = int(cfg.max_sites) + (maxi(0, station_mgr.bays_built() - 2) / per if per > 0 else 0)
 	var top: int = int(cfg.get("max_sites_cap", 0))
 	if top > 0:
 		cap = mini(cap, top)
@@ -711,14 +711,14 @@ func incident_cap() -> int:
 
 ## Bays with a vehicle bought for them.
 func vehicles_owned() -> int:
-	return bays_built() - station_vehicles.count("")
+	return station_mgr.bays_built() - station_vehicles.count("")
 
 
 ## Vehicles standing in their bay ready to go out (a carrier with its crew aboard).
 func vehicles_ready() -> int:
 	var n := 0
-	for k in bays_built():
-		var v := bay_vehicle(k)
+	for k in station_mgr.bays_built():
+		var v := station_mgr.bay_vehicle(k)
 		if v and v.at_home and (v.kind != MobileUnitScript.Kind.TRANSPORT or v.loaded):
 			n += 1
 	return n
@@ -729,7 +729,7 @@ func refresh_fire_cap() -> void:
 	if grid == null:
 		return
 	var cfg: Dictionary = D.DIFFICULTY[difficulty]
-	var tiles: int = int(cfg.max_tiles) + int(cfg.tiles_per_bay) * maxi(0, bays_built() - 2)
+	var tiles: int = int(cfg.max_tiles) + int(cfg.tiles_per_bay) * maxi(0, station_mgr.bays_built() - 2)
 	var top: int = int(cfg.get("max_tiles_cap", 0))
 	grid.max_burning = mini(tiles, top) if top > 0 else tiles
 
@@ -1636,435 +1636,7 @@ func dismiss_crew(t: Node3D) -> void:
 	t.queue_free()
 
 
-# ---------------------------------------------------------------- fire station bays
-
-## Number of bays standing (built), from the saved station.
-func bays_built() -> int:
-	return station_vehicles.size()
-
-
-## Bay k is under construction (mid-mission).
-func bay_building(k: int) -> bool:
-	return station != null and station.is_building(k)
-
-
-func bay_build_left(k: int) -> float:
-	return float(station.bays[k].build_left) if station != null and k < station.bays.size() else 0.0
-
-
-## Cost of the next bay, or -1 when the station is complete (or a bay is already going up).
-func next_bay_cost() -> int:
-	var k := bays_built()
-	if k >= mini(D.MAX_BAYS, _bay_slots()) or (in_mission() and bay_building(k)) or bay_lock(k) > 0:
-		return -1
-	return int(D.BAY_COSTS[k])
-
-
-## Stars the big bar needs before bay k (0-based) can be built; 0 = open.
-func bay_lock(k: int) -> int:
-	if not D.BAY_MARKS.has(k) or career.has_mark(D.BAY_MARKS[k]):
-		return 0
-	return int(D.bar_mark(D.BAY_MARKS[k]).stars)
-
-
-## Stars the big bar needs before district id can be played; 0 = open. A town is picked
-## on New game (a new career), so it opens for every slot once any slot's bar passed its
-## mark (or a slot from before stars already played it).
-func district_lock(id: String) -> int:
-	if not D.DISTRICT_MARKS.has(id) or career.has_mark(D.DISTRICT_MARKS[id]):
-		return 0
-	var mid: String = D.DISTRICT_MARKS[id]
-	var need := int(D.bar_mark(mid).stars)
-	for k in range(1, saves.SLOTS + 1):
-		if k == saves.active or not saves.slot_used(k):
-			continue
-		var shifts := int(saves.get_slot_value(k, "meta", "shifts", 0))
-		var lt := int(saves.get_slot_value(k, "career", "lifetime", -1))
-		if lt < 0:  # from before stars: it keeps the town it plays
-			if str(saves.get_slot_value(k, "settings", "district", "elm")) == id or shifts >= need:
-				return 0
-		elif lt >= need or mid in Array(saves.get_slot_value(k, "career", "kept", [])):
-			return 0
-	return need
-
-
-func _bay_slots() -> int:
-	return grid.station_bays.size() if grid else D.MAX_BAYS
-
-
-## Build the next bay. Between missions it stands at once; during a mission it goes
-## up over D.BAY_BUILD_TIME (empty until a vehicle is bought for it).
-func build_bay() -> bool:
-	var cost := next_bay_cost()
-	if cost < 0:
-		return false
-	if _cash() < cost:
-		callout("Not enough money for a new bay ($%s)." % D.num(cost))
-		return false
-	_spend(cost)
-	var k := bays_built()
-	if in_mission() and station:
-		station.start_construction(k)
-		callout("Construction of bay %d started: ready in %ds." % [k + 1, int(D.BAY_BUILD_TIME)])
-	else:
-		station_vehicles.append("")
-		save_station()
-	return true
-
-
-## A bay finished building during the mission.
-func _on_bay_built(k: int) -> void:
-	while station_vehicles.size() <= k:
-		station_vehicles.append("")
-	refresh_fire_cap()
-	callout("Bay %d is ready. Buy a vehicle for it." % (k + 1))
-
-
-## Buy vehicle `kind` ("engine" or "carrier") for empty bay k. During a mission it is
-## delivered straight into the bay.
-func buy_vehicle(k: int, kind: String) -> bool:
-	if k < 0 or k >= bays_built() or station_vehicles[k] != "" or not D.VEHICLE_INFO.has(kind):
-		return false
-	var cost := int(D.VEHICLE_INFO[kind].cost)
-	if _cash() < cost:
-		callout("Not enough money for a %s ($%s)." % [D.VEHICLE_INFO[kind].name, D.num(cost)])
-		return false
-	_spend(cost)
-	station_vehicles[k] = kind
-	if in_mission():
-		spawn_vehicle(kind, k)
-		callout("New %s delivered to bay %d." % [D.VEHICLE_INFO[kind].name, k + 1])
-	else:
-		save_station()
-	return true
-
-
-## Sell the vehicle in bay k (between missions only) for part of its price.
-func sell_vehicle(k: int) -> bool:
-	if in_mission() or k < 0 or k >= bays_built() or station_vehicles[k] == "":
-		return false
-	bank += int(int(D.VEHICLE_INFO[station_vehicles[k]].cost) * D.VEHICLE_RESALE)
-	station_vehicles[k] = ""
-	save_station()
-	return true
-
-
-## Money to spend: the mission's purse while playing, else the bank.
-func _cash() -> int:
-	return int(money) if in_mission() else bank
-
-
-func _spend(cost: int) -> void:
-	if in_mission():
-		money -= cost
-	else:
-		bank -= cost
-
-
-func load_station() -> void:
-	bank = int(saves.get_value("station", "bank", D.START_BANK))
-	var v: Array = saves.get_value("station", "bays", D.START_VEHICLES)
-	station_vehicles.clear()
-	for x in v:
-		station_vehicles.append(str(x))
-	while station_vehicles.size() < D.STATION_START_BAYS:
-		station_vehicles.append("")
-
-
-func save_station() -> void:
-	if practice:
-		return
-	saves.set_values({"station/bank": bank, "station/bays": station_vehicles})  # never from a test run
-
-
-## A brand-new station: two bays (an engine and a troop carrier) and the starting bank.
-func reset_station() -> void:
-	bank = D.START_BANK
-	station_vehicles.assign(D.START_VEHICLES)
-	save_station()
-
-
-## What stands in each bay this run: the player's station; the menu city shows at
-## least two engines and a carrier (extra bays only on the map, never saved).
-func fleet() -> Array[String]:
-	var f: Array[String] = station_vehicles.duplicate()
-	if not demo:
-		return f
-	for want in ["engine", "engine", "carrier"]:
-		var have := f.count(want)
-		var need := (2 if want == "engine" else 1) - have
-		if need <= 0:
-			continue
-		var k := f.find("")
-		if k >= 0:
-			f[k] = want
-		elif f.size() < D.MAX_BAYS:
-			f.append(want)
-	return f
-
-
-## Mission start: every vehicle stands in its bay.
-func _roll_in_vehicles() -> void:
-	var f := fleet()
-	for k in f.size():
-		if f[k] != "":
-			spawn_vehicle(f[k], k)
-
-
-## A vehicle of `kind` parked in bay k (-1: no bay of its own; it stands in the first
-## bay and leaves the map when it gets back). Carriers come with their crew aboard.
-func spawn_vehicle(kind: String, k := -1) -> Node3D:
-	var tile: Vector2i = grid.station_bays[maxi(k, 0)]
-	if kind == "engine":
-		var e: Node3D = FireEngineScript.new()
-		e.bay = k
-		world.add_child(e)
-		e.setup(self, tile)
-		e.at_home = true
-		e.light_bar.active = false
-		e._update_label()
-		units.append(e)
-		var a: Node3D = AttackCrewScript.new()
-		a.bay = k
-		world.add_child(a)
-		a.ride_with(self, e)
-		e.attack = a
-		units.append(a)
-		return e
-	var crew: Node3D = RescueCrewScript.new()
-	crew.bay = k
-	world.add_child(crew)
-	var van: Node3D = make_transport()
-	crew.riding = van
-	crew.visible = false
-	crew.setup(self, tile)
-	units.append(crew)
-	van.park_home(self, k, crew)
-	if k < 0:
-		van.bay = -1  # leaves the map when it gets back, like a van without a bay
-	return van
-
-
-## The vehicle standing in (or belonging to) bay k, or null.
-func bay_vehicle(k: int) -> Node3D:
-	for n in units + transports:
-		if is_instance_valid(n) and n.bay == k and n.drives():
-			return n
-	return null
-
-
-## What bay k's vehicle is set to: the engine's agent, the carrier crew's job.
-func bay_setting(k: int) -> String:
-	var v := bay_vehicle(k)
-	if v == null:
-		return ""
-	if v.kind == MobileUnitScript.Kind.ENGINE:
-		return D.AGENT_NAMES[v.agent]
-	if carrier_role(v) == "attack":
-		return "Attack, " + D.AGENT_NAMES[v.dropped.agent]
-	return "Rescue"
-
-
-## Short status of bay k for the HUD.
-func bay_status(k: int) -> String:
-	if bay_building(k):
-		return "building %ds" % ceili(bay_build_left(k))
-	if k >= bays_built():
-		return "not built"
-	var v := bay_vehicle(k)
-	if v == null:
-		return "empty" if station_vehicles[k] == "" else "lost"
-	if v.at_home:
-		if v.kind == MobileUnitScript.Kind.TRANSPORT and not v.loaded:
-			return "in bay, no crew"
-		return "in bay"
-	if v.returning or v.backing > 0:
-		return "returning"
-	return "out"
-
-
-## Keys 1-5 / bay cards: select the vehicle of bay k (and look at it).
-## Bottom-bar card (or number key) for bay k: select its vehicle; a second press
-## within D.DOUBLE_TAP_TIME moves the camera to it.
-func select_bay(k: int) -> void:
-	var v := bay_vehicle(k)
-	if v == null:
-		return
-	var now := Time.get_ticks_msec()
-	if k == _last_bay_tap and v == selected and now - _last_bay_tap_ms <= int(D.DOUBLE_TAP_TIME * 1000.0):
-		focus_camera(v.position)
-		_last_bay_tap = -1
-		return
-	_last_bay_tap = k
-	_last_bay_tap_ms = now
-	_set_selected(v)
-
-
-## C: next agent for the selected engine (or its attack crew), or the selected carrier's
-## crew when it is on attack.
-func cycle_agent() -> void:
-	var s := selected
-	if s == null or not is_instance_valid(s):
-		return
-	if s.kind == MobileUnitScript.Kind.ATTACK and s._engine_ok():
-		s = s.engine
-	if s.kind == MobileUnitScript.Kind.ENGINE:
-		s.cycle_agent()
-		return
-	var crew := _carrier_crew(s)
-	if crew is HoseCrewScript:
-		crew.set_agent(next_agent(crew.agent))
-		callout("Carrier crew switched to %s." % D.AGENT_NAMES[crew.agent])
-
-
-## What the action bar offers for the selection: {kind: "engine" | "carrier" | "crew" | "",
-## agent: current agent (-1 none), role: "rescue" / "attack" (carriers)}.
-func selection_actions() -> Dictionary:
-	var out := {"kind": "", "agent": -1, "role": ""}
-	var s := selected
-	if s == null or not is_instance_valid(s):
-		return out
-	if s.kind == MobileUnitScript.Kind.ATTACK and s._engine_ok():
-		s = s.engine
-	if s.kind == MobileUnitScript.Kind.ENGINE:
-		out.kind = "engine"
-		out.agent = s.agent
-		return out
-	var crew := _carrier_crew(s)
-	if crew != null:
-		out.kind = "carrier"
-		out.role = carrier_role(crew.van)
-		out.agent = crew.agent if crew is HoseCrewScript else -1
-		return out
-	out.kind = "crew"
-	return out
-
-
-## Action bar: pick agent a for the selected engine (or the carrier crew's hand line;
-## a carrier on rescue switches to attack with that agent).
-func set_selected_agent(a: int) -> void:
-	if a == D.Agent.CO2 and not incident_on("electric"):
-		return
-	var s := selected
-	if s == null or not is_instance_valid(s):
-		return
-	if s.kind == MobileUnitScript.Kind.ATTACK and s._engine_ok():
-		s = s.engine
-	if s.kind == MobileUnitScript.Kind.ENGINE:
-		if s.agent != a:
-			s.set_agent(a)
-			callout("Engine switched to %s." % D.AGENT_NAMES[a])
-		return
-	var crew := _carrier_crew(s)
-	if crew == null:
-		return
-	if crew is HoseCrewScript:
-		if crew.agent != a:
-			crew.set_agent(a)
-			callout("Carrier crew switched to %s." % D.AGENT_NAMES[a])
-	else:
-		set_carrier_role(crew.van, "attack", a)
-
-
-## Action bar: "rescue" or "attack" for the selected carrier's crew.
-func set_selected_role(role: String) -> void:
-	if selected == null or not is_instance_valid(selected):
-		return
-	var crew := _carrier_crew(selected)
-	if crew != null:
-		set_carrier_role(crew.van, role)
-
-
-## The crew of a troop carrier, from the carrier or the crew itself (null otherwise).
-func _carrier_crew(s: Node3D) -> Node3D:
-	if s.kind == MobileUnitScript.Kind.TRANSPORT:
-		var c = s.dropped
-		return c if c != null and is_instance_valid(c) and c.alive else null
-	if (s.kind == MobileUnitScript.Kind.CREW or s is HoseCrewScript) and s.van != null and is_instance_valid(s.van):
-		return s
-	return null
-
-
-## T: the selected carrier's crew switches between rescue and attack (hand line).
-func toggle_role() -> void:
-	if selected == null or not is_instance_valid(selected):
-		return
-	var crew := _carrier_crew(selected)
-	if crew == null:
-		return
-	set_carrier_role(crew.van, "rescue" if crew is HoseCrewScript else "attack")
-
-
-## "rescue" or "attack" for a carrier's crew.
-func carrier_role(van: Node3D) -> String:
-	var c = van.dropped
-	if c != null and is_instance_valid(c) and c is HoseCrewScript:
-		return "attack"
-	return "rescue"
-
-
-## Switch carrier `van`'s crew to `role` ("rescue" or "attack" with agent a). They change
-## kit on board, in the bay, or where they stand (not while carrying a victim).
-func set_carrier_role(van: Node3D, role: String, a := D.Agent.WATER) -> bool:
-	var old: Node3D = van.dropped
-	if old == null or not is_instance_valid(old) or not old.alive or carrier_role(van) == role:
-		return false
-	if old.get("carrying") != null:
-		callout("Carrier crew: get the victim out first.")
-		return false
-	if old.boarding != null or (old.riding == null and not old.path.is_empty()):
-		callout("Carrier crew: wait until they stand still.")
-		return false
-	var aboard: bool = old.riding == van
-	var home_wait: bool = old.at_home
-	var c: Vector2i = old.cell
-	var n: Node3D
-	if role == "attack":
-		n = HoseCrewScript.new()
-		n.bay = old.bay
-		n.van = van
-		if aboard or home_wait:
-			n.riding = van
-			n.visible = false
-		world.add_child(n)
-		n.dispatch(self, c, Vector2i(-1, -1) if (aboard or home_wait) else c, a)
-		crews.append(n)
-	else:
-		n = RescueCrewScript.new()
-		n.bay = old.bay
-		n.van = van
-		if aboard or home_wait:
-			n.riding = van
-			n.visible = false
-		world.add_child(n)
-		n.setup(self, c)
-		units.append(n)
-	n.position = old.position
-	if van.crew == old:
-		van.crew = n
-	van.dropped = n
-	if home_wait and not van.at_home:
-		n.riding = null
-		n.at_home = true
-	units.erase(old)
-	crews.erase(old)
-	if selected == old:
-		_set_selected(n)
-	old.alive = false
-	old.queue_free()
-	callout("Carrier crew: %s." % ("on the hand line with %s" % D.AGENT_NAMES[a] if role == "attack" else "on rescue"))
-	return true
-
-
-## Tick construction and doors.
-func _tick_station(dt: float) -> void:
-	if station == null:
-		return
-	for k in station.advance(dt):
-		_on_bay_built(k)
-	if practice_yard:
-		practice_yard.advance(dt)
-
+# ---------------------------------------------------------------- crew training (bays and fleet: station_manager.gd)
 
 ## Crew walking speed (tiles/s), with training.
 func walk_speed() -> float:
@@ -2352,7 +1924,7 @@ func step(dt: float) -> void:
 	if state != State.PLAYING:
 		return
 	_tick_mission(dt)
-	_tick_station(dt)
+	station_mgr.tick(dt)
 	for n in crews + units + victims + ambulances + transports:
 		if is_instance_valid(n) and not n.is_queued_for_deletion():
 			n.advance(dt)
@@ -2383,7 +1955,7 @@ func _process(delta: float) -> void:
 		Engine.time_scale = 0.0 if paused else scale * speed_mult
 	if state == State.PLAYING:
 		_tick_mission(delta)
-		_tick_station(delta)
+		station_mgr.tick(delta)
 	view.update_hover()
 	fire_vis.flicker_sparks()
 	audio.update(delta)
@@ -2491,7 +2063,7 @@ func _end_mission(victory: bool, reason: String) -> void:
 	# Whatever was earned (and bought) carries over to the next mission.
 	bank = int(money)
 	_bank_built_bays()
-	save_station()
+	station_mgr.save_station()
 	var best := _save_best(last_score)
 	_earn_stars(victory)
 	Engine.time_scale = 1.0
@@ -2549,7 +2121,7 @@ func best_score(diff: int, endless_mode := false) -> int:
 func use_slot(k: int) -> void:
 	saves.set_active(k)
 	career.load_slot()
-	load_station()
+	station_mgr.load_station()
 	time_of_day = load_time_of_day()
 	difficulty = load_difficulty()
 	endless = load_endless()
@@ -2581,7 +2153,7 @@ func new_game(k: int) -> void:
 	set_difficulty(picks[1])
 	set_endless(picks[2])
 	set_district(picks[3])
-	save_station()
+	station_mgr.save_station()
 	start_mission(difficulty, -1)
 
 

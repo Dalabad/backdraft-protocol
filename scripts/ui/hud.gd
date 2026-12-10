@@ -632,7 +632,7 @@ func _fill_setup() -> void:
 		var made := _pick_button(row2, id == game.district, MENU_RED, Vector2(0, 112))
 		var b: Button = made[0]
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var lock: int = game.district_lock(id)
+		var lock: int = game.station_mgr.district_lock(id)
 		b.disabled = lock > 0
 		b.set_meta("lock", lock)
 		var pic := TextureRect.new()
@@ -1287,7 +1287,7 @@ func _refresh_menu() -> void:
 	menu_badge.offset_top = 28 + sin(t * 2.1) * 6.0
 	menu_badge.offset_bottom = menu_badge.offset_top + MENU_LOGO_H
 	menu_pill.icon = Icons.tex("slot_%d" % game.saves.active, 44)
-	menu_pill.text = "  $%s  ·  %d bays" % [D.num(game.bank), game.bays_built()]
+	menu_pill.text = "  $%s  ·  %d bays" % [D.num(game.bank), game.station_mgr.bays_built()]
 	_refresh_saves()
 
 
@@ -1601,13 +1601,13 @@ func _build_action_panel() -> void:
 	h.add_child(agents)
 	var agent_bg := [Color(0.6, 0.83, 1.0), Color(0.82, 0.95, 0.76), Color(0.9, 0.92, 0.96)]
 	for a in D.AGENT_NAMES.size():
-		var b := _hud_round(agents, Icons.agent(a), 64, agent_bg[a], Callable(game, "set_selected_agent").bind(a), D.AGENT_NAMES[a])
+		var b := _hud_round(agents, Icons.agent(a), 64, agent_bg[a], Callable(game.station_mgr, "set_selected_agent").bind(a), D.AGENT_NAMES[a])
 		agent_buttons.append(b)
 	var roles := HBoxContainer.new()
 	roles.add_theme_constant_override("separation", 10)
 	h.add_child(roles)
 	for r in ["rescue", "attack"]:
-		var b := _hud_round(roles, r, 64, Color(1.0, 0.93, 0.8), Callable(game, "set_selected_role").bind(r), r.capitalize() + " [T]")
+		var b := _hud_round(roles, r, 64, Color(1.0, 0.93, 0.8), Callable(game.station_mgr, "set_selected_role").bind(r), r.capitalize() + " [T]")
 		role_buttons.append(b)
 	var line := ColorRect.new()
 	line.color = Color(HUD_GOLD.r, HUD_GOLD.g, HUD_GOLD.b, 0.4)
@@ -1620,7 +1620,7 @@ func _build_action_panel() -> void:
 
 ## Show the action panel for the current selection (restyled only when it changes).
 func _refresh_actions() -> void:
-	var act: Dictionary = game.selection_actions()
+	var act: Dictionary = game.station_mgr.selection_actions()
 	var sel = game.selected if game.selected and is_instance_valid(game.selected) else null
 	var sig := "%s|%d|%s|%d|%s" % [act.kind, act.agent, act.role, sel.get_instance_id() if sel else 0, shop_panel.visible]
 	if sig == _action_sig:
@@ -2164,13 +2164,13 @@ func bar_buttons() -> Array[Button]:
 func _refresh_shop() -> void:
 	var sig := "%d|%d|%s" % [int(game.money) / 10, game.career.lifetime, _confirm_sig()]
 	for k in D.MAX_BAYS:
-		sig += "|" + game.bay_status(k)
+		sig += "|" + game.station_mgr.bay_status(k)
 	if sig == _bay_sig:
 		return
 	_bay_sig = sig
 	for ch in shop_box.get_children():
 		ch.queue_free()
-	var built: int = game.bays_built()
+	var built: int = game.station_mgr.bays_built()
 	var offered := false
 	for k in D.MAX_BAYS:
 		if k < built:
@@ -2181,24 +2181,24 @@ func _refresh_shop() -> void:
 				var bb := _bay_button("Bay %d: buy %s\n$%s" % [k + 1, info.name, D.num(int(info.cost))], 300)
 				_set_icon(bb, Icons.tex(vk, BAY_ICON))
 				bb.disabled = game.money < int(info.cost)
-				_confirm_button(bb, "buy%d%s" % [k, vk], func(): game.buy_vehicle(k, vk))
+				_confirm_button(bb, "buy%d%s" % [k, vk], func(): game.station_mgr.buy_vehicle(k, vk))
 				offered = true
-		elif game.bay_building(k):
-			var lb := _bay_button("Bay %d\n%s" % [k + 1, game.bay_status(k)], 300)
+		elif game.station_mgr.bay_building(k):
+			var lb := _bay_button("Bay %d\n%s" % [k + 1, game.station_mgr.bay_status(k)], 300)
 			_set_icon(lb, Icons.tex("bay", BAY_ICON))
 			lb.disabled = true
 		elif k == built:
-			var cost: int = game.next_bay_cost()
-			if cost < 0 and game.bay_lock(k) > 0:
-				var lkb := _bay_button("Bay %d\n%d stars needed" % [k + 1, game.bay_lock(k)], 300)
+			var cost: int = game.station_mgr.next_bay_cost()
+			if cost < 0 and game.station_mgr.bay_lock(k) > 0:
+				var lkb := _bay_button("Bay %d\n%d stars needed" % [k + 1, game.station_mgr.bay_lock(k)], 300)
 				_set_icon(lkb, Icons.tex("lock", BAY_ICON))
 				lkb.disabled = true
-				lkb.set_meta("lock", game.bay_lock(k))
+				lkb.set_meta("lock", game.station_mgr.bay_lock(k))
 			if cost >= 0:
 				var nb := _bay_button("Build bay %d\n$%s (%ds)" % [k + 1, D.num(cost), int(D.BAY_BUILD_TIME)], 300)
 				_set_icon(nb, Icons.tex("bay", BAY_ICON))
 				nb.disabled = game.money < cost
-				_confirm_button(nb, "bay", func(): game.build_bay())
+				_confirm_button(nb, "bay", func(): game.station_mgr.build_bay())
 				offered = true
 			break
 	if not offered:
@@ -2211,7 +2211,7 @@ func _setting_icon(v: Node3D) -> String:
 	if not ("dropped" in v):
 		return Icons.agent(v.agent)  # engine
 	var c = v.dropped
-	if c != null and is_instance_valid(c) and game.carrier_role(v) == "attack":
+	if c != null and is_instance_valid(c) and game.station_mgr.carrier_role(v) == "attack":
 		return Icons.agent(c.agent)
 	return "rescue"
 
@@ -2239,7 +2239,7 @@ func _refresh_station_panel() -> void:
 		ch.queue_free()
 	var bank := _label(station_box, 22)
 	bank.text = "Bank: $%s" % D.num(game.bank)
-	var built: int = game.bays_built()
+	var built: int = game.station_mgr.bays_built()
 	for k in built:
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 6)
@@ -2256,28 +2256,28 @@ func _refresh_station_panel() -> void:
 				var b := _station_button(row, "%s $%s" % [info.name, D.num(int(info.cost))])
 				_set_icon(b, Icons.tex(vk, 32))
 				b.disabled = game.bank < int(info.cost)
-				_confirm_button(b, "sbuy%d%s" % [k, vk], func(): game.buy_vehicle(k, vk))
+				_confirm_button(b, "sbuy%d%s" % [k, vk], func(): game.station_mgr.buy_vehicle(k, vk))
 		else:
 			var sb := _station_button(row, "Sell +$%s" % D.num(int(int(D.VEHICLE_INFO[kind].cost) * D.VEHICLE_RESALE)))
-			_confirm_button(sb, "sell%d" % k, func(): game.sell_vehicle(k))
-	var cost: int = game.next_bay_cost()
+			_confirm_button(sb, "sell%d" % k, func(): game.station_mgr.sell_vehicle(k))
+	var cost: int = game.station_mgr.next_bay_cost()
 	if cost >= 0:
 		var nb := _station_button(station_box, "Build bay %d  $%s" % [built + 1, D.num(cost)])
 		_set_icon(nb, Icons.tex("bay", 32))
 		nb.disabled = game.bank < cost
-		_confirm_button(nb, "sbay", func(): game.build_bay())
-	elif game.bay_lock(built) > 0:
-		var lkb := _station_button(station_box, "Bay %d: %d stars needed" % [built + 1, game.bay_lock(built)])
+		_confirm_button(nb, "sbay", func(): game.station_mgr.build_bay())
+	elif game.station_mgr.bay_lock(built) > 0:
+		var lkb := _station_button(station_box, "Bay %d: %d stars needed" % [built + 1, game.station_mgr.bay_lock(built)])
 		_set_icon(lkb, Icons.tex("lock", 32))
 		lkb.disabled = true
-		lkb.set_meta("lock", game.bay_lock(built))
+		lkb.set_meta("lock", game.station_mgr.bay_lock(built))
 	else:
 		_label(station_box, 14).text = "All %d bays built." % D.MAX_BAYS
 	var hint := _label(station_box, 13)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.text = "Every vehicle lives in its own bay. Earn money on missions (put out fires, rescue victims) to grow the station. During a mission, bays take %ds to build." % int(D.BAY_BUILD_TIME)
 	var rs := _station_button(station_box, "Start over (new station)")
-	_confirm_button(rs, "reset", func(): game.reset_station())
+	_confirm_button(rs, "reset", func(): game.station_mgr.reset_station())
 
 
 func _station_button(parent: Control, text: String) -> Button:

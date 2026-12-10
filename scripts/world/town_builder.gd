@@ -176,7 +176,7 @@ func _build_station() -> void:
 		return
 	game.station = FireStationScript.new()
 	game.world.add_child(game.station)
-	game.station.setup(game, game.fleet().size())
+	game.station.setup(game, game.station_mgr.fleet().size())
 	var deco := StationDecoScript.new()
 	game.world.add_child(deco)
 	deco.setup(game, game.station)
