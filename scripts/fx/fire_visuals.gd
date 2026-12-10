@@ -1,0 +1,276 @@
+extends RefCounted
+## What burning tiles look like: char, oil and heat on the ground and buildings, the
+## fire effects (roof, ground, car wrecks, flames out of the walls), the glow lights,
+## rubble when a tile burns out, steam when one is put out, and how loud the fires are.
+## The per-tile effect and light lists stay on main (town_builder.gd fills them).
+
+const D = preload("res://scripts/core/game_data.gd")
+const FireGrid = preload("res://scripts/core/fire_grid.gd")
+const BuildingKit = preload("res://scripts/world/building_kit.gd")
+const FireFxScript = preload("res://scripts/fx/fire_fx.gd")
+
+const TILE := D.TILE_M
+
+var game: Node  # main.gd
+
+
+func _init(g: Node) -> void:
+	game = g
+
+
+func refresh() -> void:
+	var grid: FireGrid = game.grid
+	if game.world == null:
+		return
+	var lit_pos := {}  # burning tile -> flame base position (fire lights)
+	for i in grid.mat.size():
+		var m := grid.mat[i]
+		var burnt := grid.fuel[i] <= 0.0
+		var charv := 1.0 - clampf(grid.fuel[i] / maxf(0.01, D.START_FUEL[m]), 0.0, 1.0)
+		if not grid.ever_burned[i]:
+			charv = 0.0
+		game.ground.set_tile(i, "char_amount", charv)
+		game.ground.set_tile(i, "heat", grid.intensity[i])
+		var top: float = game._tile_top(i)
+		# Oil: a glossy pool (ground/building shaders) under a burning oil fire, on the
+		# roof or the ground, and wherever fuel was spilt.
+		var oily := grid.intensity[i] > 0.0 and grid.ftype[i] == D.Fire.OIL
+		var roof_oil := oily and grid.bld[i] >= 0 and not burnt
+		game.ground.set_tile(i, "oil", 1.0 if grid.spill_set.has(grid.cell_of(i)) or (oily and not roof_oil) else 0.0)
+		var blk: MeshInstance3D = game.block_meshes[i]
+		if blk:
+			if burnt and game.block_rubble[i] == 0:
+				game.block_rubble[i] = 1
+				game.town.on_tile_collapsed(i)
+			var want: Mesh = BuildingKit.rubble_mesh() if burnt else game.block_intact[i]
+			if blk.mesh != want:
+				blk.mesh = want
+			blk.set_instance_shader_parameter("char_amount", charv)
+			blk.set_instance_shader_parameter("heat", grid.intensity[i])
+			blk.set_instance_shader_parameter("oil", 1.0 if roof_oil else 0.0)
+		var l: Label3D = game.fire_labels[i]
+		var heat := grid.intensity[i]
+		if heat <= 0.0:
+			l.visible = false
+			if game.fire_fx_keys[i] != "" and game.fx_enabled and grid.fuel[i] > 0.0:
+				if not game.simple_fire:
+					FireFxScript.steam_puff(game.world, (game.fire_fx[i] as Node3D).position)  # put out: a puff of steam
+				game.audio.play_at("steam", (game.fire_fx[i] as Node3D).position, -4.0)
+			_set_fire_fx(i, "", Vector3.ZERO)
+			(game.fire_lights[i] as OmniLight3D).visible = false
+			for k in 4:
+				_set_fx_slot(game.side_fx, game.side_fx_keys, i * 4 + k, "", Vector3.ZERO)
+			continue
+		var t := grid.ftype[i]
+		var base_pos: Vector3 = game.cell_to_world(grid.cell_of(i)) + Vector3(0, top, 0)
+		# The fire type is read from the effect itself, no labels:
+		#   normal = clean flames, oil = heavy black smoke, electrical = blue sparks.
+		var on_roof := grid.bld[i] >= 0 and not burnt
+		var variant := variant_of(i)
+		_set_fire_fx(i, "%s|%d" % [variant, t], base_pos, heat)
+		_link(i, variant, top)
+		(game.fire_lights[i] as OmniLight3D).visible = false
+		lit_pos[i] = base_pos
+		_refresh_side(i, heat, top, on_roof)
+		l.visible = false
+	game.ground.commit()
+	_place_lights(lit_pos)
+	if game.vegetation:
+		game.vegetation.refresh()
+	for b in grid.building_names.size():
+		var l: Label3D = game.building_labels[b]
+		var txt: String = grid.building_names[b]
+		if grid.building_destroyed[b]:
+			txt += " (collapsed)"
+			l.modulate = Color(0.6, 0.6, 0.6)
+		else:
+			l.modulate = Color(1, 1, 1)
+		l.text = txt
+
+
+func flicker_sparks() -> void:
+	for l in game.get_tree().get_nodes_in_group("spark_lights"):
+		(l as OmniLight3D).light_energy = 0.15 if randf() < 0.6 else randf_range(0.8, 2.2)
+	# Fire glow flickers around its base energy.
+	var now := Time.get_ticks_msec() / 1000.0
+	for k in game.fire_lights.size():
+		var fl: OmniLight3D = game.fire_lights[k]
+		if fl.visible:
+			var base: float = fl.get_meta("base", 1.0)
+			fl.light_energy = base * (0.8 + 0.12 * sin(now * 13.0 + k) + 0.08 * sin(now * 31.0 + k * 2.3))
+
+
+## One glow per cluster of up to D.FIRE_LIGHT_TILES burning tiles on the same surface
+## (as _link_fire joins flames): at the cluster's centre, sized by its summed heat,
+## coloured by the type most of its heat burns with. Keeps the light count down.
+func _place_lights(lit_pos: Dictionary) -> void:
+	var grid: FireGrid = game.grid
+	if game.simple_fire:
+		return  # ultra low: the cones glow on their own
+	var taken := {}
+	for i: int in lit_pos:
+		if taken.has(i):
+			continue
+		var variant := variant_of(i)
+		var group: Array[int] = [i]
+		taken[i] = true
+		var k := 0
+		while k < group.size() and group.size() < D.FIRE_LIGHT_TILES:
+			var c := grid.cell_of(group[k])
+			for d in FireGrid.DIRS:
+				var n: Vector2i = c + d
+				if group.size() >= D.FIRE_LIGHT_TILES or not grid.in_bounds(n):
+					continue
+				var j := grid.idx(n)
+				if taken.has(j) or not lit_pos.has(j) or variant_of(j) != variant \
+						or (variant == "roof" and grid.bld[j] != grid.bld[i]):
+					continue
+				group.append(j)
+				taken[j] = true
+			k += 1
+		var heat := 0.0
+		var pos := Vector3.ZERO
+		var votes := [0.0, 0.0, 0.0]
+		for j in group:
+			heat += grid.intensity[j]
+			pos += lit_pos[j]
+			votes[grid.ftype[j]] += grid.intensity[j]
+		var t := 0
+		for f in 3:
+			if votes[f] > votes[t]:
+				t = f
+		_set_light(i, minf(heat, D.FIRE_LIGHT_HEAT_CAP), pos / group.size(), t)
+
+
+## Visible fire lights (one per cluster of burning tiles).
+func light_count() -> int:
+	var n := 0
+	for fl in game.fire_lights:
+		if (fl as OmniLight3D).visible:
+			n += 1
+	return n
+
+
+## Glow of a burning tile: bigger and brighter the hotter it is, lighting the walls,
+## the street and units around it. Electrical fires glow blue-white.
+func _set_light(i: int, heat: float, base_pos: Vector3, type: int) -> void:
+	var fl: OmniLight3D = game.fire_lights[i]
+	fl.visible = true
+	fl.position = base_pos + Vector3(0, 0.9, 0)
+	fl.omni_range = 3.5 + heat * 3.5
+	fl.light_color = Color(0.6, 0.75, 1.0) if type == D.Fire.ELECTRIC else Color(1.0, 0.55, 0.22)
+	var base := 0.8 + heat * 2.4
+	fl.set_meta("base", base)
+	fl.light_energy = base
+
+
+## A burning building tile also burns out through its exterior walls: flames at
+## window height on each face that borders the outside (not on interior faces).
+## Small fires stay on the roof; walls light up once the tile is well alight.
+func _refresh_side(i: int, heat: float, top: float, on_roof: bool) -> void:
+	var grid: FireGrid = game.grid
+	var c := grid.cell_of(i)
+	for k in 4:
+		var key := ""
+		var pos := Vector3.ZERO
+		if on_roof and heat >= D.SIDE_FIRE_MIN_HEAT and not game.simple_fire:
+			var d: Vector2i = FireGrid.DIRS[k]
+			var n := c + d
+			if not grid.in_bounds(n) or grid.bld[grid.idx(n)] != grid.bld[i]:
+				key = "side|%d" % grid.ftype[i]
+				pos = game.cell_to_world(c) + Vector3(d.x, 0, d.y) * (TILE * 0.5 + 0.2) + Vector3(0, maxf(0.2, top * 0.35), 0)
+		_set_fx_slot(game.side_fx, game.side_fx_keys, i * 4 + k, key, pos, heat)
+
+
+## Which fire effect tile i burns with: "roof", "car" (a wreck) or "ground".
+func variant_of(i: int) -> String:
+	var grid: FireGrid = game.grid
+	if grid.bld[i] >= 0 and grid.fuel[i] > 0.0:
+		return "roof"
+	return "car" if grid.blocked_set.has(grid.cell_of(i)) else "ground"
+
+
+## Let tile i's flames reach over to burning neighbours on the same surface (same
+## building roof, or both on the ground), so neighbouring fires join up.
+func _link(i: int, variant: String, top: float) -> void:
+	var grid: FireGrid = game.grid
+	var fx = game.fire_fx[i]
+	if fx == null or variant == "car":
+		return
+	var c := grid.cell_of(i)
+	var linked: Array[bool] = []
+	var dy: Array[float] = []
+	for d in FireFxScript.LINK_DIRS:
+		var n: Vector2i = c + d
+		var ok := false
+		var h := 0.0
+		if grid.in_bounds(n):
+			var j := grid.idx(n)
+			ok = grid.intensity[j] > 0.0 and variant_of(j) == variant \
+				and (variant != "roof" or grid.bld[j] == grid.bld[i])
+			if ok:
+				h = game._tile_top(j) - top
+		linked.append(ok)
+		dy.append(h)
+	fx.set_links(linked, dy)
+
+
+## The fire effect on tile i (fire_fx.gd): made when the tile lights or changes
+## variant / fire type, sized with its heat every refresh, removed when it goes out.
+func _set_fire_fx(i: int, key: String, pos: Vector3, heat := 0.0) -> void:
+	_set_fx_slot(game.fire_fx, game.fire_fx_keys, i, key, pos, heat)
+
+
+## key: "<variant>|<fire type>" ("" = none); "|s" is added for the ultra-low cone, so
+## a quality change rebuilds every effect.
+func _set_fx_slot(fx_list: Array, keys: Array[String], i: int, key: String, pos: Vector3, heat := 0.0) -> void:
+	if not game.fx_enabled:
+		key = ""
+	elif key != "" and game.simple_fire:
+		key += "|s"
+	if keys[i] == key:
+		if key != "":
+			(fx_list[i] as Node3D).position = pos
+			fx_list[i].set_heat(heat)
+		return
+	if fx_list[i] != null and is_instance_valid(fx_list[i]):
+		(fx_list[i] as Node).queue_free()
+	fx_list[i] = null
+	keys[i] = key
+	if key == "":
+		return
+	var fx: Node3D = FireFxScript.new()
+	fx.setup(key.get_slice("|", 0), int(key.get_slice("|", 1)), key.ends_with("|s"))
+	game.world.add_child(fx)
+	fx.position = pos
+	fx.set_heat(heat)
+	fx_list[i] = fx
+
+
+## Ultra low quality on/off (settings.gd apply): swaps the effects of fires already
+## burning, and puts the fire lights out.
+func set_simple(on: bool) -> void:
+	var grid: FireGrid = game.grid
+	if on == game.simple_fire:
+		return
+	game.simple_fire = on
+	if grid == null or game.fire_fx_keys.size() != grid.intensity.size():
+		return
+	for fl in game.fire_lights:
+		(fl as OmniLight3D).visible = false
+	refresh()
+
+
+## How loud the fires should sound: the heat burning near the middle of the view.
+func loudness() -> float:
+	var grid: FireGrid = game.grid
+	var sum := 0.0
+	var mid := Vector2(game.cam_target.x, game.cam_target.z)
+	var reach: float = 18.0 + game.camera.size * 0.6
+	for i in grid.intensity.size():
+		var h := grid.intensity[i]
+		if h > 0.0:
+			var p: Vector3 = game.cell_to_world(grid.cell_of(i))
+			var d := Vector2(p.x, p.z).distance_to(mid)
+			sum += h * clampf(1.0 - d / reach, 0.0, 1.0)
+	return clampf(sum / 5.0, 0.0, 1.0)
