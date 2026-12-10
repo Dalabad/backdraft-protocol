@@ -10,31 +10,17 @@ const RescueCrewScript = preload("res://scripts/units/rescue_crew.gd")
 const VictimScript = preload("res://scripts/units/victim.gd")
 const HudScript = preload("res://scripts/ui/hud.gd")
 const SprayFxScript = preload("res://scripts/fx/spray_fx.gd")
-const VegetationScript = preload("res://scripts/world/vegetation.gd")
-const PedestriansScript = preload("res://scripts/world/pedestrians.gd")
-const TrafficScript = preload("res://scripts/world/traffic.gd")
 const WaterPointScript = preload("res://scripts/world/water_point.gd")
-const HoseLineScript = preload("res://scripts/fx/hose_line.gd")
 const BuildingKit = preload("res://scripts/world/building_kit.gd")
 const AmbulanceScript = preload("res://scripts/units/ambulance.gd")
 const CrewTransportScript = preload("res://scripts/units/crew_transport.gd")
-const UnitKit = preload("res://scripts/world/unit_kit.gd")
 const DaylightScript = preload("res://scripts/world/daylight.gd")
-const OutskirtsScript = preload("res://scripts/world/outskirts.gd")
 const FireStationScript = preload("res://scripts/world/fire_station.gd")
 const AttackCrewScript = preload("res://scripts/units/attack_crew.gd")
 const FireFxScript = preload("res://scripts/fx/fire_fx.gd")
 const FireSoundScript = preload("res://scripts/fx/fire_sound.gd")
 const AudioScript = preload("res://scripts/audio/audio.gd")
-const GroundLayerScript = preload("res://scripts/world/ground_layer.gd")
-const SignalsScript = preload("res://scripts/world/signals.gd")
-const RoadStyle = preload("res://scripts/world/road_style.gd")
-const StreetPropsScript = preload("res://scripts/world/street_props.gd")
-const PracticeYardScript = preload("res://scripts/world/practice_yard.gd")
 const HelicopterScript = preload("res://scripts/world/helicopter.gd")
-const AmbientFxScript = preload("res://scripts/fx/ambient_fx.gd")
-const StationDecoScript = preload("res://scripts/world/station_deco.gd")
-const NoiseTex = preload("res://scripts/fx/noise_tex.gd")
 const WreckScript = preload("res://scripts/world/wreck.gd")
 const CarFireScript = preload("res://scripts/world/car_fire.gd")
 const Autopilot = preload("res://scripts/core/autopilot.gd")
@@ -43,6 +29,7 @@ const CareerScript = preload("res://scripts/core/career.gd")
 const Districts = preload("res://scripts/core/districts.gd")
 const SettingsScript = preload("res://scripts/core/settings.gd")
 const DemoDirector = preload("res://scripts/core/demo_director.gd")
+const TownBuilder = preload("res://scripts/world/town_builder.gd")
 
 const TILE := D.TILE_M
 const SIM_TICK := 0.5
@@ -119,6 +106,9 @@ var last_stars: Array[String] = []
 ## the camera drifting between the action. Never saves, never ends, takes no input.
 var demo := false
 var demo_dir := DemoDirector.new(self)  # demo_director.gd: autopilot and drifting camera
+var town := TownBuilder.new(self)  # town_builder.gd: builds the town, runs power cuts
+var street_lamps: Array = []  # OmniLight3D per lamp post
+var lamp_roads := {}          # Vector2i road tile -> true: a street lamp stands at its kerb
 ## The menu city is for watching: fires burn a while, crews take their time.
 const DEMO_SPRAY_MULT := 0.35   # streams knock fires down this much slower
 var alarms_run := 0      # alarms that have gone off this mission
@@ -604,7 +594,7 @@ func start_mission(diff: int, seed_value := -1, demo_run := false) -> void:
 	_extend_endless()
 	alarm_waiting = false
 	daylight.update(light_time())
-	_build_world()
+	town.build()
 	_roll_in_vehicles()
 	state = State.PLAYING
 	hud.clear_callouts()
@@ -2782,7 +2772,7 @@ func _tick_mission(delta: float) -> void:
 	_practice_tick(delta)
 	mission_time += delta
 	_tick_helicopter(delta)
-	_tick_power(delta)
+	town.tick_power(delta)
 	daylight.update(light_time())
 	money += D.MONEY_TRICKLE * delta
 	if endless and not demo and not practice:
@@ -2800,7 +2790,7 @@ func _tick_mission(delta: float) -> void:
 		for v in victims.duplicate():
 			if is_instance_valid(v):
 				v.on_sim_tick()
-		_update_power()
+		town.update_power()
 		if pedestrians:
 			pedestrians.on_sim_tick()
 		if traffic:
@@ -3014,150 +3004,6 @@ func _update_camera() -> void:
 	camera.position = cam_target + camera.basis.z * cam_distance
 
 
-func _build_world() -> void:
-	world = Node3D.new()
-	add_child(world)
-	block_meshes.clear()
-	fire_fx.clear()
-	fire_lights.clear()
-	fire_fx_keys.clear()
-	side_fx.clear()
-	side_fx_keys.clear()
-	fire_labels.clear()
-	building_labels.clear()
-	building_heights.clear()
-	building_mats.clear()
-	var palette := [Color(0.84, 0.76, 0.62), Color(0.7, 0.77, 0.84), Color(0.86, 0.64, 0.52),
-		Color(0.74, 0.82, 0.7), Color(0.9, 0.86, 0.74), Color(0.78, 0.7, 0.82),
-		Color(0.93, 0.92, 0.88), Color(0.8, 0.84, 0.88), Color(0.88, 0.8, 0.66)]
-	palette.shuffle()
-	for b in grid.building_names.size():
-		var col: Color = palette[b % palette.size()]
-		building_mats.append(col.lightened(rng.randf_range(-0.06, 0.06)))
-	_plan_building_heights()
-	_make_world_materials()
-	traffic_lights = SignalsScript.new()
-	traffic_lights.plan(self)  # junction kinds decide the road paint
-	road_style = RoadStyle.plan(self)
-	var road_mat: ShaderMaterial = ground_mats[D.Mat.ROAD]
-	road_mat.set_shader_parameter("style_map", road_style.map)
-	ground = GroundLayerScript.new()
-	world.add_child(ground)
-	ground.build(grid.w, grid.h, TILE, PackedInt32Array(grid.mat), ground_mats)
-	for i in grid.mat.size():
-		var c := grid.cell_of(i)
-		var pos := cell_to_world(c)
-		_paint_road(i, c)
-		var blk: MeshInstance3D = null
-		var b := grid.bld[i]
-		if b >= 0:
-			blk = MeshInstance3D.new()  # mesh assigned in _build_building_meshes (needs doors)
-			blk.material_override = building_mat
-			blk.set_instance_shader_parameter("base_color", building_mats[b])
-			blk.position = pos
-			_behind_sidewalk(blk, c)
-			world.add_child(blk)
-		block_meshes.append(blk)
-		fire_fx.append(null)
-		var fl := OmniLight3D.new()
-		fl.light_color = Color(1.0, 0.55, 0.22)
-		fl.visible = false
-		world.add_child(fl)
-		fire_lights.append(fl)
-		fire_fx_keys.append("")
-		for k in 4:
-			side_fx.append(null)
-			side_fx_keys.append("")
-		var l := Label3D.new()
-		l.layers = D.LABEL_LAYER  # hidden in the menu city
-		l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		l.no_depth_test = true
-		l.pixel_size = 0.01
-		l.font_size = 56
-		l.outline_size = 14
-		l.visible = false
-		world.add_child(l)
-		fire_labels.append(l)
-	for b in grid.building_names.size():
-		var center := Vector3.ZERO
-		for c in grid.building_tiles[b]:
-			center += cell_to_world(c)
-		center /= float((grid.building_tiles[b] as Array).size())
-		var l := Label3D.new()
-		l.layers = D.LABEL_LAYER  # hidden in the menu city
-		l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		l.no_depth_test = true
-		l.pixel_size = 0.012
-		l.font_size = 64
-		l.outline_size = 16
-		l.position = center + Vector3(0, building_heights[b] + (1.6 if grid.building_is_house[b] else 2.6), 0)
-		world.add_child(l)
-		building_labels.append(l)
-	var avoid := _place_doors()
-	_build_building_meshes()
-	_build_station()
-	_build_hospital()
-	_build_street_lamps()
-	for wp_info in grid.water_points:
-		var wp := WaterPointScript.new()
-		world.add_child(wp)
-		wp.setup(self, wp_info.cell, wp_info.kind)
-		water_points.append(wp)
-		avoid[wp_info.cell] = true
-	vegetation = VegetationScript.new()
-	world.add_child(vegetation)
-	vegetation.setup(self, avoid)
-	pedestrians = PedestriansScript.new()
-	world.add_child(pedestrians)
-	pedestrians.setup(self)
-	traffic = TrafficScript.new()
-	world.add_child(traffic)
-	traffic.setup(self)
-	world.add_child(traffic_lights)
-	traffic_lights.setup(self)
-	street_props = StreetPropsScript.new()
-	world.add_child(street_props)
-	street_props.setup(self, avoid)
-	practice_yard = PracticeYardScript.new()
-	world.add_child(practice_yard)
-	practice_yard.setup(self)
-	if not manual_step:  # scenery only: tests skip it
-		var outskirts := OutskirtsScript.new()
-		world.add_child(outskirts)
-		outskirts.setup(self)
-		if fx_enabled:
-			var ambient := AmbientFxScript.new()
-			world.add_child(ambient)
-			ambient.setup(self)
-	hover_mesh = MeshInstance3D.new()
-	var hb := BoxMesh.new()
-	hb.size = Vector3(TILE, 0.15, TILE)
-	hover_mesh.mesh = hb
-	world.add_child(hover_mesh)
-	range_mesh = MeshInstance3D.new()
-	var rc := CylinderMesh.new()
-	rc.height = 0.05
-	range_mesh.mesh = rc
-	range_mesh.material_override = make_mat(Color(1, 1, 1), false, 0.12)
-	world.add_child(range_mesh)
-	hose_preview = HoseLineScript.new()
-	world.add_child(hose_preview)
-	_refresh_tiles()
-
-
-## The fire station: one module per built bay, construction sites on the rest.
-func _build_station() -> void:
-	if grid.station_tiles.is_empty():
-		return
-	station = FireStationScript.new()
-	world.add_child(station)
-	station.setup(self, fleet().size())
-	var deco := StationDecoScript.new()
-	world.add_child(deco)
-	deco.setup(self, station)
-	station.deco = deco
-
-
 ## Middle of the H on the hospital's roof pad.
 func helipad() -> Vector3:
 	return hospital_center + Vector3(-0.4, 3.52, 0)
@@ -3193,349 +3039,9 @@ func _tick_helicopter(dt: float) -> void:
 		spawn_helicopter()
 
 
-## The hospital model on its lot (ambulance bays open east), with a sign and
-## lights in the bays at night.
-func _build_hospital() -> void:
-	if grid.hospital_tiles.is_empty():
-		return
-	var center := Vector3.ZERO
-	for c in grid.hospital_tiles:
-		center += cell_to_world(c)
-	center /= float(grid.hospital_tiles.size())
-	var hs := UnitKit.make("hospital", make_mat(Color(0.93, 0.93, 0.92)))
-	hs.position = center
-	world.add_child(hs)
-	hospital_center = center
-	for bay in grid.hospital_bays:
-		var inside := OmniLight3D.new()
-		inside.light_color = Color(0.85, 0.92, 1.0)
-		inside.omni_range = 3.0
-		inside.position = Vector3(center.x, 1.2, cell_to_world(bay).z)
-		world.add_child(inside)
-		daylight.add_night_light(inside, 1.6)
-	var l := Label3D.new()
-	l.layers = D.LABEL_LAYER  # hidden in the menu city
-	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	l.no_depth_test = true
-	l.pixel_size = 0.012
-	l.font_size = 56
-	l.outline_size = 14
-	l.text = "HOSPITAL"
-	l.modulate = Color(0.6, 0.8, 1.0)
-	l.position = center + Vector3(0, 4.8, 0)
-	world.add_child(l)
-
-
-## Lamp posts on the kerb, spread along the roads (at least LAMP_SPACING tiles apart),
-## the arm reaching over the road. They come on at dusk.
-const LAMP_SPACING := 4
-var street_lamps: Array = []
-var lamp_roads := {}        # Vector2i road tile -> true: a street lamp stands at its kerb
-## Power cuts from electrical fires.
-var power_out := {}         # Vector2i -> true: tile without power
-var lamp_flicker := {}      # OmniLight3D -> seconds of flicker left
-var outage_buildings := {}  # building id -> true while its electrical fire cuts the power
-
-
-## Road tile c is a junction or touches one.
-func _by_junction(c: Vector2i) -> bool:
-	for d in [Vector2i.ZERO, Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
-		if grid.is_junction(c + d):
-			return true
-	return false
-
-
-func _build_street_lamps() -> void:
-	street_lamps.clear()
-	lamp_roads.clear()
-	power_out.clear()
-	lamp_flicker.clear()
-	outage_buildings.clear()
-	var picked: Array[Vector2i] = []
-	for i in grid.mat.size():
-		var c := grid.cell_of(i)
-		if grid.mat[i] != D.Mat.ROAD or grid.lot_set.has(c) or grid.park_set.has(c) or grid.water_at.has(c):
-			continue
-		if _by_junction(c):
-			continue  # the corners belong to the signs
-		# Kerb side: a yard or building next to it (prefer the side facing the camera's view).
-		var kerb := Vector2i.ZERO
-		for d in [Vector2i(0, 1), Vector2i(1, 0), Vector2i(0, -1), Vector2i(-1, 0)]:
-			var n: Vector2i = c + d
-			if grid.in_bounds(n) and grid.mat[grid.idx(n)] != D.Mat.ROAD and not grid.island_set.has(n):
-				kerb = d
-				break
-		if kerb == Vector2i.ZERO:
-			continue
-		var near := false
-		for p in picked:
-			if maxi(absi(p.x - c.x), absi(p.y - c.y)) < LAMP_SPACING:
-				near = true
-				break
-		if near:
-			continue
-		picked.append(c)
-		lamp_roads[c] = true
-		var bulb := StandardMaterial3D.new()
-		bulb.albedo_color = Color(1.0, 0.92, 0.7)
-		bulb.emission = Color(1.0, 0.85, 0.55)
-		var lamp := UnitKit.make("street_lamp", bulb)
-		# Stand at the kerb edge; the arm (-Z) points back over the road.
-		# On the sidewalk, just behind the kerb.
-		lamp.position = cell_to_world(c) + Vector3(kerb.x, 0, kerb.y) * (TILE * 0.5 + 0.18)
-		lamp.rotation.y = atan2(float(kerb.x), float(kerb.y))
-		world.add_child(lamp)
-		daylight.add_night_material(bulb, 4.0)
-		var l := OmniLight3D.new()
-		l.light_color = Color(1.0, 0.85, 0.6)
-		l.omni_range = 5.5
-		l.omni_attenuation = 1.2
-		l.position = lamp.position - Vector3(kerb.x, 0, kerb.y) * 0.55 + Vector3(0, 2.0, 0)
-		world.add_child(l)
-		l.set_meta("cell", c)
-		l.set_meta("power", 1.0)
-		l.set_meta("power_target", 1.0)
-		l.set_meta("bulb", bulb)
-		daylight.add_night_light(l, 1.8)
-		street_lamps.append(l)
-
-
-## Electrical fires cut the power within POWER_OUTAGE_RADIUS tiles: street lamps
-## there flicker and go dark, building windows go dark. When no electrical fire
-## is left nearby, the power comes back (lamps flicker on again). Every sim tick.
-func _update_power() -> void:
-	var out := {}
-	var hit := {}
-	var r := D.POWER_OUTAGE_RADIUS
-	var ri := int(ceil(r))
-	for i in grid.intensity.size():
-		if grid.intensity[i] <= 0.0 or grid.ftype[i] != D.Fire.ELECTRIC:
-			continue
-		var c := grid.cell_of(i)
-		if grid.bld[i] >= 0:
-			hit[grid.bld[i]] = true
-		for y in range(c.y - ri, c.y + ri + 1):
-			for x in range(c.x - ri, c.x + ri + 1):
-				var n := Vector2i(x, y)
-				if grid.in_bounds(n) and Vector2(n - c).length() <= r:
-					out[n] = true
-	for b in hit:
-		if not outage_buildings.has(b):
-			callout("Radio: Electrical fire at Building %s has knocked out the power nearby." % grid.building_names[b])
-	for b in outage_buildings:
-		if not hit.has(b):
-			callout("Radio: Power is back around Building %s." % grid.building_names[b])
-	outage_buildings = hit
-	# Windows: only touch tiles whose state changed.
-	for i in block_meshes.size():
-		var blk: MeshInstance3D = block_meshes[i]
-		if blk == null:
-			continue
-		var c := grid.cell_of(i)
-		if out.has(c) != power_out.has(c):
-			blk.set_instance_shader_parameter("power", 0.0 if out.has(c) else 1.0)
-	power_out = out
-	# Lamps: flicker into the new state.
-	for l in street_lamps:
-		var want := 0.0 if out.has(l.get_meta("cell")) else 1.0
-		if want != float(l.get_meta("power_target")):
-			l.set_meta("power_target", want)
-			lamp_flicker[l] = D.POWER_FLICKER_TIME
-
-
-## Lamp flicker while the power drops or returns (sim time, so tests see it too).
-func _tick_power(delta: float) -> void:
-	for l in lamp_flicker.keys():
-		var left: float = lamp_flicker[l] - delta
-		var pw: float
-		if left <= 0.0:
-			lamp_flicker.erase(l)
-			pw = l.get_meta("power_target")
-		else:
-			lamp_flicker[l] = left
-			pw = 1.0 if randf() < 0.5 else 0.0
-		l.set_meta("power", pw)
-		(l.get_meta("bulb") as Material).set_meta("power", pw)
-
-
 ## Is tile c without power right now?
 func has_power(c: Vector2i) -> bool:
-	return not power_out.has(c)
-
-
-## Storeys and roof shapes. Apartment blocks: 2-3 storeys (big ones 3-4), flat roofs.
-## Houses: 1-2 storeys under a pitched roof, ridge along the longer side; garages: 1 storey.
-func _plan_building_heights() -> void:
-	tile_storeys = PackedInt32Array()
-	tile_storeys.resize(grid.mat.size())
-	tile_tops = PackedFloat32Array()
-	tile_tops.resize(grid.mat.size())
-	house_roofs.clear()
-	house_tiles.clear()
-	for b in grid.building_names.size():
-		var tiles: Array = grid.building_tiles[b]
-		var storeys: int
-		if grid.building_is_house[b]:
-			storeys = rng.randi_range(1, 2)
-		elif tiles.size() >= 12:
-			storeys = rng.randi_range(3, 4)
-		else:
-			storeys = rng.randi_range(2, 3)
-		var top := FLOOR_HEIGHT * storeys
-		var highest := top
-		var body: Array[Vector2i] = []
-		for c in tiles:
-			if grid.garage_set.has(c):
-				tile_storeys[grid.idx(c)] = 1
-				tile_tops[grid.idx(c)] = FLOOR_HEIGHT
-			else:
-				tile_storeys[grid.idx(c)] = storeys
-				tile_tops[grid.idx(c)] = top
-				body.append(c)
-		if grid.building_is_house[b]:
-			var lo := body[0]
-			var hi := body[0]
-			for c in body:
-				lo = Vector2i(mini(lo.x, c.x), mini(lo.y, c.y))
-				hi = Vector2i(maxi(hi.x, c.x), maxi(hi.y, c.y))
-			var size := hi - lo + Vector2i.ONE
-			var ridge_x := size.x > size.y or (size.x == size.y and BuildingKit._h(lo, 31) % 2 == 0)
-			var across := size.y if ridge_x else size.x
-			var half := across * TILE * 0.5
-			var mid := (Vector2(lo + hi) * 0.5)
-			for c in body:
-				var a := ((c.y - mid.y) if ridge_x else (c.x - mid.x)) * TILE
-				house_roofs[c] = {"ridge_x": ridge_x, "a0": a - TILE * 0.5, "a1": a + TILE * 0.5, "half": half}
-				house_tiles[c] = true
-				tile_tops[grid.idx(c)] = BuildingKit.roof_height(top, half, a)
-			highest = BuildingKit.roof_height(top, half, 0.0)
-		building_heights.append(highest)
-	var seen := {}
-	pick_heights.clear()
-	for i in grid.mat.size():
-		if grid.bld[i] >= 0 and not seen.has(tile_tops[i]):
-			seen[tile_tops[i]] = true
-			pick_heights.append(tile_tops[i])
-	pick_heights.append(0.3)  # rubble
-	pick_heights.sort()
-	pick_heights.reverse()
-
-
-## One door per building, on the outside face whose yard tile is closest to a road
-## (never on a garage). Garages get their door on the face nearest a road.
-## Returns the tiles in front of doors and garage doors (kept free of trees).
-func _place_doors() -> Dictionary:
-	doors.clear()
-	garage_doors.clear()
-	var avoid := {}
-	var face_of := {Vector2i(1, 0): 0, Vector2i(-1, 0): 1, Vector2i(0, 1): 2, Vector2i(0, -1): 3}
-	# Distance of every tile to the nearest road (steps, ignoring obstacles).
-	var road_dist := PackedInt32Array()
-	road_dist.resize(grid.mat.size())
-	road_dist.fill(-1)
-	var queue: Array[Vector2i] = []
-	for i in grid.mat.size():
-		if grid.mat[i] == D.Mat.ROAD:
-			road_dist[i] = 0
-			queue.append(grid.cell_of(i))
-	var head := 0
-	while head < queue.size():
-		var c := queue[head]
-		head += 1
-		for d in FireGrid.DIRS:
-			var n: Vector2i = c + d
-			if grid.in_bounds(n) and road_dist[grid.idx(n)] < 0:
-				road_dist[grid.idx(n)] = road_dist[grid.idx(c)] + 1
-				queue.append(n)
-	for b in grid.building_names.size():
-		var best_d := 9999
-		var best: Array = []
-		for c in grid.building_tiles[b]:
-			var garage: bool = grid.garage_set.has(c)
-			var g_best := 9999
-			for d in FireGrid.DIRS:
-				var n: Vector2i = c + d
-				if not grid.in_bounds(n) or grid.mat[grid.idx(n)] == D.Mat.BUILDING:
-					continue
-				var dist := road_dist[grid.idx(n)]
-				if grid.park_set.has(n) and not garage:
-					dist = -1  # a shop opens onto its parking lot
-				if garage:
-					if dist < g_best:
-						g_best = dist
-						garage_doors[c] = d
-				elif dist < best_d:
-					best_d = dist
-					best = [c, face_of[d], n]
-			if garage and garage_doors.has(c):
-				avoid[c + garage_doors[c]] = true
-		if best.is_empty():
-			continue
-		doors[b] = [best[0], best[1]]
-		avoid[best[2]] = true
-	return avoid
-
-
-## Assemble each building tile from the Blender kit: facades on exposed faces, roof, parapets.
-func _build_building_meshes() -> void:
-	block_intact.clear()
-	block_rubble = PackedByteArray()
-	block_rubble.resize(grid.mat.size())
-	for i in grid.mat.size():
-		var blk: MeshInstance3D = block_meshes[i]
-		block_intact.append(_kit_mesh(i) if blk else null)
-		if blk:
-			blk.mesh = block_intact[i]
-
-
-## Intact mesh for building tile i. A face is exposed if the neighbour is not part of the
-## same building, or has burnt out (so the wall behind a collapsed tile is closed).
-func _kit_mesh(i: int) -> Mesh:
-	var dir_of_face := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
-	var b := grid.bld[i]
-	var c := grid.cell_of(i)
-	var storeys := tile_storeys[i]
-	var exposed: Array = []
-	var upper := {}  # faces onto a lower intact part of the same building (a garage)
-	for d in FireGrid.DIRS:
-		var n: Vector2i = c + d
-		if not grid.in_bounds(n) or grid.bld[grid.idx(n)] != b or grid.fuel[grid.idx(n)] <= 0.0:
-			exposed.append(d)
-		elif tile_storeys[grid.idx(n)] < storeys:
-			upper[d] = tile_storeys[grid.idx(n)]
-	var door_dir := Vector2i.ZERO
-	if doors.has(b) and doors[b][0] == c:
-		door_dir = dir_of_face[doors[b][1]]
-	var opts := {}
-	if not upper.is_empty():
-		opts.upper = upper
-	if grid.garage_set.has(c):
-		opts.garage = garage_doors.get(c, Vector2i.ZERO)
-	elif house_roofs.has(c):
-		# Gable ends where the house stops along the ridge (or a tile there has collapsed).
-		var roof: Dictionary = house_roofs[c].duplicate()
-		var along := Vector2i(1, 0) if roof.ridge_x else Vector2i(0, 1)
-		roof.ends = []
-		for d in [along, -along]:
-			var n: Vector2i = c + d
-			if not house_tiles.has(n) or grid.fuel[grid.idx(n)] <= 0.0:
-				roof.ends.append(d)
-		opts.roof = roof
-	return BuildingKit.tile_mesh(c, exposed, storeys, FLOOR_HEIGHT, door_dir, opts)
-
-
-## A building tile just collapsed: close the walls of its intact neighbours.
-func _on_tile_collapsed(i: int) -> void:
-	var c := grid.cell_of(i)
-	audio.play_at("collapse", cell_to_world(c))
-	for d in FireGrid.DIRS:
-		var n: Vector2i = c + d
-		if not grid.in_bounds(n):
-			continue
-		var j := grid.idx(n)
-		if block_meshes[j] != null and grid.bld[j] == grid.bld[i] and grid.fuel[j] > 0.0:
-			block_intact[j] = _kit_mesh(j)
-			(block_meshes[j] as MeshInstance3D).mesh = block_intact[j]
+	return not town.power_out.has(c)
 
 
 func _tile_top(i: int) -> float:
@@ -3569,7 +3075,7 @@ func _refresh_tiles() -> void:
 		if blk:
 			if burnt and block_rubble[i] == 0:
 				block_rubble[i] = 1
-				_on_tile_collapsed(i)
+				town.on_tile_collapsed(i)
 			var want: Mesh = BuildingKit.rubble_mesh() if burnt else block_intact[i]
 			if blk.mesh != want:
 				blk.mesh = want
@@ -3614,111 +3120,6 @@ func _refresh_tiles() -> void:
 		else:
 			l.modulate = Color(1, 1, 1)
 		l.text = txt
-
-
-## A building tile that fronts a road gives up the outer metre to the sidewalk:
-## squeeze its mesh back from those edges (the back edge stays put).
-func _behind_sidewalk(blk: Node3D, c: Vector2i) -> void:
-	var sc := Vector3.ONE
-	var off := Vector3.ZERO
-	var k := D.SIDEWALK_W / TILE  # share of the tile given up per side
-	for i in grid.walk_sides(c):
-		var d: Vector2i = FireGrid.DIRS[i]
-		if d.x != 0:
-			sc.x -= k
-			off.x -= d.x * D.SIDEWALK_W * 0.5
-		else:
-			sc.z -= k
-			off.z -= d.y * D.SIDEWALK_W * 0.5
-	blk.scale = sc
-	blk.position += off
-
-
-## Road markings for tile c (drawn by ground.gdshader): a dashed centre line
-## between the two lanes, solid edge lines along the kerb, and zebra crossings
-## on the road tiles that lead into a junction. Junctions stay plain.
-func _paint_road(i: int, c: Vector2i) -> void:
-	var sides := grid.walk_sides(c)
-	if not sides.is_empty():
-		var we := Vector4.ZERO
-		for k in sides:
-			we[k] = 1.0
-		ground.set_tile(i, "walk_edges", we)
-	if grid.yard_set.has(c):
-		# The station's practice yard: concrete, with a keep-clear band where it meets the road.
-		var at_road: bool = grid.is_street(c + grid.STATION_DOOR)
-		ground.set_tile(i, "deco", Vector4(0, 0, 0, 2.0 if at_road else 1.0))
-		return
-	if grid.park_set.has(c):
-		_paint_park(i, c)
-		return
-	if grid.mat[grid.idx(c)] != D.Mat.ROAD or grid.lot_set.has(c):
-		return
-	var dirs := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
-	var edges := [0.0, 0.0, 0.0, 0.0]
-	var lx: int = grid.lane_h(c)
-	var ly: int = grid.lane_v(c)
-	var junction := lx != 0 and ly != 0
-	var zebra := float(grid.crossing(c)) if traffic_lights.zebra_at.has(c) else 0.0
-	if zebra == 0.0 and not junction and not grid.circle_set.has(c):
-		# The line between the two lanes: on the edge toward the other lane of the road
-		# (a one-way street has one lane: both its edges are kerbs, painted below).
-		if lx != 0:
-			edges[2 if grid.lane_h(c + Vector2i(0, 1)) != 0 else 3] = 1.0
-		elif ly != 0:
-			edges[0 if grid.lane_v(c + Vector2i(1, 0)) != 0 else 1] = 1.0
-	for k in 4:
-		var n: Vector2i = c + dirs[k]
-		if grid.in_bounds(n) and (grid.mat[grid.idx(n)] != D.Mat.ROAD
-				or (grid.park_set.has(n) and grid.lot_at(n).mouth != n)):
-			edges[k] = 2.0  # the kerb (a parking lot's edge too, but for its mouth)
-	ground.set_tile(i, "road_edges", Vector4(edges[0], edges[1], edges[2], edges[3]))
-	ground.set_tile(i, "zebra", zebra)
-	if traffic_lights.stop_edges.has(c):
-		ground.set_tile(i, "stop_edges", traffic_lights.stop_edges[c])
-	var arrow: Vector2i = road_style.arrows.get(c, Vector2i.ZERO)
-	ground.set_tile(i, "deco", Vector4(road_style.style[grid.idx(c)], arrow.x, arrow.y, 0.0))
-
-
-## Parking lot tile c (deco w = 3: plain asphalt): white lines between the spots, an edge
-## line round the lot (open at the mouth and toward the aisle).
-func _paint_park(i: int, c: Vector2i) -> void:
-	var lot: Dictionary = grid.lot_at(c)
-	var edges := Vector4.ZERO
-	for k in 4:
-		var n: Vector2i = c + FireGrid.DIRS[k]
-		if grid.park_set.has(n):
-			if grid.spot_front.has(c) and grid.spot_front.has(n) and grid.spot_front[c] != n:
-				edges[k] = 3.0  # between two spots
-			elif grid.spot_front.has(c) and not grid.spot_front.has(n) and grid.spot_front[c] != n:
-				edges[k] = 3.0  # spot beside the mouth
-			elif grid.spot_front.has(n) and not grid.spot_front.has(c) and grid.spot_front[n] != c:
-				edges[k] = 3.0  # the mouth beside a spot
-		elif not (c == lot.mouth and n == lot.road):
-			edges[k] = 2.0
-	ground.set_tile(i, "road_edges", edges)
-	ground.set_tile(i, "deco", Vector4(0, 0, 0, 3.0))
-
-
-func _make_world_materials() -> void:
-	if building_mat:
-		return
-	var noise: Texture2D = NoiseTex.get_tex(1, 6.0)
-	var gsh: Shader = load("res://shaders/ground.gdshader")
-	ground_mats.clear()
-	for k in 3:  # Mat.ROAD, Mat.YARD, Mat.BUILDING (lot)
-		var m := ShaderMaterial.new()
-		m.shader = gsh
-		m.set_shader_parameter("kind", [0, 1, 2][k])
-		m.set_shader_parameter("noise_texture", noise)
-		m.set_shader_parameter("tile_size", TILE)
-		m.set_shader_parameter("sidewalk_w", D.SIDEWALK_W)
-		ground_mats.append(m)
-	building_mat = ShaderMaterial.new()
-	building_mat.shader = load("res://shaders/building.gdshader")
-	building_mat.set_shader_parameter("floor_height", FLOOR_HEIGHT)
-	building_mat.set_shader_parameter("tile_size", TILE)
-	daylight.add_night_shader(building_mat)  # more windows lit, and brighter, at night
 
 
 func _flicker_sparks() -> void:
