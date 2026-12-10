@@ -11,7 +11,7 @@ const CrewTransportScript = preload("res://scripts/units/crew_transport.gd")
 const TILE := D.TILE_M
 
 const TOUCH_DRAG_PX := 14.0     # a finger moving further than this pans instead of tapping
-const CAM_TURN_STEP := PI / 6.0  # rotate buttons turn the view this much
+const CAM_TURN_STEP := PI / 6.0  # turn_camera(1.0) turns the view this much
 const CAM_TURN_SPEED := 0.005  # radians per pixel dragged
 const CAM_ZOOM_MIN := 12.0
 const CAM_ZOOM_MAX := 80.0
@@ -104,14 +104,10 @@ func zoom_by(factor: float) -> void:
 	apply_zoom()
 
 
-## Turn the view around its centre (rotate buttons; middle mouse on PC).
+## Turn the view around its centre by `steps` CAM_TURN_STEPs (two-finger twist).
 func turn_camera(steps: float) -> void:
 	game.camera.rotation.y = wrapf(game.camera.rotation.y + steps * CAM_TURN_STEP, -PI, PI)
 	update_camera()
-
-
-func zoom_step(dir: int) -> void:
-	zoom(CAM_ZOOM_STEP * dir)
 
 
 func handle(event: InputEvent) -> void:
