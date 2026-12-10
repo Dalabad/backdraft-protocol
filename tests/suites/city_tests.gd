@@ -740,8 +740,8 @@ func _parking_tests() -> void:
 		and Vector2(fwd.x, fwd.z).normalized().dot(Vector2(into.x, into.y)) > 0.95,
 		"off %.2f,%.2f facing %s" % [p.x - mid.x, p.z - mid.z, fwd])
 	var aabb: AABB = UnitKitScript.mesh_of(car.model).mesh.get_aabb()
-	check("... the car fits in the spot (%.1f x %.1f m)" % [aabb.size.x, aabb.size.z],
-		aabb.size.x < game.TILE * 0.95 and aabb.size.z < game.TILE * 1.05)
+	check("... the car fits in its bay, spot and apron (%.1f x %.1f u)" % [aabb.size.x, aabb.size.z],
+		aabb.size.x < game.TILE * 0.95 and aabb.size.z + D.LOT_PARK_BACK < game.TILE * 2.0)
 	check("... and no longer holds the lot", not tr.lot_busy(k) and not car.in_traffic())
 	car.park_left = 0.0
 	var crosswise := [0.0]

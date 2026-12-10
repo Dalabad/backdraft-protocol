@@ -19,6 +19,9 @@ extends "res://scripts/units/mobile_unit.gd"
 const HoseLineScript = preload("res://scripts/fx/hose_line.gd")
 const BeaconsScript = preload("res://scripts/fx/beacons.gd")
 const HeadlightsScript = preload("res://scripts/fx/headlights.gd")
+## Where the deck gun's stream leaves its nozzle, in the kit's base drawing of the engine
+## (placed on each engine's real-scale model by D.vehicle_point).
+const DECK_GUN_TIP := Vector3(0, 1.2, -0.56)
 
 enum Run { NONE, TO_SOURCE, LAYING, TO_REFILL, FILLING, CREW_LAYING, PACKING }
 enum Lay { OUT, BACK, ROLL_OUT, ROLL_BACK }
@@ -97,14 +100,14 @@ func _setup_extra() -> void:
 	add_child(supply_line)
 	# Red and blue light bar on the cab roof (front = -Z), plus coloured glow.
 	light_bar = BeaconsScript.new()
-	light_bar.setup(model, "engine")  # on the model: turns with it
+	light_bar.setup(model, "engine", size_id())  # on the model: turns with it
 	beacons = light_bar.beacons
 	beacon_lights = light_bar.lights
 	# Headlights, on as it gets dark.
 	var hl := HeadlightsScript.new()
 	model.add_child(hl)  # turns with the body
 	hl.setup(model as MeshInstance3D, game.daylight)
-	reel = UnitKit.make("engine_reel", game.make_mat(D.GEAR_COLOR))
+	reel = UnitKit.make(size_id() + "_reel", game.make_mat(D.GEAR_COLOR))  # drawn for this engine's size
 	reel.name = "Reel"
 	model.add_child(reel)  # engine space, turns with the body
 	set_agent(agent)
@@ -731,7 +734,7 @@ func _fire(delta: float) -> bool:
 	dir.y = 0
 	if dir.length() > 0.05:
 		look_at(position + dir, Vector3.UP)
-	var nozzle := position + Vector3(0, 1.2, 0)
+	var nozzle := to_global(D.vehicle_point(size_id(), DECK_GUN_TIP))
 	if spray_fx:
 		spray_fx.aim(nozzle, game.impact_point(target, cell))
 	game.spray(nozzle, target, agent, D.ENGINE_FLOW * float(stat("gun_flow")) * game.career.mult("pump") * delta)

@@ -183,6 +183,23 @@ func _shift_trail(from: Vector2i) -> void:
 	trail.erase(cell)  # turned back onto a tile the tail still held
 	while trail.size() > n:
 		trail.pop_back()
+	# Turning here: once round, the body lies straight behind it down the new road, so the
+	# tail also holds those tiles (until it has driven on).
+	var ahead: Vector2i = cell
+	for p in path:
+		if p != cell:
+			ahead = p
+			break
+	if ahead != cell and ahead - cell != cell - from:
+		var g = game.grid
+		var out: Vector2i = ahead - cell
+		var c := cell
+		for k in n:
+			c -= out
+			if not g.in_bounds(c) or not (g.is_street(c) or g.park_set.has(c)):
+				break
+			if not trail.has(c):
+				trail.append(c)
 
 
 ## May push past a unit in its way after waiting D.BLOCK_SQUEEZE_TIME (ambient cars don't).
@@ -520,6 +537,9 @@ func _pass_kerb_cars(delta: float) -> void:
 		var car: Node3D = tr.kerb_car_near(cell)
 		if car == null and not path.is_empty():
 			car = tr.kerb_car_near(path[0])
+		for t in trail:  # keeps clear until its tail is past the car too
+			if car == null:
+				car = tr.kerb_car_near(t)
 		if car != null:
 			var kerb: Vector3 = car.global_transform.basis.x  # the car's kerb side
 			var side := global_transform.basis.x

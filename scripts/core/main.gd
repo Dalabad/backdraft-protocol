@@ -659,8 +659,10 @@ func traffic_gate(who: Node, next: Vector2i, delta: float) -> bool:
 			who.blocked_for = 0.0
 			who.repick_stop()
 		return false
-	if not tile_taken(next, who) or (who.blocked_for >= D.BLOCK_SQUEEZE_TIME and may_squeeze(who, next)):
+	if (not tile_taken(next, who) and not _tail_blocked(who, next)) \
+			or (who.blocked_for >= D.BLOCK_SQUEEZE_TIME and may_squeeze(who, next)):
 		who.stepping_to = next
+		_hold_tail(who, next)
 		who.blocked_for = 0.0
 		return true
 	var before: float = who.blocked_for
@@ -668,6 +670,47 @@ func traffic_gate(who: Node, next: Vector2i, delta: float) -> bool:
 	if before < D.BLOCK_REPLAN_TIME and who.blocked_for >= D.BLOCK_REPLAN_TIME:
 		_route_around(who)
 	return false
+
+
+## Turning or pulling out into `next`, `who` ends up pointing down the new way with its
+## body straight behind it: it waits while a vehicle (driving or queueing, not parked)
+## has its head on a tile that body would cover.
+func _tail_blocked(who: Node, next: Vector2i) -> bool:
+	if not who.drives():
+		return false
+	var h: Vector2i = next - who.cell
+	if absi(h.x) + absi(h.y) != 1:
+		return false
+	if who.path.size() > 1 and who.path[0] == next:
+		h = who.path[1] - next  # turning on `next`: the body ends up behind it along the way out
+	for k in D.trail_tiles(who.body_length()):
+		var t: Vector2i = next - h * (k + 1)
+		if t == who.cell or who.trail.has(t) or not grid.in_bounds(t):
+			continue
+		for n in units + ambulances + transports:
+			if n != who and is_instance_valid(n) and n.alive and n.drives() and (n.cell == t or n.stepping_to == t):
+				return true
+		if traffic:
+			for c in traffic.cars:
+				if c != who and not c.done and (c.cell == t or c.stepping_to == t) and c.st != c.St.PARKED:
+					return true
+	return false
+
+
+## `who` has just committed to turning onto `next`: its tail tiles down the way out are
+## held from now on (so nobody slips in behind while it is still on its way round).
+func _hold_tail(who: Node, next: Vector2i) -> void:
+	if not who.drives() or who.path.size() < 2 or who.path[0] != next:
+		return
+	var h: Vector2i = who.path[1] - next
+	if h == next - who.cell:
+		return  # straight on: the trail follows as it drives
+	for k in D.trail_tiles(who.body_length()):
+		var t: Vector2i = next - h * (k + 1)
+		if t == who.cell or not grid.in_bounds(t) or not grid.is_street(t):
+			break
+		if not who.trail.has(t):
+			who.trail.append(t)
 
 
 ## After waiting, `who` may push past whatever holds `next`. Ambient cars never do, and

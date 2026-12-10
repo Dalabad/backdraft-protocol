@@ -94,13 +94,13 @@ const BAY_BUILD_TIME := 45.0
 const VEHICLE_INFO := {
 	"engine": {"name": "Fire Engine", "short": "Today's", "tag": "HLF 20", "kind": "engine", "model": "engine", "cost": 400,
 		"tank": 20.0, "deck_gun": true, "gun_flow": 1.0, "gun_range": 0.0, "speed": 1.0, "crews": 1, "hose": 0, "special": ""},
-	"engine_gtlf": {"name": "Big City Engine", "short": "Big city", "tag": "GTLF", "kind": "engine", "model": "engine", "cost": 650,
+	"engine_gtlf": {"name": "Big City Engine", "short": "Big city", "tag": "GTLF", "kind": "engine", "model": "engine_gtlf", "cost": 650,
 		"lock": "engine_models", "tank": 40.0, "deck_gun": true, "gun_flow": 1.4, "gun_range": 1.5, "speed": 0.85, "crews": 1, "hose": 0,
 		"special": "big_tank"},
-	"engine_lf8": {"name": "1990s Engine", "short": "1990s", "tag": "LF 8/6", "kind": "engine", "model": "engine", "cost": 250,
+	"engine_lf8": {"name": "1990s Engine", "short": "1990s", "tag": "LF 8/6", "kind": "engine", "model": "engine_lf8", "cost": 250,
 		"lock": "engine_models", "tank": 12.0, "deck_gun": false, "gun_flow": 1.0, "gun_range": 0.0, "speed": 1.15, "crews": 1, "hose": 0,
 		"special": ""},
-	"engine_lf16": {"name": "Oldtimer Engine", "short": "Oldtimer", "tag": "LF 16-TS", "kind": "engine", "model": "engine", "cost": 200,
+	"engine_lf16": {"name": "Oldtimer Engine", "short": "Oldtimer", "tag": "LF 16-TS", "kind": "engine", "model": "engine_lf16", "cost": 200,
 		"lock": "engine_models", "tank": 0.0, "deck_gun": false, "gun_flow": 1.0, "gun_range": 0.0, "speed": 0.85, "crews": 2, "hose": 2,
 		"special": "two_crews"},
 	"carrier": {"name": "Troop Carrier", "short": "Today's", "tag": "MTW", "kind": "carrier", "model": "crew_van", "cost": 250},
@@ -131,6 +131,22 @@ const VEHICLE_SIZE := {
 	"car_sedan": [2.8, 1.1, 0.9],
 	"car_hatch": [2.4, 1.05, 0.9],
 }
+## How each vehicle model was stretched from its base drawing to VEHICLE_SIZE
+## [sx, sy, sz, dz]: a base-size point p sits at (p.x * sx, p.y * sy, p.z * sz + dz).
+## Printed by tools/blender/make_units_kit.py (VEHICLE_STRETCH lines) when it builds the kit;
+## kept here so code can place things on a vehicle (beacons, deck gun, doors) in base
+## coordinates. The city tests check the kit meshes against VEHICLE_SIZE.
+const VEHICLE_STRETCH := {
+	"engine": [1.2931, 1.5702, 2.3025, 1.4446],
+	"engine_gtlf": [1.2931, 1.6529, 2.8442, 2.0080],
+	"engine_lf8": [1.2931, 1.4876, 2.0316, 1.1629],
+	"engine_lf16": [1.2500, 1.4050, 1.8962, 1.0220],
+	"carrier": [1.0345, 1.2719, 1.5493, 0.6768],
+	"ambulance": [1.2500, 1.3281, 1.8779, 1.0218],
+	"tow_truck": [1.3208, 1.4407, 1.8605, 1.0035],
+	"car_sedan": [1.2222, 1.2676, 1.5054, 0.4500],
+	"car_hatch": [1.1667, 1.2676, 1.5385, 0.2500],
+}
 ## A vehicle's reference point (its node) sits on the centre of the tile it holds; its
 ## nose is VEHICLE_NOSE ahead of that and the body runs back from there. The tail may
 ## hang TAIL_SLACK into a tile without holding it.
@@ -149,6 +165,12 @@ const BAY_MARGIN := 0.3
 ## (people on foot).
 static func vehicle_size(id: String) -> Array:
 	return VEHICLE_SIZE.get(id, [0.0, 0.0, 0.0])
+
+
+## Base-drawing point p of vehicle `id` (VEHICLE_STRETCH key) in its real-scale model.
+static func vehicle_point(id: String, p: Vector3) -> Vector3:
+	var s: Array = VEHICLE_STRETCH.get(id, [1.0, 1.0, 1.0, 0.0])
+	return Vector3(p.x * s[0], p.y * s[1], p.z * s[2] + s[3])
 
 
 ## Tiles behind its own tile that a vehicle of length `len` (u) also holds.
@@ -299,8 +321,8 @@ const CAR_KERB_SHIFT := 0.9     # metres onto the kerb when pulled over or parke
 const CAR_PARK_SHIFT := 0.7     # metres toward the kerb when parked (two wheels on the kerb)
 const VEHICLE_TURN_RATE := 5.0  # rad/s: how fast a vehicle's body swings round to its heading
 const PASS_CLEARANCE := 0.4     # metres kept between a fire service vehicle and a car at the kerb
-const PASS_SHIFT_MAX := 0.8     # it swings out at most this far (metres, toward the centre line)
-const CAR_PASS_SHIFT := 0.3     # metres toward the centre line when passing a parked car
+const PASS_SHIFT_MAX := 1.0     # it swings out at most this far (toward the centre line; real scale: a 2.5 m engine straddles it)
+const CAR_PASS_SHIFT := 0.5     # toward the centre line when passing a parked car (real widths: 1.1 u cars, 0.7 u onto the kerb)
 const MAX_PARKED := 16         # cars standing at the kerb at most (more go into garages)
 const MIN_PARKED_SHARE := 0.4  # parked cars only pull away while more than this share of MAX_PARKED stay
 ## Render layer of world labels and unit icons: the main menu camera leaves it out.

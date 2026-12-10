@@ -146,6 +146,41 @@ def bl(v):
     return Vector((v[0], -v[2], v[1]))
 
 
+# Real scale (1 u = 1.67 m): every vehicle is drawn at a base size and stretched to its
+# [length, width, height] here (same numbers as D.VEHICLE_SIZE in game_data.gd). Its nose
+# ends VEHICLE_NOSE ahead of the origin (the tile centre it holds); the body runs back
+# from there. Round parts (wheels, reels, beacons) stay round: see Builder.stretch.
+VEHICLE_SIZE = {
+    "engine": (5.1, 1.5, 1.9), "engine_gtlf": (6.3, 1.5, 2.0), "engine_lf8": (4.5, 1.5, 1.8),
+    "engine_lf16": (4.2, 1.45, 1.7), "carrier": (3.3, 1.2, 1.6), "ambulance": (4.0, 1.4, 1.7),
+    "tow_truck": (4.0, 1.4, 1.7), "car_sedan": (2.8, 1.1, 0.9), "car_hatch": (2.4, 1.05, 0.9),
+}
+VEHICLE_NOSE = 0.95
+STRETCH = None  # (sx, sy, sz, dz) picked up by every Builder made while it is set
+
+
+def sized(size_id, make):
+    """Build make() at base size, measure it, then build it again stretched to
+    VEHICLE_SIZE[size_id] with the nose at -VEHICLE_NOSE. Prints the stretch for
+    D.VEHICLE_STRETCH (game code maps its base-size points through it)."""
+    global STRETCH
+    STRETCH = None  # measure at base size
+    tmp_coll = bpy.data.collections.new("measure")
+    probe = make(tmp_coll)
+    pts = [(v.co.x, v.co.z, -v.co.y) for v in probe.data.vertices]
+    lo = [min(p[k] for p in pts) for k in range(3)]
+    hi = [max(p[k] for p in pts) for k in range(3)]
+    me = probe.data
+    bpy.data.objects.remove(probe)
+    bpy.data.meshes.remove(me)
+    bpy.data.collections.remove(tmp_coll)
+    L, W, H = VEHICLE_SIZE[size_id]
+    sx, sy, sz = W / (hi[0] - lo[0]), H / hi[1], L / (hi[2] - lo[2])
+    STRETCH = (sx, sy, sz, -VEHICLE_NOSE - lo[2] * sz)
+    print("VEHICLE_STRETCH %s [%.4f, %.4f, %.4f, %.4f]" % ((size_id,) + STRETCH))
+    return STRETCH
+
+
 class Builder:
     """Boxes, cylinders and spheres in Godot coords, merged into one mesh with material slots."""
 
@@ -162,6 +197,23 @@ class Builder:
         self.figures = []                # per figure: {"prefix", "pose"}
         self.anims = ["idle", "walk"]    # actions made for a rigged model
         self.dl = self.bm.verts.layers.deform.verify()
+        self.stretch = STRETCH           # (sx, sy, sz, dz): real-scale vehicle, see sized()
+
+    def _s(self, c):
+        """Base-size point -> stretched point (identity without a stretch)."""
+        if self.stretch is None:
+            return c
+        sx, sy, sz, dz = self.stretch
+        return (c[0] * sx, c[1] * sy, c[2] * sz + dz)
+
+    def _sr(self, axis):
+        """Radius factor for a round part along `axis`: the smaller of the two stretches
+        across it, so wheels and reels stay round (wheels: the height stretch, so they
+        still meet the ground)."""
+        if self.stretch is None:
+            return 1.0
+        sx, sy, sz, _ = self.stretch
+        return {"x": sy, "y": min(sx, sz), "z": min(sx, sy)}[axis]
 
     def _xf(self, c):
         """Godot-space local point -> Godot-space placed point (offset + spin)."""
@@ -189,6 +241,8 @@ class Builder:
 
     def box(self, part, x0, x1, y0, y1, z0, z1, rx=0.0, ry=0.0, rz=0.0):
         """Box from Godot bounds; optional rotation (degrees) about its centre: X then Y then Z (Godot axes)."""
+        x0, y0, z0 = self._s((x0, y0, z0))
+        x1, y1, z1 = self._s((x1, y1, z1))
         c = ((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2)
         s = (x1 - x0, y1 - y0, z1 - z0)
         # Godot axes in Blender: X -> X, Y -> Z, Z -> -Y.
@@ -202,6 +256,12 @@ class Builder:
 
     def cyl(self, part, c, r, length, axis="y", segs=12, r2=None):
         """Cylinder (or cone with r2) centred at c along a Godot axis."""
+        if self.stretch is not None:
+            f = self._sr(axis)
+            length *= self.stretch["xyz".index(axis)]
+            r *= f
+            r2 = None if r2 is None else r2 * f
+            c = self._s(c)
         orient = {"y": Matrix(), "x": Matrix.Rotation(math.pi / 2, 4, "Y"),
                   "z": Matrix.Rotation(math.pi / 2, 4, "X")}[axis]
         mat = Matrix.Translation(bl(self._xf(c))) @ self._rot() @ orient
@@ -220,6 +280,9 @@ class Builder:
         self.offset, self.spin = off, sp
 
     def sphere(self, part, c, r, sy=1.0, segs=10, rings=6):
+        if self.stretch is not None:
+            r *= min(self.stretch[0], self.stretch[1], self.stretch[2])
+            c = self._s(c)
         mat = (Matrix.Translation(bl(self._xf(c))) @ self._rot()
                @ Matrix.Diagonal((r, r, r * sy, 1.0)))
         res = bmesh.ops.create_uvsphere(self.bm, u_segments=segs, v_segments=rings, radius=1.0, matrix=mat)
@@ -1505,9 +1568,9 @@ def hose_nozzle(coll):
 
 # ---------------------------------------------------------------- engine
 
-def engine(coll):
+def engine(coll, name="engine"):
     """Fire engine facing -Z: cab at the front, pump body with roll-up lockers, ladder and deck gun."""
-    b = Builder("engine")
+    b = Builder(name)
     w = 0.52
     # Wheels.
     for z in (-0.6, 0.45, 0.72):
@@ -1535,7 +1598,8 @@ def engine(coll):
     # Pump body with lockers.
     b.box("red", -w, w, 0.24, 0.88, -0.42, 0.98)
     for sx in (-1, 1):
-        for (z0, z1) in ((-0.36, 0.02), (0.08, 0.3), (0.6, 0.94)):
+        # Three roller shutters of equal width, filling the side from the pump panel to the back.
+        for (z0, z1) in ((-0.35, 0.04), (0.10, 0.49), (0.55, 0.94)):
             b.box("metal", sx * w - 0.012, sx * w + 0.012, 0.36, 0.84, z0, z1)
             b.box("chrome", sx * w - 0.018, sx * w + 0.018, 0.5, 0.53, z1 - 0.12, z1 - 0.04)  # handle
         # Agent stripe along the whole side.
@@ -1569,10 +1633,10 @@ def engine(coll):
     return b.finish(coll)
 
 
-def engine_reel(coll):
+def engine_reel(coll, name="engine_reel"):
     """Hose reel for the engine's back, in engine space (hangs in the bracket at (0, 0.58, 1.14)).
     Shown while the hose crew is aboard, hidden while they are out with the hose."""
-    b = Builder("engine_reel")
+    b = Builder(name)
     c = (0, 0.58, 1.14)
     b.cyl("dark", c, 0.05, 0.56, "x", 12)          # axle
     b.cyl("accent", c, 0.13, 0.46, "x", 16)        # hose wound on the drum (gear colour)
@@ -1617,16 +1681,34 @@ def render_preview(objs, path):
     bpy.ops.render.render(write_still=True)
 
 
+def vehicles(coll):
+    """Every vehicle at real scale (see sized()). Each engine type is the engine drawn at
+    its own size, with its own hose reel; the carrier's helmets share its stretch."""
+    global STRETCH
+    out = []
+    for t in ("engine", "engine_gtlf", "engine_lf8", "engine_lf16"):
+        sized(t, lambda c, t=t: engine(c, t))
+        out += [engine(coll, t), engine_reel(coll, t + "_reel")]
+    sized("carrier", crew_van)
+    out += [crew_van(coll), crew_van_crew(coll)]
+    for size_id, make in (("ambulance", ambulance), ("tow_truck", tow_truck),
+                          ("car_sedan", lambda c: car(c, "car_sedan", False)),
+                          ("car_hatch", lambda c: car(c, "car_hatch", True))):
+        sized(size_id, make)
+        out.append(make(coll))
+    STRETCH = None
+    return out
+
+
 def main():
     reset_scene()
     coll = bpy.data.collections.new("units")
     bpy.context.scene.collection.children.link(coll)
-    objs = [engine(coll), hose_crew(coll), rescue_crew(coll), attack_crew(coll), ladder_hand(coll), civilian(coll, False),
+    objs = [*vehicles(coll), hose_crew(coll), rescue_crew(coll), attack_crew(coll), ladder_hand(coll), civilian(coll, False),
             civilian(coll, True), hose_nozzle(coll), victim_down(coll), rescue_carry(coll),
-            ambulance(coll), station_bay(coll), street_lamp(coll), crew_van(coll), hospital(coll),
+            station_bay(coll), street_lamp(coll), hospital(coll),
             roller_door(coll), station_office(coll), station_tower(coll), construction_site(coll),
             civ_rig(coll, "civ_a"), civ_rig(coll, "civ_b"), civ_rig(coll, "civ_c"),
-            car(coll, "car_sedan", False), car(coll, "car_hatch", True), tow_truck(coll), engine_reel(coll), crew_van_crew(coll),
             station_bay_old(coll), barn_wing(coll), *bay_walls(coll), station_bay_village(coll), station_office_village(coll),
             barn_wing(coll, "barn_wing_red", "barn_red"), station_office_old(coll), station_tower_old(coll),
             station_bay_modern(coll), glass_door(coll), station_office_modern(coll), station_tower_modern(coll)]

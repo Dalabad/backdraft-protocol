@@ -486,9 +486,16 @@ func _mission_tests() -> void:
 	for c in game.house_roofs:
 		var ti: int = game.grid.idx(c)
 		pitched = pitched and game._tile_top(ti) > game.tile_storeys[ti] * game.FLOOR_HEIGHT
-	for c in game.grid.garage_set:
-		pitched = pitched and game.tile_storeys[game.grid.idx(c)] == 1 and game.garage_doors.has(c)
-	check("houses have pitched roofs, garages one storey with a door", pitched and not game.house_roofs.is_empty())
+	var g = game.grid
+	for c in g.garage_set:
+		# One storey; a two-tile garage has its one door on the half nearer the road.
+		var half: Vector2i = Vector2i(-1, -1)
+		for d in g.DIRS:
+			if g.garage_set.has(c + d) and g.bld[g.idx(c + d)] == g.bld[g.idx(c)]:
+				half = c + d
+		var doors: int = int(game.garage_doors.has(c)) + (int(game.garage_doors.has(half)) if half.x >= 0 else 0)
+		pitched = pitched and game.tile_storeys[g.idx(c)] == 1 and doors == 1
+	check("houses have pitched roofs, garages one storey with one door", pitched and not game.house_roofs.is_empty())
 	check("every building has a door facing out", game.doors.size() == game.grid.building_names.size())
 	var kit_ok := true
 	var roof_ok := true
@@ -704,7 +711,7 @@ func _mission_tests() -> void:
 	# The city behind the main menu: the autopilot runs an endless Easy shift.
 	var bank0: int = game.bank
 	var vehicles0: Array = game.station_vehicles.duplicate()
-	game.start_mission(1, 8, true)  # the burn share below varies by town: 42-61% over seeds 7-10
+	game.start_mission(1, 7, true)  # varies by town: over seeds 7-10 one (8) keeps a single fire all along
 	check("menu city: counts as the menu, not a mission", game.is_in_menu() and not game.in_mission() and game.difficulty == 0)
 	var engines0: Array = game.units.filter(func(u): return u.kind == MobileUnitScript.Kind.ENGINE)
 	check("menu city: shows at least two engines and a carrier", engines0.size() >= 2 and game.transports.size() >= 1,

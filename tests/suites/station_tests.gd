@@ -177,17 +177,20 @@ func _audio_tests() -> void:
 ## Light bars sit on the lamps baked into the kit models, and both lamps flash.
 func _beacon_tests() -> void:
 	var Beacons = load("res://scripts/fx/beacons.gd")
-	for name in ["engine", "crew_van", "ambulance", "tow_truck"]:
-		var model := UnitKitScript.make(name, StandardMaterial3D.new())
+	for pair in [["engine", "engine"], ["engine", "engine_gtlf"], ["engine", "engine_lf16"], ["crew_van", "carrier"],
+			["ambulance", "ambulance"], ["tow_truck", "tow_truck"]]:
+		var name: String = pair[0]
+		var sid: String = pair[1]  # the real-scale model it sits on (D.VEHICLE_STRETCH key)
+		var model := UnitKitScript.make(sid if name == "engine" else name, StandardMaterial3D.new())
 		var bar: Node3D = Beacons.new()
-		bar.setup(model, name)
+		bar.setup(model, name, sid)
 		var worst := 0.0
 		for k in 2:
 			var box: Array = Beacons.LAMPS[name]
-			var kit := _lamp_aabb(model.mesh, box[k * 2], box[k * 2 + 1])
+			var kit := _lamp_aabb(model.mesh, D.vehicle_point(sid, box[k * 2]), D.vehicle_point(sid, box[k * 2 + 1]))
 			var d: float = (bar.beacons[k] as MeshInstance3D).position.distance_to(kit.get_center()) if kit.size != Vector3.ZERO else 9.0
 			worst = maxf(worst, d)
-		check("%s: both beacons within 2 cm of the kit's lamps" % name, worst <= 0.02, "%.3f m" % worst)
+		check("%s: both beacons within 2 cm of the kit's lamps" % sid, worst <= 0.02, "%.3f m" % worst)
 		var seen := [false, false]
 		for i in 16:
 			var lit: Array = bar.lit_at(i * Beacons.CYCLE / 16.0)

@@ -158,7 +158,7 @@ func _arrived() -> void:
 func _load(delta: float) -> void:
 	timer -= delta
 	if victim != null and is_instance_valid(victim):
-		var rear := position + basis.z * 1.05 + Vector3(0, 0.3, 0)
+		var rear := to_global(D.vehicle_point("ambulance", Vector3(0, 0.3, 1.05)))  # at the back doors
 		var k := clampf((1.0 - timer / D.AMBULANCE_LOAD_TIME) * 1.3, 0.0, 1.0)
 		victim.position = load_from.lerp(rear, k)
 	if timer > 0.0:

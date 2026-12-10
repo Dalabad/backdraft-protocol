@@ -453,6 +453,7 @@ func _place_doors() -> Dictionary:
 	game.doors.clear()
 	game.garage_doors.clear()
 	var avoid := {}
+	var garage_dist := {}  # garage tile -> road distance from its door
 	var face_of := {Vector2i(1, 0): 0, Vector2i(-1, 0): 1, Vector2i(0, 1): 2, Vector2i(0, -1): 3}
 	# Distance of every tile to the nearest road (steps, ignoring obstacles).
 	var road_dist := PackedInt32Array()
@@ -493,11 +494,22 @@ func _place_doors() -> Dictionary:
 					best_d = dist
 					best = [c, face_of[d], n]
 			if garage and game.garage_doors.has(c):
-				avoid[c + game.garage_doors[c]] = true
+				garage_dist[c] = g_best
 		if best.is_empty():
 			continue
 		game.doors[b] = [best[0], best[1]]
 		avoid[best[2]] = true
+	# A two-tile garage has one door: on the half nearer the road (the back half is the
+	# inside, where the car stands).
+	for c: Vector2i in garage_dist.keys():
+		for d in FireGrid.DIRS:
+			var n: Vector2i = c + d
+			if garage_dist.has(n) and grid.bld[grid.idx(n)] == grid.bld[grid.idx(c)] \
+					and (garage_dist[n] < garage_dist[c] or (garage_dist[n] == garage_dist[c] and n < c)):
+				game.garage_doors.erase(c)
+				break
+	for c: Vector2i in game.garage_doors:
+		avoid[c + game.garage_doors[c]] = true
 	return avoid
 
 
@@ -660,8 +672,8 @@ func _paint_road(i: int, c: Vector2i) -> void:
 	game.ground.set_tile(i, "deco", Vector4(game.road_style.style[grid.idx(c)], arrow.x, arrow.y, 0.0))
 
 
-## Parking lot tile c (deco w = 3: plain asphalt): white lines between the spots, an edge
-## line round the lot (open at the mouth and toward the aisle).
+## Parking lot tile c (deco w = 3: plain asphalt): white lines between the bays (a spot
+## and its apron), an edge line round the lot (open at the mouth and toward the aisle).
 func _paint_park(i: int, c: Vector2i) -> void:
 	var grid: FireGrid = game.grid
 	var lot: Dictionary = grid.lot_at(c)
@@ -669,12 +681,10 @@ func _paint_park(i: int, c: Vector2i) -> void:
 	for k in 4:
 		var n: Vector2i = c + FireGrid.DIRS[k]
 		if grid.park_set.has(n):
-			if grid.spot_front.has(c) and grid.spot_front.has(n) and grid.spot_front[c] != n:
-				edges[k] = 3.0  # between two spots
-			elif grid.spot_front.has(c) and not grid.spot_front.has(n) and grid.spot_front[c] != n:
-				edges[k] = 3.0  # spot beside the mouth
-			elif grid.spot_front.has(n) and not grid.spot_front.has(c) and grid.spot_front[n] != c:
-				edges[k] = 3.0  # the mouth beside a spot
+			var mine: Vector2i = c if grid.spot_front.has(c) else grid.apron_of.get(c, Vector2i(-1, -1))
+			var theirs: Vector2i = n if grid.spot_front.has(n) else grid.apron_of.get(n, Vector2i(-1, -1))
+			if mine.x >= 0 and theirs.x >= 0 and mine != theirs:
+				edges[k] = 3.0  # between two bays (spot and apron), all along
 		elif not (c == lot.mouth and n == lot.road):
 			edges[k] = 2.0
 	game.ground.set_tile(i, "road_edges", edges)

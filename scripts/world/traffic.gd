@@ -64,16 +64,19 @@ func setup(g: Node) -> void:
 		var front: Vector2i = gt + dir
 		if not grid.in_bounds(front):
 			continue
+		var inside: Array = [g.cell_to_world(gt)]
+		if grid.garage_set.has(gt - dir):
+			inside.append(g.cell_to_world(gt - dir))  # two tiles deep: the car stands in the back half
 		if grid.is_street(front):
 			if grid.crossing(front) == 0:
-				garages.append({"road": front, "pts": [g.cell_to_world(gt)], "door": door})
+				garages.append({"road": front, "pts": inside.duplicate(), "door": door})
 			continue
 		if grid.bld[grid.idx(front)] >= 0:
 			continue
 		for dd in grid.DIRS:  # a driveway across the yard / sidewalk tile in front
 			var r: Vector2i = front + dd
 			if grid.in_bounds(r) and grid.is_street(r) and grid.crossing(r) == 0:
-				garages.append({"road": r, "pts": [g.cell_to_world(front), g.cell_to_world(gt)], "door": door})
+				garages.append({"road": r, "pts": [g.cell_to_world(front)] + inside, "door": door})
 				break
 	# No parking in a garage's way: on the road tile a car turns in and out of there,
 	# nor on the tiles either side of it along the lane (a parked car is nearly a tile
@@ -268,9 +271,13 @@ func car_head_on(c: Vector2i, from: Vector2i) -> bool:
 ## A parked car on `car`'s tile or the next one on its route: swing out a little to pass.
 func parked_ahead(car: Node3D) -> bool:
 	var nxt: Vector2i = car.path[0] if not car.path.is_empty() else car.cell
+	var mine: Array[Vector2i] = [car.cell, nxt]
+	mine.append_array(car.trail)  # until its tail is past the parked car too
 	for o in cars:
-		if o != car and o.st == o.St.PARKED and o.lot_k < 0 and (o.covers(car.cell) or o.covers(nxt)):
-			return true
+		if o != car and o.st == o.St.PARKED and o.lot_k < 0:
+			for t in mine:
+				if o.covers(t):
+					return true
 	return false
 
 
@@ -306,10 +313,11 @@ func can_park(car: Node3D, c: Vector2i) -> bool:
 	if car.cell == c:
 		mine.append_array(car.trail)
 	for o in cars:
-		if o != car and o.st == o.St.PARKED:
-			for t in mine:
-				if o.covers(t):
-					return false
+		if o == car or o.done:
+			continue
+		for t in mine:  # parked or still driving: nobody may stand where this car's body goes
+			if o.covers(t):
+				return false
 	return true
 
 
@@ -530,8 +538,17 @@ func _new_car(at: Vector2i, model := "") -> Node3D:
 	return car
 
 
+## Room for a car to come onto lane tile c (out of a garage, away from the kerb, in over
+## the map edge): c is free, and so is the lane behind it that its body will cover.
 func _free_road(c: Vector2i) -> bool:
-	return not game.tile_taken(c, null) and not car_on(c) and not fire_near(c)
+	if game.tile_taken(c, null) or car_on(c) or fire_near(c):
+		return false
+	var back: Vector2i = -lane_dir(c)
+	for k in D.trail_tiles(D.vehicle_size("tow_truck")[0]):  # the longest car on the road
+		var t: Vector2i = c + back * (k + 1)
+		if grid.in_bounds(t) and (car_on(t) or game.tile_taken(t, null)):
+			return false
+	return true
 
 
 ## Start of the shift: a car already parked at a free kerb.

@@ -170,6 +170,8 @@ func start_glide(pts: Array, backwards: bool, then: String, door: Node3D = null)
 	glide_back = backwards
 	glide_then = then
 	glide_door = door
+	if then == "drive":
+		reset_trail(mgr.lane_dir(cell))  # coming onto the lane: its body's room is held already
 
 
 func _process(_delta: float) -> void:
@@ -255,6 +257,7 @@ func _glide_step(dt: float) -> void:
 			st = St.DRIVING
 			if not path.is_empty():
 				_face(game.cell_to_world(path[0]))
+				reset_trail(path[0] - cell)  # on the road now: the body lies behind it
 		return
 	var target: Vector3 = glide[0]
 	if glide_back:
@@ -304,9 +307,9 @@ func _arrive() -> void:
 			stepping_to = Vector2i(-1, -1)
 
 
-## Reversed out of the spot onto the aisle: drive on forwards.
+## Reversed out of the spot and over its apron onto the aisle: drive on forwards.
 func _entered_cell() -> void:
-	if backing == 2 and not game.grid.spot_front.has(cell):
+	if backing == 2 and not game.grid.spot_front.has(cell) and not game.grid.apron_of.has(cell):
 		backing = 0
 
 

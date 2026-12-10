@@ -41,7 +41,7 @@ static func layout(id: String, seed_value := 0) -> Array:
 			rows = generate(int(info("maple").seed))
 		"random":
 			rows = generate(seed_value)
-	return FireGrid.widen_narrow_houses(rows)
+	return FireGrid.deepen_garages(FireGrid.widen_narrow_houses(rows))
 
 
 static func _block(rows: Array, bx: int, by: int) -> Array[String]:

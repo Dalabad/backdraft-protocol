@@ -28,9 +28,10 @@ const D = preload("res://scripts/core/game_data.gd")
 ##     old crossing): a roundabout. Same flow; drivers coming in give way to traffic
 ##     already on the ring (signals.gd).
 ## '%' parking lot at the shops: a patch 3 tiles deep along a two-lane road (see
-##     _setup_park_lots). The row at the road holds parking spots and, in its middle,
-##     the mouth (the way in and out); the middle row is the aisle; the back row, at the
-##     shop, more spots. Cars turn in and out from the lane on the lot's side (keep
+##     _setup_park_lots). The row at the road is the aisle, with the mouth (the way in
+##     and out) in its middle; the back row, at the shop, holds the spots, and the
+##     middle row is their aprons (a real-size car is 1.4 tiles long: nose in the spot,
+##     tail on its apron). Cars turn in and out from the lane on the lot's side (keep
 ##     right). Never burns, except a car burning in its spot.
 ## Every road is two lanes wide; traffic keeps right (see _setup_lanes).
 const MAP := [
@@ -133,11 +134,13 @@ var hospital_bays: Array[Vector2i] = []  # ambulance bays (west end), where ambu
 var lot_set := {}  # station + yard + hospital tiles: never burn, entered only through the doors
 ## Parking lots at the shops ('%'): every lot tile, and each lot as {tiles, spots, aisle:
 ## Array[Vector2i], mouth: Vector2i, road: Vector2i (the lane tile in front of the mouth),
-## out: Vector2i (mouth -> road)}. spot_front: spot tile -> the aisle tile a vehicle
-## drives into it from (and backs out onto). park_lot_of: lot tile -> index in park_lots.
+## out: Vector2i (mouth -> road)}. spot_front: spot tile -> its apron, the tile a vehicle
+## drives into it from (and backs out onto); apron_of: apron -> its spot (only that
+## spot's car uses it). park_lot_of: lot tile -> index in park_lots.
 var park_set := {}
 var park_lots: Array = []
 var spot_front := {}
+var apron_of := {}
 var park_lot_of := {}
 ## Spot tiles with a car burning (or burnt out) on them: they burn although they are paving.
 var car_fire_set := {}
@@ -169,6 +172,49 @@ var exit_set := {}
 var rng := RandomNumberGenerator.new()
 var spread_mult := 1.0
 var max_burning := 9999  # hard cap on simultaneously burning tiles
+
+
+## Real scale: a car is 4.6 m long, a garage tile 3.3 m, so every garage ('G') is two
+## tiles deep, its door at the sidewalk. One with a yard tile between it and the road
+## takes that tile in (and opens straight onto the road); one opening onto the road
+## takes in the yard tile behind it. A garage with no room for either is left out (yard).
+static func deepen_garages(rows: Array) -> Array:
+	var out: Array = rows.duplicate()
+	var hh := out.size()
+	var ww := (out[0] as String).length()
+	var at := func(x: int, y: int) -> String:
+		return (out[y] as String)[x] if x >= 0 and y >= 0 and x < ww and y < hh else ""
+	var is_road := func(s: String) -> bool:
+		return s != "" and ".H<>^_@=".contains(s)
+	var put := {}  # tile -> new character
+	for y in hh:
+		for x in ww:
+			if at.call(x, y) != "G":
+				continue
+			var c := Vector2i(x, y)
+			var grow := Vector2i(-1, -1)
+			var on_road := false
+			for d in DIRS:  # opens straight onto the road: the yard behind becomes its inside
+				if is_road.call(at.call(x + d.x, y + d.y)):
+					on_road = true
+					var b: Vector2i = c - d
+					if at.call(b.x, b.y) in [",", ";"]:
+						grow = b
+					break
+			if not on_road:
+				for d in DIRS:  # a yard tile with the road past it: the garage moves up to the sidewalk
+					var f: Vector2i = c + d
+					if at.call(f.x, f.y) == "," and is_road.call(at.call(f.x + d.x, f.y + d.y)):
+						grow = f
+						break
+			if grow.x < 0 or put.has(grow):
+				put[c] = ","
+			else:
+				put[grow] = "G"
+	for p: Vector2i in put:
+		var row: String = out[p.y]
+		out[p.y] = row.substr(0, p.x) + put[p] + row.substr(p.x + 1)
+	return out
 
 
 ## Real scale: a house one tile wide is 3.3 m, and once it gives up a metre to the
@@ -365,15 +411,24 @@ func setup(seed_value: int, spread_multiplier: float) -> void:
 			if mat[i] == D.Mat.ROAD and not lot_set.has(Vector2i(x, y)) and (x == 0 or y == 0 or x == w - 1 or y == h - 1):
 				exits.append(Vector2i(x, y))
 				exit_set[Vector2i(x, y)] = true
-	# Garages belong to the house next to them.
-	for c in garage_set:
-		for d in DIRS:
-			var nb: Vector2i = c + d
-			if in_bounds(nb) and bld[idx(nb)] >= 0 and not garage_set.has(nb):
-				bld[idx(c)] = bld[idx(nb)]
-				(building_tiles[bld[idx(nb)]] as Array).append(c)
-				break
-		assert(bld[idx(c)] >= 0, "garage at %s touches no house" % c)
+	# Garages belong to the house next to them; the back half of a two-tile garage
+	# belongs to the house of its front half.
+	var left: Array = garage_set.keys()
+	while not left.is_empty():
+		var rest: Array = []
+		for c: Vector2i in left:
+			var joined := false
+			for d in DIRS:
+				var nb: Vector2i = c + d
+				if in_bounds(nb) and bld[idx(nb)] >= 0:
+					bld[idx(c)] = bld[idx(nb)]
+					(building_tiles[bld[idx(nb)]] as Array).append(c)
+					joined = true
+					break
+			if not joined:
+				rest.append(c)
+		assert(rest.size() < left.size(), "garage at %s touches no house" % [rest])
+		left = rest
 	# Names: apartment blocks keep their letter, houses get street numbers 1, 2, 3...
 	var house_no := 0
 	for k in building_names.size():
@@ -540,6 +595,7 @@ func _setup_circles() -> void:
 func _setup_park_lots() -> void:
 	park_lots.clear()
 	spot_front.clear()
+	apron_of.clear()
 	park_lot_of.clear()
 	var seen := {}
 	var keys := park_set.keys()
@@ -574,7 +630,8 @@ func _setup_park_lots() -> void:
 		for t in tiles:
 			park_lot_of[t] = k
 		for s: Vector2i in lot.spots:
-			spot_front[s] = s - lot.out if (lot.aisle as Array).has(s - lot.out) else s + lot.out
+			spot_front[s] = s + lot.out
+			apron_of[s + lot.out] = s
 
 
 ## The layout of the lot on `tiles` (bounding box lo..hi), or {} if it fits no road.
@@ -616,17 +673,16 @@ func _fit_lot(tiles: Array[Vector2i], lo: Vector2i, hi: Vector2i) -> Dictionary:
 			var aisle: Array[Vector2i] = []
 			var spots: Array[Vector2i] = []
 			for f in front:
-				aisle.append(f - d)
-				if f != m:
-					spots.append(f)
+				aisle.append(f)
 				spots.append(f - d * 2)
 			return {"tiles": tiles, "spots": spots, "aisle": aisle, "mouth": m, "road": r, "out": d}
 	return {}
 
 
 ## May a vehicle drive straight from c to n as far as parking lots go? A lot is entered
-## and left only through its mouth (from and to the lane in front of it), and a spot only
-## from its own aisle tile (nobody cuts across the parked cars).
+## and left only through its mouth (from and to the lane in front of it), a spot only
+## from its own apron, and an apron only from the aisle tile in front of it or its spot
+## (nobody cuts across the parked cars).
 func park_step_ok(c: Vector2i, n: Vector2i) -> bool:
 	var cp := park_set.has(c)
 	var np := park_set.has(n)
@@ -637,7 +693,12 @@ func park_step_ok(c: Vector2i, n: Vector2i) -> bool:
 			return spot_front[n] == c
 		if spot_front.has(c):
 			return spot_front[c] == n
-		return true  # along the aisle, and between the aisle and the mouth
+		var out: Vector2i = park_lots[park_lot_of[c]].out
+		if apron_of.has(n):
+			return c == n + out
+		if apron_of.has(c):
+			return n == c + out
+		return true  # along the aisle (the mouth is part of it)
 	var p: Vector2i = c if cp else n
 	var o: Vector2i = n if cp else c
 	var lot: Dictionary = park_lots[park_lot_of[p]]
@@ -650,17 +711,19 @@ func lot_at(c: Vector2i) -> Dictionary:
 
 
 ## Tiles to drive through a lot, after `from`: from its road tile into spot `to` (mouth,
-## along the aisle, into the spot), or from spot `from` out to the road tile `to`.
+## along the aisle, over the apron into the spot), or from spot `from` out to the road tile `to`.
 func lot_route(lot: Dictionary, from: Vector2i, to: Vector2i) -> Array[Vector2i]:
 	var inward: bool = from == lot.road
 	var spot: Vector2i = to if inward else from
-	var a: Vector2i = spot_front[spot]
-	var t: Vector2i = lot.mouth - lot.out  # the aisle tile behind the mouth
-	var walk: Array[Vector2i] = [lot.mouth, t]
+	var apron: Vector2i = spot_front[spot]
+	var a: Vector2i = apron + lot.out  # the aisle tile in front of the apron
+	var t: Vector2i = lot.mouth
+	var walk: Array[Vector2i] = [t]
 	var step := Vector2i(signi(a.x - t.x), signi(a.y - t.y))
 	while t != a:
 		t += step
 		walk.append(t)
+	walk.append(apron)
 	if inward:
 		walk.append(spot)
 		return walk

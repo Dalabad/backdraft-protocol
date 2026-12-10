@@ -3,7 +3,10 @@ extends Node3D
 ## model (tools/blender/make_units_kit.py), left on in slots 0 and 2, right on in slots 4 and 6
 ## of a 0.8 s cycle, each with a coloured glow. Added as a child of the model, so it turns with it.
 
-## Lamp boxes in model space (front = -Z), copied from the kit: [left min, left max, right min, right max].
+const D = preload("res://scripts/core/game_data.gd")
+
+## Lamp boxes in the kit's base drawing (front = -Z), copied from the kit: [left min,
+## left max, right min, right max]. Placed on the real-scale model through D.vehicle_point.
 const LAMPS := {
 	"engine": [Vector3(-0.34, 1.01, -0.84), Vector3(-0.04, 1.07, -0.76),
 		Vector3(0.04, 1.01, -0.84), Vector3(0.34, 1.07, -0.76)],
@@ -27,9 +30,12 @@ var flash_offset := 0.0
 var active := true
 
 
-## Lay the lamps over the baked light bar of kit model `model_name` (a key of LAMPS).
+## Lay the lamps over the baked light bar of kit model `model_name` (a key of LAMPS),
+## stretched like vehicle `size_id` (D.VEHICLE_STRETCH key; defaults to model_name).
 ## Add this node to the model before or after; it places itself at the model's origin.
-func setup(model: Node3D, model_name: String) -> void:
+func setup(model: Node3D, model_name: String, size_id := "") -> void:
+	if size_id == "":
+		size_id = model_name
 	if get_parent() != model:
 		if get_parent():
 			get_parent().remove_child(self)
@@ -39,8 +45,8 @@ func setup(model: Node3D, model_name: String) -> void:
 	var cols := [AMBER, AMBER] if model_name == "tow_truck" else [RED, BLUE]
 	var box: Array = LAMPS[model_name]
 	for k in 2:
-		var lo: Vector3 = box[k * 2] - Vector3.ONE * GROW
-		var hi: Vector3 = box[k * 2 + 1] + Vector3.ONE * GROW
+		var lo: Vector3 = D.vehicle_point(size_id, box[k * 2]) - Vector3.ONE * GROW
+		var hi: Vector3 = D.vehicle_point(size_id, box[k * 2 + 1]) + Vector3.ONE * GROW
 		var on := StandardMaterial3D.new()
 		on.albedo_color = cols[k]
 		on.emission_enabled = true
