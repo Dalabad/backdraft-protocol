@@ -50,6 +50,10 @@ rigidly on one bone): "<name>.root", and per figure k "<name>.f<k>.body" / ".leg
                   the "Old brick" station style (1905): dark brick, stone trim, a segmental
                   stone arch over each bay, arched office windows under a gabled slate roof,
                   a tall hose tower with a clock and a pointed spire (same footprints as today's)
+  station_bay_village / station_office_village
+                  the "Village" station style: wooden boards, steep red barn roofs (ridge front to
+                  back), a hayloft door and a bell in a little roof house; no hose tower
+  barn_wing_red   barn_wing in red boards (the village doors)
   barn_wing       one wing of the old style's hinged bay doors: hinge on the origin's Y axis,
                   0.85 m along +Z, 1.45 m tall, planks with an X brace. Two per bay.
   station_bay     one fire station bay, 4 x 2 m (2 x 1 tiles), door opening to Godot +X; the station
@@ -93,6 +97,9 @@ PARTS = {
     "shoes": (0.12, 0.1, 0.09, 1),
     "medic": (0.85, 0.1, 0.1, 1),
     "brick": (0.55, 0.2, 0.15, 1),
+"planks": (0.79, 0.54, 0.29, 1),
+"barn_red": (0.82, 0.13, 0.09, 1),
+"roof_red": (0.7, 0.19, 0.12, 1),
     "concrete": (0.62, 0.62, 0.6, 1),
     "roofing": (0.22, 0.22, 0.24, 1),
     "ems": (0.1, 0.35, 0.85, 1),
@@ -190,6 +197,16 @@ class Builder:
         res = bmesh.ops.create_cone(self.bm, cap_ends=True, segments=segs, radius1=r,
                                     radius2=r if r2 is None else r2, depth=length, matrix=mat)
         self._tag(res["verts"], part)
+
+    def pyramid(self, part, c, r, length):
+        """Four-sided pyramid centred at c (Godot), its sides square to X and Z (a 4-segment
+        cone has its corners on the axes, so it is turned 45 degrees about its own centre);
+        r is the corner radius, so the base is r * sqrt(2) wide."""
+        off, sp = self.offset, self.spin
+        self.offset = Vector(self._xf(c))
+        self.spin = sp + math.pi / 4
+        self.cyl(part, (0.0, 0.0, 0.0), r, length, "y", 4, r2=0.02)
+        self.offset, self.spin = off, sp
 
     def sphere(self, part, c, r, sy=1.0, segs=10, rings=6):
         mat = (Matrix.Translation(bl(self._xf(c))) @ self._rot()
@@ -731,10 +748,10 @@ def station_bay(coll):
         b.box("hivis", 0.4 + k * 0.3, 0.55 + k * 0.3, 0.02, 0.025, -0.03, 0.03)
     b.box("hivis", -1.9, -1.84, 0.02, 0.025, -0.5, 0.5)               # wheel stop line at the back
     b.box("brick", x0, x0 + 0.12, 0.0, BAY_TOP, z0, z1)                  # back wall
-    b.box("brick", x0, x1, 0.0, BAY_TOP, z0, z0 + t)                     # side walls (half thick)
-    b.box("brick", x0, x1, 0.0, BAY_TOP, z1 - t, z1)
-    b.box("dark", x0 + 0.12, x0 + 0.13, 0.02, BAY_H, z0 + t, z1 - t)    # dark back of the bay
-    b.box("dark", x0 + 0.12, x1 - 0.2, BAY_H - 0.01, BAY_H, z0 + t, z1 - t)  # ceiling
+    # No side walls: the station puts a bay_wall where a bay has no built neighbour and a
+    # bay_column where two built bays meet (one open hall, not single garages).
+    b.box("dark", x0 + 0.12, x0 + 0.13, 0.02, BAY_H, z0, z1)            # dark back of the bay
+    b.box("dark", x0 + 0.12, x1 - 0.2, BAY_H - 0.01, BAY_H, z0, z1)     # ceiling
     # Front: pillars at the sides, white header band with the door box and a lamp.
     for zc in (z0 + 0.09, z1 - 0.09):
         b.box("white", x1 - 0.14, x1 + 0.02, 0.0, BAY_H + 0.05, zc - 0.09, zc + 0.09)
@@ -751,6 +768,35 @@ def station_bay(coll):
     for zc in (z0 + 0.12, z1 - 0.12):
         b.cyl("hivis", (1.95, 0.18, zc), 0.05, 0.36, "y", 8)
     return b.finish(coll)
+
+
+def bay_walls(coll):
+    """Side walls and columns between bays, per station style, centred on the line between
+    two bays (z = 0), running from the back (x = -2) to the front pillars. bay_wall*: a
+    full wall where a bay has no built neighbour. bay_column*: where two built bays meet,
+    only a ceiling beam (the pier between the doors holds it), so the bays read as one hall."""
+    x0, xf = -2.0, 1.75
+    tw = 0.04
+    out = []
+    for (name, part) in (("bay_wall", "brick"), ("bay_wall_old", "brick_old"), ("bay_wall_village", "planks")):
+        b = Builder(name)
+        b.box(part, x0, xf, 0.0, BAY_TOP, -tw, tw)
+        if name == "bay_wall_old":  # the stone band at roof level, on both faces
+            for zf in (-tw - 0.015, tw):
+                b.box("stone", x0, xf + 0.13, BAY_TOP - 0.1, BAY_TOP - 0.02, zf, zf + 0.015)
+        out.append(b.finish(coll))
+    # Where two built bays meet: no wall, only a beam under the ceiling from the back wall
+    # to the pier between the two doors (that pier is the one column holding it up).
+    b = Builder("bay_column")
+    b.box("white", x0 + 0.12, xf, BAY_H - 0.12, BAY_H, -0.06, 0.06)
+    out.append(b.finish(coll))
+    b = Builder("bay_column_old")
+    b.box("dark", x0 + 0.12, xf, BAY_H - 0.1, BAY_H, -0.07, 0.07)  # iron girder
+    out.append(b.finish(coll))
+    b = Builder("bay_column_village")
+    b.box("wood", x0 + 0.12, xf, BAY_H - 0.12, BAY_H, -0.07, 0.07)
+    out.append(b.finish(coll))
+    return out
 
 
 def roller_door(coll):
@@ -819,10 +865,8 @@ def station_bay_old(coll):
     b.box("concrete", -2.0, 2.0, 0.0, 0.02, z0, z1)
     b.box("hivis", -1.9, -1.84, 0.02, 0.025, -0.5, 0.5)
     b.box("brick_old", x0, x0 + 0.12, 0.0, BAY_TOP, z0, z1)
-    b.box("brick_old", x0, x1, 0.0, BAY_TOP, z0, z0 + t)
-    b.box("brick_old", x0, x1, 0.0, BAY_TOP, z1 - t, z1)
-    b.box("dark", x0 + 0.12, x0 + 0.13, 0.02, BAY_H, z0 + t, z1 - t)
-    b.box("dark", x0 + 0.12, x1 - 0.2, BAY_H - 0.01, BAY_H, z0 + t, z1 - t)
+    b.box("dark", x0 + 0.12, x0 + 0.13, 0.02, BAY_H, z0, z1)  # side walls: bay_wall_old
+    b.box("dark", x0 + 0.12, x1 - 0.2, BAY_H - 0.01, BAY_H, z0, z1)
     # Front: brick pillars with a stone base, brick header, stone arch over the door.
     for zc in (z0 + 0.08, z1 - 0.08):
         b.box("brick_old", x1 - 0.14, x1 + 0.03, 0.0, BAY_TOP, zc - 0.08, zc + 0.08)
@@ -841,9 +885,8 @@ def station_bay_old(coll):
     b.box("lamp", x1 + 0.03, x1 + 0.07, BAY_TOP - 0.12, BAY_TOP - 0.04, -0.12, 0.12)
     # A stone band all round at roof level (front header, back and both sides), like the
     # office's band above: one line round the whole building.
+    # (the side walls, bay_wall_old, carry it along the sides)
     b.box("stone", x0 - 0.015, x0, BAY_TOP - 0.1, BAY_TOP - 0.02, z0, z1)
-    for zf in (z0 - 0.015, z1):
-        b.box("stone", x0, x1 + 0.03, BAY_TOP - 0.1, BAY_TOP - 0.02, zf, zf + 0.015)
     b.box("stone", x1 + 0.03, x1 + 0.045, BAY_TOP - 0.1, BAY_TOP - 0.02, z0, z1)
     # Roof behind a parapet with stone coping.
     b.box("roofing", x0, x1, BAY_TOP, BAY_TOP + 0.04, z0, z1)
@@ -857,13 +900,13 @@ def station_bay_old(coll):
     return b.finish(coll)
 
 
-def barn_wing(coll):
+def barn_wing(coll, name="barn_wing", board="wood"):
     """One hinged bay door wing: hinge along the origin's Y axis, the wing 0.85 m along +Z
     and BAY_H tall, thin along X. Shut = flat in the door plane; the game swings it out
     (+X) about Y. Vertical planks, a white X brace and a black handle."""
-    b = Builder("barn_wing")
+    b = Builder(name)
     w = 0.85
-    b.box("wood", -0.025, 0.025, 0.0, BAY_H, 0.0, w)
+    b.box(board, -0.025, 0.025, 0.0, BAY_H, 0.0, w)
     ln = math.hypot(w - 0.06, BAY_H - 0.36)
     ang = math.degrees(math.atan2(BAY_H - 0.36, w - 0.06))
     # The same on both faces: the right wing is the left one turned round (180 degrees).
@@ -959,8 +1002,117 @@ def station_tower_old(coll):
             b.box("dark", -0.012, 0.012, h - 0.45, h - 0.29, 0.53, 0.545)
             b.box("dark", -0.012, 0.13, h - 0.462, h - 0.438, 0.53, 0.545)
     b.cyl("light", (0, h + 0.18, 0), 0.08, 0.14, "y", 10)
-    b.cyl("roofing", (0, h + 0.1 + 0.75, 0), 0.74, 1.5, "y", 4, r2=0.02)
+    b.pyramid("roofing", (0, h + 0.1 + 0.75, 0), 0.76, 1.5)
     b.sphere("gear", (0, h + 1.65, 0), 0.07)
+    return b.finish(coll)
+
+
+# ---------------------------------------------------------------- station style: Village
+
+def _gable_roof_x(b, x0, x1, zc, half, y, rise, part="roof_red", gable="planks", gx=None, steps=12):
+    """Steep roof with its ridge along X (gable ends facing front and back): two slopes over
+    zc +- half from eave height y up to y + rise, and stacked gable triangles at gx."""
+    slope = math.degrees(math.atan2(rise, half))
+    ln = math.hypot(half, rise)
+    for sgn in (1, -1):
+        cz = zc + sgn * half / 2
+        b.box(part, x0, x1, y + rise / 2 - 0.035, y + rise / 2 + 0.035, cz - ln / 2, cz + ln / 2, rx=sgn * slope)
+    b.box("barn_red", x0, x1, y + rise - 0.02, y + rise + 0.07, zc - 0.07, zc + 0.07)  # ridge cap
+    for xg in (gx or ()):
+        for k in range(steps):
+            wdt = half * (1 - (k + 0.5) / steps)
+            b.box(gable, xg[0], xg[1], y + rise * k / steps, y + rise * (k + 1) / steps, zc - wdt, zc + wdt)
+
+
+def station_bay_village(coll):
+    """Village bay, same footprint as station_bay (opening to +X): wooden board walls, white
+    corner boards and door frame, a lantern over the door, its own small steep red roof
+    (ridge front to back) so a bay on its own looks like a little barn. Doors: two
+    barn_wing_red models on hinges."""
+    b = Builder("station_bay_village")
+    x0, x1, z0, z1 = -2.0, 1.85, -1.0, 1.0
+    t = 0.06
+    b.box("concrete", -2.0, 2.0, 0.0, 0.02, z0, z1)
+    b.box("hivis", -1.9, -1.84, 0.02, 0.025, -0.5, 0.5)
+    b.box("planks", x0, x0 + 0.12, 0.0, BAY_TOP, z0, z1)
+    b.box("dark", x0 + 0.12, x0 + 0.13, 0.02, BAY_H, z0, z1)  # side walls: bay_wall_village
+    b.box("dark", x0 + 0.12, x1 - 0.2, BAY_H - 0.01, BAY_H, z0, z1)
+    # Front: board posts either side, a board header, white frame round the opening.
+    for zc in (z0 + 0.075, z1 - 0.075):
+        b.box("planks", x1 - 0.14, x1 + 0.02, 0.0, BAY_TOP, zc - 0.075, zc + 0.075)
+        b.box("white", x1 + 0.02, x1 + 0.035, 0.0, BAY_H + 0.06, zc - 0.075, zc + 0.075)
+    b.box("planks", x1 - 0.12, x1 + 0.02, BAY_H, BAY_TOP, z0, z1)
+    b.box("white", x1 + 0.02, x1 + 0.035, BAY_H, BAY_H + 0.06, z0, z1)
+    b.box("white", x1 + 0.02, x1 + 0.035, BAY_TOP - 0.06, BAY_TOP, z0, z1)
+    # Lantern on a bracket over the middle of the door.
+    b.box("dark", x1 + 0.02, x1 + 0.14, BAY_H + 0.17, BAY_H + 0.19, -0.015, 0.015)
+    b.box("lamp", x1 + 0.09, x1 + 0.15, BAY_H + 0.08, BAY_H + 0.17, -0.03, 0.03)
+    # Small steep roof, kept behind the front face (an office on top hides it completely).
+    _gable_roof_x(b, x0 + 0.02, x1 - 0.04, 0.0, 1.0, BAY_TOP, 0.7,
+                  gx=((x1 - 0.1, x1 - 0.04), (x0 + 0.02, x0 + 0.08)), steps=8)
+    return b.finish(coll)
+
+
+def station_office_village(coll):
+    """Village upper part over two bays (4 x 4 m): a low board wall with cross-barred windows,
+    then a steep red barn roof with its gable to the front (+X): a hayloft door in the gable,
+    white trim, and a little roof house with the station bell on the ridge."""
+    b = Builder("station_office_village")
+    x0, x1, z0, z1 = -2.05, 1.85, -2.07, 2.07
+    y0 = BAY_TOP
+    yk = y0 + 0.5            # eaves
+    rise = 1.9
+    b.box("planks", x0, x1, y0, yk, z0, z1)
+    b.box("white", x0 - 0.02, x1 + 0.02, y0, y0 + 0.06, z0 - 0.02, z1 + 0.02)
+    for (xc, zc) in ((x0, z0), (x0, z1), (x1, z0), (x1, z1)):  # corner boards
+        b.box("white", xc - 0.04, xc + 0.04, y0, yk, zc - 0.04, zc + 0.04)
+    def window(face, c):
+        h0, h1, hw = y0 + 0.12, y0 + 0.4, 0.15
+        if face == "x":
+            b.box("white", x1, x1 + 0.02, h0 - 0.04, h1 + 0.04, c - hw - 0.04, c + hw + 0.04)
+            b.box("glass", x1 + 0.02, x1 + 0.03, h0, h1, c - hw, c + hw)
+            b.box("white", x1 + 0.03, x1 + 0.04, h0, h1, c - 0.012, c + 0.012)
+            b.box("white", x1 + 0.03, x1 + 0.04, (h0 + h1) / 2 - 0.012, (h0 + h1) / 2 + 0.012, c - hw, c + hw)
+        else:
+            for (zf, d) in ((z1, 1), (z0, -1)):
+                b.box("white", c - hw - 0.04, c + hw + 0.04, h0 - 0.04, h1 + 0.04, *sorted((zf, zf + d * 0.02)))
+                b.box("glass", c - hw, c + hw, h0, h1, *sorted((zf + d * 0.02, zf + d * 0.03)))
+                b.box("white", c - 0.012, c + 0.012, h0, h1, *sorted((zf + d * 0.03, zf + d * 0.04)))
+                b.box("white", c - hw, c + hw, (h0 + h1) / 2 - 0.012, (h0 + h1) / 2 + 0.012, *sorted((zf + d * 0.03, zf + d * 0.04)))
+    for zc in (-1.45, 1.45):
+        window("x", zc)
+    for xc in (-1.1, 0.8):
+        window("z", xc)
+    half = (z1 - z0) / 2 + 0.15
+    _gable_roof_x(b, x0 - 0.15, x1 + 0.2, 0.0, half, yk, rise,
+                  gx=((x1 - 0.06, x1), (x0, x0 + 0.06)), steps=18)
+    # White barge boards along the front gable's edges.
+    slope = math.degrees(math.atan2(rise, half))
+    ln = math.hypot(half, rise)
+    for sgn in (1, -1):
+        cz = sgn * half / 2
+        b.box("white", x1 + 0.2, x1 + 0.23, yk + rise / 2 - 0.06, yk + rise / 2 + 0.06, cz - ln / 2, cz + ln / 2, rx=sgn * slope)
+    # Hayloft door in the gable: frame, red boards, white X, hoist beam above.
+    h0, h1, hw = yk + 0.12, yk + 0.85, 0.32
+    b.box("white", x1, x1 + 0.02, h0 - 0.05, h1 + 0.05, -hw - 0.05, hw + 0.05)
+    b.box("barn_red", x1 + 0.02, x1 + 0.04, h0, h1, -hw, hw)
+    ang = math.degrees(math.atan2(h1 - h0, 2 * hw))
+    lnx = math.hypot(h1 - h0, 2 * hw) - 0.04
+    for sgn in (1, -1):
+        b.box("white", x1 + 0.04, x1 + 0.055, (h0 + h1) / 2 - 0.03, (h0 + h1) / 2 + 0.03, -lnx / 2, lnx / 2, rx=sgn * ang)
+    b.box("wood", x1 - 0.1, x1 + 0.45, h1 + 0.12, h1 + 0.22, -0.05, 0.05)
+    b.cyl("dark", (x1 + 0.4, h1 + 0.02, 0.0), 0.012, 0.2, "y", 6)
+    # Roof house with the bell, on the ridge near the front.
+    yr = yk + rise
+    bx = 1.0
+    b.box("planks", bx - 0.26, bx + 0.26, yr - 0.25, yr + 0.08, -0.26, 0.26)
+    for (dx, dz) in ((-1, -1), (-1, 1), (1, -1), (1, 1)):
+        b.box("white", bx + dx * 0.22 - 0.035, bx + dx * 0.22 + 0.035, yr + 0.08, yr + 0.6, dz * 0.22 - 0.035, dz * 0.22 + 0.035)
+    b.box("white", bx - 0.28, bx + 0.28, yr + 0.08, yr + 0.12, -0.28, 0.28)
+    b.cyl("gear", (bx, yr + 0.32, 0.0), 0.13, 0.22, "y", 12, r2=0.06)
+    b.sphere("gear", (bx, yr + 0.45, 0.0), 0.04)
+    b.box("white", bx - 0.3, bx + 0.3, yr + 0.6, yr + 0.64, -0.3, 0.3)
+    b.pyramid("roof_red", (bx, yr + 0.84, 0.0), 0.46, 0.4)
     return b.finish(coll)
 
 
@@ -1295,7 +1447,8 @@ def main():
             roller_door(coll), station_office(coll), station_tower(coll), construction_site(coll),
             civ_rig(coll, "civ_a"), civ_rig(coll, "civ_b"), civ_rig(coll, "civ_c"),
             car(coll, "car_sedan", False), car(coll, "car_hatch", True), tow_truck(coll), engine_reel(coll), crew_van_crew(coll),
-            station_bay_old(coll), barn_wing(coll), station_office_old(coll), station_tower_old(coll)]
+            station_bay_old(coll), barn_wing(coll), *bay_walls(coll), station_bay_village(coll), station_office_village(coll),
+            barn_wing(coll, "barn_wing_red", "barn_red"), station_office_old(coll), station_tower_old(coll)]
     if OUT_GLB:
         bpy.ops.object.select_all(action="DESELECT")
         for ob in objs:

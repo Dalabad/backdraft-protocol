@@ -211,19 +211,40 @@ func _build_aviation_lights() -> void:
 func _build_flag() -> void:
 	if game.station == null or not game.deco_on("flag"):  # Decoration tree, node 1
 		return
-	var tower_at: Vector3 = game.station.bay_center(0) + Vector3(-1.45, 0, -0.45)
-	var probe := UnitKit.make(str(game.station.look.tower), StandardMaterial3D.new())
-	var top: float = probe.mesh.get_aabb().end.y
-	probe.free()
+	var st: Node3D = game.station
+	var tower_at: Vector3 = st.bay_center(0) + Vector3(-1.45, 0, -0.45)
+	var top := 0.0
+	var pole_h := 1.4
+	if st.look.has("flag_at") and st.bays.size() >= 2:
+		# Its own tall pole standing in the yard (styles without a hose tower).
+		var off: Vector3 = st.look.flag_at
+		var side := signf(st.bay_center(1).z - st.bay_center(0).z)
+		tower_at = (st.bay_center(0) + st.bay_center(1)) * 0.5 + Vector3(off.x, off.y, off.z * side)
+		pole_h = 3.3
+		top = pole_h - 1.4
+	else:
+		var probe := UnitKit.make(str(st.look.tower), StandardMaterial3D.new())
+		top = probe.mesh.get_aabb().end.y
+		probe.free()
 	var pole := MeshInstance3D.new()
 	var pm := CylinderMesh.new()
 	pm.top_radius = 0.025
 	pm.bottom_radius = 0.03
-	pm.height = 1.4
+	pm.height = pole_h
 	pole.mesh = pm
 	pole.material_override = game.make_mat(Color(0.8, 0.8, 0.82))
-	pole.position = tower_at + Vector3(0, top + 0.7, 0)
+	pole.position = tower_at + Vector3(0, top + 1.4 - pole_h * 0.5, 0)
 	add_child(pole)
+	if pole_h > 1.4:
+		var foot := MeshInstance3D.new()
+		var fm := CylinderMesh.new()
+		fm.top_radius = 0.07
+		fm.bottom_radius = 0.09
+		fm.height = 0.1
+		foot.mesh = fm
+		foot.material_override = game.make_mat(Color(0.78, 0.74, 0.66))
+		foot.position = tower_at + Vector3(0, 0.05, 0)
+		add_child(foot)
 	var flag := MeshInstance3D.new()
 	var q := QuadMesh.new()
 	q.size = Vector2(0.8, 0.5)

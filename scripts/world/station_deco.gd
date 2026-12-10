@@ -16,6 +16,8 @@ extends Node3D
 ##         along the bays, towards the later ones; always on a wall line, between lanes)
 ##   dog: offset from the end bay's centre on the apron (z away from the other bays)
 ##   step: the dog sits on a stone front step
+##   baskets: hanging flower baskets, offsets from each office's centre (optional)
+##   kennel: the dog sits in front of its kennel (optional)
 const STYLE_SPOTS := {
 	"today": {
 		"boxes": [Vector3(1.94, 1.97, -1.4), Vector3(1.94, 1.97, -0.5), Vector3(1.94, 1.97, 0.5), Vector3(1.94, 1.97, 1.4)],
@@ -30,6 +32,16 @@ const STYLE_SPOTS := {
 		"tubs": [Vector3(2.8, 0, 0.0), Vector3(2.8, 0, 2.0)],
 		"dog": Vector3(3.0, 0.08, 0.95),
 		"step": true,
+	},
+	# Village: boxes under the two front windows, baskets hanging by the doors (over the
+	# barn wings' tops), the dog at its red kennel on the apron corner.
+	"village": {
+		"boxes": [Vector3(1.94, 1.75, -1.45), Vector3(1.94, 1.75, 1.45)],
+		"baskets": [Vector3(1.99, 1.6, -1.93), Vector3(1.99, 1.6, 0.0), Vector3(1.99, 1.6, 1.93)],
+		"tubs": [],
+		"dog": Vector3(3.4, 0, 0.88),
+		"step": false,
+		"kennel": true,
 	},
 }
 const PETALS := [Color(1.0, 0.35, 0.62), Color(1.0, 0.81, 0.23), Color(0.69, 0.48, 1.0)]
@@ -73,6 +85,8 @@ func _add_office_boxes() -> void:
 	for k in range(_office_boxes, offices.size()):
 		for off in _spots().boxes:
 			flowers.append(_flower_box(offices[k] + off))
+		for off in _spots().get("baskets", []):
+			flowers.append(_basket(offices[k] + off))
 	_office_boxes = offices.size()
 
 
@@ -135,6 +149,87 @@ func _flower_box(at: Vector3) -> Node3D:
 	return box
 
 
+## A hanging basket: a bracket from the wall, a short chain, a round basket of flowers.
+func _basket(at: Vector3) -> Node3D:
+	var hb := Node3D.new()
+	hb.position = at
+	add_child(hb)
+	var dark: Material = game.make_mat(Color(0.12, 0.12, 0.13))
+	var arm := MeshInstance3D.new()
+	var am := BoxMesh.new()
+	am.size = Vector3(0.14, 0.02, 0.02)
+	arm.mesh = am
+	arm.material_override = dark
+	arm.position = Vector3(-0.07, 0.2, 0)
+	hb.add_child(arm)
+	var chain := MeshInstance3D.new()
+	var cm := BoxMesh.new()
+	cm.size = Vector3(0.01, 0.12, 0.01)
+	chain.mesh = cm
+	chain.material_override = dark
+	chain.position = Vector3(0, 0.14, 0)
+	hb.add_child(chain)
+	var moss := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.09
+	sm.height = 0.12
+	sm.radial_segments = 10
+	sm.rings = 5
+	moss.mesh = sm
+	moss.material_override = game.make_mat(Color(0.33, 0.24, 0.14))
+	hb.add_child(moss)
+	for k in 5:
+		var f := MeshInstance3D.new()
+		var fm := SphereMesh.new()
+		fm.radius = 0.045
+		fm.height = 0.08
+		fm.radial_segments = 8
+		fm.rings = 4
+		f.mesh = fm
+		f.material_override = game.make_mat(PETALS[k % PETALS.size()])
+		var a := k * TAU / 5.0
+		f.position = Vector3(cos(a) * 0.06, 0.04 - (k % 2) * 0.05, sin(a) * 0.06)
+		hb.add_child(f)
+	return hb
+
+
+## A little red kennel with its door facing the street (+X), behind the dog.
+func _build_kennel(at: Vector3) -> void:
+	var kn := Node3D.new()
+	kn.position = at
+	add_child(kn)
+	var red: Material = game.make_mat(Color(0.82, 0.13, 0.09))
+	var body := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.42, 0.26, 0.32)
+	body.mesh = bm
+	body.material_override = red
+	body.position.y = 0.13
+	kn.add_child(body)
+	var roof := MeshInstance3D.new()
+	var pm := PrismMesh.new()
+	pm.size = Vector3(0.4, 0.18, 0.48)  # triangle across Z once turned, ridge along X
+	roof.mesh = pm
+	roof.material_override = game.make_mat(Color(0.25, 0.2, 0.18))
+	roof.rotation.y = PI * 0.5
+	roof.position.y = 0.35
+	kn.add_child(roof)
+	var door := MeshInstance3D.new()
+	var dm := BoxMesh.new()
+	dm.size = Vector3(0.01, 0.17, 0.14)
+	door.mesh = dm
+	door.material_override = game.make_mat(Color(0.06, 0.05, 0.05))
+	door.position = Vector3(0.211, 0.1, 0)
+	kn.add_child(door)
+	var plate := MeshInstance3D.new()
+	var npm := BoxMesh.new()
+	npm.size = Vector3(0.01, 0.04, 0.12)
+	plate.mesh = npm
+	plate.material_override = game.make_mat(Color(0.97, 0.95, 0.88))
+	plate.position = Vector3(0.211, 0.225, 0)
+	kn.add_child(plate)
+
+
 func _spots() -> Dictionary:
 	return STYLE_SPOTS.get(style, STYLE_SPOTS.today)
 
@@ -165,6 +260,8 @@ func _build_dog() -> void:
 		slab.material_override = game.make_mat(Color(0.78, 0.74, 0.66))
 		slab.position = dog_home - Vector3(0, off.y * 0.5, 0)
 		add_child(slab)
+	if _spots().get("kennel", false):
+		_build_kennel(dog_home + Vector3(-0.45, 0, 0))
 	dog = Node3D.new()
 	dog.position = dog_home
 	dog.rotation.y = -PI * 0.5  # faces the street (+X)

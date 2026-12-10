@@ -343,8 +343,15 @@ const TREE_COSTS := [1, 1, 2, 2, 2, 3, 3, 3, 4, 4]
 ## Station styles (Decoration node 2 "paint", PLAN.md P8b): the models each style builds
 ## the station from. door: "roller" (slides up) or "barn" (two wings on hinges).
 const STATION_STYLES := {
-	"today": {"name": "Today's", "bay": "station_bay", "office": "station_office", "tower": "station_tower", "door": "roller"},
-	"old_brick": {"name": "Old brick", "bay": "station_bay_old", "office": "station_office_old", "tower": "station_tower_old", "door": "barn"},
+	"today": {"name": "Today's", "bay": "station_bay", "office": "station_office", "tower": "station_tower", "door": "roller",
+		"wall": "bay_wall", "column": "bay_column"},
+	"old_brick": {"name": "Old brick", "bay": "station_bay_old", "office": "station_office_old", "tower": "station_tower_old", "door": "barn", "wing": "barn_wing",
+		"wall": "bay_wall_old", "column": "bay_column_old"},
+	# No hose tower: the bell sits in a roof house; the flag has its own pole in the yard
+	# (flag_at: from the middle of the first two bays, z towards the later bays).
+	"village": {"name": "Village", "bay": "station_bay_village", "office": "station_office_village", "tower": "", "door": "barn", "wing": "barn_wing_red",
+		"wall": "bay_wall_village", "column": "bay_column_village",
+		"flag_at": Vector3(2.85, 0, 0.0)},
 }
 
 ## Crew training (PLAN.md section 3): node id -> how much better that stat gets

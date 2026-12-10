@@ -3801,8 +3801,11 @@ func _career_tests() -> void:
 	check("... then the picked one", game.station_style() == "old_brick")
 	var models_ok := true
 	for sid in D.STATION_STYLES:
-		for part in ["bay", "office", "tower"]:
-			var mi = UK.make(str(D.STATION_STYLES[sid][part]), StandardMaterial3D.new())
+		for part in ["bay", "office", "tower", "wing", "wall", "column"]:
+			var model_name := str(D.STATION_STYLES[sid].get(part, ""))
+			if model_name == "":
+				continue  # no hose tower (village), no wings (roller doors)
+			var mi = UK.make(model_name, StandardMaterial3D.new())
 			models_ok = models_ok and mi.mesh != null
 			mi.free()
 	var wing = UK.make("barn_wing", StandardMaterial3D.new())

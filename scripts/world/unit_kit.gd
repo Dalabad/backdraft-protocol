@@ -21,6 +21,7 @@ const PART_COLORS := {
 	"jeans": Color(0.3, 0.42, 0.6), "khaki": Color(0.5, 0.45, 0.33),
 	"amber": Color(1.0, 0.55, 0.05), "board": Color(1.0, 0.45, 0.05),
 	"brick_old": Color(0.45, 0.17, 0.1), "stone": Color(0.78, 0.74, 0.66), "wood": Color(0.55, 0.33, 0.15),
+	"planks": Color(0.79, 0.54, 0.29), "barn_red": Color(0.82, 0.13, 0.09), "roof_red": Color(0.7, 0.19, 0.12),
 }
 ## Rigged civilians (pedestrians and victims): one person each, three looks. Besides idle and
 ## walk they have run, wait (at the kerb), wave (calling for help), cough (walking out of smoke)
@@ -71,11 +72,16 @@ static func _load() -> void:
 	root.free()
 
 
-## Brick walls: courses of bricks with mortar lines, laid in world space so they line up
-## across neighbouring pieces (no UVs needed), a little colour change brick to brick.
+## Patterned walls and roofs: a grid of cells (bricks, boards or roof tiles) with lines
+## between them, laid in world space so they line up across neighbouring pieces (no UVs
+## needed), a little colour change cell to cell. walls_only: flat (upward) faces stay plain.
 const BRICK_SHADER := """shader_type spatial;
 uniform vec3 colour : source_color;
-uniform vec3 mortar : source_color = vec3(0.78, 0.74, 0.68);
+uniform vec3 mortar : source_color;
+uniform vec2 cell_size = vec2(0.24, 0.09);
+uniform vec2 line_w = vec2(0.06, 0.12);
+uniform float walls_only = 1.0;
+uniform float stagger = 0.5;
 varying vec3 wpos;
 varying vec3 wnrm;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
@@ -87,31 +93,45 @@ void fragment() {
 	vec3 n = abs(wnrm);
 	// Along the wall and up it; roofs and floors (facing up) get no bricks.
 	float along = n.x > n.z ? wpos.z : wpos.x;
-	vec2 b = vec2(along / 0.24, wpos.y / 0.09);
+	vec2 b = vec2(along / cell_size.x, wpos.y / cell_size.y);
 	float row = floor(b.y);
-	b.x += mod(row, 2.0) * 0.5;
+	b.x += mod(row, 2.0) * stagger;
 	vec2 cell = floor(b);
 	vec2 f = fract(b);
-	float line = step(f.x, 0.06) + step(f.y, 0.12);
+	float line = step(f.x, line_w.x) + step(f.y, line_w.y);
 	float shade = 0.88 + 0.24 * hash(cell);
 	vec3 c = colour * shade;
-	float wall = step(n.y, 0.5);
-	ALBEDO = mix(colour, mix(c, mortar * colour * 1.6, clamp(line, 0.0, 1.0) * 0.55), wall);
+	float wall = max(step(n.y, 0.5), 1.0 - walls_only);
+	ALBEDO = mix(colour, mix(c, mortar, clamp(line, 0.0, 1.0) * 0.55), wall);
 	ROUGHNESS = 0.85;
 }
 """
-const BRICK_PARTS := ["brick", "brick_old"]
+## Part -> [cell size, line widths, walls only, stagger, line colour (times the part colour)].
+const PATTERN_PARTS := {
+	"brick": [Vector2(0.24, 0.09), Vector2(0.06, 0.12), 1.0, 0.5, Vector3(1.25, 1.18, 1.09)],
+	"brick_old": [Vector2(0.24, 0.09), Vector2(0.06, 0.12), 1.0, 0.5, Vector3(1.25, 1.18, 1.09)],
+	"planks": [Vector2(0.15, 1000.0), Vector2(0.07, 0.0), 1.0, 0.0, Vector3(0.45, 0.4, 0.38)],
+	"roof_red": [Vector2(0.2, 0.09), Vector2(0.05, 0.18), 0.0, 0.5, Vector3(0.55, 0.5, 0.5)],
+}
 
 
 static func _part_mat(part: String) -> Material:
 	if _mats.has(part):
 		return _mats[part]
-	if part in BRICK_PARTS:
+	if PATTERN_PARTS.has(part):
+		var pat: Array = PATTERN_PARTS[part]
+		var col: Color = PART_COLORS[part]
+		var k: Vector3 = pat[4]
 		var sm := ShaderMaterial.new()
 		var sh := Shader.new()
 		sh.code = BRICK_SHADER
 		sm.shader = sh
-		sm.set_shader_parameter("colour", PART_COLORS[part])
+		sm.set_shader_parameter("colour", col)
+		sm.set_shader_parameter("mortar", Color(col.r * k.x, col.g * k.y, col.b * k.z))
+		sm.set_shader_parameter("cell_size", pat[0])
+		sm.set_shader_parameter("line_w", pat[1])
+		sm.set_shader_parameter("walls_only", pat[2])
+		sm.set_shader_parameter("stagger", pat[3])
 		_mats[part] = sm
 		return sm
 	var m := StandardMaterial3D.new()

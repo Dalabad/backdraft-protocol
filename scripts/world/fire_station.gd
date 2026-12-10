@@ -21,6 +21,9 @@ var grid  # FireGrid
 ## signal: {red, green (lamp meshes), glow (OmniLight3D)} on a post beside the door}
 var bays: Array = []
 var annex: Node3D = null  # second office storey over bays 3 and 4
+## Bay side lines (the line between two bay plots, or a plot's outer side): a side wall
+## where a built bay has no built neighbour, one column where two built bays meet.
+var dividers := {}  # side line position (Vector3i, cm) -> {"kind": "wall"/"column", "node": Node3D}
 var label: Label3D
 var deco: Node3D = null  # station_deco.gd: flower boxes and the dog
 var style := "today"
@@ -48,9 +51,10 @@ func setup(g: Node, built: int) -> void:
 		var office := UnitKit.make(str(look.office), red)
 		office.position = (bay_center(0) + bay_center(1)) * 0.5
 		add_child(office)
-		var tower := UnitKit.make(str(look.tower), red)
-		tower.position = bay_center(0) + Vector3(-1.45, 0, -0.45)
-		add_child(tower)
+		if str(look.tower) != "":
+			var tower := UnitKit.make(str(look.tower), red)
+			tower.position = bay_center(0) + Vector3(-1.45, 0, -0.45)
+			add_child(tower)
 		var flood := SpotLight3D.new()
 		flood.light_color = Color(1.0, 0.92, 0.75)
 		flood.spot_range = 8.0
@@ -98,6 +102,35 @@ func is_building(k: int) -> bool:
 	return k >= 0 and k < bays.size() and float(bays[k].build_left) > 0.0
 
 
+## Put a side wall on every bay side line with a built bay on only one side, a column on
+## every line with built bays on both (bay models have no side walls of their own). Bay
+## plots sit side by side along Z, but their numbers do not run in order along the row.
+func _update_dividers() -> void:
+	var count := {}  # line position (cm) -> built bays touching it
+	var at := {}     # line position (cm) -> world position
+	for k in bays.size():
+		for sgn in [-1.0, 1.0]:
+			var p: Vector3 = bay_center(k) + Vector3(0, 0, sgn * game.TILE * 0.5)
+			var key := Vector3i(roundi(p.x * 100.0), 0, roundi(p.z * 100.0))
+			at[key] = p
+			count[key] = int(count.get(key, 0)) + (1 if bays[k].built else 0)
+	for key in at:
+		var c: int = count[key]
+		var want := "wall" if c == 1 else ("column" if c == 2 else "")
+		var have: Dictionary = dividers.get(key, {})
+		if str(have.get("kind", "")) == want:
+			continue
+		if have.has("node"):
+			(have.node as Node3D).queue_free()
+		dividers.erase(key)
+		if want == "":
+			continue
+		var node := UnitKit.make(str(look[want]), game.make_mat(Color(0.8, 0.08, 0.06)))
+		node.position = at[key]
+		add_child(node)
+		dividers[key] = {"kind": want, "node": node}
+
+
 ## Bay whose lot holds tile c, or -1.
 func bay_at(c: Vector2i) -> int:
 	for k in bays.size():
@@ -131,13 +164,14 @@ func _finish(k: int) -> void:
 	if b.site:
 		b.site.queue_free()
 		b.site = null
+	_update_dividers()
 	var door: Node3D
 	if look.door == "barn":
 		# Two wings on hinges at the sides of the opening; they swing out over the apron.
 		door = Node3D.new()
 		door.position = bay_center(k) + Vector3(DOOR_X, 0, 0)
 		for side in [-1.0, 1.0]:
-			var wing := UnitKit.make("barn_wing", game.make_mat(Color.WHITE))
+			var wing := UnitKit.make(str(look.get("wing", "barn_wing")), game.make_mat(Color.WHITE))
 			wing.position = Vector3(0, 0, side * 0.85)
 			wing.set_meta("side", side)
 			door.add_child(wing)
