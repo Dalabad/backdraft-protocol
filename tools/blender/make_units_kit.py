@@ -1611,60 +1611,161 @@ def engine(coll, name="engine"):
     """Fire engine facing -Z: cab at the front, pump body with roll-up lockers, ladder and deck gun."""
     b = Builder(name)
     w = 0.52
-    # Wheels.
+    # Wheels with inner sidewall, chrome rim and center axle hub.
     for z in (-0.6, 0.45, 0.72):
         for sx in (-1, 1):
-            b.cyl("tire", (sx * (w - 0.04), 0.2, z), 0.2, 0.14, "x", 14)
-            b.cyl("chrome", (sx * (w + 0.03), 0.2, z), 0.1, 0.02, "x", 10)
-    # Chassis and cab.
+            b.cyl("tire", (sx * (w - 0.04), 0.2, z), 0.2, 0.14, "x", 16)
+            b.cyl("dark", (sx * (w + 0.02), 0.2, z), 0.135, 0.02, "x", 14)
+            b.cyl("chrome", (sx * (w + 0.03), 0.2, z), 0.105, 0.02, "x", 12)
+            b.cyl("metal", (sx * (w + 0.04), 0.2, z), 0.048, 0.02, "x", 10)
+    # Chassis and wheel arches / mudflaps.
     b.box("dark", -w + 0.06, w - 0.06, 0.12, 0.24, -0.92, 0.95)
+    for sx in (-1, 1):
+        ax0, ax1 = sorted((sx * (w - 0.08), sx * (w + 0.03)))
+        # Front wheel arch + rear mudflap.
+        b.box("dark", ax0, ax1, 0.39, 0.44, -0.81, -0.39)
+        b.box("dark", ax0, ax1, 0.20, 0.41, -0.83, -0.78)
+        b.box("dark", ax0, ax1, 0.14, 0.41, -0.43, -0.38)
+        # Tandem rear wheel arch + mudflaps.
+        b.box("dark", ax0, ax1, 0.39, 0.44, 0.23, 0.93)
+        b.box("dark", ax0, ax1, 0.20, 0.41, 0.22, 0.27)
+        b.box("dark", ax0, ax1, 0.14, 0.41, 0.89, 0.94)
+    # Cab shell, roof and sun visor brow.
     b.box("red", -w, w, 0.24, 0.95, -0.98, -0.42)
     b.box("white", -w, w, 0.95, 0.99, -0.98, -0.42)  # white cab roof
-    b.box("glass", -w + 0.06, w - 0.06, 0.6, 0.88, -0.99, -0.97)  # windscreen
+    b.box("red", -w + 0.02, w - 0.02, 0.90, 0.945, -1.015, -0.98)  # sun visor
+    for x in (-0.18, 0.0, 0.18):
+        b.box("amber", x - 0.025, x + 0.025, 0.985, 1.01, -0.96, -0.925)  # cab clearance lights
+    # Windscreen with dark surround, divider and wipers.
+    b.box("dark", -w + 0.04, w - 0.04, 0.58, 0.90, -0.985, -0.975)
+    b.box("glass", -w + 0.06, w - 0.06, 0.60, 0.88, -0.992, -0.98)
+    b.box("dark", -0.015, 0.015, 0.60, 0.88, -0.996, -0.985)  # center mullion
     for sx in (-1, 1):
-        b.box("glass", sx * w - 0.01, sx * w + 0.01, 0.58, 0.86, -0.92, -0.5)  # side windows
-        b.box("dark", sx * w - 0.012, sx * w + 0.012, 0.6, 0.62, -0.72, -0.7)  # pillar
-        b.box("chrome", sx * (w + 0.04) - 0.02, sx * (w + 0.04) + 0.02, 0.62, 0.78, -0.93, -0.9)  # mirrors
-    b.box("dark", -0.3, 0.3, 0.3, 0.48, -0.995, -0.98)    # grille
-    b.box("chrome", -w - 0.02, w + 0.02, 0.16, 0.28, -1.04, -0.97)  # bumper
+        b.box("dark", sx * 0.22 - 0.13, sx * 0.22 + 0.13, 0.61, 0.625, -0.998, -0.99, rz=10 * sx)  # wipers
+        # Side cab windows, trim, door handle, entry step, grab rail and wing mirror on brackets.
+        b.box("dark", sx * w - 0.008, sx * w + 0.008, 0.56, 0.88, -0.93, -0.48)
+        b.box("glass", sx * w - 0.012, sx * w + 0.012, 0.58, 0.86, -0.91, -0.50)
+        b.box("dark", sx * w - 0.015, sx * w + 0.015, 0.58, 0.88, -0.73, -0.70)  # B-pillar
+        b.box("chrome", sx * w - 0.018, sx * w + 0.018, 0.47, 0.50, -0.63, -0.55)  # door handle
+        b.box("metal", sx * w - 0.015, sx * w + 0.018, 0.18, 0.24, -0.90, -0.76)  # entry step
+        b.box("chrome", sx * (w + 0.015) - 0.008, sx * (w + 0.015) + 0.008, 0.44, 0.78, -0.48, -0.45)  # grab rail
+        # Mirror housing (outer bound stays +-0.58) with upper & lower arms.
+        mx0, mx1 = sorted((sx * (w + 0.02), sx * (w + 0.06)))
+        b.box("dark", mx0, mx1, 0.60, 0.80, -0.94, -0.895)
+        b.box("chrome", mx0 + (0.005 if sx < 0 else 0.0), mx1 - (0.0 if sx < 0 else 0.005), 0.62, 0.78, -0.895, -0.888)
+        ax_in, ax_out = sorted((sx * w, sx * (w + 0.04)))
+        for y_arm in (0.61, 0.79):
+            b.box("dark", ax_in, ax_out, y_arm - 0.008, y_arm + 0.008, -0.93, -0.905)
+    # Radiator grille with chrome frame, horizontal slats, badge and grille strobes.
+    b.box("chrome", -0.30, 0.30, 0.30, 0.50, -0.99, -0.975)
+    b.box("dark", -0.27, 0.27, 0.32, 0.48, -0.996, -0.985)
+    for gy in (0.35, 0.40, 0.45):
+        b.box("chrome", -0.26, 0.26, gy - 0.008, gy + 0.008, -1.001, -0.992)
+    b.box("red", -0.05, 0.05, 0.38, 0.43, -1.004, -0.995)  # front crest
+    b.box("light", -0.22, -0.15, 0.37, 0.43, -1.003, -0.994)  # grille warning strobes
+    b.box("ems", 0.15, 0.22, 0.37, 0.43, -1.003, -0.994)
+    # Front bumper with dark end-caps, lower intake, tow eyes and license plate (bounds z >= -1.04).
+    b.box("chrome", -w, w, 0.16, 0.28, -1.035, -0.97)
     for sx in (-1, 1):
-        b.box("lamp", sx * 0.4 - 0.07, sx * 0.4 + 0.07, 0.34, 0.44, -1.0, -0.98)
-    # Light bar on the cab roof.
+        b.box("dark", *sorted((sx * w, sx * (w + 0.02))), 0.16, 0.28, -1.035, -0.97)
+        b.box("metal", sx * 0.31 - 0.025, sx * 0.31 + 0.025, 0.17, 0.20, -1.04, -1.032)  # tow hooks
+    b.box("dark", -0.22, 0.22, 0.175, 0.215, -1.038, -1.032)  # lower intake slot
+    b.box("white", -0.11, 0.11, 0.215, 0.265, -1.04, -1.034)  # front license plate
+    # Dual headlight clusters (chrome bezel + main lamp + outer amber indicator).
+    for sx in (-1, 1):
+        b.box("chrome", sx * 0.405 - 0.08, sx * 0.405 + 0.08, 0.32, 0.45, -0.996, -0.978)
+        b.box("lamp", sx * 0.38 - 0.05, sx * 0.38 + 0.05, 0.34, 0.43, -1.002, -0.992)
+        b.box("amber", sx * 0.455 - 0.02, sx * 0.455 + 0.02, 0.34, 0.43, -1.002, -0.992)
+    # Light bar on the cab roof (kept exact for Beacons.gd) + mounting feet, air horns & antenna.
     b.box("dark", -0.36, 0.36, 0.99, 1.01, -0.85, -0.75)
+    for sx in (-1, 1):
+        b.box("chrome", sx * 0.26 - 0.04, sx * 0.26 + 0.04, 0.99, 1.005, -0.84, -0.76)
+        b.cyl("chrome", (sx * 0.42, 1.015, -0.78), 0.022, 0.11, "z", 8, r2=0.012)  # air horn
     b.box("light", -0.34, -0.04, 1.01, 1.07, -0.84, -0.76)
     b.box("light", 0.04, 0.34, 1.01, 1.07, -0.84, -0.76)
     b.box("accent", -0.04, 0.04, 1.01, 1.08, -0.84, -0.76)  # centre lamp (gear colour)
-    # Pump body with lockers.
+    b.cyl("metal", (-0.44, 1.075, -0.48), 0.008, 0.17, "y", 6)  # radio antenna
+    # Pump body with seam, ribbed roll-up lockers, detailed pump panel and livery stripes.
     b.box("red", -w, w, 0.24, 0.88, -0.42, 0.98)
     for sx in (-1, 1):
-        # Three roller shutters of equal width, filling the side from the pump panel to the back.
-        for (z0, z1) in ((-0.35, 0.04), (0.10, 0.49), (0.55, 0.94)):
-            b.box("metal", sx * w - 0.012, sx * w + 0.012, 0.36, 0.84, z0, z1)
-            b.box("chrome", sx * w - 0.018, sx * w + 0.018, 0.5, 0.53, z1 - 0.12, z1 - 0.04)  # handle
-        # Agent stripe along the whole side.
-        b.box("accent", sx * w - 0.015, sx * w + 0.015, 0.27, 0.34, -0.97, 0.97)
-        # Pump panel between the axles.
-        b.box("chrome", sx * w - 0.015, sx * w + 0.015, 0.38, 0.8, -0.4, -0.36)
-    b.box("chrome", -w, w, 0.24, 0.3, 0.98, 1.02)  # rear step
+        b.box("dark", sx * w - 0.01, sx * w + 0.01, 0.24, 0.88, -0.426, -0.414)  # cab/body seam
+        # Three ribbed roller shutters with drip rail, scene worklight and handle.
+        for (z0, z1) in ((-0.30, 0.07), (0.12, 0.50), (0.55, 0.93)):
+            b.box("dark", sx * w - 0.01, sx * w + 0.01, 0.355, 0.845, z0 - 0.008, z1 + 0.008)
+            b.box("metal", sx * w - 0.014, sx * w + 0.014, 0.365, 0.835, z0, z1)
+            for sy in (0.44, 0.52, 0.60, 0.68, 0.76):
+                b.box("dark", sx * w - 0.016, sx * w + 0.016, sy - 0.005, sy + 0.005, z0 + 0.01, z1 - 0.01)
+            b.box("chrome", sx * w - 0.02, sx * w + 0.02, 0.39, 0.42, z1 - 0.12, z1 - 0.04)  # handle
+            b.box("lamp", sx * w - 0.016, sx * w + 0.016, 0.85, 0.87, z0 + 0.06, z1 - 0.06)  # scene light
+        # Pump operator panel between cab and first locker: gauges, valves and suction intake.
+        b.box("chrome", sx * w - 0.014, sx * w + 0.014, 0.36, 0.83, -0.41, -0.32)
+        b.box("dark", sx * w - 0.017, sx * w + 0.017, 0.62, 0.80, -0.40, -0.33)
+        for zg in (-0.382, -0.348):
+            b.cyl("white", (sx * (w + 0.018), 0.72, zg), 0.015, 0.008, "x", 8)
+            b.cyl("red", (sx * (w + 0.018), 0.52, zg), 0.016, 0.018, "x", 8)  # discharge valves
+        b.cyl("dark", (sx * (w + 0.018), 0.42, -0.365), 0.028, 0.02, "x", 10)  # main intake cap
+        # Agent stripe + crisp white pinstripe along the body outside the wheel arches + side markers.
+        for (zs0, zs1) in ((-0.97, -0.82), (-0.39, 0.23), (0.93, 0.97)):
+            b.box("accent", sx * w - 0.015, sx * w + 0.015, 0.27, 0.335, zs0, zs1)
+            b.box("white", sx * w - 0.014, sx * w + 0.014, 0.335, 0.355, zs0, zs1)
+        for zm in (-0.90, -0.20, 0.10, 0.80):
+            b.box("amber", sx * w - 0.017, sx * w + 0.017, 0.285, 0.315, zm - 0.025, zm + 0.025)
+    # Rear step, underride bar, chevron striping, light clusters, access ladder & grab rail.
+    b.box("chrome", -w, w, 0.24, 0.295, 0.98, 1.035)
+    b.box("metal", -w + 0.02, w - 0.02, 0.295, 0.305, 0.98, 1.03)  # tread plate
+    b.box("dark", -w + 0.08, w - 0.08, 0.15, 0.20, 0.97, 1.01)      # underride bar
+    b.box("white", -0.10, 0.10, 0.34, 0.40, 0.98, 0.992)            # rear license plate
     for sx in (-1, 1):
-        b.box("light", sx * 0.42 - 0.05, sx * 0.42 + 0.05, 0.7, 0.8, 0.98, 1.0)  # tail lights
-    # Hose bed and ladder on top.
-    b.box("dark", -w + 0.05, w - 0.05, 0.88, 0.92, 0.1, 0.96)
-    for zz in (0.2, 0.42, 0.64, 0.86):
-        b.box("accent", -w + 0.08, w - 0.08, 0.92, 0.96, zz - 0.08, zz + 0.04)  # folded hose
+        # Rear reflective chevron bands flanking the hose reel / ladder.
+        for y0 in (0.36, 0.46, 0.56):
+            b.box("reflect", *sorted((sx * 0.42, sx * 0.49)), y0, y0 + 0.05, 0.98, 0.99)
+        # Rear light cluster: reverse, brake/tail, amber indicator + upper warning strobe.
+        b.box("white", sx * 0.45 - 0.032, sx * 0.45 + 0.032, 0.64, 0.68, 0.98, 1.0)
+        b.box("light", sx * 0.45 - 0.032, sx * 0.45 + 0.032, 0.68, 0.76, 0.98, 1.002)
+        b.box("amber", sx * 0.45 - 0.032, sx * 0.45 + 0.032, 0.76, 0.81, 0.98, 1.0)
+        b.box("light" if sx < 0 else "ems", sx * 0.45 - 0.03, sx * 0.45 + 0.03, 0.83, 0.875, 0.98, 1.005)
+    # Rear access ladder (left, clear of the tail light cluster) and vertical grab rail (right).
+    for x_rail in (-0.40, -0.335):
+        b.box("chrome", x_rail - 0.008, x_rail + 0.008, 0.31, 0.90, 0.995, 1.015)
+    for y_rung in (0.40, 0.54, 0.68, 0.82):
+        b.box("chrome", -0.40, -0.335, y_rung - 0.008, y_rung + 0.008, 0.995, 1.015)
+    b.box("chrome", 0.495, 0.512, 0.42, 0.80, 0.995, 1.015)
+    # Hose bed, couplings, roof safety rails, suction hose, equipment case & extension ladder.
+    b.box("dark", -w + 0.08, w - 0.08, 0.88, 0.92, 0.10, 0.96)
+    for zz in (0.20, 0.42, 0.64, 0.86):
+        b.box("accent", -w + 0.12, w - 0.12, 0.92, 0.96, zz - 0.08, zz + 0.04)  # folded hose
+        b.cyl("chrome", (0.22, 0.94, zz + 0.04), 0.022, 0.03, "z", 8)          # hose couplings
     for sx in (-1, 1):
-        b.box("metal", sx * 0.3 - 0.025, sx * 0.3 + 0.025, 0.98, 1.02, -0.4, 1.0)
+        b.box("chrome", sx * 0.47 - 0.01, sx * 0.47 + 0.01, 0.94, 0.96, -0.36, 0.94)  # top safety rail
+        for zp in (-0.34, 0.10, 0.52, 0.92):
+            b.box("chrome", sx * 0.47 - 0.01, sx * 0.47 + 0.01, 0.88, 0.94, zp - 0.01, zp + 0.01)
+    # Hard suction hose stowed on left roof edge; orange gear box & pike pole on right.
+    b.cyl("dark", (-0.39, 0.93, 0.45), 0.035, 0.86, "z", 10)
+    for zc in (0.04, 0.45, 0.86):
+        b.cyl("chrome", (-0.39, 0.93, zc), 0.04, 0.04, "z", 10)
+    b.box("board", 0.34, 0.45, 0.88, 0.95, 0.25, 0.72)  # rescue kit case
+    b.box("dark", 0.34, 0.45, 0.92, 0.955, 0.45, 0.52)  # case latch
+    b.cyl("wood", (0.39, 0.93, -0.08), 0.015, 0.60, "z", 6)  # pike pole shaft
+    b.box("metal", 0.37, 0.41, 0.92, 0.95, -0.40, -0.36)    # pike hook
+    # Double-rail extension ladder centered on raised gantry brackets.
+    for sx in (-1, 1):
+        b.box("metal", sx * 0.24 - 0.02, sx * 0.24 + 0.02, 0.98, 1.02, -0.40, 1.0)
+        b.box("chrome", sx * 0.20 - 0.015, sx * 0.20 + 0.015, 0.99, 1.03, -0.30, 0.95)  # fly section
     for k in range(9):
         z = -0.35 + k * 0.165
-        b.box("metal", -0.3, 0.3, 0.985, 1.005, z - 0.012, z + 0.012)
+        b.box("metal", -0.24, 0.24, 0.985, 1.005, z - 0.012, z + 0.012)
     for z in (-0.3, 0.9):
         for sx in (-1, 1):
-            b.box("metal", sx * 0.3 - 0.02, sx * 0.3 + 0.02, 0.88, 0.98, z - 0.02, z + 0.02)
-    # Deck gun (monitor) behind the cab: the stream leaves it at about y = 1.2.
-    b.cyl("chrome", (0, 0.93, -0.22), 0.1, 0.1, "y", 12)
-    b.cyl("metal", (0, 1.03, -0.22), 0.07, 0.1, "y", 10)
-    b.box("metal", -0.045, 0.045, 1.05, 1.13, -0.5, -0.2, rx=-18)
-    b.cyl("chrome", (0, 1.17, -0.56), 0.04, 0.12, "z", 10, r2=0.03)
+            b.box("metal", sx * 0.24 - 0.018, sx * 0.24 + 0.018, 0.88, 0.98, z - 0.02, z + 0.02)
+    # Deck gun (monitor) behind the cab: articulated turret, handwheel, positively tilted barrel & nozzle.
+    b.cyl("chrome", (0, 0.91, -0.22), 0.10, 0.06, "y", 12)
+    b.cyl("metal", (0, 0.99, -0.22), 0.065, 0.10, "y", 10)
+    b.box("metal", -0.055, 0.055, 1.02, 1.11, -0.28, -0.17)  # swivel elbow
+    b.box("red", -0.06, 0.06, 1.04, 1.09, -0.25, -0.19)      # valve housing accent
+    b.cyl("chrome", (0.075, 1.07, -0.22), 0.04, 0.015, "x", 10)  # elevation handwheel
+    b.box("metal", -0.04, 0.04, 1.085, 1.155, -0.52, -0.22, rx=11.5)  # barrel tilted up toward -Z
+    b.cyl("chrome", (0, 1.17, -0.555), 0.04, 0.11, "z", 12, r2=0.028)  # nozzle (top y = 1.21)
+    b.cyl("dark", (0, 1.17, -0.595), 0.034, 0.025, "z", 12)  # nozzle rubber bumper
     # Bracket for the hose reel on the back (the reel itself is engine_reel: it goes with the crew).
     for sx in (-1, 1):
         b.box("metal", sx * 0.3 - 0.025, sx * 0.3 + 0.025, 0.55, 0.61, 0.98, 1.16)
@@ -1681,7 +1782,11 @@ def engine_reel(coll, name="engine_reel"):
     b.cyl("accent", c, 0.13, 0.46, "x", 16)        # hose wound on the drum (gear colour)
     for sx in (-1, 1):
         b.cyl("chrome", (sx * 0.245, c[1], c[2]), 0.16, 0.03, "x", 18)  # flanges
+        b.cyl("metal", (sx * 0.262, c[1], c[2]), 0.08, 0.01, "x", 12)   # hub boss
     b.cyl("red", (0.29, c[1], c[2]), 0.05, 0.03, "x", 10)  # crank hub
+    b.box("chrome", 0.305, 0.32, c[1], c[1] + 0.10, c[2] - 0.015, c[2] + 0.015)  # crank arm
+    b.cyl("dark", (0.34, c[1] + 0.09, c[2]), 0.018, 0.04, "x", 8)  # crank grip
+    b.cyl("metal", (0.0, c[1] + 0.145, c[2]), 0.025, 0.14, "x", 8)  # stowed nozzle coupling
     return b.finish(coll)
 
 
