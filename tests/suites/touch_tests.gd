@@ -44,11 +44,11 @@ func _icon_tests(eng: Node3D) -> void:
 	for b: Button in hud.play_controls.agent_buttons + hud.play_controls.role_buttons:
 		all_icons = all_icons and b.icon != null
 	check("agent and role buttons carry a picture", all_icons)
-	hud._bay_sig = ""
+	hud.bay_shop.bay_sig = ""
 	hud.refresh()
 	var cards := 0
 	var iconed := 0
-	for b in hud.bar_buttons():
+	for b in hud.bay_shop.bar_buttons():
 		if b is Button and not b.is_queued_for_deletion():
 			cards += 1
 			var pictured: bool = b.icon != null
@@ -133,10 +133,10 @@ func _touch_tests() -> void:
 	_touch(_screen_of(car.position))
 	check("tap on the selected unit lets it go", game.selected == null, "selected %s" % game.selected)
 	# Buying needs a second tap.
-	hud._bay_sig = ""
+	hud.bay_shop.bay_sig = ""
 	hud.refresh()
 	var build_btn: Button = null
-	for b in hud.bar_buttons():
+	for b in hud.bay_shop.bar_buttons():
 		if b is Button and (b as Button).text.begins_with("Build bay"):
 			build_btn = b
 	check("bay bar offers a new bay", build_btn != null)
@@ -145,7 +145,7 @@ func _touch_tests() -> void:
 		check("first tap on Build only asks to confirm", not game.station_mgr.bay_building(2))
 		hud.refresh()
 		var again: Button = null
-		for b in hud.bar_buttons():
+		for b in hud.bay_shop.bar_buttons():
 			if b is Button and (b as Button).text.begins_with("Tap again"):
 				again = b
 		check("button now says tap again to confirm", again != null)
@@ -162,7 +162,7 @@ func _touch_tests() -> void:
 	_fail_card_tests()
 
 
-## PLAN item 6: mission failed card (fail A): limits as picture tiles, big Again / Menu.
+## Mission failed card: limits as picture tiles, big Again / Menu.
 func _fail_card_tests() -> void:
 	var hud = game.hud
 	var cfg: Dictionary = D.DIFFICULTY[game.difficulty]
@@ -170,22 +170,22 @@ func _fail_card_tests() -> void:
 	game.buildings_lost = 0
 	game._check_end()
 	check("failed: the fail card shows, not the old end panel", hud.fail_panel.visible and not hud.end_panel.visible)
-	var tiles: Array = hud.fail_tiles.get_children()
+	var tiles: Array = hud.fail_card.tiles.get_children()
 	check("fail card: two limit tiles, people full, buildings not", tiles.size() == 2
 		and tiles[0].get_meta("full") and not tiles[1].get_meta("full"))
 	var pics := 0
 	for t in tiles:
 		pics += t.find_children("*", "TextureRect", true, false).size()
 	check("fail card: one picture per allowed loss", pics == int(cfg.max_victims_lost) + int(cfg.max_buildings_lost), "%d" % pics)
-	check("fail card: saved, fires out and score with icons", hud.fail_stats.get_child_count() == 3)
-	check("fail card: Again and Menu are big picture buttons", hud.fail_again.icon != null and hud.fail_menu.icon != null
-		and hud.fail_again.custom_minimum_size.y >= hud.TOUCH_MIN and hud.fail_menu.custom_minimum_size.y >= hud.TOUCH_MIN)
-	hud.fail_again.pressed.emit()
+	check("fail card: saved, fires out and score with icons", hud.fail_card.stats.get_child_count() == 3)
+	check("fail card: Again and Menu are big picture buttons", hud.fail_card.again.icon != null and hud.fail_card.menu.icon != null
+		and hud.fail_card.again.custom_minimum_size.y >= hud.TOUCH_MIN and hud.fail_card.menu.custom_minimum_size.y >= hud.TOUCH_MIN)
+	hud.fail_card.again.pressed.emit()
 	check("Again starts a new mission and hides the card", not hud.fail_panel.visible and game.state == game.State.PLAYING
 		and game.victims_lost == 0)
 	game.victims_lost = int(cfg.max_victims_lost)
 	game._check_end()
-	hud.fail_menu.pressed.emit()
+	hud.fail_card.menu.pressed.emit()
 	check("Menu goes to the main menu", not hud.fail_panel.visible and hud.menu_panel.visible)
 
 

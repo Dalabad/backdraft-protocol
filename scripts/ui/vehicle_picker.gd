@@ -314,5 +314,5 @@ func _tap(t: String) -> void:
 	var ok: bool = game.station_mgr.swap_vehicle(bay, t) if mode == "swap" else game.station_mgr.buy_vehicle(bay, t)
 	close()
 	if ok:
-		hud._bay_sig = ""
-		hud._station_sig = ""
+		hud.bay_shop.bay_sig = ""
+		hud.bay_shop.station_sig = ""

@@ -1,0 +1,242 @@
+extends RefCounted
+## Buying for hud.gd: the shop during a shift (opens from the job bar's Shop button: buy
+## a vehicle for an empty bay, build the next bay) and the Station card in the main menu
+## (bays bought, sold and built at once, Start over). Every buy / build / sell takes a
+## second tap (_confirm_button).
+## Holds hud as `hud` (panels, colours, widget helpers, the confirm state) and main as
+## `game`. hud keeps shop_panel, station_panel and station_trees_button, which it shows,
+## hides and measures; the button lists live here.
+
+const D = preload("res://scripts/core/game_data.gd")
+const Icons = preload("res://scripts/ui/icons.gd")
+
+var hud: CanvasLayer
+var game: Node
+var shop_box: VBoxContainer       # the shop's buttons
+var bay_sig := ""                 # rebuild the shop only when something changed
+var station_box: VBoxContainer    # the Station card's rows
+var station_sig := ""
+
+
+func _init(h: CanvasLayer) -> void:
+	hud = h
+
+
+## The shop (Shop button on the job bar): every empty bay offers the vehicles, a bay being
+## built shows its time left, the next plot offers a new bay. Buying takes a second tap.
+func build_shop() -> void:
+	hud.shop_panel = PanelContainer.new()
+	hud.shop_panel.theme = hud._menu_theme()
+	var sb: StyleBoxFlat = hud._menu_box(hud.MENU_CREAM, 22, hud.HUD_INK, 3, hud.HUD_DEEP, 6)
+	sb.set_content_margin_all(14)
+	hud.shop_panel.add_theme_stylebox_override("panel", sb)
+	hud.root.add_child(hud.shop_panel)
+	hud._place(hud.shop_panel, 1, 1, 1, 1, -16, hud.bar_top(), -16, hud.bar_top())
+	hud.shop_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	hud.shop_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 10)
+	hud.shop_panel.add_child(v)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 8)
+	v.add_child(head)
+	hud._icon_rect(head, "build", 32).custom_minimum_size = Vector2(36, 36)
+	var t: Label = hud._hud_label(head, 26, hud.MENU_RED)
+	t.text = "Shop"
+	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var close := Button.new()
+	close.icon = Icons.tex("close", 24)
+	close.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	close.expand_icon = false
+	close.add_theme_constant_override("h_separation", 0)
+	for st in ["normal", "hover", "pressed"]:
+		var csb: StyleBoxFlat = hud._menu_box(Color(1.0, 0.93, 0.8) if st == "hover" else Color.WHITE, 14, Color(0.9, 0.84, 0.75), 2, hud.MENU_SHADE, 2 if st == "pressed" else 4)
+		csb.set_content_margin_all(0)
+		close.add_theme_stylebox_override(st, csb)
+	close.custom_minimum_size = Vector2(hud.TOUCH_MIN, hud.TOUCH_MIN)
+	close.focus_mode = Control.FOCUS_NONE
+	close.pressed.connect(toggle)
+	head.add_child(close)
+	shop_box = VBoxContainer.new()
+	shop_box.add_theme_constant_override("separation", 8)
+	v.add_child(shop_box)
+	hud.shop_panel.visible = false
+
+
+func toggle() -> void:
+	hud.shop_panel.visible = not hud.shop_panel.visible
+	bay_sig = ""
+
+
+## Every button on the bar and in the shop (tests, touch checks).
+func bar_buttons() -> Array[Button]:
+	var out: Array[Button] = hud.job_bar.buttons()
+	for b in shop_box.get_children():
+		if b is Button and not b.is_queued_for_deletion():
+			out.append(b)
+	return out
+
+
+func refresh_shop() -> void:
+	var sig := "%d|%d|%s" % [int(game.money) / 10, game.career.lifetime, hud._confirm_sig()]
+	for k in D.MAX_BAYS:
+		sig += "|" + game.station_mgr.bay_status(k)
+	if sig == bay_sig:
+		return
+	bay_sig = sig
+	for ch in shop_box.get_children():
+		ch.queue_free()
+	var built: int = game.station_mgr.bays_built()
+	var offered := false
+	for k in D.MAX_BAYS:
+		if k < built:
+			if game.station_vehicles[k] != "":
+				continue
+			var bb := _bay_button("Bay %d: buy a vehicle\nfrom $%s" % [k + 1, D.num(_cheapest_vehicle())], 300)
+			hud._set_icon(bb, Icons.tex("engine", hud.BAY_ICON))
+			bb.set_meta("bay", k)
+			bb.pressed.connect(func(): hud.picker.open_buy(k))
+			offered = true
+		elif game.station_mgr.bay_building(k):
+			var lb := _bay_button("Bay %d\n%s" % [k + 1, game.station_mgr.bay_status(k)], 300)
+			hud._set_icon(lb, Icons.tex("bay", hud.BAY_ICON))
+			lb.disabled = true
+		elif k == built:
+			var cost: int = game.station_mgr.next_bay_cost()
+			if cost < 0 and game.station_mgr.bay_lock(k) > 0:
+				var lkb := _bay_button("Bay %d\n%d stars needed" % [k + 1, game.station_mgr.bay_lock(k)], 300)
+				hud._set_icon(lkb, Icons.tex("lock", hud.BAY_ICON))
+				lkb.disabled = true
+				lkb.set_meta("lock", game.station_mgr.bay_lock(k))
+			if cost >= 0:
+				var nb := _bay_button("Build bay %d\n$%s (%ds)" % [k + 1, D.num(cost), int(D.BAY_BUILD_TIME)], 300)
+				hud._set_icon(nb, Icons.tex("bay", hud.BAY_ICON))
+				nb.disabled = game.money < cost
+				_confirm_button(nb, "bay", func(): game.station_mgr.build_bay())
+				offered = true
+			break
+	if not offered:
+		var l: Label = hud._label(shop_box, 16)
+		l.text = "Every bay has a vehicle."
+
+
+## The cheapest vehicle in the shop now (what an empty bay's button says "from").
+func _cheapest_vehicle() -> int:
+	var best := 1 << 30
+	for t in D.VEHICLE_INFO:
+		if game.station_mgr.vehicle_lock(t) == 0:
+			best = mini(best, int(D.VEHICLE_INFO[t].cost))
+	return best
+
+
+func _bay_button(text: String, width: float) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(width, hud.TOUCH_MIN + 8)
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.add_theme_font_size_override("font_size", 16)
+	shop_box.add_child(b)
+	return b
+
+
+## Main menu: the station between missions. Bays are built at once here.
+func refresh_station() -> void:
+	if not hud.station_panel.visible:
+		return
+	var sig := "%d|%d|%s|%s" % [game.bank, game.career.lifetime, ",".join(game.station_vehicles), hud._confirm_sig()]
+	if sig == station_sig:
+		return
+	station_sig = sig
+	for ch in station_box.get_children():
+		ch.queue_free()
+	var bank: Label = hud._label(station_box, 22)
+	bank.text = "Bank: $%s" % D.num(game.bank)
+	var built: int = game.station_mgr.bays_built()
+	for k in built:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 6)
+		station_box.add_child(row)
+		var kind: String = game.station_vehicles[k]
+		var ic: TextureRect = hud._icon_rect(row, kind if kind != "" else "bay", 40)
+		ic.custom_minimum_size = Vector2(44, 44)
+		var l: Label = hud._label(row, 15)
+		l.custom_minimum_size = Vector2(130, 0)
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		l.text = "Bay %d: %s" % [k + 1, D.VEHICLE_INFO[kind].name if kind != "" else "empty"]
+		if kind == "":
+			var b := _station_button(row, "Buy")
+			hud._set_icon(b, Icons.tex("coin", 32))
+			b.set_meta("bay", k)
+			b.pressed.connect(func(): hud.picker.open_buy(k))
+		else:
+			var wb := _station_button(row, "Swap")
+			hud._set_icon(wb, Icons.tex("retry", 32))
+			wb.set_meta("swap", k)
+			wb.pressed.connect(func(): hud.picker.open_swap(k))
+			var sb := _station_button(row, "Sell +$%s" % D.num(int(int(D.VEHICLE_INFO[kind].cost) * D.VEHICLE_RESALE)))
+			_confirm_button(sb, "sell%d" % k, func(): game.station_mgr.sell_vehicle(k))
+	var cost: int = game.station_mgr.next_bay_cost()
+	if cost >= 0:
+		var nb := _station_button(station_box, "Build bay %d  $%s" % [built + 1, D.num(cost)])
+		hud._set_icon(nb, Icons.tex("bay", 32))
+		nb.disabled = game.bank < cost
+		_confirm_button(nb, "sbay", func(): game.station_mgr.build_bay())
+	elif game.station_mgr.bay_lock(built) > 0:
+		var lkb := _station_button(station_box, "Bay %d: %d stars needed" % [built + 1, game.station_mgr.bay_lock(built)])
+		hud._set_icon(lkb, Icons.tex("lock", 32))
+		lkb.disabled = true
+		lkb.set_meta("lock", game.station_mgr.bay_lock(built))
+	else:
+		hud._label(station_box, 14).text = "All %d bays built." % D.MAX_BAYS
+	var hint: Label = hud._label(station_box, 13)
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.text = "Every vehicle lives in its own bay. Earn money on missions (put out fires, rescue victims) to grow the station. During a mission, bays take %ds to build." % int(D.BAY_BUILD_TIME)
+	var rs := _station_button(station_box, "Start over (new station)")
+	_confirm_button(rs, "reset", func(): game.station_mgr.reset_station())
+
+
+func _station_button(parent: Control, text: String) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(0, hud.TOUCH_MIN)
+	parent.add_child(b)
+	return b
+
+
+## Station: the bays, buying and selling between shifts.
+func build_station() -> void:
+	var made: Array = hud._menu_card("Fire station", "station", 560, 640)
+	hud.station_panel = made[0]
+	var sc := ScrollContainer.new()
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	(made[1] as VBoxContainer).add_child(sc)
+	# Skill trees: a big button at the top, with the stars there are to spend.
+	hud.station_trees_button = hud._pill_button(made[1], "tree", "Skill trees", Color(0.93, 0.6, 0.12), Color(0.55, 0.32, 0.0), 0,
+		func(): hud.skill_trees.open())
+	hud.station_trees_button.add_theme_font_size_override("font_size", 30)
+	hud.station_trees_button.custom_minimum_size.y = 72
+	(made[1] as VBoxContainer).move_child(hud.station_trees_button, 1)
+	station_box = VBoxContainer.new()
+	station_box.add_theme_constant_override("separation", 8)
+	station_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc.add_child(station_box)
+
+
+## A buy / build / sell button that needs a second tap: the first turns it into
+## "Tap to confirm" for a few seconds.
+func _confirm_button(b: Button, key: String, action: Callable) -> void:
+	if hud._confirm_pending(key):
+		b.text = "Tap again to confirm\n" + b.text.get_slice("\n", 0)
+		b.modulate = Color(1.0, 0.85, 0.4)
+	b.pressed.connect(func():
+		if hud._confirm_pending(key):
+			hud._confirm_key = ""
+			action.call()
+		else:
+			hud._confirm_key = key
+			hud._confirm_ms = Time.get_ticks_msec()
+		bay_sig = ""
+		station_sig = "")

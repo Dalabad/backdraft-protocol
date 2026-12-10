@@ -3,8 +3,8 @@ extends Control
 ## endless shift is ended. Normal shift: four goal tiles whose stars pop in one by one
 ## (missed ones stay grey). Endless: one tile per 5-minute block with its stars, plus the
 ## unfinished block ("2 min short"). Then "+N", the lifetime total, and the big bar
-## filling from where it was before the shift. Buttons: Next shift, Menu (Skill trees
-## joins in P5). A lost shift has its own card (hud.gd show_fail).
+## filling from where it was before the shift. Buttons: Next shift, Skill trees
+## (with the wallet), Menu. A lost shift has its own card (fail_card.gd).
 
 const D = preload("res://scripts/core/game_data.gd")
 const Icons = preload("res://scripts/ui/icons.gd")
