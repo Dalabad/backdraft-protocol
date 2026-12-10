@@ -1,5 +1,5 @@
 extends SceneTree
-## Looks check (P9): the Looks page (looks.png), the skill tree page on the owned
+## Looks check: the Looks page (looks.png), the skill tree page on the owned
 ## Uniforms node (trees.png), the debug modal (debug.png) and a close-up of crews in each
 ## uniform (crew_<id>.png), saved to the folder given after "--". Uses a scratch save
 ## folder (user://_looks_shot), never the player's saves.

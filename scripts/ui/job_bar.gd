@@ -1,5 +1,5 @@
 extends PanelContainer
-## The bar along the bottom of a shift (HUD A2, bar 5E "slim strip"): who is where, in pictures.
+## The slim bar along the bottom of a shift: who is where, in pictures.
 ##   At the station | one group per job (fire or crash) with everyone at it | Shop
 ## The player's vehicles are small cream tiles with a gold bay number, a badge for what
 ## they are set to (top right) and a status badge (bottom right: ready, driving with the
@@ -25,7 +25,7 @@ const SLATE_EDGE := Color(0.42, 0.47, 0.59)
 const GREEN := Color(0.18, 0.48, 0.17)
 const RED := Color(0.77, 0.12, 0.09)
 const ORANGE := Color(1.0, 0.54, 0.12)
-## Phones and tablets (PLAN item 7): the bar's contents sit in the middle, this far (UI px)
+## Phones and tablets: the bar's contents sit in the middle, this far (UI px)
 ## clear of each side on top of the safe area, so rounded corners and camera holes never
 ## cover a button. Desktop keeps the full-width layout.
 const MOBILE_SIDE := 48.0
@@ -503,7 +503,7 @@ func _mine_card(parent: Control, k: int, v: Node3D, job) -> void:
 	_live.append(update)
 
 
-## Status badge for vehicle v (bar 5E): ready / no crew at the station, driving, coming
+## Status badge for vehicle v: ready / no crew at the station, driving, coming
 ## back, at work (an engine sprays, a carrier's crew rescues or attacks).
 func _status_icon(v: Node3D, job, text: String) -> String:
 	if v.at_home or v.backing > 0:

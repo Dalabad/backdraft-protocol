@@ -1,5 +1,5 @@
 extends Control
-## Looks page (canvas board Progress 4): back, "Looks", then two panels of picture tiles:
+## Looks page: back, "Looks", then two panels of picture tiles:
 ## Uniform (D.UNIFORMS) and Station (D.STATION_STYLES). Tap a tile to pick it: green tick
 ## and a green glow = in use. A padlock = its skill tree node (Uniforms / Station styles)
 ## isn't bought yet: tapping it goes back to the skill trees with that node picked.

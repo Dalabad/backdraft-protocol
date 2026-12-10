@@ -28,7 +28,7 @@ const MENU := ["badge", "play", "new", "station", "help", "sound", "muted", "qui
 const MENU_ORANGE := Color(1.0, 0.54, 0.12)
 ## Save slot colours (badges, card borders): red, blue, green.
 const SLOT_COLORS := [Color(0.85, 0.15, 0.1), Color(0.18, 0.49, 0.88), Color(0.2, 0.65, 0.3)]
-## Job bar status badges (bar 5E): ready, no crew aboard, driving, coming back, spraying, at the rescue.
+## Job bar status badges: ready, no crew aboard, driving, coming back, spraying, at the rescue.
 const STATUS := ["st_ready", "st_nocrew", "st_drive", "st_back", "st_spray", "st_rescue"]
 const NAMES := AGENTS + FIRES + VEHICLES + VEHICLE_STATES + STATUS + ROLES + ACTIONS + MENU
 
@@ -314,7 +314,7 @@ static func _station(id: String) -> Array:
 
 
 # ---------------------------------------------------------------- vehicles
-# Side views drawn on an 80 x 44 grid (the VehicleIcons board on the design canvas),
+# Side views drawn on an 80 x 44 grid,
 # centred in the square icon with room for the outline: x -> (x + 2) / 84, y -> (y + 20) / 84.
 
 const _INK := Color(0.1, 0.06, 0.12)

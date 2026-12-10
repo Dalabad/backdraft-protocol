@@ -1,5 +1,5 @@
 extends Control
-## Shift done card (canvas boards Progress 1 and 1b), shown when a shift is won or an
+## Shift done card, shown when a shift is won or an
 ## endless shift is ended. Normal shift: four goal tiles whose stars pop in one by one
 ## (missed ones stay grey). Endless: one tile per 5-minute block with its stars, plus the
 ## unfinished block ("2 min short"). Then "+N", the lifetime total, and the big bar
@@ -32,7 +32,7 @@ var legend: HBoxContainer  # endless: how its stars are earned
 var score_label: Label
 var bar: Control  # big_bar.gd
 var next_button: Button
-var trees_button: Button  # Skill trees (P5): hidden until the tree page exists
+var trees_button: Button  # opens the skill trees; shows the wallet
 var menu_button: Button
 var _tween: Tween
 

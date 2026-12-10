@@ -32,7 +32,7 @@ func _init(h: CanvasLayer) -> void:
 	hud = h
 
 
-## Top bar (A2 look): pause, then a navy chip strip with a gold rim (money, clock,
+## Top bar: pause, then a navy chip strip with a gold rim (money, clock,
 ## people saved, fires), then slow and fast; the shift's alarm count on a red tag below.
 func build_top_bar() -> void:
 	hud.top_bar = PanelContainer.new()

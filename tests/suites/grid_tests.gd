@@ -299,7 +299,7 @@ func _district_tests() -> void:
 ## Road looks (road_style.gd): Elm Park mixes downtown, suburb and an old-town quarter;
 ## the old town keeps clear of the station and hospital and runs along whole streets;
 ## lane arrows point into a junction and never lie on cobbles.
-## One-way streets (R7): both lanes run the marked way; cars and fire service vehicles
+## One-way streets: both lanes run the marked way; cars and fire service vehicles
 ## without beacons go round the block, with beacons they may take the short way in.
 func _test_one_way(g, open_tile: Callable) -> void:
 	check("Elm Park has three one-way streets", g.one_ways.size() == 3, "%d" % g.one_ways.size())
@@ -325,7 +325,7 @@ func _test_one_way(g, open_tile: Callable) -> void:
 	check("with beacons: straight up the one-way street, much shorter", rush.size() > 1 and rush.size() + 6 < obey.size() and rush.has(Vector2i(40, 5)), "%d vs %d" % [rush.size(), obey.size()])
 
 
-## Dead ends (R8): a street ends in a turning circle round a grass island; traffic goes
+## Dead ends: a street ends in a turning circle round a grass island; traffic goes
 ## round it keeping right and drives back out.
 func _test_dead_ends(g, open_tile: Callable) -> void:
 	var dead_ends: Array = g.circles.filter(func(ci): return not ci.roundabout)
@@ -350,7 +350,7 @@ func _test_dead_ends(g, open_tile: Callable) -> void:
 	check("no way through a dead end: back out and round the block", through.size() > 12, "%d" % through.size())
 
 
-## Roundabout (R9): the crossing at (16, 7) is a ring of 12 road tiles round a 2 x 2
+## Roundabout: the crossing at (16, 7) is a ring of 12 road tiles round a 2 x 2
 ## island; traffic goes round anticlockwise (keeping right) and leaves by any arm.
 func _test_roundabout(g, open_tile: Callable) -> void:
 	var rs: Array = g.circles.filter(func(ci): return ci.roundabout)

@@ -875,7 +875,7 @@ func _career_tests() -> void:
 		and is_equal_approx(c.mult("pump"), 1.2 * 1.05))
 	check("crew nodes are in the game now (no Soon!)", c.unlock_block("walk") != "soon")
 	c.nodes.clear()
-	# Incidents tree (P7): electrical + CO2, car fire and fuel leak only once bought.
+	# Incidents tree: electrical + CO2, car fire and fuel leak only once bought.
 	check("incidents off without their nodes", not game.incident_on("electric") and not game.incident_on("car_fire")
 		and not game.incident_on("fuel_leak"))
 	var acc_before: int = game.accidents.size()

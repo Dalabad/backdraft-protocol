@@ -654,7 +654,7 @@ func _traffic_flow_tests() -> void:
 	game.city_seed = 1
 
 
-## Parking lots at the shops (R6): every town has a few, each beside a shop and opening
+## Parking lots at the shops: every town has a few, each beside a shop and opening
 ## onto a lane that runs with the lot on its right; a car drives in, parks inside its spot
 ## facing into it, backs out and drives off, never through another car; a fire engine
 ## can park in a free spot.
@@ -1204,7 +1204,7 @@ func _test_street_props(g, tl) -> void:
 	check("a shop disappears once its building burns down", hidden and s0.node.visible)
 
 
-## The station's practice yard (R5): concrete in front of every bay, crossed straight in
+## The station's practice yard: concrete in front of every bay, crossed straight in
 ## and out; nothing stands in the vehicles' way on it.
 func _test_practice_yard(g, tl) -> void:
 	var lanes_ok := true

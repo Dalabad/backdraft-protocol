@@ -1,5 +1,5 @@
 extends Control
-## Unlock card (canvas board Progress 2): shown when the big bar passes a mark. A red
+## Unlock card: shown when the big bar passes a mark. A red
 ## "NEW!" ribbon, the unlock's name and big picture next to what it is for (a picture
 ## too), one line of words, then chips: the star mark and where to get it (shop price,
 ## New game) or "Soon!" for things not in the game yet. "Great!" shows the next one.

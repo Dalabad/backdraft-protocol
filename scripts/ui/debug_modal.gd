@@ -1,6 +1,6 @@
 extends Control
 ## Debug modal (F12, or the bug button): change the active slot's career to try features
-## without playing for hours. Sections top to bottom (PLAN.md section 6): Stars, Big bar,
+## without playing for hours. Sections top to bottom: Stars, Big bar,
 ## Skill trees, Looks, Shift, Career. Every change marks the
 ## slot as "debug" (career.debug_used): it keeps no best scores from then on.
 ## The game is paused while the modal is open.

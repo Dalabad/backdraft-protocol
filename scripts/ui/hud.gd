@@ -75,7 +75,7 @@ const PlayControlsScript = preload("res://scripts/ui/play_controls.gd")
 const BayShopScript = preload("res://scripts/ui/bay_shop.gd")
 const FailCardScript = preload("res://scripts/ui/fail_card.gd")
 ## The job bar's height (px at the 1600x900 base size): panels above it sit this high.
-const BAR_H := 108.0  # job bar height (bar 5E, slim strip)
+const BAR_H := 108.0  # job bar height (slim strip)
 ## Icon sizes (px): action buttons, bay cards, info box.
 const ACTION_ICON := 40
 const BAY_ICON := 48
@@ -129,7 +129,7 @@ const LOGO_HELMET := preload("res://assets/ui/logo_helmet.svg")
 const TITLE_RIBBON := preload("res://assets/ui/title_ribbon.svg")
 const LOGO_FONT := preload("res://assets/fonts/LilitaOne-Regular.ttf")
 const MENU_LOGO_H := 330  # helmet + title + ribbon, px
-## In-game HUD (A2): navy panels with a gold rim, dark outlines, cream bubbles.
+## In-game HUD: navy panels with a gold rim, dark outlines, cream bubbles.
 const HUD_NAVY := Color(0.11, 0.16, 0.33)
 const HUD_NAVY_LIGHT := Color(0.2, 0.28, 0.52)
 const HUD_GOLD := Color(1.0, 0.81, 0.23)

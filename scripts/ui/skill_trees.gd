@@ -1,5 +1,5 @@
 extends Control
-## Skill tree page (canvas board Progress 3). Back button, "Skill trees", the wallet and a
+## Skill tree page. Back button, "Skill trees", the wallet and a
 ## small big bar on top; three rows (Incidents, Crew, Decoration), ten picture nodes
 ## each, left to right along a track that fills gold as far as they are owned. Node
 ## looks: owned = gold rim and a green tick; next to buy = green glow; later = grey with

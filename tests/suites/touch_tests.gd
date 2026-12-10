@@ -189,7 +189,7 @@ func _fail_card_tests() -> void:
 	check("Menu goes to the main menu", not hud.fail_panel.visible and hud.menu_panel.visible)
 
 
-## PLAN item 7: on phones/tablets the job bar's buttons sit in the middle, inside the safe area.
+## On phones/tablets the job bar's buttons sit in the middle, inside the safe area.
 func _mobile_bar_tests() -> void:
 	var hud = game.hud
 	var bar = hud.job_bar
