@@ -575,7 +575,7 @@ func _career_tests() -> void:
 	before = c.lifetime
 	game._end_mission(false, "test")
 	check("a lost shift: stars added and shown", game.last_stars.size() >= 1 and c.lifetime == before + game.last_stars.size()
-		and game.hud.fail_star_row.get_child_count() == D.STAR_GOALS.size(), str(game.last_stars))
+		and game.hud.fail_card.star_row.get_child_count() == D.STAR_GOALS.size(), str(game.last_stars))
 	# Debug modal (F12).
 	check("F12 is bound to the debug modal", InputMap.has_action("debug"))
 	check("debug works in a debug build (editor)", game.debug_available())
@@ -658,9 +658,9 @@ func _career_tests() -> void:
 	c.kept.clear()
 	check("bay 3 is locked below 5 stars", game.station_mgr.bay_lock(2) == 5 and game.station_mgr.next_bay_cost() == -1 and not game.station_mgr.build_bay())
 	game.hud.station_panel.visible = true
-	game.hud._station_sig = ""
-	game.hud._refresh_station_panel()
-	var locked_btn: Array = game.hud.station_box.get_children().filter(func(n): return n is Button and n.has_meta("lock"))
+	game.hud.bay_shop.station_sig = ""
+	game.hud.bay_shop.refresh_station()
+	var locked_btn: Array = game.hud.bay_shop.station_box.get_children().filter(func(n): return n is Button and n.has_meta("lock"))
 	check("the station shows bay 3 locked with its stars", locked_btn.size() == 1 and int(locked_btn[0].get_meta("lock")) == 5)
 	game.hud.station_panel.visible = false
 	c.lifetime = 5

@@ -95,7 +95,7 @@ func setup(h: Node, g: Node) -> void:
 		bsb.set_content_margin_all(6)
 		shop_button.add_theme_stylebox_override(st, bsb)
 	shop_button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-	shop_button.pressed.connect(hud.toggle_shop)
+	shop_button.pressed.connect(hud.bay_shop.toggle)
 	hb.add_child(shop_button)
 
 
@@ -548,8 +548,14 @@ func _city_card(parent: Control, kind: String) -> void:
 	p.add_child(who)
 
 
+## Badge for a bay card: the engine's agent, or the carrier crew's role (attack: its agent).
 func _badge_of(v: Node3D) -> String:
-	return hud._setting_icon(v)
+	if not ("dropped" in v):
+		return Icons.agent(v.agent)  # engine
+	var c = v.dropped
+	if c != null and is_instance_valid(c) and game.station_mgr.carrier_role(v) == "attack":
+		return Icons.agent(c.agent)
+	return "rescue"
 
 
 func _loaded(v: Node3D) -> String:
