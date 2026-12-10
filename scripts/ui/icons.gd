@@ -23,7 +23,8 @@ const MENU := ["badge", "play", "new", "station", "help", "sound", "muted", "qui
 	"pause", "slow", "fast", "coin", "radio", "info", "menu", "hospital", "wrench", "bay",
 	"retry", "lost", "saved", "house", "burnt", "fires_out", "star", "star_empty", "bug",
 	"heart", "clock", "next", "tree", "map", "ladder", "engine_gold", "check", "cross", "lock",
-	"t_cat", "t_bin", "t_fallen", "t_grass", "t_gas", "t_chem", "t_storm", "t_hose", "t_pump", "t_flag", "t_paint", "t_flower", "t_dog", "t_uniform", "t_bbq", "t_sign", "t_lights", "t_fireworks", "back", "tree_incidents", "tree_crew", "tree_decoration"]
+	"t_cat", "t_bin", "t_fallen", "t_grass", "t_gas", "t_chem", "t_storm", "t_hose", "t_pump", "t_flag", "t_paint", "t_flower", "t_dog", "t_uniform", "t_bbq", "t_sign", "t_lights", "t_fireworks", "back", "tree_incidents", "tree_crew", "tree_decoration",
+	"looks", "u_black", "u_beige", "u_red", "u_navy", "s_today", "s_old_brick", "s_village", "s_modern"]
 const MENU_ORANGE := Color(1.0, 0.54, 0.12)
 ## Save slot colours (badges, card borders): red, blue, green.
 const SLOT_COLORS := [Color(0.85, 0.15, 0.1), Color(0.18, 0.49, 0.88), Color(0.2, 0.65, 0.3)]
@@ -188,6 +189,130 @@ static func _wheels(xs: Array, y: float, r: float) -> Array:
 	return out
 
 
+# ---------------------------------------------------------------- looks
+
+## Scale shape sh (in place) about the icon's middle by k, then move it by d (icon units).
+static func _shrink(sh: Array, k: Vector2, d: Vector2) -> void:
+	var c := Vector2(0.5, 0.5)
+	match sh[0]:
+		"circle", "ring":
+			sh[1] = c + (sh[1] - c) * k + d
+			sh[2] = sh[2] * k.x
+			if sh[0] == "ring":
+				sh[3] = sh[3] * k.x
+		"box":
+			sh[1] = c + (sh[1] - c) * k + d
+			sh[2] = sh[2] * k
+			sh[3] = sh[3] * k.x
+		"seg":
+			sh[1] = c + (sh[1] - c) * k + d
+			sh[2] = c + (sh[2] - c) * k + d
+			sh[3] = sh[3] * k.x
+		"poly":
+			var v: PackedVector2Array = sh[1]
+			for i in v.size():
+				v[i] = c + (v[i] - c) * k + d
+			sh[1] = v
+
+
+## A firefighter in uniform id (D.UNIFORMS): jacket and trousers, reflective bands, helmet.
+static func _uniform(id: String) -> Array:
+	var u: Dictionary = D.UNIFORMS.get(id, D.UNIFORMS.black)
+	var suit: Color = u.suit
+	var band: Color = u.stripe
+	var helmet: Color = {"black": Color(1.0, 0.82, 0.23), "red": Color(0.97, 0.96, 0.93)}.get(id, Color(0.88, 0.15, 0.11))
+	var skin := Color(0.95, 0.79, 0.63)
+	var out := []
+	for sx in [-1.0, 1.0]:
+		out.append(["box", _v(0.5 + sx * 0.085, 0.8), _v(0.065, 0.15), 0.02, suit])  # leg
+		out.append(["box", _v(0.5 + sx * 0.085, 0.935), _v(0.075, 0.03), 0.02, Color(0.12, 0.12, 0.14)])  # boot
+		out.append(["seg", _v(0.5 + sx * 0.19, 0.38), _v(0.5 + sx * 0.27, 0.64), 0.055, suit])  # arm
+		out.append(["circle", _v(0.5 + sx * 0.275, 0.68), 0.045, Color(0.12, 0.12, 0.14)])  # glove
+	out.append(["box", _v(0.5, 0.5), _v(0.2, 0.2), 0.06, suit])  # jacket
+	out.append(["box", _v(0.5, 0.56), _v(0.2, 0.022), 0.0, band])
+	out.append(["box", _v(0.5, 0.63), _v(0.2, 0.022), 0.0, band])
+	for sx in [-1.0, 1.0]:
+		out.append(["box", _v(0.5 + sx * 0.085, 0.86), _v(0.065, 0.02), 0.0, band])
+	out.append(["seg", _v(0.5, 0.33), _v(0.5, 0.7), 0.008, Color(0.08, 0.08, 0.1)])  # zip
+	out.append(["circle", _v(0.5, 0.21), 0.085, skin])
+	out.append(["circle", _v(0.5, 0.15), 0.095, helmet])
+	out.append(["box", _v(0.5, 0.135), _v(0.1, 0.06), 0.0, helmet])
+	out.append(["box", _v(0.5, 0.195), _v(0.14, 0.02), 0.01, helmet])  # brim
+	return out
+
+
+## Front view of station style id (D.STATION_STYLES): two bays and its tower or bell.
+static func _station(id: String) -> Array:
+	var ink := Color(0.1, 0.06, 0.12)
+	match id:
+		"old_brick":
+			var brick := Color(0.6, 0.2, 0.13)
+			var door := Color(0.45, 0.27, 0.14)
+			return [
+				["poly", _pts([0.06, 0.42, 0.18, 0.28, 0.7, 0.28, 0.8, 0.42]), Color(0.36, 0.38, 0.44)],  # slate roof
+				["box", _v(0.43, 0.67), _v(0.37, 0.26), 0.0, brick],
+				["box", _v(0.43, 0.48), _v(0.37, 0.02), 0.0, Color(0.85, 0.8, 0.7)],  # stone band
+				["box", _v(0.26, 0.8), _v(0.12, 0.13), 0.0, door],
+				["circle", _v(0.26, 0.67), 0.12, door],
+				["box", _v(0.6, 0.8), _v(0.12, 0.13), 0.0, door],
+				["circle", _v(0.6, 0.67), 0.12, door],
+				["seg", _v(0.26, 0.58), _v(0.26, 0.93), 0.008, ink],
+				["seg", _v(0.6, 0.58), _v(0.6, 0.93), 0.008, ink],
+				["box", _v(0.86, 0.6), _v(0.08, 0.33), 0.0, brick],  # clock tower
+				["poly", _pts([0.77, 0.27, 0.86, 0.04, 0.95, 0.27]), Color(0.36, 0.38, 0.44)],
+				["circle", _v(0.86, 0.38), 0.05, Color(0.97, 0.95, 0.88)],
+				["seg", _v(0.86, 0.38), _v(0.86, 0.35), 0.008, ink],
+			]
+		"village":
+			var wood := Color(0.79, 0.54, 0.29)
+			var barn := Color(0.82, 0.13, 0.09)
+			var wh := Color(0.97, 0.95, 0.9)
+			var out := [
+				["poly", _pts([0.04, 0.5, 0.5, 0.12, 0.96, 0.5]), Color(0.7, 0.19, 0.12)],  # steep roof
+				["box", _v(0.5, 0.7), _v(0.42, 0.23), 0.0, wood],
+				["box", _v(0.5, 0.16), _v(0.05, 0.06), 0.0, wood],  # bell house
+				["poly", _pts([0.42, 0.11, 0.5, 0.04, 0.58, 0.11]), Color(0.7, 0.19, 0.12)],
+				["circle", _v(0.5, 0.18), 0.025, Color(0.95, 0.75, 0.2)],
+				["box", _v(0.5, 0.38), _v(0.05, 0.05), 0.0, Color(0.4, 0.25, 0.12)],  # hayloft
+			]
+			for x in [0.29, 0.71]:
+				out.append(["box", _v(x, 0.77), _v(0.15, 0.16), 0.0, barn])
+				out.append(["seg", _v(x - 0.13, 0.63), _v(x + 0.13, 0.91), 0.012, wh])
+				out.append(["seg", _v(x + 0.13, 0.63), _v(x - 0.13, 0.91), 0.012, wh])
+				out.append(["seg", _v(x, 0.62), _v(x, 0.93), 0.008, ink])
+			return out
+		"modern":
+			var panel := Color(0.86, 0.88, 0.91)
+			var glass := Color(0.55, 0.76, 0.93)
+			var out := [
+				["box", _v(0.42, 0.64), _v(0.36, 0.3), 0.0, panel],
+				["box", _v(0.42, 0.35), _v(0.38, 0.035), 0.0, Color(0.85, 0.12, 0.09)],  # red roof edge
+				["box", _v(0.42, 0.47), _v(0.33, 0.06), 0.0, glass],  # office glass band
+				["box", _v(0.88, 0.56), _v(0.06, 0.38), 0.0, Color(0.23, 0.26, 0.32)],  # slim tower
+				["box", _v(0.88, 0.3), _v(0.06, 0.02), 0.0, Color(0.85, 0.12, 0.09)],
+				["box", _v(0.88, 0.4), _v(0.06, 0.02), 0.0, Color(0.85, 0.12, 0.09)],
+				["circle", _v(0.88, 0.15), 0.035, Color(1.0, 0.85, 0.3)],
+			]
+			for x in [0.25, 0.59]:
+				out.append(["box", _v(x, 0.77), _v(0.14, 0.16), 0.0, glass])
+				for y in [0.69, 0.77, 0.85]:
+					out.append(["box", _v(x, y), _v(0.14, 0.006), 0.0, Color(0.85, 0.9, 0.95)])
+			return out
+	# Today's: light walls, red band, two roller doors, the hose tower.
+	var out := [
+		["box", _v(0.42, 0.64), _v(0.36, 0.3), 0.0, Color(0.95, 0.93, 0.88)],
+		["box", _v(0.42, 0.4), _v(0.37, 0.06), 0.0, Color(0.85, 0.12, 0.09)],
+		["box", _v(0.88, 0.54), _v(0.08, 0.4), 0.0, Color(0.85, 0.12, 0.09)],  # hose tower
+		["box", _v(0.88, 0.25), _v(0.04, 0.04), 0.0, Color(0.62, 0.82, 0.96)],
+		["circle", _v(0.88, 0.1), 0.035, Color(0.3, 0.5, 1.0)],
+	]
+	for x in [0.25, 0.59]:
+		out.append(["box", _v(x, 0.77), _v(0.14, 0.16), 0.0, Color(0.72, 0.74, 0.78)])
+		for y in [0.67, 0.73, 0.79, 0.85]:
+			out.append(["box", _v(x, y), _v(0.14, 0.005), 0.0, Color(0.5, 0.52, 0.56)])
+	return out
+
+
 # ---------------------------------------------------------------- vehicles
 # Side views drawn on an 80 x 44 grid (the VehicleIcons board on the design canvas),
 # centred in the square icon with room for the outline: x -> (x + 2) / 84, y -> (y + 20) / 84.
@@ -319,7 +444,19 @@ static func _shapes(name: String) -> Array:
 	var white := Color(0.96, 0.96, 0.96)
 	var glass := Color(0.62, 0.82, 0.96)
 	var red := Color(0.85, 0.1, 0.08)
+	if name.begins_with("u_"):
+		return _uniform(name.trim_prefix("u_"))
+	if name.begins_with("s_"):
+		return _station(name.trim_prefix("s_"))
 	match name:
+		"looks":  # a firefighter beside a little station (Looks page)
+			var out := _station("today")
+			for sh in out:
+				_shrink(sh, Vector2(0.66, 0.66), Vector2(0.15, 0.12))
+			var fig := _uniform("black")
+			for sh in fig:
+				_shrink(sh, Vector2(0.6, 0.6), Vector2(-0.25, 0.15))
+			return out + fig
 		"water":
 			var blue: Color = D.AGENT_COLORS[0]
 			return [

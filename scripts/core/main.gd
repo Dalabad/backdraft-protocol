@@ -190,6 +190,7 @@ func _ready() -> void:
 		add_child(preload("res://scripts/debug/perf_probe.gd").new())
 	saves.setup(self)
 	career.setup(saves)
+	apply_looks()
 	station_mgr.load_station()
 	district = load_district()
 	new_city_seed()
@@ -660,10 +661,13 @@ func incident_on(id: String) -> bool:
 
 ## The station style this save builds (today's until Station styles is bought).
 func station_style() -> String:
-	var s: String = career.style
-	if demo or not career.has("paint") or not D.STATION_STYLES.has(s):
-		return "today"
-	return s
+	return "today" if demo else career.style_built()
+
+
+## Dress every crew in this save's uniform (after a slot loads or a new pick). The menu's
+## demo city shows it too, so a pick on the Looks page shows at once.
+func apply_looks() -> void:
+	UnitKit.set_uniform(career.uniform_worn())
 
 
 ## Decoration tree: thing id ("flag", "flowers", "dog") is on the station in this save.
@@ -2121,6 +2125,7 @@ func best_score(diff: int, endless_mode := false) -> int:
 func use_slot(k: int) -> void:
 	saves.set_active(k)
 	career.load_slot()
+	apply_looks()
 	station_mgr.load_station()
 	time_of_day = load_time_of_day()
 	difficulty = load_difficulty()
@@ -2149,6 +2154,7 @@ func new_game(k: int) -> void:
 	career.kept.clear()
 	career.nodes.clear()
 	career.save()
+	apply_looks()
 	set_time_of_day(picks[0])
 	set_difficulty(picks[1])
 	set_endless(picks[2])

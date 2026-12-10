@@ -93,6 +93,8 @@ PARTS = {
     "lamp": (1.0, 0.95, 0.8, 1),
     "gear": (0.72, 0.58, 0.3, 1),
     "reflect": (0.85, 0.9, 0.55, 1),
+    "suit": (0.16, 0.16, 0.19, 1),
+    "suit_stripe": (1.0, 0.82, 0.2, 1),
     "hivis": (1.0, 0.78, 0.08, 1),
     "board": (1.0, 0.45, 0.05, 1),
     "skin": (0.86, 0.66, 0.5, 1),
@@ -410,10 +412,10 @@ def _animate(rig, name, figures, anims=("idle", "walk")):
 
 # ---------------------------------------------------------------- people
 
-def figure(b, at, facing_deg=0.0, suit="gear", helmet="accent", pose="stand", tank=True, stripes="reflect",
+def figure(b, at, facing_deg=0.0, suit="suit", helmet="accent", pose="stand", tank=True, stripes="suit_stripe",
            rig=False, phase=0.0, carry=False, hair="hair", style="short", trousers=None):
     """Stylised person ~1.08 m tall, chunky enough to read from the iso camera.
-    suit: jacket/trousers part. helmet: part or None (civilian: hair). pose: stand | hold | wave.
+    suit: jacket/trousers part ("suit" / "suit_stripe" = the firefighters' uniform, recoloured in game). helmet: part or None (civilian: hair). pose: stand | hold | wave.
     Civilians: hair part, style short | long (ponytail) | cap, trousers part (default "pants").
     rig: give the figure its own bones (body, legs, arms) on the model's rig; phase offsets its stride;
     carry: arms hold something (they don't swing)."""

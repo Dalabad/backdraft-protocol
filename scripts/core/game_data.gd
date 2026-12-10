@@ -359,6 +359,16 @@ const STATION_STYLES := {
 		"flag_at": Vector3(3.3, 0, 0.0), "sign": "FIRE STATION"},
 }
 
+## Uniforms (Decoration node "uniforms", PLAN.md section 5): the firefighters' jacket and
+## trousers (suit) and their reflective bands (stripe). Black + yellow until the node is
+## bought; helmets keep their agent colour. In picker order.
+const UNIFORMS := {
+	"black": {"name": "Black + yellow", "suit": Color(0.16, 0.16, 0.19), "stripe": Color(1.0, 0.82, 0.2)},
+	"beige": {"name": "Beige", "suit": Color(0.72, 0.58, 0.3), "stripe": Color(0.85, 0.9, 0.55)},
+	"red": {"name": "Red", "suit": Color(0.72, 0.1, 0.07), "stripe": Color(0.95, 0.95, 0.9)},
+	"navy": {"name": "Navy", "suit": Color(0.13, 0.19, 0.38), "stripe": Color(0.82, 0.85, 0.9)},
+}
+
 ## Crew training (PLAN.md section 3): node id -> how much better that stat gets
 ## (career.mult: speeds and amounts are multiplied by it, times divided by it).
 const TRAINING := {"walk": 1.15, "hookup": 1.0 / 0.7, "tank": 1.3, "cutting": 1.0 / 0.75,
@@ -392,10 +402,10 @@ const TREES := [
 	]},
 	{"id": "decoration", "name": "Decoration", "color": Color(0.49, 0.25, 0.77), "icon": "tree_decoration", "nodes": [
 		{"id": "flag", "icon": "t_flag", "name": "Station flag", "desc": "A flag with the helmet waves on your hose tower.", "ready": true},
-		{"id": "paint", "icon": "station", "name": "Station styles", "desc": "Pick another building for your fire station.", "ready": false},
+		{"id": "paint", "icon": "station", "name": "Station styles", "desc": "Pick another building for your fire station.", "ready": true},
 		{"id": "flowers", "icon": "t_flower", "name": "Flower boxes", "desc": "Pink, yellow and purple flowers under the office windows.", "ready": true},
 		{"id": "dog", "icon": "t_dog", "name": "Station dog", "desc": "A black and white sheepdog sits by the bays. It runs a lap when a truck leaves and wags its tail when one comes back.", "ready": true},
-		{"id": "uniforms", "icon": "t_uniform", "name": "Uniforms", "desc": "Pick how your crews are dressed.", "ready": false},
+		{"id": "uniforms", "icon": "t_uniform", "name": "Uniforms", "desc": "Pick how your crews are dressed.", "ready": true},
 		{"id": "bbq", "icon": "t_bbq", "name": "Station BBQ", "desc": "Crews with nothing to do grill at the station.", "ready": false},
 		{"id": "sign", "icon": "t_sign", "name": "Name sign", "desc": "A sign with your station's name.", "ready": false},
 		{"id": "sirens", "icon": "sound", "name": "Siren sounds", "desc": "Pick how your sirens sound.", "ready": false},
