@@ -5,7 +5,8 @@ extends Control
 ## looks: owned = gold rim and a green tick; next to buy = green glow; later = grey with
 ## a padlock; not in the game yet = "Soon!". Its price in stars sits under it.
 ## Tapping a node shows its card at the bottom: picture, name, what it does, Unlock.
-## Opened from the end card and from the Station card in the menu.
+## Opened from the end card and from the Station card in the menu. The Looks button (and
+## "Pick" on the owned Uniforms / Station styles card) opens the Looks page (looks.gd).
 
 const D = preload("res://scripts/core/game_data.gd")
 const Icons = preload("res://scripts/ui/icons.gd")
@@ -30,6 +31,9 @@ var detail_name: Label
 var detail_desc: Label
 var unlock_button: Button
 var unlock_cost: Label
+var looks_button: Button
+## Owned nodes whose card button opens the Looks page instead of buying.
+const PICK_NODES := ["uniforms", "paint"]
 var _sig := ""
 
 
@@ -75,6 +79,9 @@ func setup(h: Node, g: Node) -> void:
 	var sp := Control.new()
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(sp)
+	looks_button = hud._pill_button(top, "looks", "Looks", Color(0.49, 0.25, 0.77), Color(0.27, 0.1, 0.47), 0, func(): hud.looks.open())
+	looks_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	looks_button.add_theme_font_size_override("font_size", 30)
 	bar = BigBarScript.new()
 	bar.custom_minimum_size = Vector2(560, 0)
 	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -316,15 +323,22 @@ func _fill_detail() -> void:
 	var why := {"owned": "You have it!", "soon": "Coming soon.", "before": "Unlock the one before it first.",
 		"stars": "Earn more stars on your shifts."}
 	detail_desc.text = str(nd.desc) + ("" if block == "" else "\n" + str(why[block]))
-	unlock_button.disabled = block != ""
-	# Owned: hidden but still taking its place, so the text keeps the same width.
-	unlock_button.modulate.a = 0.0 if block == "owned" else 1.0
-	unlock_button.mouse_filter = Control.MOUSE_FILTER_IGNORE if block == "owned" else Control.MOUSE_FILTER_STOP
-	unlock_button.text = "Unlock  %d" % int(info.cost)
+	var pick: bool = block == "owned" and selected in PICK_NODES
+	unlock_button.disabled = block != "" and not pick
+	# Owned: hidden but still taking its place, so the text keeps the same width
+	# (Uniforms and Station styles: "Pick", it opens the Looks page).
+	var hide: bool = block == "owned" and not pick
+	unlock_button.modulate.a = 0.0 if hide else 1.0
+	unlock_button.mouse_filter = Control.MOUSE_FILTER_IGNORE if hide else Control.MOUSE_FILTER_STOP
+	unlock_button.text = "Pick" if pick else "Unlock  %d" % int(info.cost)
+	unlock_button.icon = Icons.tex("looks" if pick else "star", 52)
 	unlock_button.set_meta("block", block)
 
 
 func _unlock() -> void:
+	if selected in PICK_NODES and game.career.has(selected):
+		hud.looks.open()
+		return
 	if game.career.unlock(selected):
 		selected = _next_after(selected)
 		_sig = ""

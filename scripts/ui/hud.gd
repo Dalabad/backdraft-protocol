@@ -67,6 +67,7 @@ const DebugModalScript = preload("res://scripts/ui/debug_modal.gd")
 const ShiftDoneScript = preload("res://scripts/ui/shift_done.gd")
 const UnlockCardScript = preload("res://scripts/ui/unlock_card.gd")
 const SkillTreesScript = preload("res://scripts/ui/skill_trees.gd")
+const LooksScript = preload("res://scripts/ui/looks.gd")
 ## The job bar's height (px at the 1600x900 base size): panels above it sit this high.
 const BAR_H := 108.0  # job bar height (bar 5E, slim strip)
 ## Icon sizes (px): action buttons, bay cards, info box.
@@ -140,6 +141,8 @@ var end_panel: Control
 var unlock_card: Control
 ## Skill tree page (skill_trees.gd), from the end card and the Station card.
 var skill_trees: Control
+## Looks page (looks.gd): uniform and station pickers, from the skill tree page.
+var looks: Control
 var station_trees_button: Button
 ## Mission failed card (fail A): dim screen, navy card with a helmet badge, the two
 ## limits as picture tiles, a small stats strip and big Again / Menu buttons.
@@ -297,6 +300,9 @@ func setup(g: Node) -> void:
 	skill_trees = SkillTreesScript.new()
 	root.add_child(skill_trees)
 	skill_trees.setup(self, game)
+	looks = LooksScript.new()
+	root.add_child(looks)
+	looks.setup(self, game)
 	unlock_card = UnlockCardScript.new()
 	root.add_child(unlock_card)
 	unlock_card.setup(self, game)
@@ -1671,6 +1677,7 @@ func show_menu() -> void:
 	game.enter_menu()
 	unlock_card.visible = false
 	skill_trees.visible = false
+	looks.visible = false
 	menu_panel.visible = true
 	end_panel.visible = false
 	fail_panel.visible = false
@@ -1683,6 +1690,7 @@ func show_game() -> void:
 	_close_cards()
 	unlock_card.visible = false
 	skill_trees.visible = false
+	looks.visible = false
 	menu_panel.visible = false
 	end_panel.visible = false
 	fail_panel.visible = false

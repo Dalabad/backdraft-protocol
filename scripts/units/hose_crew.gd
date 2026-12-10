@@ -55,7 +55,7 @@ func dispatch(g: Node, start: Vector2i, c: Vector2i, a: int) -> void:
 	setup(g, start)
 
 
-## Three firefighters and a hose-reel cart (Blender kit); helmets and hose in the agent colour.
+## Three firefighters and a hose-reel cart (Blender kit); hose in the agent colour, helmets in the uniform (unit_kit.gd).
 func _make_model() -> Node3D:
 	return UnitKit.make_rigged("hose_crew", game.make_mat(D.AGENT_COLORS[agent]))
 

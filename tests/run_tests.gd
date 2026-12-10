@@ -3814,6 +3814,65 @@ func _career_tests() -> void:
 	check("every station style's models are in the kit (and the barn door wing)", models_ok)
 	c.style = "today"
 	c.nodes.clear()
+	# Looks: uniforms and station styles picked on the Looks page.
+	c.uniform = "red"
+	check("uniform: black + yellow until Uniforms is bought", c.uniform_worn() == "black"
+		and not c.can_pick("uniform", "navy") and not c.pick("uniform", "navy") and c.can_pick("uniform", "black"))
+	var crew = UK.make_rigged("hose_crew", StandardMaterial3D.new())
+	game.world.add_child(crew)
+	var cmi = UK.mesh_of(crew)
+	var suit_mat: StandardMaterial3D = null
+	for si in cmi.mesh.get_surface_count():
+		if UK._part_of(cmi.mesh, si) == "suit":
+			suit_mat = cmi.get_surface_override_material(si)
+	crew.queue_free()
+	var resc = UK.make_rigged("rescue_crew", StandardMaterial3D.new())
+	game.world.add_child(resc)
+	var rmi = UK.mesh_of(resc)
+	var rparts := []
+	var helmet_mat: StandardMaterial3D = null
+	for si in rmi.mesh.get_surface_count():
+		rparts.append(UK._part_of(rmi.mesh, si))
+		if rparts.back() == "helmet":
+			helmet_mat = rmi.get_surface_override_material(si)
+	resc.queue_free()
+	game.apply_looks()
+	check("crews have a suit part, in black", suit_mat != null and suit_mat.albedo_color.is_equal_approx(D.UNIFORMS.black.suit))
+	check("rescuers wear the same uniform and helmet (no hi-vis)", "suit" in rparts and not "hivis" in rparts
+		and helmet_mat != null and helmet_mat.albedo_color.is_equal_approx(D.UNIFORMS.black.helmet), str(rparts))
+	c.nodes = ["uniforms"]
+	game.apply_looks()
+	check("... the pick once Uniforms is bought, on every crew at once", c.uniform_worn() == "red"
+		and suit_mat.albedo_color.is_equal_approx(D.UNIFORMS.red.suit) and helmet_mat.albedo_color.is_equal_approx(D.UNIFORMS.red.helmet))
+	var lp = game.hud.looks
+	lp.open()
+	check("Looks page: 4 uniforms + 4 stations, worn one ticked, station styles locked", lp.tiles.size() == 8
+		and str(lp.tiles["uniform/red"].get_meta("state")) == "picked" and str(lp.tiles["style/village"].get_meta("state")) == "locked"
+		and str(lp.tiles["style/today"].get_meta("state")) == "picked")
+	lp.tiles["uniform/navy"].pressed.emit()
+	check("tapping a uniform picks it and dresses the crews", c.uniform == "navy" and suit_mat.albedo_color.is_equal_approx(D.UNIFORMS.navy.suit)
+		and str(lp.tiles["uniform/navy"].get_meta("state")) == "picked")
+	lp.tiles["style/village"].pressed.emit()
+	check("tapping a locked look goes to its skill tree node", not lp.visible and page.visible and page.selected == "paint" and c.style == "today")
+	page._sig = ""
+	page.refresh()
+	check("an owned Uniforms node's card has Pick (opens Looks)", (func():
+		page.select("uniforms")
+		page.unlock_button.pressed.emit()
+		return lp.visible and not page.unlock_button.disabled).call())
+	lp.close()
+	page.close()
+	m._act(func(): c.debug_uniform("beige"))
+	check("debug: any uniform (Uniforms switched on)", c.uniform_worn() == "beige" and m.uniform_buttons["beige"].button_pressed)
+	c.uniform = "red"
+	c.load_slot()
+	check("the uniform pick is saved with the slot", c.uniform == "beige")
+	m._act(func(): c.debug_style("modern"))
+	check("debug: any station style", c.style_built() == "modern" and m.style_buttons["modern"].button_pressed)
+	c.uniform = "black"
+	c.style = "today"
+	c.nodes.clear()
+	game.apply_looks()
 	# Decoration tree: flower boxes and the dog on the station only once bought.
 	if game.station:
 		var DecoScript = load("res://scripts/world/station_deco.gd")

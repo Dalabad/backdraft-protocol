@@ -3,10 +3,11 @@ extends RefCounted
 ## engine, hose_crew, hose_nozzle, rescue_crew, rescue_carry (stretcher team), civilian, civilian_wave,
 ## victim_down (injured, lying), ambulance, fire_station, hospital. All face -Z (the station's bays open to +X).
 ## Colours are set here per part (the Blender material name); the "accent" part is recoloured
-## per unit: agent colour on engines and hose crews, status colour on civilians' shirts.
+## per unit: agent colour on engines and hoses, status colour on civilians' shirts.
 ## The crews (hose_crew, rescue_crew, rescue_carry) and civilians (civ_a/b/c) are rigged: make_rigged() gives a Node3D with the
 ## skinned model and an AnimationPlayer "Anim" holding looping "idle" and "walk" (one walk cycle = 1 s).
 
+const D = preload("res://scripts/core/game_data.gd")
 const KIT_PATH := "res://assets/units/units_kit.glb"
 const PART_COLORS := {
 	"red": Color(0.8, 0.08, 0.06), "white": Color(0.95, 0.95, 0.95), "chrome": Color(0.8, 0.8, 0.82),
@@ -22,13 +23,14 @@ const PART_COLORS := {
 	"amber": Color(1.0, 0.55, 0.05), "board": Color(1.0, 0.45, 0.05),
 	"brick_old": Color(0.45, 0.17, 0.1), "stone": Color(0.78, 0.74, 0.66), "wood": Color(0.55, 0.33, 0.15),
 	"planks": Color(0.79, 0.54, 0.29), "barn_red": Color(0.82, 0.13, 0.09), "roof_red": Color(0.7, 0.19, 0.12),
+	"suit": Color(0.16, 0.16, 0.19), "suit_stripe": Color(1.0, 0.82, 0.2), "helmet": Color(1.0, 0.82, 0.23),
 	"panel": Color(0.84, 0.86, 0.89), "glass_blue": Color(0.42, 0.64, 0.86), "glass_frosted": Color(0.42, 0.64, 0.86), "anthracite": Color(0.23, 0.26, 0.32),
 }
 ## Rigged civilians (pedestrians and victims): one person each, three looks. Besides idle and
 ## walk they have run, wait (at the kerb), wave (calling for help), cough (walking out of smoke)
 ## and down (lying injured on the back, head toward +Z, centred on the origin).
 const CIVILIANS := ["civ_a", "civ_b", "civ_c"]
-const EMISSIVE := ["light", "lamp", "reflect", "amber"]
+const EMISSIVE := ["light", "lamp", "reflect", "amber", "suit_stripe"]
 const METALLIC := ["chrome", "metal"]
 
 static var _meshes := {}  # name -> Mesh
@@ -138,6 +140,8 @@ static func _part_mat(part: String) -> Material:
 		return sm
 	var m := StandardMaterial3D.new()
 	var c: Color = PART_COLORS.get(part, Color(1, 0, 1))
+	if part in UNIFORM_PARTS:
+		c = _uniform_color(part)
 	m.albedo_color = c
 	m.roughness = 0.75
 	if part in METALLIC:
@@ -152,9 +156,32 @@ static func _part_mat(part: String) -> Material:
 	if part in EMISSIVE:
 		m.emission_enabled = true
 		m.emission = c
-		m.emission_energy_multiplier = 0.4 if part == "reflect" else 2.0
+		m.emission_energy_multiplier = 0.4 if part in ["reflect", "suit_stripe"] else 2.0
 	_mats[part] = m
 	return m
+
+
+## The crews' uniform (D.UNIFORMS id): every crew's "suit", "suit_stripe" and "helmet" parts
+## share one material each, so a new pick shows at once on every crew in the town.
+const UNIFORM_PARTS := {"suit": "suit", "suit_stripe": "stripe", "helmet": "helmet"}
+static var uniform := "black"
+
+
+static func set_uniform(id: String) -> void:
+	if not D.UNIFORMS.has(id):
+		id = "black"
+	uniform = id
+	for part in UNIFORM_PARTS:
+		if _mats.has(part):
+			var m := _mats[part] as StandardMaterial3D
+			m.albedo_color = _uniform_color(part)
+			if part == "suit_stripe":
+				m.emission = m.albedo_color
+
+
+static func _uniform_color(part: String) -> Color:
+	var u: Dictionary = D.UNIFORMS.get(uniform, D.UNIFORMS.black)
+	return u[UNIFORM_PARTS[part]]
 
 
 ## See-through glass (glass_blue: the modern station's office band and doors) on the

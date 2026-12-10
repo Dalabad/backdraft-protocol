@@ -1,7 +1,7 @@
 extends Control
 ## Debug modal (F12, or the bug button): change the active slot's career to try features
 ## without playing for hours. Sections top to bottom (PLAN.md section 6): Stars, Big bar,
-## Skill trees, Shift, Career; Looks joins in a later step. Every change marks the
+## Skill trees, Looks, Shift, Career. Every change marks the
 ## slot as "debug" (career.debug_used): it keeps no best scores from then on.
 ## The game is paused while the modal is open.
 
@@ -18,6 +18,7 @@ var reset_button: Button
 var reset_confirm: Button
 var node_buttons := {}  # skill tree node id -> its toggle button
 var style_buttons := {}  # station style id -> its button (pressed = the one picked)
+var uniform_buttons := {}  # uniform id -> its button (pressed = the one worn)
 var _was_paused := false
 
 
@@ -91,14 +92,6 @@ func setup(h: Node, g: Node) -> void:
 		for tr0 in D.TREES:
 			game.career.debug_tree_reset(tr0.id)
 		_act(func(): pass))
-	# Station style (from the next shift): switches Station styles on too.
-	var stl: Label = hud._hud_label(th, 18, hud.HUD_CREAM)
-	stl.text = "  Station (next shift):"
-	stl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	for sid in D.STATION_STYLES:
-		var stb := _button(th, str(D.STATION_STYLES[sid].name), "shift", func(): _act(func(): game.career.debug_style(sid)))
-		stb.toggle_mode = true
-		style_buttons[sid] = stb
 	for tree in D.TREES:
 		var tr := _row(v)
 		tr.add_theme_constant_override("separation", 4)
@@ -118,6 +111,16 @@ func setup(h: Node, g: Node) -> void:
 			node_buttons[nd.id] = nb
 		_button(tr, "All", "check", func(): _act(func(): game.career.debug_tree_all(tree.id)))
 		_button(tr, "Reset", "retry", func(): _act(func(): game.career.debug_tree_reset(tree.id)))
+	# Looks: any uniform or station style, locked or not (switches its node on too).
+	var lk := _section(v, "looks", "Looks")
+	for uid in D.UNIFORMS:
+		var ub := _pick_button(lk, "u_" + uid, str(D.UNIFORMS[uid].name), func(): _act(func(): game.career.debug_uniform(uid)))
+		uniform_buttons[uid] = ub
+	var stl: Label = hud._hud_label(lk, 18, hud.HUD_CREAM)
+	stl.text = "  Station (next shift):"
+	stl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	for sid in D.STATION_STYLES:
+		style_buttons[sid] = _pick_button(lk, "s_" + sid, str(D.STATION_STYLES[sid].name), func(): _act(func(): game.career.debug_style(sid)))
 	# Shift
 	_section(v, "mission", "Shift")
 	var shr := _row(v)
@@ -157,7 +160,9 @@ func refresh() -> void:
 	for id in node_buttons:
 		(node_buttons[id] as Button).set_pressed_no_signal(c.has(id))
 	for sid in style_buttons:
-		(style_buttons[sid] as Button).set_pressed_no_signal(c.style == sid and c.has("paint"))
+		(style_buttons[sid] as Button).set_pressed_no_signal(c.style_built() == sid)
+	for uid in uniform_buttons:
+		(uniform_buttons[uid] as Button).set_pressed_no_signal(c.uniform_worn() == uid)
 	var in_shift: bool = game.state == game.State.PLAYING and not game.demo and not game.practice
 	for b in shift_buttons:
 		b.disabled = not in_shift
@@ -170,6 +175,7 @@ func _act(fn: Callable) -> void:
 	game.career.debug_used = true
 	fn.call()
 	game.career.save()
+	game.apply_looks()
 	refresh()
 
 
@@ -195,6 +201,19 @@ func _end(victory: bool) -> void:
 
 
 # ---------------------------------------------------------------- building blocks
+
+## A square toggle button with a picture (a look to pick).
+func _pick_button(parent: Control, icon: String, tip: String, cb: Callable) -> Button:
+	var b := Button.new()
+	b.toggle_mode = true
+	b.icon = Icons.tex(icon, 36)
+	b.custom_minimum_size = Vector2(hud.TOUCH_MIN, hud.TOUCH_MIN)
+	b.focus_mode = Control.FOCUS_NONE
+	b.tooltip_text = tip
+	b.pressed.connect(cb)
+	parent.add_child(b)
+	return b
+
 
 func _section(parent: Control, icon: String, title: String) -> HBoxContainer:
 	var h := HBoxContainer.new()
