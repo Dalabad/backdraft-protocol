@@ -1859,5 +1859,3 @@ func _fire_variant(i: int) -> String:
 
 func set_simple_fire(on: bool) -> void:
 	fire_vis.set_simple(on)
-
-

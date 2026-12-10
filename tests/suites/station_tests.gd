@@ -472,8 +472,8 @@ func _save_tests() -> void:
 	game.use_slot(1)
 	check("a type this build doesn't know loads as today's engine", game.station_vehicles[0] == "engine")
 	# The Saves card: one card per slot, Play on used ones, New on the empty one.
-	game.hud._open_saves()
-	var cards: Array = game.hud.saves_row.get_children().filter(func(c): return not c.is_queued_for_deletion())
+	game.hud.saves_card.open()
+	var cards: Array = game.hud.saves_card.row.get_children().filter(func(c): return not c.is_queued_for_deletion())
 	var texts: Array[String] = []
 	for b in game.hud.saves_panel.find_children("*", "Button", true, false):
 		if not b.is_queued_for_deletion():
@@ -563,9 +563,9 @@ func _save_tests() -> void:
 	# Settings: shared by every slot, applied at once, kept for next time.
 	var st = game.settings
 	game.hud._close_cards()
-	game.hud._open_settings()
-	check("Settings card opens with three volume sliders", game.hud.settings_panel.visible and game.hud.settings_sliders.size() == 3)
-	(game.hud.settings_sliders["vol_fx"] as HSlider).value = 0.5
+	game.hud.settings_card.open()
+	check("Settings card opens with three volume sliders", game.hud.settings_panel.visible and game.hud.settings_card.sliders.size() == 3)
+	(game.hud.settings_card.sliders["vol_fx"] as HSlider).value = 0.5
 	check("a volume slider sets its bus", absf(AudioServer.get_bus_volume_db(AudioServer.get_bus_index("Master")) - linear_to_db(float(st.get_value("vol_all")))) < 0.01
 		and absf(float(st.get_value("vol_fx")) - 0.5) < 0.01 and absf(float(sv.get_global("settings", "vol_fx", 1.0)) - 0.5) < 0.01)
 	st.set_value("quality", 1)
@@ -580,7 +580,7 @@ func _save_tests() -> void:
 	game.use_slot(2)
 	st.setup(game)
 	check("settings are the same in every slot and come back", int(st.get_value("quality")) == 3 and int(st.get_value("ui_size")) == 2)
-	var sw: Dictionary = game.hud.settings_switches
+	var sw: Dictionary = game.hud.settings_card.switches
 	check("Helpers: a switch per helper, big enough to tap", sw.size() >= 3 and (sw["labels"] as Button).custom_minimum_size.y >= 48)
 	(sw["labels"] as Button).button_pressed = false
 	game.start_mission(0, 3)

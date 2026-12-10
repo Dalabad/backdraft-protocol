@@ -41,7 +41,7 @@ func _icon_tests(eng: Node3D) -> void:
 	check("every agent, role, vehicle and fire icon draws", missing.is_empty(), str(missing))
 	var hud = game.hud
 	var all_icons := true
-	for b: Button in hud.agent_buttons + hud.role_buttons:
+	for b: Button in hud.play_controls.agent_buttons + hud.play_controls.role_buttons:
 		all_icons = all_icons and b.icon != null
 	check("agent and role buttons carry a picture", all_icons)
 	hud._bay_sig = ""
@@ -101,17 +101,17 @@ func _touch_tests() -> void:
 	game._set_selected(eng)
 	# Action bar: agents, pause, slow-mo, back to the station.
 	hud.refresh()
-	hud.agent_buttons[D.Agent.FOAM].pressed.emit()
+	hud.play_controls.agent_buttons[D.Agent.FOAM].pressed.emit()
 	check("action bar Foam button switches the engine's agent", eng.agent == D.Agent.FOAM)
-	hud.agent_buttons[D.Agent.CO2].pressed.emit()
+	hud.play_controls.agent_buttons[D.Agent.CO2].pressed.emit()
 	check("action bar CO2 button", eng.agent == D.Agent.CO2)
-	hud.pause_button.pressed.emit()
+	hud.play_controls.pause_button.pressed.emit()
 	check("Pause button pauses", game.paused)
-	hud.pause_button.pressed.emit()
+	hud.play_controls.pause_button.pressed.emit()
 	check("Pause button resumes", not game.paused)
-	hud.slow_button.pressed.emit()
+	hud.play_controls.slow_button.pressed.emit()
 	check("Slow-mo button", game.manual_slow)
-	hud.slow_button.pressed.emit()
+	hud.play_controls.slow_button.pressed.emit()
 	game._set_selected(eng)
 	var zoom_before: float = game.cam_zoom
 	game.view.zoom_by(1.5)
@@ -119,14 +119,14 @@ func _touch_tests() -> void:
 	# Carrier: crew type by button.
 	game._set_selected(car)
 	hud.refresh()
-	check("carrier: crew type buttons show", hud.role_buttons[0].get_parent().visible)
+	check("carrier: crew type buttons show", hud.play_controls.role_buttons[0].get_parent().visible)
 	check("info box is short by default (I for details)", hud._info_text().count("\n") <= 3 and not hud.info_expanded)
-	hud.role_buttons[1].pressed.emit()
+	hud.play_controls.role_buttons[1].pressed.emit()
 	check("Attack button switches the carrier crew to a hand line", game.station_mgr.carrier_role(car) == "attack")
 	hud.refresh()
-	hud.agent_buttons[D.Agent.FOAM].pressed.emit()
+	hud.play_controls.agent_buttons[D.Agent.FOAM].pressed.emit()
 	check("carrier attack crew takes the agent from the buttons", car.dropped.agent == D.Agent.FOAM)
-	hud.role_buttons[0].pressed.emit()
+	hud.play_controls.role_buttons[0].pressed.emit()
 	check("Rescue button switches back", game.station_mgr.carrier_role(car) == "rescue")
 	# Tap the selected unit again: let go.
 	game.focus_camera(car.position)

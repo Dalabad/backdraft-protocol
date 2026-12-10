@@ -1,0 +1,221 @@
+extends RefCounted
+## The main menu's Settings card for hud.gd: for this device, the same in every save.
+## Three columns (Sound, Screen, Helpers), each row with a name and one line saying what
+## it does; a note at the bottom points to New game for the picks that belong to a save.
+## Seven taps on its logo switch debug on or off (hud._on_settings_logo).
+## Holds hud as `hud` (its panel, menu colours and widget helpers) and main as `game`.
+
+const Icons = preload("res://scripts/ui/icons.gd")
+
+var hud: CanvasLayer
+var game: Node
+var sliders: Dictionary = {}   # setting key -> HSlider
+var switches: Dictionary = {}  # setting key -> its switch Button
+
+
+## hud.setup(g) sets game before the card is built.
+func _init(h: CanvasLayer) -> void:
+	hud = h
+
+
+func build() -> void:
+	var made: Array = hud._menu_card("Settings", "gear", 1180, 600)
+	hud.settings_panel = made[0]
+	var v: VBoxContainer = made[1]
+	var head: HBoxContainer = v.get_child(0)
+	var note: Label = hud._label(head, 16)
+	note.text = "For this device, the same in all three saves"
+	note.add_theme_color_override("font_color", hud.MENU_MUTED)
+	head.move_child(note, 2)
+	var st = game.settings
+	# The logo: 7 taps switch the debug modal on or off (for exported games and tablets).
+	var logo: TextureRect = head.get_child(0)
+	logo.mouse_filter = Control.MOUSE_FILTER_STOP
+	logo.gui_input.connect(hud._on_settings_logo)
+	var cols := HBoxContainer.new()
+	cols.add_theme_constant_override("separation", 16)
+	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(cols)
+	# Sound
+	var snd := _column(cols, "sound", "Sound")
+	for row in [["vol_all", "Everything", "How loud the whole game is"],
+			["vol_fx", "Trucks and fire", "Sirens, engines, water, crackling"],
+			["vol_music", "Music", "Soft in the menu, softer in a shift"]]:
+		_text(snd, row[1], row[2])
+		_slider(snd, "", row[0])
+	# Screen
+	var scr := _column(cols, "picture", "Screen")
+	_text(scr, "Look", "Prettier needs a faster computer")
+	var looks: Array = []
+	for k in st.QUALITY.size():
+		looks.append(["quality_%d" % k, ["Fastest", "Fast", "Normal", "Pretty"][k], 15])
+	_tile_row(scr, looks, int(st.get_value("quality")), func(k: int): st.set_value("quality", k))
+	_text(scr, "Button size", "Bigger is easier on a tablet")
+	_tile_row(scr, [["", "Aa", 18], ["", "Aa", 26], ["", "Aa", 34]], int(st.get_value("ui_size")),
+		func(k: int): st.set_value("ui_size", k))
+	_switch_row(scr, "fullscreen", "Full screen", "Hide the window edges")
+	# Helpers
+	var hlp := _column(cols, "hand", "Helpers")
+	_switch_row(hlp, "arrows", "Arrows to fires", "Point to fires off screen")
+	_switch_row(hlp, "labels", "Names on the map", "Numbers over houses and trucks")
+	_switch_row(hlp, "read_aloud", "Read out loud", "Say the radio messages")
+	# Where the other picks live.
+	var foot := PanelContainer.new()
+	var fs: StyleBoxFlat = hud._menu_box(Color(0.92, 0.95, 1.0), 14, Color.WHITE, 0, Color(0, 0, 0, 0), 0)
+	fs.content_margin_left = 14
+	fs.content_margin_right = 14
+	fs.content_margin_top = 6
+	fs.content_margin_bottom = 6
+	foot.add_theme_stylebox_override("panel", fs)
+	v.add_child(foot)
+	var fh := HBoxContainer.new()
+	fh.add_theme_constant_override("separation", 10)
+	foot.add_child(fh)
+	hud._icon_rect(fh, "help", 26)
+	var fl: Label = hud._label(fh, 16)
+	fl.text = "Town, day or night and how hard are picked on New game: they belong to one save."
+	fl.add_theme_color_override("font_color", Color(0.11, 0.31, 0.58))
+
+
+func _column(parent: Control, icon: String, title: String) -> VBoxContainer:
+	var box := PanelContainer.new()
+	var sb: StyleBoxFlat = hud._menu_box(Color.WHITE, 18, Color.WHITE, 0, Color(0, 0, 0, 0), 0)
+	sb.set_content_margin_all(16)
+	box.add_theme_stylebox_override("panel", sb)
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent.add_child(box)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 6)
+	box.add_child(v)
+	_head(v, icon, title)
+	return v
+
+
+## A setting's name and one line on what it does.
+func _text(parent: Control, title: String, note: String) -> VBoxContainer:
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", -6)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent.add_child(v)
+	var gap := Control.new()
+	gap.custom_minimum_size = Vector2(0, 4)
+	v.add_child(gap)
+	hud._label(v, 18).text = title
+	var n: Label = hud._label(v, 14)
+	n.text = note
+	n.add_theme_color_override("font_color", hud.MENU_MUTED)
+	return v
+
+
+## A row of equal tiles (picture and/or text), one picked at a time.
+func _tile_row(parent: Control, items: Array, selected: int, cb: Callable) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	parent.add_child(row)
+	var group := ButtonGroup.new()
+	for k in items.size():
+		var b := Button.new()
+		b.toggle_mode = true
+		b.button_group = group
+		b.button_pressed = k == selected
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(0, 68)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.text = items[k][1]
+		b.add_theme_font_size_override("font_size", items[k][2])
+		if items[k][0] != "":
+			b.icon = Icons.tex(items[k][0], 34)
+			b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+			b.custom_minimum_size = Vector2(0, 80)
+		b.add_theme_stylebox_override("normal", hud._menu_box(Color.WHITE, 14, hud.MENU_LINE, 2, Color(0, 0, 0, 0), 0))
+		b.add_theme_stylebox_override("hover", hud._menu_box(Color(1.0, 0.97, 0.92), 14, hud.MENU_LINE, 2, Color(0, 0, 0, 0), 0))
+		var on: StyleBoxFlat = hud._menu_box(hud.MENU_RED.lerp(Color.WHITE, 0.88), 14, hud.MENU_RED, 4, Color(0, 0, 0, 0), 0)
+		b.add_theme_stylebox_override("pressed", on)
+		b.add_theme_stylebox_override("hover_pressed", on)
+		b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+		for c in ["font_pressed_color", "font_hover_pressed_color"]:
+			b.add_theme_color_override(c, hud.MENU_INK)
+		b.pressed.connect(cb.bind(k))
+		row.add_child(b)
+
+
+## Name, what it does, and an on/off switch on the right.
+func _switch_row(parent: Control, key: String, title: String, note: String) -> void:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 10)
+	parent.add_child(h)
+	_text(h, title, note)
+	var sw := Button.new()
+	sw.toggle_mode = true
+	sw.focus_mode = Control.FOCUS_NONE
+	sw.custom_minimum_size = Vector2(88, 52)
+	sw.size_flags_vertical = Control.SIZE_SHRINK_END
+	sw.tooltip_text = title
+	sw.add_theme_stylebox_override("normal", hud._menu_box(Color(0.88, 0.83, 0.75), 999, Color.WHITE, 0, Color(0, 0, 0, 0), 0))
+	sw.add_theme_stylebox_override("hover", hud._menu_box(Color(0.85, 0.8, 0.72), 999, Color.WHITE, 0, Color(0, 0, 0, 0), 0))
+	var green: StyleBoxFlat = hud._menu_box(Color(0.18, 0.64, 0.29), 999, Color.WHITE, 0, Color(0, 0, 0, 0), 0)
+	sw.add_theme_stylebox_override("pressed", green)
+	sw.add_theme_stylebox_override("hover_pressed", green)
+	sw.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	var knob := Panel.new()
+	knob.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	knob.add_theme_stylebox_override("panel", hud._menu_box(Color.WHITE, 999, Color.WHITE, 0, Color(0, 0, 0, 0.2), 2))
+	sw.add_child(knob)
+	var place := func(on: bool):
+		knob.position = Vector2(42 if on else 6, 6)
+		knob.size = Vector2(40, 40)
+	sw.toggled.connect(func(on: bool):
+		place.call(on)
+		game.settings.set_value(key, on))
+	sw.button_pressed = bool(game.settings.get_value(key))
+	place.call(sw.button_pressed)
+	h.add_child(sw)
+	switches[key] = sw
+
+
+func _head(parent: Control, icon: String, text: String) -> void:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 8)
+	parent.add_child(h)
+	hud._icon_rect(h, icon, 36)
+	hud._label(h, 22).text = text
+
+
+## A big touch slider (0..1) with a picture of what it sets.
+func _slider(parent: Control, icon: String, key: String) -> void:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 14)
+	parent.add_child(h)
+	if icon != "":
+		var ic: TextureRect = hud._icon_rect(h, icon, 48)
+		ic.custom_minimum_size = Vector2(56, 56)
+	var sl := HSlider.new()
+	sl.min_value = 0.0
+	sl.max_value = 1.0
+	sl.step = 0.05
+	sl.value = float(game.settings.get_value(key))
+	sl.focus_mode = Control.FOCUS_NONE
+	sl.custom_minimum_size = Vector2(0, 56)
+	sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	sl.add_theme_icon_override("grabber", Icons.tex("knob", 44))
+	sl.add_theme_icon_override("grabber_highlight", Icons.tex("knob", 48))
+	var track: StyleBoxFlat = hud._menu_box(Color(0.88, 0.82, 0.74), 999, Color.WHITE, 0, Color(0, 0, 0, 0), 0)
+	track.content_margin_top = 8
+	track.content_margin_bottom = 8
+	sl.add_theme_stylebox_override("slider", track)
+	var fill: StyleBoxFlat = hud._menu_box(hud.MENU_RED, 999, Color.WHITE, 0, Color(0, 0, 0, 0), 0)
+	fill.content_margin_top = 8
+	fill.content_margin_bottom = 8
+	sl.add_theme_stylebox_override("grabber_area", fill)
+	sl.add_theme_stylebox_override("grabber_area_highlight", fill)
+	sl.value_changed.connect(func(v: float): game.settings.set_value(key, v))
+	h.add_child(sl)
+	sliders[key] = sl
+
+
+func open() -> void:
+	hud._close_cards()
+	hud.settings_panel.visible = true
+	hud._card_shown(true)
