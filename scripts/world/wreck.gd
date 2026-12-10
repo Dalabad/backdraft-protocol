@@ -263,7 +263,7 @@ func hook_free(k: int) -> void:
 		if m != null:
 			return
 	st = St.DONE
-	game.on_accident_cleared(self)
+	game.incident_dir.on_accident_cleared(self)
 
 
 ## Tile of car k (where its tow truck has to get to).

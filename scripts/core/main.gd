@@ -31,6 +31,8 @@ const TownBuilder = preload("res://scripts/world/town_builder.gd")
 const FireVisuals = preload("res://scripts/fx/fire_visuals.gd")
 const CameraInput = preload("res://scripts/core/camera_input.gd")
 const StationManager = preload("res://scripts/core/station_manager.gd")
+const IncidentDirector = preload("res://scripts/core/incident_director.gd")
+const PracticeCoach = preload("res://scripts/core/practice_coach.gd")
 
 const TILE := D.TILE_M
 const SIM_TICK := 0.5
@@ -95,7 +97,6 @@ const PRACTICE_STEPS := ["", "Tap the fire engine.", "Now tap the fire.",
 var practice_step := 0
 var practice_fire: Array = []      # the tiles of the guided fire
 var practice_engine: Node3D = null
-var _practice_done_left := 0.0
 var district := "elm"
 var city_seed := 1
 var settings := SettingsScript.new()  # volumes, fullscreen, quality, UI size (settings.gd)
@@ -111,6 +112,8 @@ var town := TownBuilder.new(self)  # town_builder.gd: builds the town, runs powe
 var fire_vis := FireVisuals.new(self)  # fire_visuals.gd: flames, glow, char, rubble
 var view := CameraInput.new(self)  # camera_input.gd: camera, keys, mouse, touch, picking, orders
 var station_mgr := StationManager.new(self)  # station_manager.gd: bank, bays, fleet, bay status, selection actions
+var incident_dir := IncidentDirector.new(self)  # incident_director.gd: alarm schedule, outbreaks, crashes, car fires, flare-ups, caps
+var coach := PracticeCoach.new(self)  # practice_coach.gd: the guided practice shift
 var street_lamps: Array = []  # OmniLight3D per lamp post
 var lamp_roads := {}          # Vector2i road tile -> true: a street lamp stands at its kerb
 ## The menu city is for watching: fires burn a while, crews take their time.
@@ -304,7 +307,7 @@ func in_mission() -> bool:
 
 
 func set_menu_state() -> void:
-	_end_practice()
+	coach.end_practice()
 	_clear_mission()
 	grid = null
 	demo = false
@@ -315,123 +318,12 @@ func set_menu_state() -> void:
 
 ## Main menu: the city runs on behind it (tests and fx-off runs get the empty menu).
 func enter_menu() -> void:
-	_end_practice()
+	coach.end_practice()
 	if manual_step or not fx_enabled:
 		set_menu_state()
 	else:
 		start_demo()
 
-
-func start_practice() -> void:
-	practice = true
-	bank = D.START_BANK
-	station_vehicles.assign(D.START_VEHICLES)
-	district = "elm"
-	time_of_day = 0
-	endless = false
-	start_mission(0, -1)
-	_practice_opening()
-
-
-## A small fire in a house 6 to 12 tiles from the station; the first alarm waits.
-func _practice_opening() -> void:
-	callout("Dispatch: Practice! A small fire near the station.")
-	for ev in schedule:
-		ev.t = float(ev.t) + 30.0  # and the guide keeps pushing them back while it runs
-	var st := station_gate()
-	var best := -1
-	var best_score := INF
-	for b in grid.building_names.size():
-		if not grid.building_is_house[b]:
-			continue
-		var tl: Array = grid.building_tiles[b]
-		var d := Vector2((tl[0] as Vector2i) - st).length()
-		var score := absf(d - 9.0) + (0.0 if grid.building_hazard[b] == D.Fire.NORMAL else 20.0)
-		if d >= 6.0 and score < best_score:
-			best_score = score
-			best = b
-	practice_engine = station_mgr.bay_vehicle(0)
-	if best < 0 or practice_engine == null:
-		practice_step = 0
-		return
-	grid.building_hazard[best] = D.Fire.NORMAL  # water works on it
-	var tiles: Array = grid.building_tiles[best]
-	practice_fire = [tiles[0]]
-	grid.ignite(tiles[0], D.Fire.NORMAL, 0.4, true, true, true)
-	alarms_run += 1
-	_set_practice_step(1)
-	focus_camera((cell_to_world(st) + cell_to_world(tiles[0])) * 0.5)
-
-
-func _set_practice_step(k: int) -> void:
-	practice_step = k
-	if k > 0:
-		settings.speak(PRACTICE_STEPS[k])
-	if hud:
-		hud.refresh_guide()
-
-
-## Moves the guide on as the player does each step; other alarms wait meanwhile.
-func _practice_tick(dt: float) -> void:
-	if not practice or practice_step == 0:
-		return
-	for ev in schedule:
-		ev.t = float(ev.t) + dt
-	var eng := practice_engine
-	if eng == null or not is_instance_valid(eng):
-		_set_practice_step(0)
-		return
-	match practice_step:
-		1:
-			if selected == eng:
-				_set_practice_step(2)
-		2:
-			if not eng.at_home:
-				_set_practice_step(3)
-			elif selected != eng:
-				_set_practice_step(1)
-		3:
-			if eng.wet or eng.tank < eng.tank_max() - 0.3:
-				_set_practice_step(4)
-	if practice_step in [2, 3, 4] and practice_fire_out():
-		_practice_done_left = 6.0
-		_set_practice_step(5)
-	elif practice_step == 5:
-		_practice_done_left -= dt
-		if _practice_done_left <= 0.0:
-			_set_practice_step(0)
-
-
-func practice_fire_out() -> bool:
-	for c in practice_fire:
-		if grid.intensity[grid.idx(c)] > 0.0:
-			return false
-	return true
-
-
-## Where the guide's hand points (world), or null: the engine, then the fire.
-func practice_target() -> Variant:
-	if not practice or practice_engine == null or not is_instance_valid(practice_engine):
-		return null
-	match practice_step:
-		1:
-			return practice_engine.global_position
-		2:
-			return cell_to_world(practice_fire[0])
-	return null
-
-
-func _end_practice() -> void:
-	practice_step = 0
-	practice_fire.clear()
-	practice_engine = null
-	if hud:
-		hud.refresh_guide()
-	if not practice:
-		return
-	practice = false
-	station_mgr.load_station()
-	restore_picks()
 
 
 func start_demo() -> void:
@@ -531,7 +423,7 @@ func load_time_of_day() -> int:
 
 func start_mission(diff: int, seed_value := -1, demo_run := false) -> void:
 	_clear_mission()
-	practice_step = 0  # the practice guide only runs from start_practice
+	practice_step = 0  # the practice guide only runs from coach.start_practice
 	practice_fire.clear()
 	demo = demo_run
 	if demo:
@@ -546,7 +438,7 @@ func start_mission(diff: int, seed_value := -1, demo_run := false) -> void:
 	grid.map = Districts.layout(district, city_seed)
 	grid.electric = incident_on("electric")
 	grid.setup(seed_value, cfg.spread)
-	grid.max_burning = int(cfg.max_tiles)  # raised by built bays in refresh_fire_cap()
+	grid.max_burning = int(cfg.max_tiles)  # raised by built bays in incident_director.gd refresh_fire_cap()
 	money = bank
 	mission_time = 0.0
 	helicopter = null
@@ -568,7 +460,7 @@ func start_mission(diff: int, seed_value := -1, demo_run := false) -> void:
 	schedule = D.SCHEDULE.duplicate(true)
 	alarms_run = 0
 	endless_wave = 0
-	_extend_endless()
+	incident_dir.extend_endless()
 	alarm_waiting = false
 	daylight.update(light_time())
 	town.build()
@@ -586,10 +478,10 @@ func start_mission(diff: int, seed_value := -1, demo_run := false) -> void:
 	hud.show_game()
 	if practice:
 		visuals_dirty = true
-		return  # _practice_opening sets the scene; the alarms wait for the guide
+		return  # practice_coach.gd practice_opening sets the scene; the alarms wait for the guide
 	callout("Dispatch: Fire reported on the block. Read the fire: %sheavy black smoke = oil, clean flames = normal."
 		% ("blue sparks = electrical, " if incident_on("electric") else ""))
-	_run_schedule()
+	incident_dir.run_schedule()
 	visuals_dirty = true
 
 
@@ -627,30 +519,6 @@ func load_endless() -> bool:
 	return bool(saves.get_value("settings", "endless", false))
 
 
-## Endless mode: keep at least two alarms queued, each a little sooner and
-## (outbreaks) with a few more people inside than the last.
-func _extend_endless() -> void:
-	if not (endless or demo):
-		return
-	while schedule.size() < 2:
-		endless_wave += 1
-		var last_t: float = float(schedule.back().t) if not schedule.is_empty() else mission_time
-		var gap := maxf(D.ENDLESS_MIN_GAP, D.ENDLESS_START_GAP - endless_wave * D.ENDLESS_GAP_STEP)
-		var ev := {"t": last_t + gap, "gap": gap}  # gap: as planned (t may be pushed later)
-		if endless_wave % D.ENDLESS_FLAREUP_EVERY == 0:
-			ev.kind = "flareup"
-		elif endless_wave % D.ENDLESS_ACCIDENT_EVERY == 0 and incident_on("fuel_leak"):
-			ev.kind = "accident"
-			ev.trapped = mini(3, 1 + endless_wave / 8)
-			ev.fire = endless_wave % 2 == 0
-		elif endless_wave % D.ENDLESS_CAR_FIRE_EVERY == 0 and incident_on("car_fire"):
-			ev.kind = "car_fire"
-		else:
-			ev.kind = "outbreak"
-			ev.mobile = mini(D.ENDLESS_MAX_MOBILE, rng.randi_range(0, 1) + endless_wave / 6)
-			ev.trapped = mini(D.ENDLESS_MAX_TRAPPED, (endless_wave % 2) + endless_wave / 10)
-		schedule.append(ev)
-
 
 ## Incidents tree: kind id ("electric", "car_fire", "fuel_leak") happens in this save.
 ## The menu's demo city shows everything.
@@ -686,234 +554,6 @@ func end_shift() -> void:
 		_end_mission(true, "Shift ended. %d alarms answered." % alarms_run)
 
 
-## Incidents going on now: fire sites plus car crashes plus car fires (until towed).
-func incidents() -> int:
-	return grid.fire_sites() + accidents.size() + car_fires.size()
-
-
-## How many incidents may run at once: the difficulty's base, plus one for every
-## `bays_per_site` bays past the first two (a bigger station takes on more; not on Easy),
-## never above `max_sites_cap`. With `extra_site_vehicles` set (Normal) a second incident
-## only comes while the station owns that many vehicles and `extra_site_ready` of them
-## stand ready in their bay; otherwise it is one at a time. Easy: always 1. Normal: 1 or 2.
-func incident_cap() -> int:
-	var cfg: Dictionary = D.DIFFICULTY[difficulty]
-	var per: int = int(cfg.bays_per_site)
-	var cap: int = int(cfg.max_sites) + (maxi(0, station_mgr.bays_built() - 2) / per if per > 0 else 0)
-	var top: int = int(cfg.get("max_sites_cap", 0))
-	if top > 0:
-		cap = mini(cap, top)
-	var need: int = int(cfg.get("extra_site_vehicles", 0))
-	if cap > 1 and need > 0 and (vehicles_owned() < need or vehicles_ready() < int(cfg.get("extra_site_ready", 0))):
-		cap = 1
-	return cap
-
-
-## Bays with a vehicle bought for them.
-func vehicles_owned() -> int:
-	return station_mgr.bays_built() - station_vehicles.count("")
-
-
-## Vehicles standing in their bay ready to go out (a carrier with its crew aboard).
-func vehicles_ready() -> int:
-	var n := 0
-	for k in station_mgr.bays_built():
-		var v := station_mgr.bay_vehicle(k)
-		if v and v.at_home and (v.kind != MobileUnitScript.Kind.TRANSPORT or v.loaded):
-			n += 1
-	return n
-
-
-## The burning-tile cap grows with the station too (up to `max_tiles_cap`, if set).
-func refresh_fire_cap() -> void:
-	if grid == null:
-		return
-	var cfg: Dictionary = D.DIFFICULTY[difficulty]
-	var tiles: int = int(cfg.max_tiles) + int(cfg.tiles_per_bay) * maxi(0, station_mgr.bays_built() - 2)
-	var top: int = int(cfg.get("max_tiles_cap", 0))
-	grid.max_burning = mini(tiles, top) if top > 0 else tiles
-
-
-## Runs due alarms, but never more fire sites at once than the difficulty allows:
-## a due alarm waits until a site is put out. Keeps the fire load affordable.
-func _run_schedule() -> void:
-	alarm_waiting = false
-	if schedule.is_empty() or mission_time < float(schedule[0].t):
-		return
-	var cfg: Dictionary = D.DIFFICULTY[difficulty]
-	refresh_fire_cap()
-	if incidents() >= incident_cap() or grid.burning_count() >= grid.max_burning:
-		alarm_waiting = true
-		return
-	var ev: Dictionary = schedule.pop_front()
-	if fast_forward:
-		fast_forward = false
-		callout("New alarm: back to normal speed.")
-	alarms_run += 1
-	audio.play_ui("alarm", -2.0)
-	_dispatch(ev)
-	_extend_endless()
-	if not schedule.is_empty():
-		schedule[0].t = maxf(float(schedule[0].t), mission_time + D.MIN_EVENT_GAP)
-
-
-## Start alarm ev (a SCHEDULE entry). Locked incidents (Incidents tree) are swapped.
-func _dispatch(ev: Dictionary) -> void:
-	if ev.kind == "outbreak":
-		_outbreak(int(ev.mobile), int(ev.trapped))
-	elif ev.kind == "accident":
-		if incident_on("fuel_leak"):
-			_accident(int(ev.trapped), bool(ev.get("fire", false)))
-		else:
-			_outbreak(0, int(ev.trapped))  # crashes locked (Incidents tree): a house fire instead
-	elif ev.kind == "car_fire":
-		if not incident_on("car_fire") or not _car_fire():
-			_flareup()  # no car parked in a lot right now
-	else:
-		_flareup()
-
-
-func _outbreak(mobile: int, trapped: int) -> void:
-	var fresh: Array[int] = []       # never burned: the first choice
-	var candidates: Array[int] = []  # not burning now
-	var fallback: Array[int] = []
-	for b in grid.building_names.size():
-		if grid.building_destroyed[b]:
-			continue
-		fallback.append(b)
-		var burning := false
-		var burned := false
-		for c in grid.building_tiles[b]:
-			if grid.is_burning(c):
-				burning = true
-			if grid.ever_burned[grid.idx(c)] == 1:
-				burned = true
-		if not burning:
-			candidates.append(b)
-			if not burned:
-				fresh.append(b)
-	if not fresh.is_empty():
-		candidates = fresh
-	if candidates.is_empty():
-		candidates = fallback
-	if candidates.is_empty():
-		return
-	var b := candidates[rng.randi_range(0, candidates.size() - 1)]
-	var tiles: Array = grid.building_tiles[b]
-	var origin: Vector2i = tiles[rng.randi_range(0, tiles.size() - 1)]
-	grid.ignite(origin, -1, 0.35, false, false, true)
-	var extra := ""
-	for k in mobile:
-		spawn_victim(VictimScript.Kind.MOBILE, tiles[rng.randi_range(0, tiles.size() - 1)])
-	if trapped > 0:
-		# Trapped victims sit in the tile farthest from the fire's origin.
-		var far: Vector2i = tiles[0]
-		for c in tiles:
-			if Vector2(c - origin).length() > Vector2(far - origin).length():
-				far = c
-		for k in trapped:
-			spawn_victim(VictimScript.Kind.TRAPPED, far)
-		extra = " %d trapped inside. Send a rescue crew." % trapped
-	callout("Dispatch: New outbreak at Building %s.%s" % [grid.building_names[b], extra])
-	visuals_dirty = true
-
-
-## A crash near a junction: one or two cars, `trapped` occupants to cut free, fuel on the
-## road, and (fire) a leak that lights the wreck unless it is foamed in time.
-func _accident(trapped: int, fire: bool) -> void:
-	var at := _accident_tiles()
-	if at.is_empty():
-		return
-	var w := WreckScript.new()
-	world.add_child(w)
-	audio.play_at("crash", cell_to_world(at[0]))
-	w.setup(self, at, trapped, fire)
-	accidents.append(w)
-	var what := "Two cars" if at.size() > 1 else "A car"
-	var msg := "Dispatch: Car crash! %s, road blocked." % what
-	if trapped > 0:
-		msg += " %d trapped: send a rescue crew to cut them free." % trapped
-	msg += " Fuel on the road: foam it before it lights."
-	callout(msg)
-	visuals_dirty = true
-
-
-## Road tiles for a crash: a stretch of lane near a junction, clear of the station and
-## hospital, of fire and of other crashes. Sometimes two cars (two tiles along the lane).
-func _accident_tiles() -> Array[Vector2i]:
-	var out: Array[Vector2i] = []
-	var cands: Array[Vector2i] = []
-	for i in grid.mat.size():
-		var c := grid.cell_of(i)
-		if _crash_ok(c):
-			cands.append(c)
-	if cands.is_empty():
-		return out
-	var c: Vector2i = cands[rng.randi_range(0, cands.size() - 1)]
-	out.append(c)
-	if rng.randf() < 0.6:
-		var lane: Vector2i = traffic.lane_dir(c) if traffic else Vector2i(1, 0)
-		for n in [c + lane, c - lane]:
-			if _crash_ok(n):
-				out.append(n)
-				break
-	return out
-
-
-func _crash_ok(c: Vector2i) -> bool:
-	if not grid.is_street(c) or grid.crossing(c) != 0 or grid.blocked_set.has(c) or grid.water_at.has(c):
-		return false
-	if grid.is_junction(c) or grid.lane_dir(c) == Vector2i.ZERO:
-		return false  # on a junction, or not a lane
-	if vehicle_on(c) or (traffic and traffic.no_stop.has(c)):
-		return false
-	var near_junction := false
-	for y in range(c.y - 3, c.y + 4):
-		for x in range(c.x - 3, c.x + 4):
-			var n := Vector2i(x, y)
-			if not grid.in_bounds(n):
-				continue
-			if grid.lot_set.has(n) or grid.is_burning(n) or grid.blocked_set.has(n):
-				return false
-			if absi(n.x - c.x) + absi(n.y - c.y) <= 2 and grid.is_street(n) and grid.is_junction(n):
-				near_junction = true
-	return near_junction
-
-
-## A car parked in a shop's lot catches fire (a small call: one engine with water).
-## False if no car stands in a lot right now.
-func _car_fire() -> bool:
-	if traffic == null:
-		return false
-	var cands: Array = traffic.fire_candidates()
-	if cands.is_empty():
-		return false
-	var car: Node3D = cands[rng.randi_range(0, cands.size() - 1)]
-	var f := CarFireScript.new()
-	world.add_child(f)
-	f.setup(self, car)
-	car_fires.append(f)
-	callout("Dispatch: A parked car is on fire at the shops! Send an engine with water.")
-	visuals_dirty = true
-	return true
-
-
-## Car fire f is out: put out by the crews (pays), or burnt out by itself.
-func on_car_fire_out(f: Node3D) -> void:
-	if f.put_out:
-		money += D.MONEY_CAR_FIRE
-		callout("Car fire out. +$%s. A tow truck comes for the car." % D.num(D.MONEY_CAR_FIRE))
-	else:
-		callout("The car burnt out. A tow truck comes for it.")
-	visuals_dirty = true
-
-
-## The tow truck took the burnt car away: its spot is free again.
-func on_car_fire_cleared(f: Node3D) -> void:
-	car_fires.erase(f)
-	f.queue_free()
-	visuals_dirty = true
-
 
 ## A vehicle may stand on tile n as far as parking lots go: off the lots, or in a lot
 ## spot nobody else has (never on the aisle or in the mouth: that would shut the lot).
@@ -938,36 +578,6 @@ func free_spot_near(c: Vector2i, who: Node = null) -> Vector2i:
 				best = sp
 	return best
 
-
-## The tow trucks took the last car of crash w away: the road is open.
-func on_accident_cleared(w: Node3D) -> void:
-	accidents.erase(w)
-	accidents_cleared += 1
-	money += D.MONEY_ACCIDENT_CLEARED
-	callout("Road open again: crash cleared. +$%s" % D.num(D.MONEY_ACCIDENT_CLEARED))
-	w.queue_free()
-	visuals_dirty = true
-
-
-func _flareup() -> void:
-	var cand: Array[Vector2i] = []
-	for t: Vector2i in out_at.keys():
-		var i := grid.idx(t)
-		var ob := grid.bld[i]
-		if mission_time - float(out_at[t]) > D.FLAREUP_WINDOW or (ob >= 0 and grid.building_destroyed[ob]):
-			out_at.erase(t)
-		elif grid.intensity[i] <= 0.0 and grid.fuel[i] > 0.2:
-			cand.append(t)
-	if cand.is_empty():
-		_outbreak(0, 0)  # nothing put out lately: a new fire somewhere else
-		return
-	var c: Vector2i = cand[rng.randi_range(0, cand.size() - 1)]
-	out_at.erase(c)
-	grid.ignite(c, grid.ftype[grid.idx(c)], 0.4, false, false, true)
-	var b := grid.bld[grid.idx(c)]
-	var where := ("Building %s" % grid.building_names[b]) if b >= 0 else "tile %s" % c
-	callout("Radio: Flare-up at %s! Hot spot re-ignited." % where)
-	visuals_dirty = true
 
 
 func spawn_victim(kind: int, c: Vector2i) -> Node3D:
@@ -1968,7 +1578,7 @@ func _process(delta: float) -> void:
 
 
 func _tick_mission(delta: float) -> void:
-	_practice_tick(delta)
+	coach.practice_tick(delta)
 	mission_time += delta
 	_tick_helicopter(delta)
 	town.tick_power(delta)
@@ -1978,7 +1588,7 @@ func _tick_mission(delta: float) -> void:
 		var got := career.endless_tick(mission_time, victims_lost, buildings_lost)
 		if not got.is_empty():
 			hud.star_toast(int(got[0]), bool(got[1]))
-	_run_schedule()
+	incident_dir.run_schedule()
 	sim_accum += delta
 	while sim_accum >= SIM_TICK:
 		sim_accum -= SIM_TICK

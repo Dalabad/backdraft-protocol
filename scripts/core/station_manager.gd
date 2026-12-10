@@ -100,7 +100,7 @@ func build_bay() -> bool:
 func _on_bay_built(k: int) -> void:
 	while game.station_vehicles.size() <= k:
 		game.station_vehicles.append("")
-	game.refresh_fire_cap()
+	game.incident_dir.refresh_fire_cap()
 	game.callout("Bay %d is ready. Buy a vehicle for it." % (k + 1))
 
 

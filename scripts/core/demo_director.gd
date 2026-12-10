@@ -85,7 +85,7 @@ func _opening() -> void:
 			best_score = score
 			best = b
 	if best < 0:
-		game._run_schedule()
+		game.incident_dir.run_schedule()
 		return
 	var tiles: Array = grid.building_tiles[best]
 	for c in tiles:

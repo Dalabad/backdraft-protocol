@@ -437,9 +437,9 @@ func _fire_load_tests() -> void:
 	_incident_cap_tests()
 	_quiet_start()
 	g = game.grid
-	var before: int = game.incidents()
-	game._accident(0, false)
-	check("a crash counts toward the incident cap", game.incidents() == before + 1, "%d -> %d" % [before, game.incidents()])
+	var before: int = game.incident_dir.incidents()
+	game.incident_dir.accident(0, false)
+	check("a crash counts toward the incident cap", game.incident_dir.incidents() == before + 1, "%d -> %d" % [before, game.incident_dir.incidents()])
 	# Arrows: a fire hidden behind the bay bar gets one.
 	_quiet_start()
 	g = game.grid
@@ -494,43 +494,43 @@ func _incident_cap_tests() -> void:
 			if v:
 				v.at_home = not out
 	game.difficulty = 1
-	game.refresh_fire_cap()
-	check("Normal, start station (2 vehicles): one incident at a time", game.incident_cap() == 1,
-		"%d (%d vehicles)" % [game.incident_cap(), game.vehicles_owned()])
+	game.incident_dir.refresh_fire_cap()
+	check("Normal, start station (2 vehicles): one incident at a time", game.incident_dir.incident_cap() == 1,
+		"%d (%d vehicles)" % [game.incident_dir.incident_cap(), game.incident_dir.vehicles_owned()])
 	while game.station_mgr.bays_built() < D.MAX_BAYS:
 		game.station_vehicles.append("")
-	game.refresh_fire_cap()
-	check("Normal, 5 bays but only 2 vehicles: still one at a time", game.incident_cap() == 1, "%d" % game.incident_cap())
+	game.incident_dir.refresh_fire_cap()
+	check("Normal, 5 bays but only 2 vehicles: still one at a time", game.incident_dir.incident_cap() == 1, "%d" % game.incident_dir.incident_cap())
 	for k in game.station_mgr.bays_built():
 		if game.station_vehicles[k] == "":
 			game.station_vehicles[k] = "engine"
 			game.station_mgr.spawn_vehicle("engine", k)
-	game.refresh_fire_cap()
-	check("Normal, full station, all ready: two at once, never more", game.incident_cap() == 2,
-		"%d (%d ready)" % [game.incident_cap(), game.vehicles_ready()])
+	game.incident_dir.refresh_fire_cap()
+	check("Normal, full station, all ready: two at once, never more", game.incident_dir.incident_cap() == 2,
+		"%d (%d ready)" % [game.incident_dir.incident_cap(), game.incident_dir.vehicles_ready()])
 	check("Normal, full station: burning tiles capped for two sites", g.max_burning == int(D.DIFFICULTY[1].max_tiles_cap),
 		"%d" % g.max_burning)
 	set_out.call(true)
-	check("Normal: every vehicle out at the first incident, no second one", game.incident_cap() == 1, "%d" % game.incident_cap())
+	check("Normal: every vehicle out at the first incident, no second one", game.incident_dir.incident_cap() == 1, "%d" % game.incident_dir.incident_cap())
 	game.station_mgr.bay_vehicle(0).at_home = true
-	check("Normal: one engine back in its bay, a second incident may come", game.incident_cap() == 2, "%d" % game.incident_cap())
+	check("Normal: one engine back in its bay, a second incident may come", game.incident_dir.incident_cap() == 2, "%d" % game.incident_dir.incident_cap())
 	# A due alarm waits while the cap is reached.
 	set_out.call(true)
-	game._accident(0, false)
+	game.incident_dir.accident(0, false)
 	game.schedule = [{"t": 0.0, "kind": "flareup"}]
-	game._run_schedule()
+	game.incident_dir.run_schedule()
 	check("Normal: a due alarm waits while no vehicle is free", game.alarm_waiting and game.schedule.size() == 1)
 	set_out.call(false)
 	game.difficulty = 0
-	check("Easy: a full station still means one incident at a time", game.incident_cap() == 1, "%d" % game.incident_cap())
+	check("Easy: a full station still means one incident at a time", game.incident_dir.incident_cap() == 1, "%d" % game.incident_dir.incident_cap())
 	game.difficulty = 2
 	var hard: Dictionary = D.DIFFICULTY[2]
 	set_out.call(true)
-	game.refresh_fire_cap()
+	game.incident_dir.refresh_fire_cap()
 	var extra: int = D.MAX_BAYS - 2
 	check("Hard unchanged: grows with every bay, vehicles out or not",
-		game.incident_cap() == int(hard.max_sites) + extra / int(hard.bays_per_site)
-		and g.max_burning == int(hard.max_tiles) + extra * int(hard.tiles_per_bay), "%d / %d" % [game.incident_cap(), g.max_burning])
+		game.incident_dir.incident_cap() == int(hard.max_sites) + extra / int(hard.bays_per_site)
+		and g.max_burning == int(hard.max_tiles) + extra * int(hard.tiles_per_bay), "%d / %d" % [game.incident_dir.incident_cap(), g.max_burning])
 	game.difficulty = diff0
 	game.station_vehicles.assign(saved)
 
@@ -545,7 +545,7 @@ func _flareup_tests() -> void:
 			burned[g.bld[i]] = true
 		g.intensity[i] = 0.0
 	game.out_at.clear()
-	game._flareup()
+	game.incident_dir.flareup()
 	var lit := -1
 	for i in g.intensity.size():
 		if g.intensity[i] > 0.0:
@@ -557,11 +557,11 @@ func _flareup_tests() -> void:
 	var spot: Vector2i = g.building_tiles[lit][0]
 	g.fuel[g.idx(spot)] = 1.0
 	game.out_at[spot] = game.mission_time - 10.0
-	game._flareup()
+	game.incident_dir.flareup()
 	check("flare-up relights a spot put out seconds ago", g.is_burning(spot))
 	g.intensity[g.idx(spot)] = 0.0
 	game.out_at[spot] = game.mission_time - D.FLAREUP_WINDOW - 5.0
-	game._flareup()
+	game.incident_dir.flareup()
 	check("... but not one put out long ago", not g.is_burning(spot) and not game.out_at.has(spot))
 
 
@@ -1057,7 +1057,7 @@ func _mission_tests() -> void:
 		for v in game.victims.duplicate():
 			game.on_victim_saved(v, false)
 		for w in game.accidents.duplicate():
-			game.on_accident_cleared(w)  # crashes count toward the incident cap too
+			game.incident_dir.on_accident_cleared(w)  # crashes count toward the incident cap too
 		game.step(1.0)
 		t_end += 1.0
 		queued_ok = queued_ok and game.schedule.size() >= 1
@@ -1712,7 +1712,7 @@ func _atmosphere_tests() -> void:
 	_test_practice_yard(g, tl)
 	_test_poles_off_walk("Elm Park")
 	# Crash: cones and tape until the tow truck hooks up.
-	game._accident(0, false)
+	game.incident_dir.accident(0, false)
 	var wr: Node3D = game.accidents[game.accidents.size() - 1]
 	check("crash scene taped off", wr.tape != null and wr.tape.get_child_count() >= 8)
 	# The ambulance never routes through the wreck, and victims are put down clear of it.
@@ -2412,7 +2412,7 @@ func _accident_tests() -> void:
 	print("  --- a crash blocks the road")
 	_quiet_start()
 	var g: FireGrid = game.grid
-	game._accident(2, true)
+	game.incident_dir.accident(2, true)
 	check("a crash happens near a junction", game.accidents.size() == 1)
 	if game.accidents.is_empty():
 		return
@@ -2498,7 +2498,7 @@ func _accident_tests() -> void:
 	print("  --- leaks, sparks and spreading")
 	_quiet_start()
 	g = game.grid
-	game._accident(0, true)
+	game.incident_dir.accident(0, true)
 	w = game.accidents[0]
 	w.leak_left = 1.0
 	run_until(func(): return w.burning(), 5.0)
@@ -2512,7 +2512,7 @@ func _accident_tests() -> void:
 	check("fire next to a spill lights it", lit_spill[0])
 	_quiet_start()
 	g = game.grid
-	game._accident(0, false)
+	game.incident_dir.accident(0, false)
 	w = game.accidents[0]
 	var spill_c: Vector2i = w.spills[0]
 	check("a crash without a leak still spills fuel next to it", g.spill_set.has(spill_c) and w.leak_left < 0.0)
@@ -2546,7 +2546,7 @@ func _accident_tests() -> void:
 	print("  --- tapping the crashed car sends the rescue crew")
 	_quiet_start()
 	g = game.grid
-	game._accident(2, false)
+	game.incident_dir.accident(2, false)
 	w = game.accidents[0]
 	var van2: Node3D = game.station_mgr.bay_vehicle(1)
 	var crew2: Node3D = van2.dropped
@@ -2578,7 +2578,7 @@ func _accident_tests() -> void:
 
 	# From the station: the carrier selected, a tap on the car.
 	_quiet_start()
-	game._accident(2, false)
+	game.incident_dir.accident(2, false)
 	w = game.accidents[0]
 	var van3: Node3D = game.station_mgr.bay_vehicle(1)
 	var crew3: Node3D = van3.dropped if van3.dropped else van3.crew
@@ -2592,7 +2592,7 @@ func _accident_tests() -> void:
 		return cr != null and is_instance_valid(cr) and cr.cutting != null, 150.0), "van st %d" % van3.st)
 	# A crew on foot far away taps the car.
 	_quiet_start()
-	game._accident(2, false)
+	game.incident_dir.accident(2, false)
 	w = game.accidents[0]
 	var van4: Node3D = game.station_mgr.bay_vehicle(1)
 	var far: Vector2i = game.station_bay() + Vector2i(2, 0)
@@ -2609,7 +2609,7 @@ func _accident_tests() -> void:
 	# The carrier parked away with its crew out on foot: carrier selected, tap the car.
 	# The crew gets back in, rides over and still goes for the trapped person (they used to stand there).
 	_quiet_start()
-	game._accident(2, false)
+	game.incident_dir.accident(2, false)
 	w = game.accidents[0]
 	var van5: Node3D = game.station_mgr.bay_vehicle(1)
 	van5.order_move(game.station_bay() + Vector2i(2, 0))
@@ -2666,14 +2666,14 @@ func _accident_tests() -> void:
 	g = game.grid
 	var cf_tr = game.traffic
 	game.step(0.5)  # the lots fill up
-	var cf_ok: bool = game._car_fire()
+	var cf_ok: bool = game.incident_dir.car_fire()
 	check("a car fire starts on a car parked in a lot", cf_ok and game.car_fires.size() == 1)
 	if cf_ok:
 		var cf: Node3D = game.car_fires[0]
 		var cf_car: Node3D = cf.car
 		check("... the car burns in its spot (flames out of the car)", g.is_burning(cf.tile) and g.park_set.has(cf.tile)
 			and cf_car.cell == cf.tile and game._fire_variant(g.idx(cf.tile)) == "car")
-		check("... it is an incident of its own", game.incidents() >= 1 and game.incident_near(cf.tile))
+		check("... it is an incident of its own", game.incident_dir.incidents() >= 1 and game.incident_near(cf.tile))
 		var cf_jobs: Array = game.hud.job_bar._find_jobs() if game.hud and game.hud.get("job_bar") else []
 		var cf_pic := false
 		for j in cf_jobs:
@@ -2705,7 +2705,7 @@ func _accident_tests() -> void:
 	print("  --- the shift waits for the crash")
 	_quiet_start()
 	game.schedule = []
-	game._accident(1, false)
+	game.incident_dir.accident(1, false)
 	game.step(1.0)
 	check("no victory while a crash is open", game.is_playing())
 
@@ -3470,7 +3470,7 @@ func _save_tests() -> void:
 	check("Try it: a practice shift on a new station", game.practice and game.in_mission() and not hp.visible
 		and game.bank == D.START_BANK and game.district == "elm")
 	check("practice opens with a small fire and the guide: tap the engine", game.practice_step == 1
-		and game.practice_fire.size() == 1 and game.hud.guide_panel.visible and game.practice_target() != null)
+		and game.practice_fire.size() == 1 and game.hud.guide_panel.visible and game.coach.practice_target() != null)
 	var peng: Node3D = game.practice_engine
 	game._set_selected(peng)
 	game.step(0.1)
@@ -3482,7 +3482,7 @@ func _save_tests() -> void:
 		game.step(0.1)
 		if game.practice_step >= 5 or game.practice_step == 0:
 			break
-	check("guide: the engine puts the fire out, well done", game.practice_step >= 4 and game.practice_fire_out(),
+	check("guide: the engine puts the fire out, well done", game.practice_step >= 4 and game.coach.practice_fire_out(),
 		"step %d" % game.practice_step)
 	check("no other alarm while the guide runs", game.alarms_run == 1, "alarms %d" % game.alarms_run)
 	game.money += 900
@@ -3862,7 +3862,7 @@ func _career_tests() -> void:
 	check("incidents off without their nodes", not game.incident_on("electric") and not game.incident_on("car_fire")
 		and not game.incident_on("fuel_leak"))
 	var acc_before: int = game.accidents.size()
-	game._dispatch({"kind": "accident", "trapped": 0, "fire": false})
+	game.incident_dir.dispatch({"kind": "accident", "trapped": 0, "fire": false})
 	check("no car crash while Car crash is locked", game.accidents.size() == acc_before)
 	check("no CO2 on C while electrical is locked", game.next_agent(D.Agent.FOAM) == D.Agent.WATER)
 	check("electric node waits for the one before it", c.unlock_block("electric") == "before")

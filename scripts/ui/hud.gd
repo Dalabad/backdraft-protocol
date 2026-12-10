@@ -1931,7 +1931,7 @@ func refresh_guide() -> void:
 func _update_guide() -> void:
 	if guide_hand == null:
 		return
-	var target = game.practice_target() if game.practice_step > 0 else null
+	var target = game.coach.practice_target() if game.practice_step > 0 else null
 	guide_hand.visible = target != null and game.camera != null and not help_panel.visible
 	if not guide_hand.visible:
 		return

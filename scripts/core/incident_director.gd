@@ -1,0 +1,310 @@
+extends RefCounted
+## Alarms and incidents for main.gd: runs the alarm schedule (endless mode keeps it
+## topped up), starts outbreaks, car crashes, parked-car fires and flare-ups, and caps
+## how many incidents and burning tiles the station can be asked to handle at once.
+## Holds main as `game`; the incident lists (accidents, car_fires, schedule) stay on main.
+
+const D = preload("res://scripts/core/game_data.gd")
+const FireGrid = preload("res://scripts/core/fire_grid.gd")
+const MobileUnitScript = preload("res://scripts/units/mobile_unit.gd")
+const VictimScript = preload("res://scripts/units/victim.gd")
+const WreckScript = preload("res://scripts/world/wreck.gd")
+const CarFireScript = preload("res://scripts/world/car_fire.gd")
+
+var game: Node
+
+
+func _init(g: Node) -> void:
+	game = g
+
+
+## Incidents going on now: fire sites plus car crashes plus car fires (until towed).
+func incidents() -> int:
+	var grid: FireGrid = game.grid
+	return grid.fire_sites() + game.accidents.size() + game.car_fires.size()
+
+
+## How many incidents may run at once: the difficulty's base, plus one for every
+## `bays_per_site` bays past the first two (a bigger station takes on more; not on Easy),
+## never above `max_sites_cap`. With `extra_site_vehicles` set (Normal) a second incident
+## only comes while the station owns that many vehicles and `extra_site_ready` of them
+## stand ready in their bay; otherwise it is one at a time. Easy: always 1. Normal: 1 or 2.
+func incident_cap() -> int:
+	var cfg: Dictionary = D.DIFFICULTY[game.difficulty]
+	var per: int = int(cfg.bays_per_site)
+	var cap: int = int(cfg.max_sites) + (maxi(0, game.station_mgr.bays_built() - 2) / per if per > 0 else 0)
+	var top: int = int(cfg.get("max_sites_cap", 0))
+	if top > 0:
+		cap = mini(cap, top)
+	var need: int = int(cfg.get("extra_site_vehicles", 0))
+	if cap > 1 and need > 0 and (vehicles_owned() < need or vehicles_ready() < int(cfg.get("extra_site_ready", 0))):
+		cap = 1
+	return cap
+
+
+## Bays with a vehicle bought for them.
+func vehicles_owned() -> int:
+	return game.station_mgr.bays_built() - game.station_vehicles.count("")
+
+
+## Vehicles standing in their bay ready to go out (a carrier with its crew aboard).
+func vehicles_ready() -> int:
+	var n := 0
+	for k in game.station_mgr.bays_built():
+		var v: Node3D = game.station_mgr.bay_vehicle(k)
+		if v and v.at_home and (v.kind != MobileUnitScript.Kind.TRANSPORT or v.loaded):
+			n += 1
+	return n
+
+
+## The burning-tile cap grows with the station too (up to `max_tiles_cap`, if set).
+func refresh_fire_cap() -> void:
+	var grid: FireGrid = game.grid
+	if grid == null:
+		return
+	var cfg: Dictionary = D.DIFFICULTY[game.difficulty]
+	var tiles: int = int(cfg.max_tiles) + int(cfg.tiles_per_bay) * maxi(0, game.station_mgr.bays_built() - 2)
+	var top: int = int(cfg.get("max_tiles_cap", 0))
+	grid.max_burning = mini(tiles, top) if top > 0 else tiles
+
+
+## Runs due alarms, but never more fire sites at once than the difficulty allows:
+## a due alarm waits until a site is put out. Keeps the fire load affordable.
+func run_schedule() -> void:
+	var grid: FireGrid = game.grid
+	game.alarm_waiting = false
+	if game.schedule.is_empty() or game.mission_time < float(game.schedule[0].t):
+		return
+	var cfg: Dictionary = D.DIFFICULTY[game.difficulty]
+	refresh_fire_cap()
+	if incidents() >= incident_cap() or grid.burning_count() >= grid.max_burning:
+		game.alarm_waiting = true
+		return
+	var ev: Dictionary = game.schedule.pop_front()
+	if game.fast_forward:
+		game.fast_forward = false
+		game.callout("New alarm: back to normal speed.")
+	game.alarms_run += 1
+	game.audio.play_ui("alarm", -2.0)
+	dispatch(ev)
+	extend_endless()
+	if not game.schedule.is_empty():
+		game.schedule[0].t = maxf(float(game.schedule[0].t), game.mission_time + D.MIN_EVENT_GAP)
+
+
+## Start alarm ev (a SCHEDULE entry). Locked incidents (Incidents tree) are swapped.
+func dispatch(ev: Dictionary) -> void:
+	if ev.kind == "outbreak":
+		outbreak(int(ev.mobile), int(ev.trapped))
+	elif ev.kind == "accident":
+		if game.incident_on("fuel_leak"):
+			accident(int(ev.trapped), bool(ev.get("fire", false)))
+		else:
+			outbreak(0, int(ev.trapped))  # crashes locked (Incidents tree): a house fire instead
+	elif ev.kind == "car_fire":
+		if not game.incident_on("car_fire") or not car_fire():
+			flareup()  # no car parked in a lot right now
+	else:
+		flareup()
+
+
+func outbreak(mobile: int, trapped: int) -> void:
+	var grid: FireGrid = game.grid
+	var fresh: Array[int] = []       # never burned: the first choice
+	var candidates: Array[int] = []  # not burning now
+	var fallback: Array[int] = []
+	for b in grid.building_names.size():
+		if grid.building_destroyed[b]:
+			continue
+		fallback.append(b)
+		var burning := false
+		var burned := false
+		for c in grid.building_tiles[b]:
+			if grid.is_burning(c):
+				burning = true
+			if grid.ever_burned[grid.idx(c)] == 1:
+				burned = true
+		if not burning:
+			candidates.append(b)
+			if not burned:
+				fresh.append(b)
+	if not fresh.is_empty():
+		candidates = fresh
+	if candidates.is_empty():
+		candidates = fallback
+	if candidates.is_empty():
+		return
+	var b := candidates[game.rng.randi_range(0, candidates.size() - 1)]
+	var tiles: Array = grid.building_tiles[b]
+	var origin: Vector2i = tiles[game.rng.randi_range(0, tiles.size() - 1)]
+	grid.ignite(origin, -1, 0.35, false, false, true)
+	var extra := ""
+	for k in mobile:
+		game.spawn_victim(VictimScript.Kind.MOBILE, tiles[game.rng.randi_range(0, tiles.size() - 1)])
+	if trapped > 0:
+		# Trapped victims sit in the tile farthest from the fire's origin.
+		var far: Vector2i = tiles[0]
+		for c in tiles:
+			if Vector2(c - origin).length() > Vector2(far - origin).length():
+				far = c
+		for k in trapped:
+			game.spawn_victim(VictimScript.Kind.TRAPPED, far)
+		extra = " %d trapped inside. Send a rescue crew." % trapped
+	game.callout("Dispatch: New outbreak at Building %s.%s" % [grid.building_names[b], extra])
+	game.visuals_dirty = true
+
+
+## A crash near a junction: one or two cars, `trapped` occupants to cut free, fuel on the
+## road, and (fire) a leak that lights the wreck unless it is foamed in time.
+func accident(trapped: int, fire: bool) -> void:
+	var at := _accident_tiles()
+	if at.is_empty():
+		return
+	var w := WreckScript.new()
+	game.world.add_child(w)
+	game.audio.play_at("crash", game.cell_to_world(at[0]))
+	w.setup(game, at, trapped, fire)
+	game.accidents.append(w)
+	var what := "Two cars" if at.size() > 1 else "A car"
+	var msg := "Dispatch: Car crash! %s, road blocked." % what
+	if trapped > 0:
+		msg += " %d trapped: send a rescue crew to cut them free." % trapped
+	msg += " Fuel on the road: foam it before it lights."
+	game.callout(msg)
+	game.visuals_dirty = true
+
+
+## Road tiles for a crash: a stretch of lane near a junction, clear of the station and
+## hospital, of fire and of other crashes. Sometimes two cars (two tiles along the lane).
+func _accident_tiles() -> Array[Vector2i]:
+	var grid: FireGrid = game.grid
+	var out: Array[Vector2i] = []
+	var cands: Array[Vector2i] = []
+	for i in grid.mat.size():
+		var c := grid.cell_of(i)
+		if _crash_ok(c):
+			cands.append(c)
+	if cands.is_empty():
+		return out
+	var c: Vector2i = cands[game.rng.randi_range(0, cands.size() - 1)]
+	out.append(c)
+	if game.rng.randf() < 0.6:
+		var lane: Vector2i = game.traffic.lane_dir(c) if game.traffic else Vector2i(1, 0)
+		for n in [c + lane, c - lane]:
+			if _crash_ok(n):
+				out.append(n)
+				break
+	return out
+
+
+func _crash_ok(c: Vector2i) -> bool:
+	var grid: FireGrid = game.grid
+	if not grid.is_street(c) or grid.crossing(c) != 0 or grid.blocked_set.has(c) or grid.water_at.has(c):
+		return false
+	if grid.is_junction(c) or grid.lane_dir(c) == Vector2i.ZERO:
+		return false  # on a junction, or not a lane
+	if game.vehicle_on(c) or (game.traffic and game.traffic.no_stop.has(c)):
+		return false
+	var near_junction := false
+	for y in range(c.y - 3, c.y + 4):
+		for x in range(c.x - 3, c.x + 4):
+			var n := Vector2i(x, y)
+			if not grid.in_bounds(n):
+				continue
+			if grid.lot_set.has(n) or grid.is_burning(n) or grid.blocked_set.has(n):
+				return false
+			if absi(n.x - c.x) + absi(n.y - c.y) <= 2 and grid.is_street(n) and grid.is_junction(n):
+				near_junction = true
+	return near_junction
+
+
+## A car parked in a shop's lot catches fire (a small call: one engine with water).
+## False if no car stands in a lot right now.
+func car_fire() -> bool:
+	if game.traffic == null:
+		return false
+	var cands: Array = game.traffic.fire_candidates()
+	if cands.is_empty():
+		return false
+	var car: Node3D = cands[game.rng.randi_range(0, cands.size() - 1)]
+	var f := CarFireScript.new()
+	game.world.add_child(f)
+	f.setup(game, car)
+	game.car_fires.append(f)
+	game.callout("Dispatch: A parked car is on fire at the shops! Send an engine with water.")
+	game.visuals_dirty = true
+	return true
+
+
+## Car fire f is out: put out by the crews (pays), or burnt out by itself.
+func on_car_fire_out(f: Node3D) -> void:
+	if f.put_out:
+		game.money += D.MONEY_CAR_FIRE
+		game.callout("Car fire out. +$%s. A tow truck comes for the car." % D.num(D.MONEY_CAR_FIRE))
+	else:
+		game.callout("The car burnt out. A tow truck comes for it.")
+	game.visuals_dirty = true
+
+
+## The tow truck took the burnt car away: its spot is free again.
+func on_car_fire_cleared(f: Node3D) -> void:
+	game.car_fires.erase(f)
+	f.queue_free()
+	game.visuals_dirty = true
+
+
+## The tow trucks took the last car of crash w away: the road is open.
+func on_accident_cleared(w: Node3D) -> void:
+	game.accidents.erase(w)
+	game.accidents_cleared += 1
+	game.money += D.MONEY_ACCIDENT_CLEARED
+	game.callout("Road open again: crash cleared. +$%s" % D.num(D.MONEY_ACCIDENT_CLEARED))
+	w.queue_free()
+	game.visuals_dirty = true
+
+
+func flareup() -> void:
+	var grid: FireGrid = game.grid
+	var cand: Array[Vector2i] = []
+	for t: Vector2i in game.out_at.keys():
+		var i := grid.idx(t)
+		var ob := grid.bld[i]
+		if game.mission_time - float(game.out_at[t]) > D.FLAREUP_WINDOW or (ob >= 0 and grid.building_destroyed[ob]):
+			game.out_at.erase(t)
+		elif grid.intensity[i] <= 0.0 and grid.fuel[i] > 0.2:
+			cand.append(t)
+	if cand.is_empty():
+		outbreak(0, 0)  # nothing put out lately: a new fire somewhere else
+		return
+	var c: Vector2i = cand[game.rng.randi_range(0, cand.size() - 1)]
+	game.out_at.erase(c)
+	grid.ignite(c, grid.ftype[grid.idx(c)], 0.4, false, false, true)
+	var b := grid.bld[grid.idx(c)]
+	var where := ("Building %s" % grid.building_names[b]) if b >= 0 else "tile %s" % c
+	game.callout("Radio: Flare-up at %s! Hot spot re-ignited." % where)
+	game.visuals_dirty = true
+
+
+## Endless mode: keep at least two alarms queued, each a little sooner and
+## (outbreaks) with a few more people inside than the last.
+func extend_endless() -> void:
+	if not (game.endless or game.demo):
+		return
+	while game.schedule.size() < 2:
+		game.endless_wave += 1
+		var last_t: float = float(game.schedule.back().t) if not game.schedule.is_empty() else game.mission_time
+		var gap := maxf(D.ENDLESS_MIN_GAP, D.ENDLESS_START_GAP - game.endless_wave * D.ENDLESS_GAP_STEP)
+		var ev := {"t": last_t + gap, "gap": gap}  # gap: as planned (t may be pushed later)
+		if game.endless_wave % D.ENDLESS_FLAREUP_EVERY == 0:
+			ev.kind = "flareup"
+		elif game.endless_wave % D.ENDLESS_ACCIDENT_EVERY == 0 and game.incident_on("fuel_leak"):
+			ev.kind = "accident"
+			ev.trapped = mini(3, 1 + game.endless_wave / 8)
+			ev.fire = game.endless_wave % 2 == 0
+		elif game.endless_wave % D.ENDLESS_CAR_FIRE_EVERY == 0 and game.incident_on("car_fire"):
+			ev.kind = "car_fire"
+		else:
+			ev.kind = "outbreak"
+			ev.mobile = mini(D.ENDLESS_MAX_MOBILE, game.rng.randi_range(0, 1) + game.endless_wave / 6)
+			ev.trapped = mini(D.ENDLESS_MAX_TRAPPED, (game.endless_wave % 2) + game.endless_wave / 10)
+		game.schedule.append(ev)

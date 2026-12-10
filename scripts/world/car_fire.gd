@@ -59,7 +59,7 @@ func on_sim_tick(dt: float) -> void:
 			if not burning():
 				st = St.OUT
 				put_out = grid.fuel[grid.idx(tile)] > 0.0
-				game.on_car_fire_out(self)
+				game.incident_dir.on_car_fire_out(self)
 		St.OUT:
 			_out_for += dt
 			if _out_for >= D.CAR_FIRE_TOW_DELAY:
@@ -115,4 +115,4 @@ func hook_free(_k: int) -> void:
 	grid.fuel[grid.idx(tile)] = 0.0
 	if game.traffic and game.traffic.lot_closed.get(lot_k) == self:
 		game.traffic.lot_closed.erase(lot_k)
-	game.on_car_fire_cleared(self)
+	game.incident_dir.on_car_fire_cleared(self)

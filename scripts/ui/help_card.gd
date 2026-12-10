@@ -2,7 +2,7 @@ extends PanelContainer
 ## Help ("?" / F1): "Show me how", for players who may not read. A small stage where a
 ## hand acts out each lesson (tap the truck, tap the fire, ...) on a loop, the lessons
 ## as picture buttons (a tick once watched), "All keys" for keyboard players, and from
-## the main menu "Try it": a practice shift that is never saved (main.start_practice).
+## the main menu "Try it": a practice shift that is never saved (practice_coach.gd start_practice).
 ##
 ## A lesson: name, icon, caption, len (seconds, then it loops), actors (an icon with
 ## keyframes [t, x, y] or [t, x, y, scale] in stage pixels; scale 0 hides it), hand
@@ -215,7 +215,7 @@ func _build_lessons(parent: Control) -> void:
 		try_button.add_theme_stylebox_override(st, hud._menu_box(blue.lightened(0.1) if st == "hover" else blue, 999, Color.WHITE, 4, Color(0.1, 0.31, 0.58), 3 if st == "pressed" else 6))
 	try_button.pressed.connect(func():
 		hud.toggle_help()
-		game.start_practice())
+		game.coach.start_practice())
 	right.add_child(try_button)
 
 

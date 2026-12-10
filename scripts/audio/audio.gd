@@ -133,7 +133,7 @@ static func mood_for(demo: bool, playing: bool, incidents: int) -> String:
 
 
 func music_mood() -> String:
-	return mood_for(game.demo, game.is_playing(), game.incidents() if game.grid else 0)
+	return mood_for(game.demo, game.is_playing(), game.incident_dir.incidents() if game.grid else 0)
 
 
 ## Seconds from now to the next `bars`-bar phrase line of the song playing (at least a bar
