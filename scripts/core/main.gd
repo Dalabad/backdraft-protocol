@@ -42,6 +42,7 @@ const SavesScript = preload("res://scripts/core/saves.gd")
 const CareerScript = preload("res://scripts/core/career.gd")
 const Districts = preload("res://scripts/core/districts.gd")
 const SettingsScript = preload("res://scripts/core/settings.gd")
+const DemoDirector = preload("res://scripts/core/demo_director.gd")
 
 const TILE := D.TILE_M
 const SIM_TICK := 0.5
@@ -117,19 +118,9 @@ var last_stars: Array[String] = []
 ## The city behind the main menu: an Easy shift run by the autopilot (alarms never stop),
 ## the camera drifting between the action. Never saves, never ends, takes no input.
 var demo := false
-var _demo_think := 0.0
-var _demo_focus := Vector3.ZERO
-var _demo_focus_left := 0.0
-var _demo_restart := false
-const DEMO_ZOOM := 22.0
-const DEMO_FOCUS_SECS := 14.0   # pick something new to look at this often
-const DEMO_PAN_RATE := 0.35     # how quickly the view glides to it (1/s)
-const DEMO_TURN_RATE := 0.025   # slow orbit (rad/s)
+var demo_dir := DemoDirector.new(self)  # demo_director.gd: autopilot and drifting camera
 ## The menu city is for watching: fires burn a while, crews take their time.
 const DEMO_SPRAY_MULT := 0.35   # streams knock fires down this much slower
-const DEMO_RESPONSE_DELAY := 20.0  # seconds after an alarm before the station reacts
-var _demo_alarms_seen := 0
-var _demo_hold := 0.0
 var alarms_run := 0      # alarms that have gone off this mission
 var endless_wave := 0    # alarms generated beyond D.SCHEDULE
 var victims_saved := 0
@@ -578,11 +569,7 @@ func start_mission(diff: int, seed_value := -1, demo_run := false) -> void:
 	demo = demo_run
 	if demo:
 		diff = 0  # the menu city is always an Easy shift
-	_demo_restart = false
-	_demo_think = 0.0
-	_demo_focus_left = 0.0
-	_demo_alarms_seen = 0
-	_demo_hold = 0.0
+	demo_dir.reset()
 	difficulty = diff
 	var cfg: Dictionary = D.DIFFICULTY[diff]
 	if seed_value < 0:
@@ -624,11 +611,7 @@ func start_mission(diff: int, seed_value := -1, demo_run := false) -> void:
 	apply_label_layer()
 	audio.refresh_mute()
 	if demo:
-		cam_zoom = DEMO_ZOOM
-		_apply_zoom()
-		focus_camera(cell_to_world(station_bay()))
-		_demo_focus = cam_target
-		_demo_opening()
+		demo_dir.begin()
 		visuals_dirty = true
 		return
 	cam_zoom = CAM_SIZE
@@ -2772,7 +2755,7 @@ func _process(delta: float) -> void:
 	var real_dt := minf((now - _last_real_ms) / 1000.0, 0.1)
 	_last_real_ms = now
 	if demo:
-		_demo_tick(real_dt)
+		demo_dir.tick(real_dt)
 	else:
 		_update_camera_input(real_dt)
 	var slow := manual_slow
@@ -2999,118 +2982,9 @@ func _best_key(diff: int, endless_mode: bool) -> String:
 
 # ---------------------------------------------------------------- view
 
-## Menu city: the autopilot runs the station; the view glides between the action
-## (vehicles on a call, fires, crashes, else the station) and slowly turns.
-func _demo_tick(dt: float) -> void:
-	if _demo_restart:
-		start_demo()
-		return
-	if victims_lost >= 6 or buildings_lost >= 4:
-		_demo_restart = true  # a fresh city next frame
-	demo_think(dt)
-	_demo_focus_left -= dt
-	if _demo_focus_left <= 0.0:
-		_demo_focus_left = DEMO_FOCUS_SECS
-		_demo_focus = _demo_pick_focus()
-	var follow = _demo_followed
-	if follow != null and is_instance_valid(follow) and not follow.at_home:
-		_demo_focus = follow.global_position
-	cam_target = cam_target.lerp(Vector3(_demo_focus.x, 0.0, _demo_focus.z), 1.0 - exp(-DEMO_PAN_RATE * dt))
-	camera.rotation.y = wrapf(camera.rotation.y + DEMO_TURN_RATE * dt, -PI, PI)
-	_update_camera()
-
-
-var _demo_followed: Node3D = null
-var _demo_convoy: Array = []  # [engine, spot, seconds left] still to set off
-
-
-## The menu city opens on a whole apartment block well alight, a few blocks from the
-## station: the first engine rolls out at once, the second follows right behind it.
-func _demo_opening() -> void:
-	schedule.pop_front()  # this fire is the first alarm
-	for ev in schedule:
-		ev.t = float(ev.t) + 60.0
-	var st := station_gate()
-	var best := -1
-	var best_score := INF
-	for b in grid.building_names.size():
-		var tl: Array = grid.building_tiles[b]
-		if tl.size() < 4:
-			continue
-		var d := Vector2((tl[0] as Vector2i) - st).length()
-		var score := absf(d - 13.0) + (0.0 if grid.building_hazard[b] == D.Fire.NORMAL else 4.0)
-		if d >= 9.0 and score < best_score:
-			best_score = score
-			best = b
-	if best < 0:
-		_run_schedule()
-		return
-	var tiles: Array = grid.building_tiles[best]
-	for c in tiles:
-		grid.ignite(c, -1, 0.8, false, false, true)
-	alarms_run += 1
-	_demo_alarms_seen = alarms_run
-	_demo_hold = 12.0  # the autopilot keeps out of the opening
-	var engines: Array = units.filter(func(u): return u.kind == MobileUnitScript.Kind.ENGINE and u.at_home)
-	var used: Array = []
-	_demo_convoy.clear()
-	for k in mini(2, engines.size()):
-		var spot := Autopilot._engine_spot(self, tiles, used)
-		if spot.x < 0:
-			break
-		used.append(spot)
-		engines[k].set_agent(Autopilot._site_agent(self, tiles))
-		_demo_convoy.append([engines[k], spot, 2.5 * k])
-	if not _demo_convoy.is_empty():
-		_demo_followed = _demo_convoy[0][0]
-		_demo_focus_left = DEMO_FOCUS_SECS * 2.0
-	_demo_send_convoy(0.0)
-
-
-func _demo_send_convoy(dt: float) -> void:
-	for item in _demo_convoy.duplicate():
-		item[2] -= dt
-		if item[2] <= 0.0:
-			_demo_convoy.erase(item)
-			if is_instance_valid(item[0]):
-				item[0].order_move(item[1])
-
-
-## The autopilot, once a second, but only DEMO_RESPONSE_DELAY after each new alarm
-## (so the fire gets going before the trucks roll).
+## The autopilot, as the menu city runs it (demo_director.gd); tests drive it directly.
 func demo_think(dt: float) -> void:
-	_demo_send_convoy(dt)
-	if alarms_run != _demo_alarms_seen:
-		_demo_alarms_seen = alarms_run
-		_demo_hold = DEMO_RESPONSE_DELAY
-	_demo_hold -= dt
-	_demo_think -= dt
-	if _demo_think <= 0.0 and _demo_hold <= 0.0:
-		_demo_think = 1.0
-		Autopilot.think(self, false)
-
-
-## Something worth watching: a vehicle out on a call (followed while it drives),
-## a fire or a crash, else the station.
-func _demo_pick_focus() -> Vector3:
-	_demo_followed = null
-	var picks: Array = []
-	for u in units + transports + ambulances:
-		if is_instance_valid(u) and u.alive and not u.at_home and not u.path.is_empty():
-			picks.append(u)
-	var spots: Array[Vector3] = []
-	if grid:
-		for i in grid.intensity.size():
-			if grid.intensity[i] > 0.3:
-				spots.append(cell_to_world(grid.cell_of(i)))
-	for w in accidents:
-		spots.append(w.centre())
-	if not picks.is_empty() and (spots.is_empty() or randf() < 0.6):
-		_demo_followed = picks[randi() % picks.size()]
-		return _demo_followed.global_position
-	if not spots.is_empty():
-		return spots[randi() % spots.size()]
-	return cell_to_world(station_bay())
+	demo_dir.think(dt)
 
 
 func _update_camera_input(dt: float) -> void:
