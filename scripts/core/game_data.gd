@@ -152,6 +152,14 @@ const VEHICLE_STRETCH := {
 ## hang TAIL_SLACK into a tile without holding it.
 const VEHICLE_NOSE := 0.95
 const TAIL_SLACK := 0.4
+## Rear axle of each vehicle model in its base drawing (z, tools/blender/make_units_kit.py;
+## the middle of the pair on a tandem axle). In a turn the body pivots about it: see
+## rear_axle() and mobile_unit.gd _steer_model.
+const VEHICLE_REAR_AXLE := {
+	"engine": 0.585, "engine_gtlf": 0.585, "engine_lf8": 0.585, "engine_lf16": 0.585,
+	"carrier": 0.62, "ambulance": 0.62, "tow_truck": 0.585,
+	"car_sedan": 0.63, "car_hatch": 0.48,
+}
 ## Station bays (rebuilt at real scale): inside depth and the clear height under the
 ## door. Every vehicle must fit with BAY_MARGIN to spare at each end, and a vehicle up
 ## to 3.5 m high (2.1 u) must pass under the door (user, 2026-12-10).
@@ -171,6 +179,14 @@ static func vehicle_size(id: String) -> Array:
 static func vehicle_point(id: String, p: Vector3) -> Vector3:
 	var s: Array = VEHICLE_STRETCH.get(id, [1.0, 1.0, 1.0, 0.0])
 	return Vector3(p.x * s[0], p.y * s[1], p.z * s[2] + s[3])
+
+
+## How far behind its reference point (the node) vehicle `id` has its rear axle, in game
+## units (0 for anything without one).
+static func rear_axle(id: String) -> float:
+	if not VEHICLE_REAR_AXLE.has(id):
+		return 0.0
+	return maxf(0.0, vehicle_point(id, Vector3(0.0, 0.0, VEHICLE_REAR_AXLE[id])).z)
 
 
 ## Tiles behind its own tile that a vehicle of length `len` (u) also holds.
@@ -320,6 +336,7 @@ const CAR_YIELD_HOLD := 1.2     # wait this long after they have passed
 const CAR_KERB_SHIFT := 0.9     # metres onto the kerb when pulled over or parked
 const CAR_PARK_SHIFT := 0.7     # metres toward the kerb when parked (two wheels on the kerb)
 const VEHICLE_TURN_RATE := 5.0  # rad/s: how fast a vehicle's body swings round to its heading
+const STEER_MAX_LAG := 2.0      # rad: the body further than this off the heading (a U-turn) swings round instead of steering
 const PASS_CLEARANCE := 0.4     # metres kept between a fire service vehicle and a car at the kerb
 const PASS_SHIFT_MAX := 1.0     # it swings out at most this far (toward the centre line; real scale: a 2.5 m engine straddles it)
 const CAR_PASS_SHIFT := 0.5     # toward the centre line when passing a parked car (real widths: 1.1 u cars, 0.7 u onto the kerb)

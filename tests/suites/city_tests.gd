@@ -26,6 +26,7 @@ func _vehicle_motion_tests() -> void:
 	eng.snap_model()
 	for i in 20:
 		eng._pass_kerb_cars(DT)
+	eng._place_body(eng.pass_side, 0.0)
 	var across: Vector3 = parked.global_transform.basis.x
 	var gap: float = absf((eng.model.global_position - parked.model.global_position).dot(across)) \
 		- UnitKitScript.half_width(eng.model) - UnitKitScript.half_width(parked.model)
@@ -41,13 +42,41 @@ func _vehicle_motion_tests() -> void:
 	eng._face(eng.position + Vector3(1, 0, 0))
 	eng.snap_model()
 	eng._face(eng.position + Vector3(0, 0, 1))
-	eng._ease_model(DT)
+	eng._steer_model(DT)
 	var body_yaw: float = eng.model.global_rotation.y
 	var lag := absf(wrapf(eng.rotation.y - body_yaw, -PI, PI))
 	check("node turns at once, the body eases round", absf(_facing(eng).dot(Vector3(0, 0, 1))) > 0.99 and lag > 0.9, "lag %.2f" % lag)
 	for i in 10:
-		eng._ease_model(DT)
+		eng._steer_model(DT)
 	check("body catches up with the heading", absf(eng.model.rotation.y) < 0.01, "%.2f" % eng.model.rotation.y)
+	# Driving round a corner the body pivots about its rear axle, which keeps to the way the
+	# node drove (the tail never swings out across the next lane); an axle's length past
+	# the corner the body is in line with the new heading.
+	var axle: float = D.rear_axle(eng.size_id())
+	var corner: Vector3 = eng.position
+	eng.position = corner - Vector3(4.0, 0, 0)
+	eng._face(corner)
+	eng.snap_model()
+	var off_path := 0.0
+	var pts: Array[Vector3] = []
+	for i in 80:
+		pts.append(corner - Vector3(4.0 - i * 0.05, 0, 0))
+	for i in int(axle * 2.0 / 0.05) + 1:
+		pts.append(corner + Vector3(0, 0, i * 0.05))
+	for i in range(1, pts.size()):
+		var ahead: Vector3 = pts[mini(i + 1, pts.size() - 1)]
+		eng.position = pts[i]
+		if ahead != pts[i]:
+			eng._face(ahead)
+		eng._steer_model(DT)
+		var rear := Vector2(eng.position.x, eng.position.z) + Vector2(sin(eng.model_yaw), cos(eng.model_yaw)) * axle
+		var on_in := Vector2(minf(rear.x, corner.x), corner.z)   # nearest point on the way in
+		var on_out := Vector2(corner.x, maxf(rear.y, corner.z))  # and on the way out
+		off_path = maxf(off_path, minf(rear.distance_to(on_in), rear.distance_to(on_out)))
+	check("round a corner the rear axle keeps to the path (tail does not swing wide)", axle > 2.0 and off_path < 0.05,
+		"axle %.2f, %.2f off the path" % [axle, off_path])
+	check("and the body is in line with the new way once past it", absf(eng.model.rotation.y) < 0.02,
+		"%.2f" % eng.model.rotation.y)
 	game.units.erase(eng)
 	eng.free()
 	# Garage: the door rolls up before the car drives in and down after.

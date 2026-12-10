@@ -44,12 +44,20 @@ var backing := 0
 var _turn_left := 0.0
 var _still_for := 0.0
 var _last_pos := Vector3.ZERO
-## Vehicles: the body (model) eases round to the node's heading at D.VEHICLE_TURN_RATE
-## (the node itself turns at once; logic and tests rely on that), and swings out
-## sideways (model x, metres) to pass a car stopped at the kerb.
+## Vehicles: the heading of the body (model). The node itself turns at once (logic and
+## tests rely on that); the body steers like a real vehicle (see _steer_model). It also
+## swings out sideways (model x, metres) to pass a car stopped at the kerb.
 var model_yaw := NAN
+## Vehicles: the points the node has driven through (XZ), newest first, corners only and
+## reaching back at least as far as the rear axle (D.rear_axle).
+var _track := PackedVector2Array()
+## Vehicles: the node's heading the last time it drove forwards, and whether the body
+## was steering along the track then (not easing round).
+var _drive_yaw := NAN
+var _steering := false
 var _walk_round := true  # walkers' passable() avoids parked vehicles (off for a boxed-in retry)
 var pass_side := 0.0
+var _pull := 0.0  # body eased forward in its bay (see _bay_pull)
 
 var model: Node3D  # Blender kit model (crews: rigged, see UnitKit.make_rigged)
 var ring: MeshInstance3D
@@ -488,29 +496,95 @@ func _animate_walk(delta: float) -> void:
 func advance(delta: float) -> void:
 	if not alive or not game.is_playing() or riding != null:
 		return
-	if drives() and model != null:
-		_ease_model(delta)
-		_pass_kerb_cars(delta)
-		_bay_pull(delta)
 	if backing > 0:
 		_back_in(delta)
-		return
-	if path.is_empty():
+	elif path.is_empty():
 		_idle(delta)
-		return
-	if _move_along(delta):
-		_arrived()
-	_after_step()
+	else:
+		if _move_along(delta):
+			_arrived()
+		_after_step()
+	# The body follows once the node has moved (and maybe turned) this frame.
+	if drives() and model != null and is_instance_valid(model):
+		_steer_model(delta)
+		_pass_kerb_cars(delta)
+		_bay_pull(delta)
+		_place_body(pass_side, _pull)
 
 
-## Swing the body round toward the node's heading at no more than D.VEHICLE_TURN_RATE.
-func _ease_model(delta: float) -> void:
+## Point the body the way a real vehicle would. Driving forwards, the node is the front
+## axle and the rear axle runs along the way the node came (`_track`), so in a turn the
+## body pivots near its rear axle: the tail follows the path round the corner instead of
+## swinging out across the next lane. Reversing, turned on the spot or parked, the body
+## eases round to the node's heading at no more than D.VEHICLE_TURN_RATE. Stopped in
+## traffic part way round a corner, it stays as it is until it drives on.
+func _steer_model(delta: float) -> void:
 	var want := rotation.y
 	if is_nan(model_yaw):
 		model_yaw = want
-	var diff := wrapf(want - model_yaw, -PI, PI)
-	model_yaw = wrapf(model_yaw + clampf(diff, -D.VEHICLE_TURN_RATE * delta, D.VEHICLE_TURN_RATE * delta), -PI, PI)
+	var p := Vector2(position.x, position.z)
+	var axle := D.rear_axle(size_id())
+	var moved := p - _track[0] if not _track.is_empty() else Vector2.ZERO
+	var step := moved.length()
+	# Forwards: along the node's heading, or still along the way it came (the node has
+	# just turned for the next tile).
+	var ahead := moved.dot(Vector2(-sin(want), -cos(want))) > step * 0.5
+	var on := _steering and moved.dot(Vector2(-sin(_drive_yaw), -cos(_drive_yaw))) > step * 0.5
+	var round_now := absf(wrapf(want - model_yaw, -PI, PI)) < D.STEER_MAX_LAG
+	if axle > 0.0 and step > 0.0005 and step < game.tile_size and (ahead or on) and round_now:
+		if ahead:
+			_drive_yaw = want
+		_steering = true
+		_add_track(p, axle)
+		var dir := p - _track_point(axle)
+		if dir.length() > 0.01:
+			model_yaw = atan2(-dir.x, -dir.y)
+	elif step > 0.0005 or _track.is_empty() or path.is_empty() or not _steering \
+			or absf(wrapf(want - _drive_yaw, -PI, PI)) > 0.001:
+		_steering = false
+		var diff := wrapf(want - model_yaw, -PI, PI)
+		model_yaw = wrapf(model_yaw + clampf(diff, -D.VEHICLE_TURN_RATE * delta, D.VEHICLE_TURN_RATE * delta), -PI, PI)
+		if diff != 0.0 or step > 0.0005 or _track.is_empty():
+			_reset_track(p, axle)
 	model.rotation.y = wrapf(model_yaw - want, -PI, PI)
+
+
+## The node drove on to p: extend the track (one point per straight run) and drop the
+## part of it the rear axle (`axle` behind p) has left.
+func _add_track(p: Vector2, axle: float) -> void:
+	if _track.size() >= 2 and (_track[0] - _track[1]).normalized().dot((p - _track[0]).normalized()) > 0.9999:
+		_track[0] = p
+	else:
+		_track.insert(0, p)
+	for i in range(1, _track.size()):
+		if _track[i].distance_to(p) >= axle:
+			_track.resize(i + 1)
+			return
+
+
+## Where the rear axle is: the first point back along the track `dist` from its head
+## (the body is a straight line from there to the node). Past the track's end it carries
+## on straight in the last direction.
+func _track_point(dist: float) -> Vector2:
+	var p := _track[0]
+	var a := p
+	var d := Vector2(sin(model_yaw), cos(model_yaw))
+	for i in range(1, _track.size()):
+		if _track[i] == a:
+			continue
+		d = (_track[i] - a).normalized()
+		if _track[i].distance_to(p) >= dist:
+			break
+		a = _track[i]
+	# On the ray a + t d (a no further than dist from p): |a + t d - p| = dist.
+	var b := d.dot(a - p)
+	var c := (a - p).length_squared() - dist * dist
+	return a + d * (-b + sqrt(maxf(b * b - c, 0.0)))
+
+
+## The track as if the vehicle had driven straight in along the body's heading.
+func _reset_track(p: Vector2, axle: float) -> void:
+	_track = PackedVector2Array([p, p + Vector2(sin(model_yaw), cos(model_yaw)) * maxf(axle, 0.01)])
 
 
 ## In its bay the vehicle sits on the back tile's centre, which would put its tail
@@ -518,12 +592,21 @@ func _ease_model(delta: float) -> void:
 ## tile, back into line once it is out on the apron.
 func _bay_pull(delta: float) -> void:
 	var want := -D.BAY_PULL_FORWARD if bay >= 0 and game.grid.station_set.has(cell) else 0.0
-	model.position.z = move_toward(model.position.z, want, delta * 1.2)
+	_pull = move_toward(_pull, want, delta * 1.2)
+
+
+## Shift the body `side` sideways and `along` backwards, in its own frame (it may still
+## be turning to the node's heading).
+func _place_body(side: float, along: float) -> void:
+	model.position = Basis(Vector3.UP, model.rotation.y) * Vector3(side, 0.0, along)
 
 
 ## Snap the body to the node's heading (placed, not driven there).
 func snap_model() -> void:
 	model_yaw = rotation.y
+	_drive_yaw = rotation.y
+	_steering = false
+	_reset_track(Vector2(position.x, position.z), D.rear_axle(size_id()))
 	if model:
 		model.rotation.y = 0.0
 
@@ -549,7 +632,6 @@ func _pass_kerb_cars(delta: float) -> void:
 			var need: float = UnitKit.half_width(model) + UnitKit.half_width(car.model) + D.PASS_CLEARANCE - absf(car._side)
 			want = away * clampf(need, 0.0, D.PASS_SHIFT_MAX)
 	pass_side = move_toward(pass_side, want, delta * 1.5)
-	model.position.x = pass_side
 
 
 ## Move one frame along `path` at _move_speed(), waiting for traffic.

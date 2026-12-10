@@ -41,6 +41,7 @@ var park_left := 0.0               # parked in a lot: seconds until it leaves
 var burning := false               # on fire in its spot (car_fire.gd): never drives again
 var _work_left := 0.0
 var _side := 0.0             # sideways shift toward the kerb (m), on the model
+var _back := 0.0             # shift backwards (m), on the model
 var _yield_left := 0.0
 
 
@@ -144,9 +145,9 @@ func park_now(c: Vector2i, lane_dir: Vector2i, kerb := true) -> void:
 	_face(position + Vector3(lane_dir.x, 0, lane_dir.y))
 	st = St.PARKED
 	_side = D.CAR_PARK_SHIFT if kerb else 0.0
-	model.position.x = _side
-	model.position.z = 0.0 if kerb else D.LOT_PARK_BACK
+	_back = 0.0 if kerb else D.LOT_PARK_BACK
 	snap_model()
+	_place_body(_side, _back)
 	if kerb:
 		reset_trail(lane_dir)
 	else:
@@ -181,7 +182,6 @@ func _process(_delta: float) -> void:
 func advance(dt: float) -> void:
 	if done:
 		return
-	_ease_model(dt)
 	if light_bar:
 		light_bar.active = service and (st == St.WORKING or (end_kind == "tow" and is_instance_valid(tow_wreck)))
 		light_bar.flash()
@@ -193,10 +193,15 @@ func advance(dt: float) -> void:
 	elif st == St.DRIVING and mgr.parked_ahead(self):
 		want_side = -D.CAR_PASS_SHIFT  # toward the centre line, round a parked car
 	_side = move_toward(_side, want_side, dt * 2.0)
-	model.position.x = _side  # local +X: the kerb side of the lane (keep right)
 	# In a lot spot it stops a little short of the end (clear of the shop's awning).
-	var back := D.LOT_PARK_BACK if st == St.PARKED and lot_k >= 0 else 0.0
-	model.position.z = move_toward(model.position.z, back, dt * 1.0)
+	_back = move_toward(_back, D.LOT_PARK_BACK if st == St.PARKED and lot_k >= 0 else 0.0, dt * 1.0)
+	_drive(dt)
+	# The body follows once the node has moved (and maybe turned) this frame.
+	_steer_model(dt)
+	_place_body(_side, _back)  # body +X: the kerb side of the lane (keep right)
+
+
+func _drive(dt: float) -> void:
 	match st:
 		St.PARKED:
 			if lot_k >= 0 and not burning:
@@ -260,7 +265,16 @@ func _glide_step(dt: float) -> void:
 				reset_trail(path[0] - cell)  # on the road now: the body lies behind it
 		return
 	var target: Vector3 = glide[0]
-	if glide_back:
+	if glide_back and glide.size() == 1 and glide_then == "drive" and not path.is_empty():
+		# Last stretch out onto the road: it steers while reversing, so the body comes round
+		# to point down its lane with the tail on the lane behind (held, see start_glide),
+		# never across the far lane.
+		var t := clampf(1.0 - position.distance_to(target) / game.tile_size, 0.0, 1.0)
+		var away := position - target
+		var lane: Vector3 = game.cell_to_world(path[0]) - target
+		var yaw := lerp_angle(atan2(-away.x, -away.z), atan2(-lane.x, -lane.z), t)
+		_face(position + Vector3(-sin(yaw), 0.0, -cos(yaw)))
+	elif glide_back:
 		_face(position - (target - position))
 	else:
 		_face(target)
