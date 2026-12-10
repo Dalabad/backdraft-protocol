@@ -11,6 +11,10 @@ const D = preload("res://scripts/core/game_data.gd")
 const AGENTS := ["water", "foam", "co2"]
 const FIRES := ["fire_normal", "fire_oil", "fire_electric"]
 const VEHICLES := ["engine", "carrier", "ambulance", "tow_truck"]
+## The other fire engines (D.VEHICLE_INFO types), drawn like "engine".
+const ENGINE_TYPES := ["engine_gtlf", "engine_lf8", "engine_lf16"]
+## Shop card stats: deck gun on / off, huge tank, two hand-line crews.
+const SHOP := ["deck_gun", "no_deck_gun", "big_tank", "two_crews"]
 ## The engine with its hose crew off the truck: reel gone, empty bracket.
 const VEHICLE_STATES := ["engine_out"]
 const ROLES := ["rescue", "attack"]
@@ -30,7 +34,7 @@ const MENU_ORANGE := Color(1.0, 0.54, 0.12)
 const SLOT_COLORS := [Color(0.85, 0.15, 0.1), Color(0.18, 0.49, 0.88), Color(0.2, 0.65, 0.3)]
 ## Job bar status badges (bar 5E): ready, no crew aboard, driving, coming back, spraying, at the rescue.
 const STATUS := ["st_ready", "st_nocrew", "st_drive", "st_back", "st_spray", "st_rescue"]
-const NAMES := AGENTS + FIRES + VEHICLES + VEHICLE_STATES + STATUS + ROLES + ACTIONS + MENU
+const NAMES := AGENTS + FIRES + VEHICLES + ENGINE_TYPES + SHOP + VEHICLE_STATES + STATUS + ROLES + ACTIONS + MENU
 
 const OUTLINE := Color(0.06, 0.06, 0.08)
 const OUTLINE_W := 0.035  # outline width, icon units
@@ -391,6 +395,48 @@ static func _vehicle(name: String) -> Array:
 			else:  # crew out with the hose: only the empty bracket
 				for w in [[2.2, _INK], [1.0, Color(0.6, 0.63, 0.67)]]:
 					out += [_gseg(14, 17, 8, 17, w[0], w[1]), _gseg(8, 17, 8, 29, w[0], w[1]), _gseg(8, 29, 14, 29, w[0], w[1])]
+		"engine_gtlf":
+			# Big city: tall crew cab, two big shutter lockers, three axles, wide light bar.
+			var red := Color(0.88, 0.15, 0.11)
+			out += _gpoly([4, 6, 57, 6, 57, 34, 4, 34], red)
+			out += _gpoly([57, 2, 75, 2, 77, 4, 78, 30, 78, 34, 57, 34], Color(0.77, 0.12, 0.09))
+			out.append(_gseg(57, 2, 57, 34, _LINE, _INK))
+			out += _rect(60, 5, 7, 9, glass) + _rect(69, 5, 7, 10, glass)
+			out += _rect(7, 9, 22, 18, Color(0.8, 0.83, 0.88)) + _rect(31, 9, 23, 18, Color(0.8, 0.83, 0.88))
+			for x in [10, 13, 16, 19, 22, 25, 34, 37, 40, 43, 46, 49, 52]:
+				out.append(_gseg(x, 9.5, x, 26.5, 0.4, Color(0.55, 0.58, 0.65)))
+			out += _rect(61, -1.5, 14, 3, beacon_b)
+			out.append(_gseg(4, 31, 78, 31, 0.9, Color(1, 1, 1)))
+			out += _gwheels([14, 26, 68])
+		"engine_lf8":
+			# 1990s: crew cab with a flat front, roller shutters, orange box along the whole roof, two blue domes.
+			var red := Color(0.88, 0.15, 0.11)
+			var yellow := Color(1.0, 0.81, 0.23)
+			out += _rect(6, 4, 46, 4, Color(1.0, 0.54, 0.12))
+			out += _gpoly([4, 9, 52, 9, 52, 34, 4, 34], red)
+			out += _gpoly([52, 6, 75, 6, 77, 8, 78, 31, 78, 34, 52, 34], Color(0.77, 0.12, 0.09))
+			out.append(_gseg(52, 6, 52, 34, _LINE, _INK))
+			out += _rect(7, 12, 20, 15, Color(0.8, 0.83, 0.88)) + _rect(29, 12, 20, 15, Color(0.8, 0.83, 0.88))
+			out.append(_gseg(7, 18, 49, 18, 1.0, yellow))
+			out += _rect(55, 9, 6, 8, glass) + _rect(63, 9, 6, 8, glass) + _rect(71, 9, 6, 9, glass)
+			out += _rect(55, 3, 4, 3, beacon_b) + _rect(72, 3, 4, 3, beacon_b)
+			out.append(_gseg(52, 21, 78, 21, 1.0, yellow))
+			out.append(_gseg(4, 31, 78, 31, 0.9, Color(1, 1, 1)))
+			out += _gwheels([16, 66])
+		"engine_lf16":
+			# Oldtimer: closed body, round-nose bonnet, wooden ladder on the roof, one blue dome.
+			var red := Color(0.85, 0.14, 0.1)
+			out += _rect(8, 7, 38, 3, Color(0.79, 0.64, 0.42))
+			for x in [12, 17, 22, 27, 32, 37, 42]:
+				out.append(_gseg(x, 7.5, x, 9.5, 0.5, Color(0.54, 0.42, 0.23)))
+			out += _gpoly([4, 13, 6, 11, 48, 11, 48, 34, 4, 34], red)
+			out += _gpoly([48, 8, 58, 8, 60, 10, 60, 20, 70, 20, 75, 22, 77, 26, 77, 34, 48, 34], red)
+			out.append(_gseg(48, 11, 48, 34, _LINE, _INK))
+			out += _rect(50, 11, 8, 7, glass)
+			out.append(["circle", _g(53, 5), 2.2 / _K, beacon_b])
+			out.append(_gseg(4, 22, 77, 22, 0.8, Color(0.91, 0.78, 0.44)))
+			out.append(["circle", _g(76, 27), 1.6 / _K, Color(1.0, 0.95, 0.7)])
+			out += _gwheels([16, 66])
 		"carrier":
 			# Tall red crew truck: rescue board on the roof, yellow helmets of the driver and crew.
 			var yellow := Color(1.0, 0.81, 0.23)
@@ -503,8 +549,36 @@ static func _shapes(name: String) -> Array:
 				["circle", _v(0.2, 0.28), 0.05, spark], ["circle", _v(0.84, 0.7), 0.05, spark],
 				["circle", _v(0.86, 0.16), 0.035, spark], ["circle", _v(0.18, 0.78), 0.035, spark],
 			]
-		"engine", "engine_out", "carrier", "ambulance", "tow_truck":
+		"engine", "engine_out", "carrier", "ambulance", "tow_truck", "engine_gtlf", "engine_lf8", "engine_lf16":
 			return _vehicle(name)
+		"deck_gun", "no_deck_gun":  # a deck gun on its base, spraying (off: grey, crossed out)
+			var on := name == "deck_gun"
+			var out := [
+				["box", _v(0.36, 0.78), _v(0.24, 0.1), 0.03, Color(0.75, 0.77, 0.8)],
+				["seg", _v(0.36, 0.68), _v(0.74, 0.32), 0.07, Color(0.88, 0.15, 0.11) if on else Color(0.55, 0.57, 0.62)],
+			]
+			if on:
+				out += [["circle", _v(0.86, 0.2), 0.05, Color(0.3, 0.6, 1.0)], ["circle", _v(0.94, 0.32), 0.035, Color(0.3, 0.6, 1.0)]]
+			else:
+				out.append(["seg", _v(0.14, 0.14), _v(0.86, 0.86), 0.05, Color(0.85, 0.15, 0.1)])
+			return out
+		"big_tank":  # a big blue water tank with a drop on it
+			return [
+				["box", _v(0.5, 0.6), _v(0.42, 0.28), 0.1, Color(0.2, 0.5, 0.95)],
+				["box", _v(0.5, 0.42), _v(0.34, 0.03), 0.0, Color(0.7, 0.85, 1.0)],
+				["box", _v(0.5, 0.24), _v(0.08, 0.08), 0.02, Color(0.75, 0.77, 0.8)],
+			] + _flame(_v(0.5, 0.7), 0.09, Color(1, 1, 1), Color(1, 1, 1))
+		"two_crews":  # two firefighters side by side
+			var out := []
+			for sh in _uniform("black"):
+				var a: Array = sh.duplicate(true)
+				_shrink(a, Vector2(0.62, 0.62), Vector2(-0.19, 0.12))
+				out.append(a)
+			for sh in _uniform("black"):
+				var a: Array = sh.duplicate(true)
+				_shrink(a, Vector2(0.62, 0.62), Vector2(0.19, 0.12))
+				out.append(a)
+			return out
 		"ladder":  # big bar: the ladder truck, its long ladder raised
 			var rail := Color(0.91, 0.88, 0.82)
 			var lad := _vehicle("engine")

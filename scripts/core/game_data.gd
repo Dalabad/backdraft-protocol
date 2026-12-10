@@ -80,11 +80,39 @@ const START_BANK := 300
 const BAY_COSTS := [0, 0, 500, 750, 1000]
 ## A bay built during a mission takes this long (game seconds); between missions it is instant.
 const BAY_BUILD_TIME := 45.0
-## Vehicles a bay can hold. Selling one back pays VEHICLE_RESALE of its price.
+## Vehicles a bay can hold (vehicle type ids, in shop order). Selling one back pays
+## VEHICLE_RESALE of its price. kind: "engine" or "carrier" (how it works); model: its
+## kit model; lock: the big bar mark that puts it in the shop (none: always there).
+## Engines (PLAN.md P11): tank = seconds of spray (0: none, it sprays only once hooked
+## up); deck_gun; gun_flow / gun_range: deck gun strength and extra reach in tiles;
+## speed: driving speed multiplier; crews: attack crews aboard (hand lines); hose:
+## extra supply-line tiles. card: what the shop card shows (name, type tag, special icon).
 const VEHICLE_INFO := {
-	"engine": {"name": "Fire Engine", "cost": 400},
-	"carrier": {"name": "Troop Carrier", "cost": 250},
+	"engine": {"name": "Fire Engine", "short": "Today's", "tag": "HLF 20", "kind": "engine", "model": "engine", "cost": 400,
+		"tank": 20.0, "deck_gun": true, "gun_flow": 1.0, "gun_range": 0.0, "speed": 1.0, "crews": 1, "hose": 0, "special": ""},
+	"engine_gtlf": {"name": "Big City Engine", "short": "Big city", "tag": "GTLF", "kind": "engine", "model": "engine", "cost": 650,
+		"lock": "engine_models", "tank": 40.0, "deck_gun": true, "gun_flow": 1.4, "gun_range": 1.5, "speed": 0.85, "crews": 1, "hose": 0,
+		"special": "big_tank"},
+	"engine_lf8": {"name": "1990s Engine", "short": "1990s", "tag": "LF 8/6", "kind": "engine", "model": "engine", "cost": 250,
+		"lock": "engine_models", "tank": 12.0, "deck_gun": false, "gun_flow": 1.0, "gun_range": 0.0, "speed": 1.15, "crews": 1, "hose": 0,
+		"special": ""},
+	"engine_lf16": {"name": "Oldtimer Engine", "short": "Oldtimer", "tag": "LF 16-TS", "kind": "engine", "model": "engine", "cost": 200,
+		"lock": "engine_models", "tank": 0.0, "deck_gun": false, "gun_flow": 1.0, "gun_range": 0.0, "speed": 0.85, "crews": 2, "hose": 2,
+		"special": "two_crews"},
+	"carrier": {"name": "Troop Carrier", "short": "Today's", "tag": "MTW", "kind": "carrier", "model": "crew_van", "cost": 250},
 }
+
+
+## "engine" or "carrier" for vehicle type t ("" for none or unknown).
+static func vehicle_kind(t: String) -> String:
+	return str(VEHICLE_INFO[t].kind) if VEHICLE_INFO.has(t) else ""
+
+
+## Stat `key` of vehicle type t (fallback: today's engine's, then def).
+static func vstat(t: String, key: String, def: Variant = null) -> Variant:
+	if VEHICLE_INFO.has(t) and VEHICLE_INFO[t].has(key):
+		return VEHICLE_INFO[t][key]
+	return VEHICLE_INFO.engine.get(key, def)
 const VEHICLE_RESALE := 0.5
 const START_VEHICLES := ["engine", "carrier"]
 ## Roller doors: seconds to roll fully up (or down), and how long they stay up after
@@ -319,8 +347,8 @@ const ENDLESS_STAR_CAP := 8
 const BAR_MARKS := [
 	{"stars": 5, "id": "bay_3", "icon": "bay", "name": "Bay 3", "use": "engine",
 		"for": "Room for one more truck.", "where": "bay", "bay": 2},
-	{"stars": 10, "id": "engine_models", "icon": "engine", "name": "Engine models", "use": "picture",
-		"for": "Pick how your fire engine looks.", "soon": true},
+	{"stars": 10, "id": "engine_models", "icon": "engine", "name": "New fire engines", "use": "engine_gtlf",
+		"for": "Three more fire engines to buy: a big city engine, a 1990s one and an oldtimer.", "where": "vehicles"},
 	{"stars": 16, "id": "ladder", "icon": "ladder", "name": "Ladder truck", "use": "rescue",
 		"for": "Its ladder reaches people high up in tall buildings.", "soon": true},
 	{"stars": 22, "id": "bay_4", "icon": "bay", "name": "Bay 4", "use": "engine",

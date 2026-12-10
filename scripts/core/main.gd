@@ -1105,18 +1105,18 @@ func find_supply(c: Vector2i, requester = null, for_engine := false) -> Dictiona
 	var path: Array[Vector2i] = []
 	for ok in [hose_walkable, hose_passable]:
 		path = grid.cheap_path(c, goals, ok, hose_cost)
-		if path.is_empty() or path.size() - 1 > hose_reach():
+		if path.is_empty() or path.size() - 1 > hose_reach(requester):
 			path = grid.bfs_path(c, goals, ok)
-		if not path.is_empty() and path.size() - 1 <= hose_reach():
+		if not path.is_empty() and path.size() - 1 <= hose_reach(requester):
 			break
-	if path.is_empty() or path.size() - 1 > hose_reach():
+	if path.is_empty() or path.size() - 1 > hose_reach(requester):
 		return {}
 	var out := {"src": goals[path[path.size() - 1]], "path": path}
 	if for_engine:
 		# An engine that drives its line back lays it along the road: that route in
 		# "drive" (for that, see drive_supply), the crew's sidewalk route in "path".
 		var drive := grid.road_path(c, goals, hose_passable)
-		if not drive.is_empty() and drive.size() - 1 <= hose_reach():
+		if not drive.is_empty() and drive.size() - 1 <= hose_reach(requester):
 			out["drive"] = {"src": goals[drive[drive.size() - 1]], "path": drive}
 	return out
 
@@ -1263,9 +1263,11 @@ func charge_time() -> float:
 	return D.HOSE_CHARGE_TIME / hose_speed_mult() / career.mult("hookup")
 
 
-## Longest supply line in tiles (Longer hose).
-func hose_reach() -> int:
-	return D.HOSE_REACH + career.extra_hose()
+## Longest supply line in tiles (Longer hose; for unit u also its own extra hose, as on
+## the Oldtimer engine).
+func hose_reach(u: Node = null) -> int:
+	var extra: int = u.hose_extra() if u != null and is_instance_valid(u) and u.has_method("hose_extra") else 0
+	return D.HOSE_REACH + career.extra_hose() + extra
 
 
 ## A time shortened by a training stat (Faster turnout: train_time(D.DOOR_TIME, "turnout")).
@@ -1321,7 +1323,7 @@ func on_unit_returned(u: Node3D) -> void:
 				_board_at_home(c, u)
 		else:
 			u._update_label()
-		callout("%s back in bay %d." % [D.VEHICLE_INFO["engine" if u.kind == MobileUnitScript.Kind.ENGINE else "carrier"].name, u.bay + 1])
+		callout("%s back in bay %d." % [D.VEHICLE_INFO[u.vtype if D.VEHICLE_INFO.has(u.vtype) else ("engine" if u.kind == MobileUnitScript.Kind.ENGINE else "carrier")].name, u.bay + 1])
 		return
 	if u.bay >= 0:
 		# A carrier's crew on foot: wait in the station for their carrier (or get straight in).

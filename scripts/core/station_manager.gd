@@ -104,10 +104,20 @@ func _on_bay_built(k: int) -> void:
 	game.callout("Bay %d is ready. Buy a vehicle for it." % (k + 1))
 
 
-## Buy vehicle `kind` ("engine" or "carrier") for empty bay k. During a mission it is
+## Stars still needed before vehicle type t is in the shop (0: it is).
+func vehicle_lock(t: String) -> int:
+	var lock := str(D.VEHICLE_INFO.get(t, {}).get("lock", ""))
+	if lock == "" or game.career.has_mark(lock):
+		return 0
+	return maxi(1, int(D.bar_mark(lock).get("stars", 0)) - game.career.lifetime)
+
+
+## Buy vehicle type `kind` (D.VEHICLE_INFO id) for empty bay k. During a mission it is
 ## delivered straight into the bay.
 func buy_vehicle(k: int, kind: String) -> bool:
 	if k < 0 or k >= bays_built() or game.station_vehicles[k] != "" or not D.VEHICLE_INFO.has(kind):
+		return false
+	if vehicle_lock(kind) > 0:
 		return false
 	var cost := int(D.VEHICLE_INFO[kind].cost)
 	if _cash() < cost:
@@ -133,6 +143,30 @@ func sell_vehicle(k: int) -> bool:
 	return true
 
 
+## What swapping the vehicle in bay k for type t costs (negative: it pays you): t's
+## price less what the old one sells for.
+func swap_cost(k: int, t: String) -> int:
+	var old: String = game.station_vehicles[k]
+	var back := int(int(D.VEHICLE_INFO[old].cost) * D.VEHICLE_RESALE) if D.VEHICLE_INFO.has(old) else 0
+	return int(D.VEHICLE_INFO[t].cost) - back
+
+
+## Swap the vehicle in bay k for type t (between missions only, like selling).
+func swap_vehicle(k: int, t: String) -> bool:
+	if game.in_mission() or k < 0 or k >= bays_built() or not D.VEHICLE_INFO.has(t):
+		return false
+	var old: String = game.station_vehicles[k]
+	if old == "" or old == t or vehicle_lock(t) > 0:
+		return false
+	var cost := swap_cost(k, t)
+	if cost > game.bank:
+		return false
+	game.bank -= cost
+	game.station_vehicles[k] = t
+	save_station()
+	return true
+
+
 ## Money to spend: the mission's purse while playing, else the bank.
 func _cash() -> int:
 	return int(game.money) if game.in_mission() else game.bank
@@ -150,7 +184,8 @@ func load_station() -> void:
 	var v: Array = game.saves.get_value("station", "bays", D.START_VEHICLES)
 	game.station_vehicles.clear()
 	for x in v:
-		game.station_vehicles.append(str(x))
+		var t := str(x)
+		game.station_vehicles.append(t if t == "" or D.VEHICLE_INFO.has(t) else "engine")  # (a type this build doesn't know)
 	while game.station_vehicles.size() < D.STATION_START_BAYS:
 		game.station_vehicles.append("")
 
@@ -175,7 +210,10 @@ func fleet() -> Array[String]:
 	if not game.demo:
 		return f
 	for want in ["engine", "engine", "carrier"]:
-		var have := f.count(want)
+		var have := 0
+		for t in f:
+			if D.vehicle_kind(t) == want:
+				have += 1
 		var need := (2 if want == "engine" else 1) - have
 		if need <= 0:
 			continue
@@ -200,9 +238,10 @@ func roll_in_vehicles() -> void:
 func spawn_vehicle(kind: String, k := -1) -> Node3D:
 	var grid: FireGrid = game.grid
 	var tile: Vector2i = grid.station_bays[maxi(k, 0)]
-	if kind == "engine":
+	if D.vehicle_kind(kind) == "engine":
 		var e: Node3D = FireEngineScript.new()
 		e.bay = k
+		e.vtype = kind
 		game.world.add_child(e)
 		e.setup(game, tile)
 		e.at_home = true
@@ -215,6 +254,13 @@ func spawn_vehicle(kind: String, k := -1) -> Node3D:
 		a.ride_with(game, e)
 		e.attack = a
 		game.units.append(a)
+		if int(D.vstat(kind, "crews")) >= 2:  # a second hand line
+			var a2: Node3D = AttackCrewScript.new()
+			a2.bay = k
+			game.world.add_child(a2)
+			a2.ride_with(game, e)
+			e.attack2 = a2
+			game.units.append(a2)
 		return e
 	var crew: Node3D = RescueCrewScript.new()
 	crew.bay = k

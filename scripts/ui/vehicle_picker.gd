@@ -1,0 +1,318 @@
+extends Control
+## Vehicle picker (canvas boards Shop 1 / Shop 2): every vehicle type as a picture card
+## (D.VEHICLE_INFO), fire engines in one row and troop carriers in the next. A card shows
+## the vehicle, its name and type tag, icons for what it has (tank pips, deck gun, speed,
+## its special) and its price. Locked types (big bar) show a padlock and the stars still
+## needed. Tap a card once to pick it (its price turns "Tap again"), again to buy it.
+##   open_buy(k)   empty bay k: buy (a shift's purse during one, else the bank)
+##   open_swap(k)  bay k between shifts: trade its vehicle in (half its price back)
+## While open during a shift the game is paused.
+
+const D = preload("res://scripts/core/game_data.gd")
+const Icons = preload("res://scripts/ui/icons.gd")
+
+const CARD := Vector2(206, 300)
+const CREAM := Color(1.0, 0.97, 0.93)
+const PICKED := Color(1.0, 0.92, 0.6)
+const LOCKED := Color(0.23, 0.27, 0.4)
+const GREEN := Color(0.18, 0.6, 0.23)
+const GREY := Color(0.56, 0.59, 0.7)
+
+var hud: Node
+var game: Node
+var bay := -1
+var mode := "buy"  # "buy" or "swap"
+var armed := ""    # the type tapped once (a second tap buys it)
+var title: Label
+var sub: Label
+var rows := {}     # "engine" / "carrier" -> HBoxContainer of cards
+var cards := {}    # type id -> Button
+var _was_paused := false
+
+
+func setup(h: Node, g: Node) -> void:
+	hud = h
+	game = g
+	theme = hud._menu_theme()
+	hud._place(self, 0, 0, 1, 1, 0, 0, 0, 0)
+	visible = false
+	var dim := ColorRect.new()
+	dim.color = Color(0.03, 0.05, 0.12, 0.6)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(dim)
+	hud._place(dim, 0, 0, 1, 1, 0, 0, 0, 0)
+	var card := PanelContainer.new()
+	var sb: StyleBoxFlat = hud._menu_box(hud.HUD_NAVY, 30, hud.HUD_GOLD, 3, hud.HUD_DEEP, 8)
+	sb.content_margin_left = 24
+	sb.content_margin_right = 24
+	sb.content_margin_top = 18
+	sb.content_margin_bottom = 22
+	card.add_theme_stylebox_override("panel", sb)
+	add_child(card)
+	hud._place(card, 0.5, 0.5, 0.5, 0.5, -470, -420, 470, 420)
+	card.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	card.grow_vertical = Control.GROW_DIRECTION_BOTH
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 10)
+	card.add_child(v)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 14)
+	v.add_child(head)
+	var hv := VBoxContainer.new()
+	hv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hv.add_theme_constant_override("separation", 0)
+	head.add_child(hv)
+	title = hud._hud_label(hv, 34, hud.HUD_GOLD)
+	sub = hud._label(hv, 16)
+	sub.add_theme_color_override("font_color", Color(0.87, 0.9, 1.0))
+	var close := Button.new()
+	close.icon = Icons.tex("close", 30)
+	close.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	close.custom_minimum_size = Vector2(60, 60)
+	close.focus_mode = Control.FOCUS_NONE
+	close.tooltip_text = "Close"
+	for st in ["normal", "hover", "pressed"]:
+		close.add_theme_stylebox_override(st, hud._menu_box(CREAM if st != "hover" else CREAM.darkened(0.05), 30, hud.HUD_INK, 3, hud.HUD_DEEP, 2 if st == "pressed" else 5))
+	close.pressed.connect(self.close)
+	head.add_child(close)
+	for kind in ["engine", "carrier"]:
+		var rh := HBoxContainer.new()
+		rh.add_theme_constant_override("separation", 10)
+		v.add_child(rh)
+		hud._icon_rect(rh, kind, 38)
+		var rl: Label = hud._hud_label(rh, 24, CREAM)
+		rl.text = "Fire engines" if kind == "engine" else "Troop carriers"
+		rl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		var row := HBoxContainer.new()
+		row.alignment = BoxContainer.ALIGNMENT_CENTER
+		row.add_theme_constant_override("separation", 16)
+		v.add_child(row)
+		rows[kind] = row
+
+
+func open_buy(k: int) -> void:
+	_open(k, "buy")
+
+
+func open_swap(k: int) -> void:
+	_open(k, "swap")
+
+
+func _open(k: int, m: String) -> void:
+	bay = k
+	mode = m
+	armed = ""
+	if not visible and game.in_mission():
+		_was_paused = game.paused
+		game.paused = true
+	visible = true
+	refresh()
+
+
+func close() -> void:
+	if visible and game.in_mission():
+		game.paused = _was_paused
+	visible = false
+	armed = ""
+
+
+## Money this pick is paid from: the shift's purse during one, else the bank.
+func _cash() -> int:
+	return int(game.money) if game.in_mission() else int(game.bank)
+
+
+## What type t costs here (swap: less what the old one sells for).
+func price(t: String) -> int:
+	if mode == "swap":
+		return game.station_mgr.swap_cost(bay, t)
+	return int(D.VEHICLE_INFO[t].cost)
+
+
+func refresh() -> void:
+	var cur: String = game.station_vehicles[bay] if bay >= 0 and bay < game.station_vehicles.size() else ""
+	if mode == "swap":
+		title.text = "Bay %d: swap your %s" % [bay + 1, str(D.VEHICLE_INFO[cur].name).to_lower()] if cur != "" else "Bay %d" % (bay + 1)
+		sub.text = "You get $%s back for it (half its price)." % D.num(int(int(D.VEHICLE_INFO[cur].cost) * D.VEHICLE_RESALE)) if cur != "" else ""
+	else:
+		title.text = "Bay %d: pick a vehicle" % (bay + 1)
+		sub.text = "You have $%s." % D.num(_cash())
+	cards.clear()
+	for kind in rows:
+		var row: HBoxContainer = rows[kind]
+		for ch in row.get_children():
+			row.remove_child(ch)
+			ch.queue_free()
+		for t in D.VEHICLE_INFO:
+			if D.vehicle_kind(t) == kind:
+				_card(row, t, t == cur and mode == "swap")
+
+
+func _card(row: HBoxContainer, t: String, in_bay: bool) -> void:
+	var info: Dictionary = D.VEHICLE_INFO[t]
+	var lock: int = game.station_mgr.vehicle_lock(t)
+	var cost := price(t)
+	var can: bool = lock == 0 and not in_bay and cost <= _cash()
+	var b := Button.new()
+	b.custom_minimum_size = CARD
+	b.focus_mode = Control.FOCUS_NONE
+	b.tooltip_text = "%s (%s)" % [info.name, info.tag]
+	b.set_meta("state", "in_bay" if in_bay else ("locked" if lock > 0 else ("ok" if can else "money")))
+	var bg: Color = LOCKED if lock > 0 else (PICKED if in_bay or armed == t else CREAM)
+	for st in ["normal", "hover", "pressed", "disabled"]:
+		var sbx: StyleBoxFlat = hud._menu_box(bg.lightened(0.05) if st == "hover" else bg, 22,
+			hud.HUD_GOLD if in_bay or armed == t else hud.HUD_INK, 5 if in_bay or armed == t else 3, hud.HUD_DEEP, 2 if st == "pressed" else 6)
+		b.add_theme_stylebox_override(st, sbx)
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	b.pressed.connect(_tap.bind(t))
+	row.add_child(b)
+	cards[t] = b
+	var v := VBoxContainer.new()
+	v.alignment = BoxContainer.ALIGNMENT_BEGIN
+	v.add_theme_constant_override("separation", 2)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(v)
+	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	v.offset_left = 10
+	v.offset_right = -10
+	v.offset_top = 6
+	v.offset_bottom = -10
+	var pic := TextureRect.new()
+	pic.texture = Icons.tex(t, 120)
+	pic.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	pic.custom_minimum_size = Vector2(0, 112)
+	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if lock > 0:
+		pic.modulate = Color(1, 1, 1, 0.4)
+	v.add_child(pic)
+	var nl: Label = hud._hud_label(v, 22, Color(0.16, 0.1, 0.07) if lock == 0 else Color(0.6, 0.65, 0.78))
+	nl.text = str(info.short)
+	nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var tg: Label = hud._label(v, 13)
+	tg.text = str(info.tag)
+	tg.add_theme_color_override("font_color", Color(0.35, 0.29, 0.23) if lock == 0 else Color(0.6, 0.65, 0.78))
+	tg.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if lock == 0:
+		_stats(v, t)
+	var sp := Control.new()
+	sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(sp)
+	_price_pill(v, t, lock, cost, in_bay, can)
+	if mode == "swap" and not in_bay and lock == 0:
+		var nt: Label = hud._label(v, 11)
+		var cur: String = game.station_vehicles[bay]
+		nt.text = "$%s, minus $%s for your old one" % [D.num(int(info.cost)), D.num(int(int(D.VEHICLE_INFO[cur].cost) * D.VEHICLE_RESALE))]
+		nt.add_theme_color_override("font_color", Color(0.35, 0.29, 0.23))
+		nt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+
+## Icons for what type t has: tank pips (one per 10 s), deck gun, speed (only when
+## faster or slower than today's), its special.
+func _stats(parent: Control, t: String) -> void:
+	var h := HBoxContainer.new()
+	h.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_theme_constant_override("separation", 8)
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(h)
+	var info: Dictionary = D.VEHICLE_INFO[t]
+	if D.vehicle_kind(t) == "engine":
+		var tank := float(info.tank)
+		var tv := _stat_box(h, "water", 30)
+		var pips := HBoxContainer.new()
+		pips.add_theme_constant_override("separation", 2)
+		pips.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		tv.add_child(pips)
+		for k in 4:
+			var p := Panel.new()
+			p.custom_minimum_size = Vector2(10, 14)
+			p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			var on: bool = k < int(ceil(tank / 10.0))
+			p.add_theme_stylebox_override("panel", hud._menu_box(Color(0.18, 0.55, 1.0) if on else Color(0.85, 0.8, 0.72), 2, hud.HUD_INK, 1, Color(0, 0, 0, 0), 0))
+			pips.add_child(p)
+		if tank <= 0.0:
+			tv.modulate = Color(1, 1, 1, 0.45)
+		_stat_box(h, "deck_gun" if bool(info.deck_gun) else "no_deck_gun", 34)
+	else:
+		_stat_box(h, "rescue", 34)
+	var spd := float(info.get("speed", 1.0))
+	if not is_equal_approx(spd, 1.0):  # normal speed: nothing to show
+		_stat_box(h, "fast" if spd > 1.0 else "slow", 30)
+	if str(info.get("special", "")) != "":
+		_stat_box(h, str(info.special), 34)
+
+
+func _stat_box(parent: Control, icon: String, size: int) -> VBoxContainer:
+	var b := VBoxContainer.new()
+	b.alignment = BoxContainer.ALIGNMENT_END
+	b.add_theme_constant_override("separation", 1)
+	b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(b)
+	var r := TextureRect.new()
+	r.texture = Icons.tex(icon, size)
+	r.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(r)
+	return b
+
+
+func _price_pill(parent: Control, t: String, lock: int, cost: int, in_bay: bool, can: bool) -> void:
+	var pill := PanelContainer.new()
+	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pill.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var col: Color = GREEN if can else GREY
+	if lock > 0:
+		col = Color(0, 0, 0, 0.35)
+	var psb: StyleBoxFlat = hud._menu_box(col, 999, hud.HUD_INK, 3, hud.HUD_DEEP if lock == 0 else Color(0, 0, 0, 0), 4 if lock == 0 else 0)
+	psb.content_margin_left = 14
+	psb.content_margin_right = 16
+	psb.content_margin_top = 2
+	psb.content_margin_bottom = 2
+	pill.add_theme_stylebox_override("panel", psb)
+	parent.add_child(pill)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 6)
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pill.add_child(h)
+	var txt := ""
+	if lock > 0:
+		hud._icon_rect(h, "star", 26)
+		txt = str(lock)
+	elif in_bay:
+		hud._icon_rect(h, "check", 24)
+		txt = "In bay"
+	else:
+		hud._icon_rect(h, "coin", 26)
+		if armed == t:
+			txt = "Tap again"
+		elif mode == "swap":
+			txt = ("Swap $%s" % D.num(cost)) if cost >= 0 else ("Swap +$%s" % D.num(-cost))
+		else:
+			txt = "$%s" % D.num(cost)
+	var l: Label = hud._hud_label(h, 22, hud.HUD_GOLD if lock > 0 else Color.WHITE)
+	l.text = txt
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	if lock > 0:
+		hud._icon_rect(h, "lock", 24)
+
+
+## First tap picks a card, the second buys (or swaps) it. A locked or too dear one
+## only says why.
+func _tap(t: String) -> void:
+	var st := str(cards[t].get_meta("state")) if cards.has(t) else ""
+	if st == "locked":
+		game.callout("%s: %d more stars on the big bar." % [D.VEHICLE_INFO[t].name, game.station_mgr.vehicle_lock(t)])
+		return
+	if st == "money":
+		game.callout("Not enough money for the %s." % D.VEHICLE_INFO[t].name)
+		return
+	if st != "ok":
+		return
+	if armed != t:
+		armed = t
+		refresh()
+		return
+	var ok: bool = game.station_mgr.swap_vehicle(bay, t) if mode == "swap" else game.station_mgr.buy_vehicle(bay, t)
+	close()
+	if ok:
+		hud._bay_sig = ""
+		hud._station_sig = ""

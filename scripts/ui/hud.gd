@@ -68,6 +68,7 @@ const ShiftDoneScript = preload("res://scripts/ui/shift_done.gd")
 const UnlockCardScript = preload("res://scripts/ui/unlock_card.gd")
 const SkillTreesScript = preload("res://scripts/ui/skill_trees.gd")
 const LooksScript = preload("res://scripts/ui/looks.gd")
+const VehiclePickerScript = preload("res://scripts/ui/vehicle_picker.gd")
 const SetupCardScript = preload("res://scripts/ui/setup_card.gd")
 ## The job bar's height (px at the 1600x900 base size): panels above it sit this high.
 const BAR_H := 108.0  # job bar height (bar 5E, slim strip)
@@ -141,6 +142,8 @@ var unlock_card: Control
 var skill_trees: Control
 ## Looks page (looks.gd): uniform and station pickers, from the skill tree page.
 var looks: Control
+## Vehicle picker (vehicle_picker.gd): buy for an empty bay, swap between shifts.
+var picker: Control
 var station_trees_button: Button
 ## Mission failed card (fail A): dim screen, navy card with a helmet badge, the two
 ## limits as picture tiles, a small stats strip and big Again / Menu buttons.
@@ -302,6 +305,9 @@ func setup(g: Node) -> void:
 	looks = LooksScript.new()
 	root.add_child(looks)
 	looks.setup(self, game)
+	picker = VehiclePickerScript.new()
+	root.add_child(picker)
+	picker.setup(self, game)
 	unlock_card = UnlockCardScript.new()
 	root.add_child(unlock_card)
 	unlock_card.setup(self, game)
@@ -1355,6 +1361,7 @@ func show_menu() -> void:
 	unlock_card.visible = false
 	skill_trees.visible = false
 	looks.visible = false
+	picker.visible = false
 	menu_panel.visible = true
 	end_panel.visible = false
 	fail_panel.visible = false
@@ -1368,6 +1375,7 @@ func show_game() -> void:
 	unlock_card.visible = false
 	skill_trees.visible = false
 	looks.visible = false
+	picker.visible = false
 	menu_panel.visible = false
 	end_panel.visible = false
 	fail_panel.visible = false
@@ -1861,13 +1869,11 @@ func _refresh_shop() -> void:
 		if k < built:
 			if game.station_vehicles[k] != "":
 				continue
-			for vk in D.VEHICLE_INFO:
-				var info: Dictionary = D.VEHICLE_INFO[vk]
-				var bb := _bay_button("Bay %d: buy %s\n$%s" % [k + 1, info.name, D.num(int(info.cost))], 300)
-				_set_icon(bb, Icons.tex(vk, BAY_ICON))
-				bb.disabled = game.money < int(info.cost)
-				_confirm_button(bb, "buy%d%s" % [k, vk], func(): game.station_mgr.buy_vehicle(k, vk))
-				offered = true
+			var bb := _bay_button("Bay %d: buy a vehicle\nfrom $%s" % [k + 1, D.num(_cheapest_vehicle())], 300)
+			_set_icon(bb, Icons.tex("engine", BAY_ICON))
+			bb.set_meta("bay", k)
+			bb.pressed.connect(func(): picker.open_buy(k))
+			offered = true
 		elif game.station_mgr.bay_building(k):
 			var lb := _bay_button("Bay %d\n%s" % [k + 1, game.station_mgr.bay_status(k)], 300)
 			_set_icon(lb, Icons.tex("bay", BAY_ICON))
@@ -1899,6 +1905,15 @@ func _setting_icon(v: Node3D) -> String:
 	if c != null and is_instance_valid(c) and game.station_mgr.carrier_role(v) == "attack":
 		return Icons.agent(c.agent)
 	return "rescue"
+
+
+## The cheapest vehicle in the shop now (what an empty bay's button says "from").
+func _cheapest_vehicle() -> int:
+	var best := 1 << 30
+	for t in D.VEHICLE_INFO:
+		if game.station_mgr.vehicle_lock(t) == 0:
+			best = mini(best, int(D.VEHICLE_INFO[t].cost))
+	return best
 
 
 func _bay_button(text: String, width: float) -> Button:
@@ -1934,15 +1949,18 @@ func _refresh_station_panel() -> void:
 		ic.custom_minimum_size = Vector2(44, 44)
 		var l := _label(row, 15)
 		l.custom_minimum_size = Vector2(130, 0)
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		l.text = "Bay %d: %s" % [k + 1, D.VEHICLE_INFO[kind].name if kind != "" else "empty"]
 		if kind == "":
-			for vk in D.VEHICLE_INFO:
-				var info: Dictionary = D.VEHICLE_INFO[vk]
-				var b := _station_button(row, "%s $%s" % [info.name, D.num(int(info.cost))])
-				_set_icon(b, Icons.tex(vk, 32))
-				b.disabled = game.bank < int(info.cost)
-				_confirm_button(b, "sbuy%d%s" % [k, vk], func(): game.station_mgr.buy_vehicle(k, vk))
+			var b := _station_button(row, "Buy")
+			_set_icon(b, Icons.tex("coin", 32))
+			b.set_meta("bay", k)
+			b.pressed.connect(func(): picker.open_buy(k))
 		else:
+			var wb := _station_button(row, "Swap")
+			_set_icon(wb, Icons.tex("retry", 32))
+			wb.set_meta("swap", k)
+			wb.pressed.connect(func(): picker.open_swap(k))
 			var sb := _station_button(row, "Sell +$%s" % D.num(int(int(D.VEHICLE_INFO[kind].cost) * D.VEHICLE_RESALE)))
 			_confirm_button(sb, "sell%d" % k, func(): game.station_mgr.sell_vehicle(k))
 	var cost: int = game.station_mgr.next_bay_cost()

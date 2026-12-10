@@ -125,6 +125,8 @@ func next() -> void:
 		_chip("clock", "Soon!")
 	elif mark.get("where", "") == "bay":
 		_chip("coin", "in the shop: $%s" % D.num(int(D.BAY_COSTS[int(mark.bay)])))
+	elif mark.get("where", "") == "vehicles":
+		_chip("coin", "in the shop")
 	elif mark.get("where", "") == "district":
 		_chip("new", "on New game")
 	visible = true

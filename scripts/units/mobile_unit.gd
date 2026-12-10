@@ -15,6 +15,7 @@ enum Kind { ENGINE, CREW, HOSE_CREW, AMBULANCE, TRANSPORT, ATTACK, CAR }
 
 var game: Node
 var kind: int = Kind.ENGINE
+var vtype := ""  # the player's vehicles: their type (D.VEHICLE_INFO id)
 var cell := Vector2i.ZERO
 var path: Array[Vector2i] = []
 var stepping_to := Vector2i(-1, -1)  # tile being moved into (part of the hitbox)

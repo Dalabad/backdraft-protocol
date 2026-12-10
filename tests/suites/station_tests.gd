@@ -117,6 +117,7 @@ func _station_tests() -> void:
 	check("start over: two bays again", game.station_mgr.bays_built() == 2 and game.bank == D.START_BANK)
 
 	_crew_tests()
+	_engine_type_tests()
 
 
 ## Kit-mesh vertices of the lamp parts within 3 cm of box [lo, hi]: their AABB.
@@ -349,6 +350,79 @@ func _crew_tests() -> void:
 		and run_until(func(): return car.at_home and car.loaded, 150.0))
 
 
+## Fire engine types (P11): shop locks, buy and swap, saves, and how each one works.
+func _engine_type_tests() -> void:
+	var sm = game.station_mgr
+	var stars: int = game.career.lifetime
+	game.set_menu_state()
+	sm.reset_station()
+	game.bank = 5000
+	game.career.lifetime = 0
+	check("new engines are locked until the big bar's 'New fire engines' mark", sm.vehicle_lock("engine_gtlf") == 10
+		and sm.vehicle_lock("engine") == 0 and sm.vehicle_lock("carrier") == 0)
+	check("a locked engine can't be swapped in", not sm.swap_vehicle(0, "engine_gtlf") and game.station_vehicles[0] == "engine")
+	game.career.lifetime = 10
+	check("10 stars: all three new engines in the shop", ["engine_gtlf", "engine_lf8", "engine_lf16"].all(func(t): return sm.vehicle_lock(t) == 0))
+	check("swap costs the new price less half the old one's", sm.swap_cost(0, "engine_gtlf") == 650 - 200 and sm.swap_cost(0, "engine_lf16") == 0)
+	check("swap the engine in bay 1 for the big city one", sm.swap_vehicle(0, "engine_gtlf")
+		and game.station_vehicles[0] == "engine_gtlf" and game.bank == 5000 - 450)
+	check("can't swap for what is already in the bay", not sm.swap_vehicle(0, "engine_gtlf"))
+	check("can't swap a bay's vehicle for nothing in an empty bay", not sm.swap_vehicle(2, "engine"))
+	game.station_vehicles[0] = "engine_lf16"
+	game.station_vehicles[1] = "engine_gtlf"
+	sm.save_station()
+	_quiet_start()
+	var old: Node3D = sm.bay_vehicle(0)
+	var big: Node3D = sm.bay_vehicle(1)
+	check("the Oldtimer: no tank, no deck gun, 2 more tiles of hose", old.vtype == "engine_lf16" and old.tank_max() == 0.0
+		and not old.has_deck_gun() and game.hose_reach(old) == game.hose_reach() + 2)
+	check("... and two attack crews aboard", old.attack != null and old.attack2 != null and old.attack != old.attack2
+		and old.attack2.riding == old and game.units.has(old.attack2))
+	check("the big city engine: bigger tank, stronger deck gun, slower", big.vtype == "engine_gtlf"
+		and big.tank_max() > D.ENGINE_TANK * 1.9 and big.gun_range() > D.ENGINE_RANGE and big._move_speed() < big.speed)
+	var g: FireGrid = game.grid
+	var spot := Vector2i(11, 7)
+	var fire_c := Vector2i(-1, -1)
+	for bt in g.building_tiles[g.bld[g.idx(Vector2i(11, 4))]]:
+		if fire_c.x < 0 or Vector2(bt - spot).length() < Vector2(fire_c - spot).length():
+			fire_c = bt
+	for bt in g.building_tiles[g.bld[g.idx(fire_c)]]:
+		g.ignite(bt, D.Fire.NORMAL, 0.8, false, true, true)
+	check("Oldtimer sent to the fire", old.order_move(spot))
+	var both_out := func() -> bool:
+		return old.cell == spot and old.attack.is_out() and old.attack2.is_out() \
+			and old.attack.path.is_empty() and old.attack2.path.is_empty()
+	check("parked: both crews out, on different tiles", run_until(both_out, 60.0)
+		and old.attack.cell != old.attack2.cell, "at %s / %s" % [old.attack.cell, old.attack2.cell])
+	check("no tank: it hooks up to the hydrant and the water flows", run_until(func(): return old.wet, 90.0))
+	var gun_fired := run_until(func(): return old.target.x >= 0, 5.0)
+	check("its deck gun never fires (only the hand lines)", not gun_fired)
+	for i in g.intensity.size():
+		g.intensity[i] = 0.0
+	check("R: both crews aboard, the Oldtimer backs into its bay", old.order_return()
+		and run_until(func(): return old.at_home, 150.0) and old.attack.riding == old and old.attack2.riding == old)
+	# The picker (Station card Swap): first tap picks a card, the second swaps; locked ones never do.
+	game.set_menu_state()
+	sm.reset_station()
+	game.bank = 5000
+	var pk: Control = game.hud.picker
+	pk.open_swap(0)
+	check("picker: a card per vehicle type, today's engine marked In bay", pk.visible and pk.cards.size() == D.VEHICLE_INFO.size()
+		and pk.cards["engine"].get_meta("state") == "in_bay")
+	pk._tap("engine_lf8")
+	check("first tap only picks the card", game.station_vehicles[0] == "engine" and pk.armed == "engine_lf8")
+	pk._tap("engine_lf8")
+	check("second tap swaps, and the picker closes", game.station_vehicles[0] == "engine_lf8" and not pk.visible)
+	game.career.lifetime = 0
+	pk.open_swap(0)
+	pk._tap("engine_gtlf")
+	pk._tap("engine_gtlf")
+	check("a locked card never swaps", game.station_vehicles[0] == "engine_lf8" and pk.cards["engine_gtlf"].get_meta("state") == "locked")
+	pk.close()
+	sm.reset_station()
+	game.career.lifetime = stars
+
+
 # ------------------------------------------------------------------ saves
 
 ## Save slots, in a scratch folder (the player's own saves are never touched).
@@ -384,6 +458,19 @@ func _save_tests() -> void:
 	game.use_slot(1)
 	check("switching back brings slot 1's station", game.bank == 777)
 	check("the active slot is remembered", sv.active == 1 and int(sv.get_global("slots", "active", 0)) == 1)
+	# Engine types (P11) are saved by id; one this build doesn't know comes back as today's.
+	game.station_vehicles[0] = "engine_lf16"
+	game.station_mgr.save_station()
+	game.use_slot(2)
+	game.use_slot(1)
+	check("a bay's engine type is kept in the save", game.station_vehicles[0] == "engine_lf16")
+	var s1cfg := ConfigFile.new()
+	s1cfg.load(sv.slot_path(1))
+	s1cfg.set_value("station", "bays", ["engine_future", "carrier", "engine"])
+	s1cfg.save(sv.slot_path(1))
+	game.use_slot(2)
+	game.use_slot(1)
+	check("a type this build doesn't know loads as today's engine", game.station_vehicles[0] == "engine")
 	# The Saves card: one card per slot, Play on used ones, New on the empty one.
 	game.hud._open_saves()
 	var cards: Array = game.hud.saves_row.get_children().filter(func(c): return not c.is_queued_for_deletion())

@@ -10,7 +10,10 @@ extends "res://scripts/units/mobile_unit.gd"
 ## and CO2; the player picks which (cycle_agent). The deck gun holds fire on fire types the
 ## agent would make worse. A hooked-up engine also feeds nearby hose crews.
 ## Crews: the hose crew (`layer`) lays the supply line and rolls it up again; the attack
-## crew (attack_crew.gd) works a hand line off the engine. The engine never drives off
+## crew (attack_crew.gd) works a hand line off the engine (the Oldtimer carries two).
+## Its type (vtype, D.VEHICLE_INFO) sets the tank, deck gun, speed and extra hose: an
+## engine without a tank sprays only once hooked up, one without a deck gun only through
+## its hand lines. The engine never drives off
 ## without them: any move first packs up (Run.PACKING), then carries on (`pending`).
 
 const HoseLineScript = preload("res://scripts/fx/hose_line.gd")
@@ -50,6 +53,7 @@ var rolling := false              # hose crew out rolling up the line (packing)
 ## Attack crew on the hand line (rides on the engine), and whether the player sent them
 ## back aboard here (then they stay aboard until the engine moves on).
 var attack: Node3D = null
+var attack2: Node3D = null  # second hand line (types with crews = 2)
 var attack_held := false
 ## What to do once both crews are back aboard (set while packing up).
 var pending: Callable = Callable()
@@ -59,12 +63,27 @@ var _hold_said := -100.0
 
 func _init() -> void:
 	kind = Kind.ENGINE
+	vtype = "engine"
 	speed = 2.5
+
+
+## Stat `key` of this engine's type (D.VEHICLE_INFO).
+func stat(key: String) -> Variant:
+	return D.vstat(vtype, key)
+
+
+func has_deck_gun() -> bool:
+	return bool(stat("deck_gun"))
+
+
+## Supply-line tiles this engine's crew can lay beyond the usual reach.
+func hose_extra() -> int:
+	return int(stat("hose"))
 
 
 ## The accent part (stripes, light, deck gun) shows the agent in use.
 func _make_model() -> Node3D:
-	return UnitKit.make("engine", game.make_mat(D.AGENT_COLORS[agent]))
+	return UnitKit.make(str(stat("model")), game.make_mat(D.AGENT_COLORS[agent]))
 
 
 func _setup_extra() -> void:
@@ -121,12 +140,16 @@ func display_name() -> String:
 	elif not path.is_empty():
 		water = ", driving"
 	elif supply == null:
-		water = ", on tank water: park within %d tiles of a hydrant or pond to hook up" % game.hose_reach()
+		water = (", on tank water: park within %d tiles of a hydrant or pond to hook up" if tank_max() > 0.0
+			else ", no tank: park within %d tiles of a hydrant or pond to hook up") % game.hose_reach(self)
 	elif not line_done:
 		water = ", charging the line"
 	elif wet and tank < tank_max():
 		water = ", hooked up, filling the tank"
-	return "Fire Engine (using %s%s, tank %d%%)" % [D.AGENT_NAMES[agent], water, roundi(tank_frac() * 100.0)]
+	var name := str(stat("name"))
+	if tank_max() <= 0.0:
+		return "%s (using %s%s)" % [name, D.AGENT_NAMES[agent], water]
+	return "%s (using %s%s, tank %d%%)" % [name, D.AGENT_NAMES[agent], water, roundi(tank_frac() * 100.0)]
 
 
 ## "hydrant", "pond" or "fire engine" (relaying from another engine).
@@ -139,7 +162,7 @@ func _supply_name() -> String:
 
 
 func tank_frac() -> float:
-	return clampf(tank / tank_max(), 0.0, 1.0)
+	return clampf(tank / tank_max(), 0.0, 1.0) if tank_max() > 0.0 else 0.0
 
 
 func order_hint() -> String:
@@ -157,8 +180,8 @@ func set_agent(a: int) -> void:
 	if reel:
 		UnitKit.set_accent(reel, game.make_mat(D.AGENT_COLORS[a]))
 	target = Vector2i(-1, -1)
-	if _attack_ok():
-		attack.agent_changed()
+	for crew in attack_crews():
+		crew.agent_changed()
 	_update_label()
 
 
@@ -173,12 +196,25 @@ func is_packing() -> bool:
 
 
 func _attack_ok() -> bool:
-	return attack != null and is_instance_valid(attack) and not attack.is_queued_for_deletion() and attack.alive
+	return _crew_ok(attack)
+
+
+func _crew_ok(a: Node3D) -> bool:
+	return a != null and is_instance_valid(a) and not a.is_queued_for_deletion() and a.alive
+
+
+## The attack crews still with this engine (one, or two on the Oldtimer).
+func attack_crews() -> Array:
+	return [attack, attack2].filter(_crew_ok)
+
+
+func _any_attack_out() -> bool:
+	return attack_crews().any(func(a): return a.is_out())
 
 
 ## A crew is off the engine, or a supply line is down that has to be rolled up.
 func crews_out() -> bool:
-	if _attack_ok() and attack.is_out():
+	if _any_attack_out():
 		return true
 	if run == Run.CREW_LAYING or run == Run.PACKING:
 		return true
@@ -199,8 +235,8 @@ func _wait_for_crews(then: Callable) -> bool:
 
 ## Attack crew back to the engine; hose crew walks out along the line rolling it up and back.
 func _start_packing() -> void:
-	if _attack_ok():
-		attack.recall()
+	for a in attack_crews():
+		a.recall()
 	wet = false
 	line_done = false
 	target = Vector2i(-1, -1)
@@ -244,7 +280,7 @@ func _pack_step(delta: float) -> void:
 		if rolling:
 			_walk_layer(prev, _lay_point(lay_pos), delta)
 	_draw_line()
-	if rolling or (_attack_ok() and attack.is_out()):
+	if rolling or _any_attack_out():
 		return
 	_unhook()
 	run = Run.NONE
@@ -274,16 +310,22 @@ func _update_label() -> void:
 		txt += "\nrefilling"
 	elif run == Run.CREW_LAYING:
 		txt += "\ncrew laying hose"
-		txt += ("\ntank %d%%" % roundi(tank_frac() * 100.0)) if tank > 0.0 else "\nTANK EMPTY"
+		txt += _tank_text()
 	elif path.is_empty() and not wet:
 		if supply != null:
 			txt += "\ncharging"
-		txt += ("\ntank %d%%" % roundi(tank_frac() * 100.0)) if tank > 0.0 else "\nTANK EMPTY"
+		txt += _tank_text()
 	elif wet and tank < tank_max():
 		txt += "\nfilling tank %d%%" % roundi(tank_frac() * 100.0)  # hooked up: the tank climbs back up
 	label.text = txt
 	label.visible = not at_home  # parked in its bay: the bay card says it all
 	label.modulate = Color(1, 1, 1) if (wet or tank > 0.0 or not path.is_empty()) else Color(1, 0.4, 0.3)
+
+
+func _tank_text() -> String:
+	if tank_max() <= 0.0:
+		return "\nno tank: needs a hydrant"
+	return ("\ntank %d%%" % roundi(tank_frac() * 100.0)) if tank > 0.0 else "\nTANK EMPTY"
 
 
 ## Hooked up and parked: crews may connect to this engine.
@@ -380,16 +422,17 @@ func on_sim_tick() -> void:
 	_clear_for = 0.0
 	if path.is_empty() and not returning and not light_bar.active:
 		light_bar.active = true  # it flared up again right here: back to work
-	if path.is_empty() and not returning and (run == Run.NONE or run == Run.CREW_LAYING) \
-			and _attack_ok() and not attack.is_out() and not attack_held:
-		attack.deploy()  # parked on scene: attack crew out onto the fire
+	if path.is_empty() and not returning and (run == Run.NONE or run == Run.CREW_LAYING) and not attack_held:
+		for a in attack_crews():
+			if not a.is_out():
+				a.deploy()  # parked on scene: attack crews out onto the fire
 	if path.is_empty():
 		if not hose_path.is_empty() and not game.supply_alive(supply):
 			_unhook()
 		if supply == null and run == Run.NONE and not returning and not game.find_supply(cell, self, true).is_empty():
 			park = cell
 			_plan_run()
-		elif supply == null and run == Run.NONE and not returning and tank <= 0.0:
+		elif supply == null and run == Run.NONE and not returning and tank <= 0.0 and tank_max() > 0.0:
 			_plan_refill()
 		_update_label()
 	_check_route_ahead()
@@ -421,12 +464,12 @@ func _beacons_off() -> void:
 func _move_speed() -> float:
 	if run == Run.LAYING:
 		return speed * D.HOSE_LAY_SPEED * game.hose_speed_mult() / D.CREW_WALK_SPEED
-	return speed * game.career.mult("driving")
+	return speed * float(stat("speed")) * game.career.mult("driving")
 
 
-## A full tank in seconds of spray (Bigger tank).
+## A full tank in seconds of spray (its type's tank, times Bigger tank). 0: no tank.
 func tank_max() -> float:
-	return D.ENGINE_TANK * (game.career.mult("tank") if game else 1.0)
+	return float(stat("tank")) * (game.career.mult("tank") if game else 1.0)
 
 
 func _entered_cell() -> void:
@@ -497,6 +540,9 @@ func _refill(delta: float) -> void:
 
 ## Tank empty, no hookup: drive to the nearest hydrant or pond (any distance), fill up, come back.
 func _plan_refill() -> void:
+	if tank_max() <= 0.0:
+		_update_label()  # no tank to fill: it waits for a supply line
+		return
 	if _wait_for_crews(_plan_refill):
 		return
 	var goals := {}
@@ -660,17 +706,19 @@ func _draw_line() -> void:
 ## Continuous stream from the deck gun with the agent the player picked. Fire it would
 ## make worse is left alone (and the player told so). True if it sprayed this frame.
 func _fire(delta: float) -> bool:
+	if not has_deck_gun():
+		return false  # only its hand lines spray
 	retarget -= delta
 	var locked: bool = target.x >= 0 and game.grid.is_target(target) \
-		and Vector2(target - cell).length() <= D.ENGINE_RANGE and game.grid.agent_helps(target, agent)
+		and Vector2(target - cell).length() <= gun_range() and game.grid.agent_helps(target, agent)
 	if not locked:
 		target = Vector2i(-1, -1)
 		if retarget > 0.0:
 			return false
 		retarget = D.RETARGET_TIME
-		target = game.grid.find_target(cell, D.ENGINE_RANGE, agent)
+		target = game.grid.find_target(cell, gun_range(), agent)
 		if target.x < 0:
-			var any: Vector2i = game.grid.find_target(cell, D.ENGINE_RANGE)
+			var any: Vector2i = game.grid.find_target(cell, gun_range())
 			if any.x >= 0 and game.mission_time - _hold_said > 15.0:
 				_hold_said = game.mission_time
 				var ft: int = game.grid.ftype[game.grid.idx(any)]
@@ -684,8 +732,13 @@ func _fire(delta: float) -> bool:
 	var nozzle := position + Vector3(0, 1.2, 0)
 	if spray_fx:
 		spray_fx.aim(nozzle, game.impact_point(target, cell))
-	game.spray(nozzle, target, agent, D.ENGINE_FLOW * game.career.mult("pump") * delta)
+	game.spray(nozzle, target, agent, D.ENGINE_FLOW * float(stat("gun_flow")) * game.career.mult("pump") * delta)
 	return true
+
+
+## How far the deck gun reaches, in tiles.
+func gun_range() -> float:
+	return D.ENGINE_RANGE + float(stat("gun_range"))
 
 
 ## R: unhook and drive back to its bay (backs in, ready to roll out again).
@@ -732,7 +785,8 @@ func _arrived() -> void:
 
 
 func die() -> void:
-	if _attack_ok() and not attack.is_out():
-		game.units.erase(attack)
-		attack.die()  # aboard: lost with the engine
+	for a in attack_crews():
+		if not a.is_out():
+			game.units.erase(a)
+			a.die()  # aboard: lost with the engine
 	super()

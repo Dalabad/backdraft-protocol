@@ -515,7 +515,8 @@ func _status_icon(v: Node3D, job, text: String) -> String:
 	return "st_drive"
 
 
-## The engine's picture loses its hose reel while a crew is off the truck.
+## The engine's picture loses its hose reel while a crew is off the truck (today's
+## engine; the other types keep their own picture).
 func _card_icon(kind: String, v: Node3D) -> String:
 	if kind == "engine" and is_instance_valid(v) and v.has_method("crews_out") and v.crews_out():
 		return "engine_out"

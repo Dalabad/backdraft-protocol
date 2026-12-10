@@ -141,11 +141,12 @@ func _reach() -> Dictionary:
 ## the agent knocks down (not on it), the shortest hose to get there.
 func _pick_spot() -> Vector2i:
 	var reach := _reach()
+	var taken := _sibling_spots()
 	var best := Vector2i(-1, -1)
 	var best_score := INF
 	var g = game.grid
 	for c in reach:
-		if c == engine.cell or game.fire_close(c) or game.vehicle_on(c):
+		if c == engine.cell or game.fire_close(c) or game.vehicle_on(c) or taken.has(c):
 			continue
 		var t: Vector2i = g.find_target(c, D.HANDLINE_RANGE - 0.5, _agent())
 		if t.x < 0:
@@ -158,9 +159,22 @@ func _pick_spot() -> Vector2i:
 		# Nothing to hit from here: stand by beside the engine.
 		for dir in g.DIRS:
 			var n: Vector2i = engine.cell + dir
-			if reach.has(n) and not game.vehicle_on(n):
+			if reach.has(n) and not game.vehicle_on(n) and not taken.has(n):
 				return n
 	return best
+
+
+## Where the engine's other hand-line crew stands or is heading (two lines never share a tile).
+func _sibling_spots() -> Dictionary:
+	var out := {}
+	if not _engine_ok() or not engine.has_method("attack_crews"):
+		return out
+	for a in engine.attack_crews():
+		if a != self and a.is_out():
+			out[a.cell] = true
+			if not a.path.is_empty():
+				out[a.path.back()] = true
+	return out
 
 
 ## The engine has parked: out and onto the fire.
