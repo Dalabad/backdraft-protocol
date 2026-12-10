@@ -81,9 +81,10 @@ func hose_extra() -> int:
 	return int(stat("hose"))
 
 
-## The accent part (stripes, light, deck gun) shows the agent in use.
+## The accent part (stripe, centre lamp) keeps one fixed colour; the agent
+## in use shows in the icon over the engine.
 func _make_model() -> Node3D:
-	return UnitKit.make(str(stat("model")), game.make_mat(D.AGENT_COLORS[agent]))
+	return UnitKit.make(str(stat("model")), game.make_mat(D.GEAR_COLOR))
 
 
 func _setup_extra() -> void:
@@ -99,7 +100,7 @@ func _setup_extra() -> void:
 	var hl := HeadlightsScript.new()
 	model.add_child(hl)  # turns with the body
 	hl.setup(model as MeshInstance3D, game.daylight)
-	reel = UnitKit.make("engine_reel", game.make_mat(D.AGENT_COLORS[agent]))
+	reel = UnitKit.make("engine_reel", game.make_mat(D.GEAR_COLOR))
 	reel.name = "Reel"
 	model.add_child(reel)  # engine space, turns with the body
 	set_agent(agent)
@@ -176,9 +177,6 @@ func set_agent(a: int) -> void:
 		if spray_fx:
 			spray_fx.queue_free()
 		spray_fx = game.make_spray_fx(self, a)
-	UnitKit.set_accent(model, game.make_mat(D.AGENT_COLORS[a]))
-	if reel:
-		UnitKit.set_accent(reel, game.make_mat(D.AGENT_COLORS[a]))
 	target = Vector2i(-1, -1)
 	for crew in attack_crews():
 		crew.agent_changed()
@@ -258,7 +256,7 @@ func _start_packing() -> void:
 
 func layer_ready() -> bool:
 	if layer == null:
-		layer = UnitKit.make_rigged("hose_crew", game.make_mat(D.AGENT_COLORS[D.Agent.WATER]))
+		layer = UnitKit.make_rigged("hose_crew", game.make_mat(D.GEAR_COLOR))
 		layer.top_level = true
 		add_child(layer)
 	return true
@@ -603,7 +601,7 @@ func _crew_lay(r: Dictionary) -> void:
 	lay_pos = 0.0
 	lay_end = maxi(hose_path.find(game.couple_tile(r)), 0)
 	if layer == null:
-		layer = UnitKit.make_rigged("hose_crew", game.make_mat(D.AGENT_COLORS[D.Agent.WATER]))
+		layer = UnitKit.make_rigged("hose_crew", game.make_mat(D.GEAR_COLOR))
 		layer.top_level = true
 		add_child(layer)
 	layer.global_position = global_position

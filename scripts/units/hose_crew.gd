@@ -57,7 +57,7 @@ func dispatch(g: Node, start: Vector2i, c: Vector2i, a: int) -> void:
 
 ## Three firefighters and a hose-reel cart (Blender kit); hose in the agent colour, helmets in the uniform (unit_kit.gd).
 func _make_model() -> Node3D:
-	return UnitKit.make_rigged("hose_crew", game.make_mat(D.AGENT_COLORS[agent]))
+	return UnitKit.make_rigged("hose_crew", game.make_mat(D.GEAR_COLOR))
 
 
 func _setup_extra() -> void:
@@ -66,7 +66,7 @@ func _setup_extra() -> void:
 	hose = Node3D.new()
 	hose.position = Vector3(0, 0.6, 0.08)
 	add_child(hose)
-	hose.add_child(UnitKit.make("hose_nozzle", game.make_mat(D.AGENT_COLORS[agent])))
+	hose.add_child(UnitKit.make("hose_nozzle", game.make_mat(D.GEAR_COLOR)))
 	label.font_size = 48
 	label.position.y = 2.0
 	supply_line = HoseLineScript.new()
@@ -92,10 +92,6 @@ func _on_dismount() -> void:
 ## Switch the hand line to agent a (a troop carrier crew on attack).
 func set_agent(a: int) -> void:
 	agent = a
-	var m: Material = game.make_mat(D.AGENT_COLORS[a])
-	UnitKit.set_accent(model, m)
-	if hose and hose.get_child_count() > 0:
-		UnitKit.set_accent(hose.get_child(0), m)
 	if spray_fx:
 		spray_fx.queue_free()
 	spray_fx = game.make_spray_fx(self, a)

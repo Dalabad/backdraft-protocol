@@ -9,6 +9,10 @@ const FIRE_NAMES := ["Normal", "Oil / grease", "Electrical"]
 const FIRE_TAGS := ["", "OIL", "ELEC"]
 const AGENT_NAMES := ["Water", "Foam", "CO2"]
 const AGENT_COLORS := [Color(0.25, 0.55, 1.0), Color(0.95, 0.95, 0.85), Color(0.6, 0.65, 0.7)]
+## Fixed colour of the fire gear's accent part: an engine's side stripe and centre lamp,
+## and every hose (reel, hose cart, hand line). It does not follow the agent: the icon
+## over the vehicle or crew shows that.
+const GEAR_COLOR := Color(1.0, 0.8, 0.12)
 const FIRE_COLORS := [Color(1.0, 0.5, 0.1), Color(0.95, 0.85, 0.15), Color(0.35, 0.75, 1.0)]
 const UNKNOWN_FIRE_COLOR := Color(0.9, 0.25, 0.2)
 

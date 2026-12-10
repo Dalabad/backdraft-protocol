@@ -529,16 +529,20 @@ func _mission_tests() -> void:
 			closed = false
 	check("neighbours of a collapsed tile get walls down to the ground", closed)
 
-	# Unit models come from the Blender kit; the engine's accent part follows its agent.
+	# Unit models come from the Blender kit; the engine's accent part keeps its fixed colour
+	# when the agent changes (the icon over the engine shows the agent).
 	game.money = 5000.0
 	var keng: Node3D = _engine_to(_yard_next_to(1))
 	keng.set_agent(D.Agent.FOAM)
 	var accent_ok := false
+	var agent_paint := false
 	for s in keng.model.mesh.get_surface_count():
 		var am := keng.model.get_surface_override_material(s) as StandardMaterial3D
-		if am and am.albedo_color.is_equal_approx(D.AGENT_COLORS[D.Agent.FOAM]):
+		if am and am.albedo_color.is_equal_approx(D.GEAR_COLOR):
 			accent_ok = true
-	check("engine uses the kit model with agent-coloured accents", accent_ok)
+		if am and am.albedo_color.is_equal_approx(D.AGENT_COLORS[D.Agent.FOAM]):
+			agent_paint = true
+	check("engine uses the kit model with a fixed accent colour", accent_ok and not agent_paint)
 	var models_ok := true
 	for mname in ["victim_down", "rescue_carry", "ambulance", "station_bay", "roller_door", "station_office", "station_tower", "construction_site", "hospital"]:
 		var kmi: MeshInstance3D = UnitKitScript.make(mname, game.make_mat(Color.WHITE))

@@ -156,7 +156,7 @@ func start_drill(k: int, kind := -1) -> void:
 		"out": true, "gear": {}}  # out: walking out of the bay (once the gate is up) to their spot
 	# The hose pair for most drills; the ladder takes two firefighters each doing their
 	# own job (crew[0] raises it from the top end, crew[1] foots it, then climbs).
-	var accent: Material = game.make_mat(D.AGENT_COLORS[D.Agent.WATER])
+	var accent: Material = game.make_mat(D.GEAR_COLOR)
 	for i in (2 if kind == Ex.LADDER else 1):
 		var person := UnitKit.make_rigged("ladder_hand" if kind == Ex.LADDER else "attack_crew", accent)
 		node.add_child(person)

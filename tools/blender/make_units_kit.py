@@ -9,7 +9,7 @@ Authored in GODOT coordinates (Y up, metres), converted on the way in: Godot (x,
 Every model faces Godot -Z (that is what Node3D.look_at points at the target), origin on the ground.
 
 Material NAMES are part ids read by scripts/world/unit_kit.gd, which assigns the in-game colours.
-"accent" is recoloured per unit at runtime: the agent colour on engines and hose crews,
+"accent" is recoloured per unit at runtime: the fixed gear colour (D.GEAR_COLOR) on engines and hoses,
 the status colour (mobile / trapped / in danger) on civilians' shirts.
 
 Models:
@@ -1525,7 +1525,7 @@ def engine(coll):
     b.box("dark", -0.36, 0.36, 0.99, 1.01, -0.85, -0.75)
     b.box("light", -0.34, -0.04, 1.01, 1.07, -0.84, -0.76)
     b.box("light", 0.04, 0.34, 1.01, 1.07, -0.84, -0.76)
-    b.box("accent", -0.04, 0.04, 1.01, 1.08, -0.84, -0.76)  # centre lamp shows the active agent
+    b.box("accent", -0.04, 0.04, 1.01, 1.08, -0.84, -0.76)  # centre lamp (gear colour)
     # Pump body with lockers.
     b.box("red", -w, w, 0.24, 0.88, -0.42, 0.98)
     for sx in (-1, 1):
@@ -1553,8 +1553,8 @@ def engine(coll):
             b.box("metal", sx * 0.3 - 0.02, sx * 0.3 + 0.02, 0.88, 0.98, z - 0.02, z + 0.02)
     # Deck gun (monitor) behind the cab: the stream leaves it at about y = 1.2.
     b.cyl("chrome", (0, 0.93, -0.22), 0.1, 0.1, "y", 12)
-    b.cyl("accent", (0, 1.03, -0.22), 0.07, 0.1, "y", 10)
-    b.box("accent", -0.045, 0.045, 1.05, 1.13, -0.5, -0.2, rx=-18)
+    b.cyl("metal", (0, 1.03, -0.22), 0.07, 0.1, "y", 10)
+    b.box("metal", -0.045, 0.045, 1.05, 1.13, -0.5, -0.2, rx=-18)
     b.cyl("chrome", (0, 1.17, -0.56), 0.04, 0.12, "z", 10, r2=0.03)
     # Bracket for the hose reel on the back (the reel itself is engine_reel: it goes with the crew).
     for sx in (-1, 1):
@@ -1569,7 +1569,7 @@ def engine_reel(coll):
     b = Builder("engine_reel")
     c = (0, 0.58, 1.14)
     b.cyl("dark", c, 0.05, 0.56, "x", 12)          # axle
-    b.cyl("accent", c, 0.13, 0.46, "x", 16)        # hose wound on the drum (agent colour)
+    b.cyl("accent", c, 0.13, 0.46, "x", 16)        # hose wound on the drum (gear colour)
     for sx in (-1, 1):
         b.cyl("chrome", (sx * 0.245, c[1], c[2]), 0.16, 0.03, "x", 18)  # flanges
     b.cyl("red", (0.29, c[1], c[2]), 0.05, 0.03, "x", 10)  # crank hub

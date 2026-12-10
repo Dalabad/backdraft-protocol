@@ -38,7 +38,7 @@ func ride_with(g: Node, e: Node3D) -> void:
 
 ## Two firefighters on the hand line (Blender kit), line in the agent colour, helmets in the uniform (unit_kit.gd).
 func _make_model() -> Node3D:
-	return UnitKit.make_rigged("attack_crew", game.make_mat(D.AGENT_COLORS[_agent()]))
+	return UnitKit.make_rigged("attack_crew", game.make_mat(D.GEAR_COLOR))
 
 
 func _move_speed() -> float:
@@ -56,7 +56,7 @@ func _setup_extra() -> void:
 	hose = Node3D.new()
 	hose.position = HOSE_AT
 	add_child(hose)
-	hose.add_child(UnitKit.make("hose_nozzle", game.make_mat(D.AGENT_COLORS[_agent()])))
+	hose.add_child(UnitKit.make("hose_nozzle", game.make_mat(D.GEAR_COLOR)))
 	_update_label()
 
 
@@ -73,14 +73,11 @@ func _agent() -> int:
 	return engine.agent if _engine_ok() else D.Agent.WATER
 
 
-## The engine's agent changed: new nozzle colour and stream.
+## The engine's agent changed: new stream (the hose keeps its colour; the icon shows the agent).
 func agent_changed() -> void:
 	if spray_fx:
 		spray_fx.queue_free()
 	spray_fx = game.make_spray_fx(self, _agent())
-	UnitKit.set_accent(model, game.make_mat(D.AGENT_COLORS[_agent()]))
-	if hose and hose.get_child_count() > 0:
-		UnitKit.set_accent(hose.get_child(0), game.make_mat(D.AGENT_COLORS[_agent()]))
 	target = Vector2i(-1, -1)
 	holding = false
 	_update_label()
