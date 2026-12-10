@@ -1337,7 +1337,8 @@ def construction_site(coll):
 
 def hospital(coll):
     """Hospital on a 4 x 4 m lot, centred on the origin. Two ambulance bays (one per 2 m
-    strip of Z) open to +X on the ground floor, under a canopy; wards above; helipad on the roof."""
+    strip of Z) open to +X on the ground floor as one open hall (no wall between them, only
+    the front pillar), under a canopy; wards above; helipad on the roof."""
     b = Builder("hospital")
     x0, x1, z0, z1 = -2.0, 1.2, -2.0, 2.0
     bay_h = 1.35
@@ -1353,7 +1354,6 @@ def hospital(coll):
     for zz in (z0, z1 - t):
         b.box("white", x0, x1, 0.0, top, zz, zz + t)
     b.box("white", x0, x1, bay_h, top, z0, z1)
-    b.box("dark", x0 + t, x1, 0.02, bay_h, -0.02, 0.02)                 # divider between the bays
     b.box("dark", x0 + t, x0 + t + 0.01, 0.02, bay_h, z0 + t, z1 - t)  # dark back of the bays
     for zc in (-1.0, 1.0):
         b.box("lamp", x0 + t + 0.4, x0 + t + 1.6, bay_h - 0.03, bay_h - 0.01, zc - 0.15, zc + 0.15)  # bay ceiling light

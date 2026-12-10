@@ -35,12 +35,13 @@ static func block_h(by: int) -> int:
 
 ## The map rows for district `id`; `seed_value` picks the random city's streets.
 static func layout(id: String, seed_value := 0) -> Array:
+	var rows: Array = FireGrid.MAP
 	match id:
 		"maple":
-			return generate(int(info("maple").seed))
+			rows = generate(int(info("maple").seed))
 		"random":
-			return generate(seed_value)
-	return FireGrid.MAP
+			rows = generate(seed_value)
+	return FireGrid.widen_narrow_houses(rows)
 
 
 static func _block(rows: Array, bx: int, by: int) -> Array[String]:

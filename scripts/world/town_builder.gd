@@ -573,7 +573,7 @@ func _behind_sidewalk(blk: Node3D, c: Vector2i) -> void:
 	var sc := Vector3.ONE
 	var off := Vector3.ZERO
 	var k := D.SIDEWALK_W / TILE  # share of the tile given up per side
-	for i in grid.walk_sides(c):
+	for i in squeezed_sides(c):
 		var d: Vector2i = FireGrid.DIRS[i]
 		if d.x != 0:
 			sc.x -= k
@@ -583,6 +583,34 @@ func _behind_sidewalk(blk: Node3D, c: Vector2i) -> void:
 			off.z -= d.y * D.SIDEWALK_W * 0.5
 	blk.scale = sc
 	blk.position += off
+
+
+## Sides of building tile c squeezed back for a sidewalk: those that front a road, and
+## any outer side lined up with one that does (along the same edge of the building), so
+## a wall stays straight where only part of it fronts the road.
+func squeezed_sides(c: Vector2i) -> Array[int]:
+	var grid: FireGrid = game.grid
+	var out: Array[int] = grid.walk_sides(c)
+	var b: int = grid.bld[grid.idx(c)]
+	var outside := func(t: Vector2i, d: Vector2i) -> bool:
+		var n: Vector2i = t + d
+		return not grid.in_bounds(n) or grid.bld[grid.idx(n)] != b
+	for k in FireGrid.DIRS.size():
+		var d: Vector2i = FireGrid.DIRS[k]
+		if out.has(k) or b < 0 or not outside.call(c, d):
+			continue
+		for s in [Vector2i(d.y, d.x), Vector2i(-d.y, -d.x)]:  # along the edge, both ways
+			var t: Vector2i = c + s
+			var hit := false
+			while grid.in_bounds(t) and grid.bld[grid.idx(t)] == b and outside.call(t, d):
+				if grid.walk_sides(t).has(k):
+					hit = true
+					break
+				t += s
+			if hit:
+				out.append(k)
+				break
+	return out
 
 
 ## Road markings for tile c (drawn by ground.gdshader): a dashed centre line

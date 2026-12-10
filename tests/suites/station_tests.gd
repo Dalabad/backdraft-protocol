@@ -247,6 +247,9 @@ func _crew_tests() -> void:
 	for bt in g.building_tiles[g.bld[g.idx(Vector2i(11, 4))]]:
 		if fire_c.x < 0 or Vector2(bt - spot).length() < Vector2(fire_c - spot).length():
 			fire_c = bt
+	# The block's own hazard (random per town) decides how fire spreading back into it
+	# burns: keep it a normal fire, so water stays the right agent all the way.
+	g.building_hazard[g.bld[g.idx(fire_c)]] = D.Fire.NORMAL
 	for bt in g.building_tiles[g.bld[g.idx(fire_c)]]:
 		g.ignite(bt, D.Fire.NORMAL, 0.8, false, true, true)  # a whole house: outlasts the tank
 	eng.sync_reel()

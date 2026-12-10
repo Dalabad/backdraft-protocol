@@ -171,6 +171,82 @@ var spread_mult := 1.0
 var max_burning := 9999  # hard cap on simultaneously burning tiles
 
 
+## Real scale: a house one tile wide is 3.3 m, and once it gives up a metre to the
+## sidewalk barely more than a door. Every such house takes in the strip of yard along
+## one long side (the side away from the road where it can), so it is two tiles wide.
+## Terrace rows end up wall to wall, like real row houses. A house with no free yard
+## strip on either side (the last of a tight row) becomes garden instead.
+static func widen_narrow_houses(rows: Array) -> Array:
+	var out: Array = rows.duplicate()
+	var hh := out.size()
+	var ww := (out[0] as String).length()
+	var at := func(x: int, y: int) -> String:
+		return (out[y] as String)[x] if x >= 0 and y >= 0 and x < ww and y < hh else ""
+	var seen := {}
+	for y0 in hh:
+		for x0 in ww:
+			var ch: String = at.call(x0, y0)
+			if seen.has(Vector2i(x0, y0)) or ch in ".,;HWS#G~+<>^_=@*%" or not (ch != ch.to_upper() or ch.is_valid_int()):
+				continue
+			# One house: the connected patch of its letter.
+			var tiles: Array[Vector2i] = []
+			var stack: Array[Vector2i] = [Vector2i(x0, y0)]
+			seen[Vector2i(x0, y0)] = true
+			while not stack.is_empty():
+				var c: Vector2i = stack.pop_back()
+				tiles.append(c)
+				for d in DIRS:
+					var n: Vector2i = c + d
+					if not seen.has(n) and at.call(n.x, n.y) == ch:
+						seen[n] = true
+						stack.append(n)
+			var lo := tiles[0]
+			var hi := tiles[0]
+			for c in tiles:
+				lo = Vector2i(mini(lo.x, c.x), mini(lo.y, c.y))
+				hi = Vector2i(maxi(hi.x, c.x), maxi(hi.y, c.y))
+			var size := hi - lo + Vector2i.ONE
+			if mini(size.x, size.y) >= 2 or tiles.size() != size.x * size.y:
+				continue
+			var across := Vector2i(1, 0) if size.x == 1 else Vector2i(0, 1)  # the narrow way
+			var best: Array[Vector2i] = []
+			var best_score := -1
+			for side in [across, -across]:
+				var strip: Array[Vector2i] = []
+				var ok := true
+				for c in tiles:
+					var n: Vector2i = c + side
+					if not at.call(n.x, n.y) in [",", ";"]:
+						ok = false
+						break
+					for d in DIRS:  # never join up with another house of the same letter
+						var m: Vector2i = n + d
+						if at.call(m.x, m.y) == ch and not tiles.has(m):
+							ok = false
+					strip.append(n)
+				if not ok:
+					continue
+				# Away from the road: the far side of the house is road (it faces the street).
+				var back: Vector2i = tiles[0] - side
+				var score := 1 + (2 if at.call(back.x, back.y) in [".", "H", "<", ">", "^", "_", "@"] else 0)
+				if score > best_score:
+					best_score = score
+					best = strip
+			var fill := ch
+			if best.is_empty():
+				best = tiles.duplicate()  # no room to grow: the plot is a garden, its garage too
+				fill = ";"
+				for c in tiles:
+					for d in DIRS:
+						if at.call(c.x + d.x, c.y + d.y) == "G" and not best.has(c + d):
+							best.append(c + d)
+			for n in best:
+				var row: String = out[n.y]
+				out[n.y] = row.substr(0, n.x) + fill + row.substr(n.x + 1)
+				seen[n] = true
+	return out
+
+
 func setup(seed_value: int, spread_multiplier: float) -> void:
 	rng.seed = seed_value
 	spread_mult = spread_multiplier
