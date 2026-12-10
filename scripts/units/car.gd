@@ -132,9 +132,15 @@ func start_trip(p: Array[Vector2i], how: String, g := {}) -> void:
 	garage = g
 	blocked_for = 0.0
 	if st != St.GLIDE:
+		var was_driving := st == St.DRIVING
 		st = St.DRIVING
 		if not p.is_empty() and _side < 0.05:
 			_face(game.cell_to_world(p[0]))
+			# Standing on the road and turned to the new way: the body now lies behind it
+			# down that way, so the tail holds those tiles instead of the ones it came from.
+			var fwd: Vector2i = p[0] - cell
+			if was_driving and absi(fwd.x) + absi(fwd.y) == 1 and game.grid.is_street(cell):
+				reset_trail(fwd)
 
 
 ## Parked at the kerb of road tile c, facing along its lane (no driver: spawned so). Not

@@ -673,34 +673,49 @@ func traffic_gate(who: Node, next: Vector2i, delta: float) -> bool:
 
 
 ## Turning or pulling out into `next`, `who` ends up pointing down the new way with its
-## body straight behind it: it waits while a vehicle (driving or queueing, not parked)
-## has its head on a tile that body would cover.
+## body straight behind it (reversing: its tail leads, past `next`): it waits while a
+## vehicle (driving or queueing, not parked) has its head or tail on a tile that body would cover.
 func _tail_blocked(who: Node, next: Vector2i) -> bool:
 	if not who.drives():
 		return false
 	var h: Vector2i = next - who.cell
 	if absi(h.x) + absi(h.y) != 1:
 		return false
-	if who.path.size() > 1 and who.path[0] == next:
-		h = who.path[1] - next  # turning on `next`: the body ends up behind it along the way out
-	for k in D.trail_tiles(who.body_length()):
-		var t: Vector2i = next - h * (k + 1)
+	var tiles: Array[Vector2i] = []
+	if who.backing > 0:
+		tiles = who.reverse_tail(next, h)  # reversing: the tail goes first
+	else:
+		if who.path.size() > 1 and who.path[0] == next:
+			h = who.path[1] - next  # turning on `next`: the body ends up behind it along the way out
+		for k in D.trail_tiles(who.body_length()):
+			tiles.append(next - h * (k + 1))
+	for t in tiles:
 		if t == who.cell or who.trail.has(t) or not grid.in_bounds(t):
 			continue
 		for n in units + ambulances + transports:
-			if n != who and is_instance_valid(n) and n.alive and n.drives() and (n.cell == t or n.stepping_to == t):
+			if n != who and is_instance_valid(n) and n.alive and n.drives() \
+					and (n.cell == t or n.stepping_to == t or n.trail.has(t)):
 				return true
 		if traffic:
 			for c in traffic.cars:
-				if c != who and not c.done and (c.cell == t or c.stepping_to == t) and c.st != c.St.PARKED:
+				if c != who and not c.done and c.st != c.St.PARKED \
+						and (c.cell == t or c.stepping_to == t or c.trail.has(t)):
 					return true
 	return false
 
 
 ## `who` has just committed to turning onto `next`: its tail tiles down the way out are
 ## held from now on (so nobody slips in behind while it is still on its way round).
+## Reversing onto `next`, the tiles its leading tail backs into are held the same way.
 func _hold_tail(who: Node, next: Vector2i) -> void:
-	if not who.drives() or who.path.size() < 2 or who.path[0] != next:
+	if not who.drives():
+		return
+	if who.backing > 0 and absi(next.x - who.cell.x) + absi(next.y - who.cell.y) == 1:
+		for t in who.reverse_tail(next, next - who.cell):  # reversing: the tail goes first
+			if not who.trail.has(t):
+				who.trail.append(t)
+		return
+	if who.path.size() < 2 or who.path[0] != next:
 		return
 	var h: Vector2i = who.path[1] - next
 	if h == next - who.cell:

@@ -181,11 +181,14 @@ func reset_trail(fwd := Vector2i.ZERO) -> void:
 
 
 ## Just moved from tile `from` onto `cell`: the tail follows into the tiles it left.
-## Backing into a bay the tail leads (inside the station lot, which nobody else uses).
+## Reversing, the tail leads: it holds the road or lot tiles ahead of it the way it backs.
 func _shift_trail(from: Vector2i) -> void:
 	var n := D.trail_tiles(body_length())
-	if n == 0 or backing > 0:
+	if n == 0:
 		trail.clear()
+		return
+	if backing > 0:
+		trail = reverse_tail(cell, cell - from)
 		return
 	trail.push_front(from)
 	trail.erase(cell)  # turned back onto a tile the tail still held
@@ -208,6 +211,20 @@ func _shift_trail(from: Vector2i) -> void:
 				break
 			if not trail.has(c):
 				trail.append(c)
+
+
+## Reversing onto tile c in direction `back`: the road or lot tiles past c that the
+## leading tail covers.
+func reverse_tail(c: Vector2i, back: Vector2i) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	var g = game.grid
+	var t := c
+	for k in D.trail_tiles(body_length()):
+		t += back
+		if not g.in_bounds(t) or not (g.is_street(t) or g.park_set.has(t)):
+			break
+		out.append(t)
+	return out
 
 
 ## May push past a unit in its way after waiting D.BLOCK_SQUEEZE_TIME (ambient cars don't).
