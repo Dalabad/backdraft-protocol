@@ -1,0 +1,1059 @@
+extends "res://tests/test_base.gd"
+## Fire station, practice yard, save slots, career stars and debug.
+
+
+func _station_tests() -> void:
+	game.station_mgr.reset_station()
+	_quiet_start()
+	var g: FireGrid = game.grid
+	check("station starts with 2 bays: an engine and a troop carrier", game.station_mgr.bays_built() == 2
+		and game.station_vehicles == ["engine", "carrier"] and game.station.built_count() == 2)
+	check("station has room for %d bays" % D.MAX_BAYS, g.station_bays.size() == D.MAX_BAYS, "%d" % g.station_bays.size())
+	var eng: Node3D = game.station_mgr.bay_vehicle(0)
+	var car: Node3D = game.station_mgr.bay_vehicle(1)
+	check("engine parked in bay 1, carrier in bay 2, both facing out", eng != null and car != null
+		and eng.at_home and eng.cell == g.station_bays[0] and car.at_home and car.cell == g.station_bays[1]
+		and _facing(eng).dot(Vector3(1, 0, 0)) > 0.99 and _facing(car).dot(Vector3(1, 0, 0)) > 0.99)
+	check("carrier has its crew on board", car != null and car.loaded and car.crew != null and car.crew.riding == car)
+	check("unbuilt bays are closed construction sites", g.closed_set.has(g.station_bays[2]) and game.station.bays[2].site != null
+		and not g.step_ok(g.bay_apron(2), g.bay_apron(2) - g.STATION_DOOR))
+	check("doors shut while nothing moves", game.station.door_amount(0) == 0.0 and game.station.door_amount(1) == 0.0)
+	check("bay keys select the vehicle", (func():
+		game.station_mgr.select_bay(0)
+		return game.selected == eng).call())
+	game.focus_camera(eng.position + Vector3(20, 0, 20))
+	game.station_mgr._last_bay_tap = -1
+	game.station_mgr.select_bay(0)
+	var cam_before: Vector3 = game.cam_target
+	game.station_mgr.select_bay(0)
+	check("double tap on the vehicle's card moves the camera to it", game.selected == eng
+		and Vector2(game.cam_target.x - eng.position.x, game.cam_target.z - eng.position.z).length() < 0.01
+		and cam_before.distance_to(game.cam_target) > 5.0, "cam %s eng %s" % [game.cam_target, eng.position])
+	game.station_mgr._last_bay_tap = -1
+	check("no buying units: the old shop is gone", not game.has_method("try_spawn_unit") and not game.has_method("try_place_tower"))
+	_beacon_tests()
+	_audio_tests()
+
+	# Out of the bay: the door rolls up first, then the engine drives out.
+	var dest := Vector2i(30, 21)
+	check("engine accepts a job from its bay", eng.order_move(dest) and not eng.at_home)
+	var waited := [false]
+	run_until(func():
+		waited[0] = waited[0] or (eng.cell == g.station_bays[0] and game.station.door_amount(0) < 1.0)
+		return eng.cell != g.station_bays[0], 10.0)
+	check("engine waits for the roller door before leaving", waited[0] and game.station.door_amount(0) >= 1.0)
+	check("engine reaches the job", run_until(func(): return eng.cell == dest and eng.path.is_empty(), 60.0), "at %s" % eng.cell)
+	check("door rolls down again behind it", run_until(func(): return game.station.door_amount(0) == 0.0, 10.0))
+
+	# Home: to the apron of its own bay, swing round, back in, face out.
+	var reversed := [false]
+	check("R: engine heads back to its bay", eng.order_return())
+	var home := run_until(func():
+		if eng.backing == 2 and not eng.path.is_empty():
+			var mv: Vector3 = game.cell_to_world(eng.path[0]) - eng.position
+			reversed[0] = reversed[0] or (mv.length() > 0.1 and _facing(eng).dot(mv.normalized()) < -0.9)
+		return eng.at_home, 90.0)
+	check("engine backs into its own bay (nose out) and stays", home and reversed[0] and eng.cell == g.station_bays[0]
+		and game.units.has(eng) and _facing(eng).dot(Vector3(1, 0, 0)) > 0.99, "at %s" % eng.cell)
+	check("door rolls down once it is parked", run_until(func(): return game.station.door_amount(0) == 0.0, 10.0))
+	check("engine leaves again forwards", eng.order_move(dest) and run_until(func(): return eng.cell != g.station_bays[0], 10.0)
+		and _facing(eng).dot(Vector3(1, 0, 0)) > 0.9)
+	eng.order_return()
+	run_until(func(): return eng.at_home, 90.0)
+
+	# Carrier: drive the crew out, crew gets back in, everyone backs into bay 2.
+	var spot := Vector2i(11, 5)
+	check("carrier drives its crew out", car.order_move(spot)
+		and run_until(func(): return car.crew == null and car.st == car.St.PARKED, 90.0))
+	var crew: Node3D = car.dropped
+	run_until(func(): return crew.path.is_empty(), 20.0)
+	car.sync_helmets()
+	check("the crew's helmets leave the carrier's windows when they get out", car.helmets != null and not car.helmets.visible)
+	check("R on the carrier calls its crew back in, then it backs into its bay", car.order_return()
+		and run_until(func(): return car.at_home and car.loaded, 150.0) and car.cell == g.station_bays[1] and crew.riding == car,
+		"carrier at %s st %d loaded %s" % [car.cell, car.st, car.loaded])
+	car.sync_helmets()
+	check("... and are back in the windows once aboard", car.helmets.visible and car.helmets.get_parent() == car.model)
+
+	# Growing the station mid-mission: pay, wait, then buy a vehicle for it.
+	game.money = 400.0
+	check("can't build a bay without the money", not game.station_mgr.build_bay() and game.station_mgr.bays_built() == 2)
+	game.money = 2000.0
+	check("bay 3 construction starts", game.station_mgr.build_bay() and game.station_mgr.bay_building(2) and game.money == 2000.0 - D.BAY_COSTS[2])
+	check("only one bay goes up at a time", game.station_mgr.next_bay_cost() < 0 and not game.station_mgr.build_bay())
+	run_until(func(): return false, D.BAY_BUILD_TIME * 0.5)
+	check("bay is half built", game.station_mgr.bay_building(2) and absf(game.station.bays[2].module.scale.y - 0.5) < 0.1)
+	check("bay 3 done after the build time", run_until(func(): return game.station_mgr.bays_built() == 3, D.BAY_BUILD_TIME)
+		and not g.closed_set.has(g.station_bays[2]) and game.station.bays[2].site == null and game.station.bays[2].door != null)
+	check("new bay is empty until a vehicle is bought", game.station_vehicles[2] == "" and game.station_mgr.bay_vehicle(2) == null)
+	check("buy an engine for bay 3: delivered into the bay", game.station_mgr.buy_vehicle(2, "engine") and game.station_mgr.bay_vehicle(2) != null
+		and game.station_mgr.bay_vehicle(2).cell == g.station_bays[2] and game.station_mgr.bay_vehicle(2).at_home)
+	check("a full bay can't take another vehicle", not game.station_mgr.buy_vehicle(2, "carrier"))
+	var e3: Node3D = game.station_mgr.bay_vehicle(2)
+	check("bay 3 engine rolls out through its own door", e3.order_move(dest)
+		and run_until(func(): return e3.cell == g.bay_apron(2) or e3.cell == dest, 20.0))
+	e3.order_return()
+	check("and backs into bay 3", run_until(func(): return e3.at_home, 90.0) and e3.cell == g.station_bays[2], "at %s" % e3.cell)
+	game.station_mgr.build_bay()
+	check("bays 3 and 4 standing: second office storey goes up", run_until(func(): return game.station_mgr.bays_built() == 4, D.BAY_BUILD_TIME + 1.0)
+		and game.station.annex != null)
+
+	# The bank carries over: what is left at the end is there next mission.
+	game.money = 1234.0
+	game._end_mission(true, "test")
+	check("money left goes to the bank", game.bank == 1234)
+	game.start_mission(1, 5)
+	check("next mission starts with the bank and the bigger station", int(game.money) == 1234 and game.station_mgr.bays_built() == 4
+		and game.station_mgr.bay_vehicle(2) != null and game.station.annex != null)
+	# Between missions: bays are built at once, vehicles bought and sold.
+	game.set_menu_state()
+	game.bank = 5000
+	check("between missions a bay is built at once", game.station_mgr.build_bay() and game.station_mgr.bays_built() == 5 and game.bank == 5000 - D.BAY_COSTS[4])
+	check("buy a carrier for it", game.station_mgr.buy_vehicle(4, "carrier") and game.station_vehicles[4] == "carrier")
+	var bank0: int = game.bank
+	check("sell it back for half", game.station_mgr.sell_vehicle(4) and game.bank == bank0 + int(D.VEHICLE_INFO["carrier"].cost * D.VEHICLE_RESALE))
+	check("station is complete at %d bays" % D.MAX_BAYS, game.station_mgr.next_bay_cost() < 0)
+	game.station_mgr.reset_station()
+	check("start over: two bays again", game.station_mgr.bays_built() == 2 and game.bank == D.START_BANK)
+
+	_crew_tests()
+
+
+## Kit-mesh vertices of the lamp parts within 3 cm of box [lo, hi]: their AABB.
+func _lamp_aabb(mesh: Mesh, lo: Vector3, hi: Vector3) -> AABB:
+	var out := AABB()
+	var first := true
+	for s in mesh.get_surface_count():
+		var mat := mesh.surface_get_material(s)
+		if mat == null or not (mat.resource_name in ["light", "ems", "amber"]):
+			continue
+		for v: Vector3 in mesh.surface_get_arrays(s)[Mesh.ARRAY_VERTEX]:
+			if v.clamp(lo, hi).distance_to(v) > 0.03:
+				continue
+			if first:
+				out = AABB(v, Vector3.ZERO)
+				first = false
+			else:
+				out = out.expand(v)
+	return out
+
+
+## Synthesised sound: every sound renders, nothing plays with fx off, loops follow state.
+func _audio_tests() -> void:
+	var Synth = load("res://scripts/audio/synth.gd")
+	var bad: Array[String] = []
+	for n in Synth.NAMES:
+		var w: AudioStreamWAV = Synth.make(n)
+		if w == null or w.data.size() < 200:
+			bad.append(n)
+	check("every synthesised sound renders", bad.is_empty(), str(bad))
+	check("loops loop", Synth.make("siren").loop_mode == AudioStreamWAV.LOOP_FORWARD and Synth.make("crash").loop_mode == AudioStreamWAV.LOOP_DISABLED)
+	var au = game.audio
+	check("with fx off no players are made", au.pool.is_empty() and au.get_child_count() == 0 and not au.enabled)
+	var eng: Node3D = game.station_mgr.bay_vehicle(0)
+	var was: bool = eng.light_bar.active
+	eng.path = [eng.cell + Vector2i(1, 0)] as Array[Vector2i]
+	eng.light_bar.active = true
+	au.update(0.0)
+	check("siren sounds while the beacons are on and it moves", "siren" in au.active_loops() and "diesel" in au.active_loops())
+	eng.light_bar.active = false
+	au.update(0.0)
+	check("siren stops with the beacons", not ("siren" in au.active_loops()))
+	eng.path.clear()
+	eng.light_bar.active = was
+	au.update(0.0)
+	check("engine quiet in its bay", not ("diesel" in au.active_loops()))
+	var n_before: int = au.played.size()
+	game.on_victim_saved(game.spawn_victim(0, game.grid.station_bays[0] + Vector2i(3, 0)), false)
+	check("a saved victim plays the chime", au.played.size() > n_before and au.played[au.played.size() - 1] == "saved")
+	var m0: bool = au.muted
+	game.toggle_mute()
+	game.hud.refresh()
+	check("M mutes, and the Sound button says so", au.muted != m0 and game.hud.mute_button.text.begins_with("Muted" if au.muted else "Sound"))
+	game.toggle_mute()
+
+
+## Light bars sit on the lamps baked into the kit models, and both lamps flash.
+func _beacon_tests() -> void:
+	var Beacons = load("res://scripts/fx/beacons.gd")
+	for name in ["engine", "crew_van", "ambulance", "tow_truck"]:
+		var model := UnitKitScript.make(name, StandardMaterial3D.new())
+		var bar: Node3D = Beacons.new()
+		bar.setup(model, name)
+		var worst := 0.0
+		for k in 2:
+			var box: Array = Beacons.LAMPS[name]
+			var kit := _lamp_aabb(model.mesh, box[k * 2], box[k * 2 + 1])
+			var d: float = (bar.beacons[k] as MeshInstance3D).position.distance_to(kit.get_center()) if kit.size != Vector3.ZERO else 9.0
+			worst = maxf(worst, d)
+		check("%s: both beacons within 2 cm of the kit's lamps" % name, worst <= 0.02, "%.3f m" % worst)
+		var seen := [false, false]
+		for i in 16:
+			var lit: Array = bar.lit_at(i * Beacons.CYCLE / 16.0)
+			seen[0] = seen[0] or lit[0]
+			seen[1] = seen[1] or lit[1]
+		check("%s: both lamps light up within one cycle" % name, seen[0] and seen[1])
+		model.free()
+	var eng: Node3D = game.station_mgr.bay_vehicle(0)
+	check("engine light bar rides on the model (turns with it)", eng != null and eng.light_bar.get_parent() == eng.model)
+	var tow: Node3D = game.traffic._new_car(game.grid.station_bays[0] + Vector2i(3, 0), "tow_truck")
+	tow.service = true
+	tow.st = tow.St.WORKING
+	tow.advance(0.0)
+	var amber: bool = tow.light_bar != null and (tow.light_bar.mats[0][0] as StandardMaterial3D).emission == Beacons.AMBER \
+		and (tow.light_bar.mats[1][0] as StandardMaterial3D).emission == Beacons.AMBER
+	check("tow truck has an amber light bar, flashing while it hooks up", amber and tow.light_bar.active)
+	tow.st = tow.St.DRIVING
+	tow.end_kind = "exit"
+	tow.advance(0.0)
+	check("tow truck beacons off when it leaves", not tow.light_bar.active)
+	game.traffic.cars.erase(tow)
+	tow.free()
+
+
+## Crews belong to vehicles: two on an engine, one flexible crew on a troop carrier.
+## No vehicle leaves its crews behind.
+func _crew_tests() -> void:
+	game.station_mgr.reset_station()
+	_quiet_start()
+	var g: FireGrid = game.grid
+	var eng: Node3D = game.station_mgr.bay_vehicle(0)
+	var car: Node3D = game.station_mgr.bay_vehicle(1)
+	check("engine carries an attack crew", eng.attack != null and eng.attack.riding == eng and not eng.attack.visible
+		and game.units.has(eng.attack))
+	check("engines start on Water", eng.agent == D.Agent.WATER)
+	# The stream leaves a nozzle held in a firefighter's hands (kit: front hands at hip height).
+	var ac: Node3D = eng.attack
+	var tip_a: Vector3 = ac.to_local(ac.nozzle_tip())
+	check("attack crew holds a hose with the nozzle in the front hands", ac.hose != null and ac.hose.get_child_count() > 0
+		and absf(tip_a.y - 0.6) < 0.08 and tip_a.z < -0.6 and tip_a.z > -0.85, "tip %s" % tip_a)
+	var hcrew: Node3D = HoseCrewScript.new()
+	game.world.add_child(hcrew)
+	hcrew.setup(game, Vector2i(11, 7))
+	hcrew.hose.scale = Vector3.ONE  # laid out, as when spraying
+	var tip_h: Vector3 = hcrew.to_local(hcrew.nozzle_tip())
+	check("hose crew: nozzle tip at the operator's hands", absf(tip_h.y - 0.6) < 0.08 and tip_h.z < -0.8 and tip_h.z > -1.0, "tip %s" % tip_h)
+	hcrew.queue_free()
+	game.station_mgr.select_bay(0)
+	game.station_mgr.cycle_agent()
+	check("C switches the selected engine's agent", eng.agent == D.Agent.FOAM)
+	game.station_mgr.cycle_agent()
+	game.station_mgr.cycle_agent()
+	check("... round to Water again", eng.agent == D.Agent.WATER)
+	# A normal fire next to a spot with a hydrant in hose reach.
+	var spot := Vector2i(11, 7)
+	var fire_c := Vector2i(-1, -1)
+	for bt in g.building_tiles[g.bld[g.idx(Vector2i(11, 4))]]:
+		if fire_c.x < 0 or Vector2(bt - spot).length() < Vector2(fire_c - spot).length():
+			fire_c = bt
+	for bt in g.building_tiles[g.bld[g.idx(fire_c)]]:
+		g.ignite(bt, D.Fire.NORMAL, 0.8, false, true, true)  # a whole house: outlasts the tank
+	eng.sync_reel()
+	check("engine carries its hose reel on the back while the crews are aboard", eng.reel != null and eng.reel.visible
+		and eng.reel.get_parent() == eng.model)
+	check("engine sent to the fire, beacons on", eng.order_move(spot) and eng.light_bar.active)
+	check("parked on scene, the attack crew gets out onto the fire", run_until(func():
+		return eng.cell == spot and eng.attack.is_out() and eng.attack.path.is_empty(), 60.0)
+		and eng.attack.visible and eng.attack.cell != eng.cell
+		and g.find_target(eng.attack.cell, D.HANDLINE_RANGE).x >= 0, "attack at %s" % eng.attack.cell)
+	eng.sync_reel()
+	check("... and the hose reel is gone from the engine's back", not eng.reel.visible)
+	# People on foot walk round a parked vehicle; only their own is walked into (the goal).
+	check("a parked engine holds its tile for people on foot, but not for its own crew",
+		game.vehicle_parked_at(eng.cell) and not game.vehicle_parked_at(eng.cell, eng))
+	var walker: Node3D = HoseCrewScript.new()
+	game.world.add_child(walker)
+	var crossed := ""
+	for d in g.DIRS:
+		var from: Vector2i = eng.cell - d * 2
+		var to: Vector2i = eng.cell + d * 2
+		if not (g.in_bounds(from) and g.in_bounds(to)):
+			continue
+		walker.setup(game, from)
+		var plain: Array[Vector2i] = g.bfs_path(from, {to: true}, func(c): return walker.passable(c) or c == eng.cell)
+		var detour: Array[Vector2i] = g.bfs_path(from, {to: true}, func(c): return walker.passable(c) and c != eng.cell)
+		if plain.is_empty() or detour.is_empty() or not walker.passable(from) or not walker.passable(to):
+			continue
+		var r: Array[Vector2i] = walker._route({to: true})
+		crossed = "through" if r.has(eng.cell) else "round"
+		var into: Array[Vector2i] = walker._route({eng.cell: true})
+		check("a crew on foot can still walk into a vehicle when it is where they are going",
+			not into.is_empty() and into[into.size() - 1] == eng.cell)
+		break
+	check("a crew on foot walks round a parked engine, not through it", crossed == "round", crossed)
+	walker.queue_free()
+	check("hose crew lays the supply line from the hydrant", run_until(func(): return eng.run == FireEngineScript.Run.CREW_LAYING, 5.0)
+		or eng.wet)
+	check("hooked up: water flows", run_until(func(): return eng.wet, 60.0))
+	game.station_mgr.select_bay(0)
+	var a: Node3D = eng.attack
+	check("attack crew can be moved within hose reach of the engine", a.order_move(spot + Vector2i(0, -1)) or a.cell == spot + Vector2i(0, -1))
+	check("... but not out of it", not a.order_move(Vector2i(40, 40)))
+	check("deck gun and hand line put the fire out", run_until(func():
+		return g.building_tiles[g.bld[g.idx(fire_c)]].all(func(bt): return not g.is_burning(bt)), 90.0))
+	for i in g.intensity.size():
+		g.intensity[i] = 0.0  # nothing left smouldering nearby
+	check("incident clear: crews pack up and board, beacons go off", run_until(func():
+		return not eng.crews_out() and a.riding == eng and not eng.light_bar.active, 60.0)
+		and eng.cell == spot and eng.supply == null)
+	eng.sync_reel()
+	check("... and the hose reel is back on the engine", eng.reel.visible)
+	g.ignite(fire_c, D.Fire.NORMAL, 0.8, false, true, true)
+	check("flare-up right there: beacons back on, crews back out", run_until(func():
+		return eng.light_bar.active and a.is_out(), 20.0))
+
+	# Leaving the scene: both crews pack up first.
+	var dest := Vector2i(30, 21)
+	var start: Vector2i = eng.cell
+	check("moving the engine packs up first", eng.order_move(dest) and eng.run == FireEngineScript.Run.PACKING)
+	var left_early := [false]
+	var rolled := [false]
+	check("engine waits for both crews, then drives off", run_until(func():
+		if eng.cell != start and (a.is_out() or eng.rolling):
+			left_early[0] = true
+		rolled[0] = rolled[0] or eng.rolling
+		return eng.cell == dest and eng.path.is_empty(), 90.0) and not left_early[0], "at %s" % eng.cell)
+	check("the hose crew rolled up the supply line", rolled[0] and eng.supply == null and eng.hose_path.is_empty())
+	check("attack crew rode along and stays aboard away from any incident", a.alive and a.riding == eng)
+	check("ordered somewhere with no incident: no beacons", not eng.light_bar.active)
+	check("R from the scene: crews aboard, engine backs into its bay", eng.order_return()
+		and run_until(func(): return eng.at_home, 120.0) and a.riding == eng and not a.visible)
+
+	# Troop carrier: the crew switches between rescue and attack.
+	game.station_mgr.select_bay(1)
+	game.station_mgr.toggle_role()
+	var hc: Node3D = car.dropped
+	check("T: carrier crew switches to attack (hand line)", hc is HoseCrewScript and game.crews.has(hc)
+		and hc.riding == car and game.station_mgr.carrier_role(car) == "attack")
+	game.station_mgr.cycle_agent()
+	check("C: carrier attack crew changes agent", hc.agent == D.Agent.FOAM)
+	hc.set_agent(D.Agent.WATER)
+	var fire2: Vector2i = g.building_tiles[g.bld[g.idx(Vector2i(11, 4))]][0]
+	g.ignite(fire2, D.Fire.NORMAL, 0.6, false, true, true)
+	check("carrier drives its attack crew out; they set up with water", car.order_move(Vector2i(11, 5))
+		and run_until(func(): return hc.riding == null and hc.wet, 120.0), "st %d wet %s" % [hc.st, hc.wet])
+	var van_at: Vector2i = car.cell
+	var left := [false]
+	check("moving the carrier: crew packs up and gets in first", car.order_move(Vector2i(42, 46))
+		and run_until(func():
+			if car.cell != van_at and hc.riding != car:
+				left[0] = true
+			return hc.riding == car and car.cell != van_at, 60.0) and not left[0])
+	check("then it drives on with them", run_until(func(): return hc.riding == null and car.st == car.St.PARKED, 120.0))
+	check("switch back to rescue where they stand", (func():
+		run_until(func(): return hc.is_deployed(), 30.0)
+		game._set_selected(car)
+		game.station_mgr.toggle_role()
+		return game.station_mgr.carrier_role(car) == "rescue" and car.dropped.kind == MobileUnitScript.Kind.CREW and car.dropped.visible).call())
+	check("R: crew gets in, carrier backs into its bay", car.order_return()
+		and run_until(func(): return car.at_home and car.loaded, 150.0))
+
+
+# ------------------------------------------------------------------ saves
+
+## Save slots, in a scratch folder (the player's own saves are never touched).
+func _save_tests() -> void:
+	var sv = game.saves
+	var tdir := "user://_test_saves"
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(tdir))
+	for f in DirAccess.get_files_at(tdir):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(tdir.path_join(f)))
+	sv.dir = tdir
+	# A save from before slots: station, best scores and picks in save.cfg.
+	var old := ConfigFile.new()
+	old.set_value("station", "bank", 777)
+	old.set_value("station", "bays", ["engine", "carrier", "engine"])
+	old.set_value("best", "Normal", 123)
+	old.set_value("settings", "time_of_day", 2)
+	old.set_value("settings", "mute", true)
+	old.save(sv.global_path())
+	sv.setup(game)
+	var g := ConfigFile.new()
+	g.load(sv.global_path())
+	check("old save moves into slot 1", sv.slot_used(1) and not sv.slot_used(2) and sv.active == 1
+		and not g.has_section("station") and not g.has_section("best") and bool(g.get_value("settings", "mute", false)))
+	game.use_slot(1)
+	check("slot 1 has the old station, picks and best score", game.bank == 777 and game.station_mgr.bays_built() == 3
+		and game.time_of_day == 2 and game.best_score(1) == 123)
+	game.use_slot(2)
+	check("an empty slot is a new station", game.bank == D.START_BANK and game.station_mgr.bays_built() == D.STATION_START_BAYS
+		and game.best_score(1) == 0 and not sv.slot_used(2))
+	game.bank = 500
+	game.station_mgr.save_station()
+	check("saving fills that slot only", sv.slot_used(2) and int(sv.slot_info(2).bank) == 500 and int(sv.slot_info(1).bank) == 777)
+	game.use_slot(1)
+	check("switching back brings slot 1's station", game.bank == 777)
+	check("the active slot is remembered", sv.active == 1 and int(sv.get_global("slots", "active", 0)) == 1)
+	# The Saves card: one card per slot, Play on used ones, New on the empty one.
+	game.hud._open_saves()
+	var cards: Array = game.hud.saves_row.get_children().filter(func(c): return not c.is_queued_for_deletion())
+	var texts: Array[String] = []
+	for b in game.hud.saves_panel.find_children("*", "Button", true, false):
+		if not b.is_queued_for_deletion():
+			texts.append((b as Button).text.strip_edges())
+	check("Saves card: three slots, two to play, one new", cards.size() == 3 and texts.count("Play") == 2 and texts.count("New") == 1, ", ".join(texts))
+	# New card: a new career. Nothing is saved while choosing; Start goes into a free
+	# slot, and replaces a used one only on a second tap.
+	game.hud._close_cards()
+	# Slot 2 has reached Maple Hill's mark: the town is open on the New card.
+	var s2cfg := ConfigFile.new()
+	s2cfg.load(sv.slot_path(2))
+	s2cfg.set_value("career", "lifetime", 30)
+	s2cfg.save(sv.slot_path(2))
+	var slot1_before := FileAccess.get_file_as_string(sv.slot_path(1))
+	game.hud._open_setup()
+	var db: Dictionary = game.hud.district_buttons
+	check("New card: a picture button per district", db.size() == 3 and (db["elm"] as Button).find_children("*", "TextureRect", true, false).size() > 0
+		and (db["elm"] as Button).custom_minimum_size.y >= 48)
+	check("New card picks the free slot", game.hud.new_slot == 3)
+	(db["maple"] as Button).pressed.emit()
+	game.set_time_of_day(2, false)
+	check("choosing saves nothing", game.district == "maple" and game.load_district() == "elm"
+		and FileAccess.get_file_as_string(sv.slot_path(1)) == slot1_before and not sv.slot_used(3))
+	game.hud._close_cards()
+	check("closing the New card forgets the picks", game.district == "elm" and game.time_of_day == 2)
+	game.hud._open_setup()
+	(game.hud.district_buttons["maple"] as Button).pressed.emit()
+	game.hud._press_start()
+	check("Start: a new career in the free slot, in that district", sv.active == 3 and sv.slot_used(3)
+		and game.load_district() == "maple" and game.grid.map == Districts.layout("maple") and game.bank == D.START_BANK)
+	check("the other saves are untouched", FileAccess.get_file_as_string(sv.slot_path(1)) == slot1_before)
+	game.set_menu_state()
+	# Help: Show me how, and its practice shift that is never saved.
+	game.use_slot(1)
+	var slot1_now := FileAccess.get_file_as_string(sv.slot_path(1))
+	var hp = game.hud.help_panel
+	game.hud.menu_panel.visible = true
+	game.hud.toggle_help()
+	check("Help opens on the first lesson, with Try it in the menu", hp.visible and hp.lesson == 0
+		and hp.try_button.visible and hp.lesson_buttons.size() == 5)
+	hp.play(2)
+	var p0: Vector2 = hp.actors[0].position
+	hp._process(3.0)
+	check("a lesson plays: the carrier drives to the person", hp.actors[0].position.distance_to(p0) > 100.0)
+	hp._process(5.0)
+	check("a lesson watched to the end gets its tick", hp.watched.has(2))
+	hp.show_keys()
+	check("All keys shows the key list", hp.keys_view.visible and not hp.stage_box.visible)
+	hp.try_button.pressed.emit()
+	check("Try it: a practice shift on a new station", game.practice and game.in_mission() and not hp.visible
+		and game.bank == D.START_BANK and game.district == "elm")
+	check("practice opens with a small fire and the guide: tap the engine", game.practice_step == 1
+		and game.practice_fire.size() == 1 and game.hud.guide_panel.visible and game.coach.practice_target() != null)
+	var peng: Node3D = game.practice_engine
+	game._set_selected(peng)
+	game.step(0.1)
+	check("guide: engine picked, now tap the fire", game.practice_step == 2)
+	peng.order_move(game.practice_fire[0])
+	game.step(0.1)
+	check("guide: on its way, the crew gets water", game.practice_step >= 3)
+	for i in 1200:
+		game.step(0.1)
+		if game.practice_step >= 5 or game.practice_step == 0:
+			break
+	check("guide: the engine puts the fire out, well done", game.practice_step >= 4 and game.coach.practice_fire_out(),
+		"step %d" % game.practice_step)
+	check("no other alarm while the guide runs", game.alarms_run == 1, "alarms %d" % game.alarms_run)
+	game.money += 900
+	game.bank = int(game.money)
+	game.station_mgr.save_station()
+	game._save_best(99999)
+	check("practice is never saved", FileAccess.get_file_as_string(sv.slot_path(1)) == slot1_now)
+	game.set_menu_state()
+	check("back in the menu, the player's own station returns", not game.practice and game.bank == 777)
+	game.hud._open_setup(1)
+	game.hud._press_start()
+	check("Start on a used slot asks first", game.hud.setup_start_title.text == "Replace?"
+		and not game.in_mission() and FileAccess.get_file_as_string(sv.slot_path(1)) == slot1_before)
+	game.hud._close_cards()
+	game.use_slot(2)
+	check("another slot has its own district", game.district == "elm")
+	game.use_slot(1)
+	game.delete_slot(2)
+	check("deleting a slot empties it", not sv.slot_used(2) and sv.slot_used(1))
+	game.delete_slot(1)
+	check("deleting the active slot starts it over", not sv.slot_used(1) and game.bank == D.START_BANK)
+	# Settings: shared by every slot, applied at once, kept for next time.
+	var st = game.settings
+	game.hud._close_cards()
+	game.hud._open_settings()
+	check("Settings card opens with three volume sliders", game.hud.settings_panel.visible and game.hud.settings_sliders.size() == 3)
+	(game.hud.settings_sliders["vol_fx"] as HSlider).value = 0.5
+	check("a volume slider sets its bus", absf(AudioServer.get_bus_volume_db(AudioServer.get_bus_index("Master")) - linear_to_db(float(st.get_value("vol_all")))) < 0.01
+		and absf(float(st.get_value("vol_fx")) - 0.5) < 0.01 and absf(float(sv.get_global("settings", "vol_fx", 1.0)) - 0.5) < 0.01)
+	st.set_value("quality", 1)
+	check("Low quality: no shadows, no anti-aliasing", not game.daylight.sun.shadow_enabled and game.get_viewport().msaa_3d == Viewport.MSAA_DISABLED)
+	st.set_value("quality", 0)
+	check("Ultra low quality: no shadows, simple fires", not game.daylight.sun.shadow_enabled and game.simple_fire)
+	check("Look row: four choices, each with an icon", st.QUALITY.size() == 4 and load("res://scripts/ui/icons.gd").tex("quality_0", 34) != null)
+	st.set_value("quality", 3)
+	check("High quality: shadows, 4x anti-aliasing", game.daylight.sun.shadow_enabled and game.get_viewport().msaa_3d == Viewport.MSAA_4X)
+	st.set_value("ui_size", 2)
+	check("Big UI scales the controls", is_equal_approx(game.get_window().content_scale_factor, 1.1))
+	game.use_slot(2)
+	st.setup(game)
+	check("settings are the same in every slot and come back", int(st.get_value("quality")) == 3 and int(st.get_value("ui_size")) == 2)
+	var sw: Dictionary = game.hud.settings_switches
+	check("Helpers: a switch per helper, big enough to tap", sw.size() >= 3 and (sw["labels"] as Button).custom_minimum_size.y >= 48)
+	(sw["labels"] as Button).button_pressed = false
+	game.start_mission(0, 3)
+	check("names on the map can be switched off", not bool(st.get_value("labels")) and (game.camera.cull_mask & D.LABEL_LAYER) == 0)
+	st.set_value("labels", true)
+	check("and on again", (game.camera.cull_mask & D.LABEL_LAYER) != 0)
+	game.grid.ignite(game.grid.building_tiles[0][0], D.Fire.NORMAL, 0.9)
+	game.camera.global_position += Vector3(500, 0, 500)
+	game.hud.fire_indicators._process(0.1)
+	var arrows_on: int = game.hud.fire_indicators.sites.size()
+	st.set_value("arrows", false)
+	game.hud.fire_indicators._process(0.1)
+	check("arrows to fires can be switched off", arrows_on > 0 and game.hud.fire_indicators.sites.is_empty(), "on: %d" % arrows_on)
+	game.set_menu_state()
+	game.use_slot(1)
+	for k in st.DEFAULTS:
+		sv.set_global("settings", k, st.DEFAULTS[k])
+	st.setup(game)
+	game.hud._close_cards()
+	for f in DirAccess.get_files_at(tdir):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(tdir.path_join(f)))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(tdir))
+	sv.dir = sv.DEFAULT_DIR
+	sv.active = 1
+	game.district = "elm"
+	sv.set_global("settings", "quality", 0)
+	check("test runs never write the player's settings", not FileAccess.file_exists(sv.global_path())
+		or int(sv.get_global("settings", "quality", -1)) != 0)
+	game.station_mgr.reset_station()
+
+
+func _career_tests() -> void:
+	var sv = game.saves
+	var c = game.career
+	var CareerS = load("res://scripts/core/career.gd")
+	var tdir := "user://_test_career"
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(tdir))
+	for f in DirAccess.get_files_at(tdir):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(tdir.path_join(f)))
+	sv.dir = tdir
+	sv.active = 1
+	# Star goals of a normal shift.
+	var all4: Array = CareerS.shift_goals(true, 0, 0, D.STAR_PAR_TIME - 1.0)
+	check("a perfect quick win earns all four stars", all4 == ["heart", "house", "clock", "shift"], str(all4))
+	var slow: Array = CareerS.shift_goals(true, 1, 0, D.STAR_PAR_TIME + 1.0)
+	check("a slow win with a victim lost: house + shift", slow == ["house", "shift"], str(slow))
+	var lost: Array = CareerS.shift_goals(false, 0, 3, 10.0)
+	check("a lost shift still earns the shift star (no clock)", lost == ["heart", "shift"], str(lost))
+	# A slot from before stars starts with one star per shift played.
+	var old := ConfigFile.new()
+	old.set_value("meta", "shifts", 6)
+	old.save(sv.slot_path(1))
+	c.load_slot()
+	check("old save: one star per shift already played", c.lifetime == 6 and c.wallet() == 6, str(c.lifetime))
+	c.spent = 2
+	c.save()
+	c.lifetime = 0
+	c.spent = 0
+	c.load_slot()
+	check("stars round-trip through the slot", c.lifetime == 6 and c.spent == 2 and c.wallet() == 4)
+	# Endless blocks: 1 star per 5 minutes, +1 when clean, at most 8 per shift.
+	c.start_shift()
+	var before: int = c.lifetime
+	check("no star before the first block ends", c.endless_tick(D.ENDLESS_STAR_BLOCK - 1.0, 0, 0).is_empty())
+	var b1: Array = c.endless_tick(D.ENDLESS_STAR_BLOCK, 0, 0)
+	check("a clean block earns 2 stars at once", b1 == [2, true] and c.lifetime == before + 2, str(b1))
+	var b2: Array = c.endless_tick(D.ENDLESS_STAR_BLOCK * 2, 1, 0)
+	check("a block with someone lost earns 1", b2 == [1, false], str(b2))
+	var got := 3
+	for k in range(3, 12):
+		var r: Array = c.endless_tick(D.ENDLESS_STAR_BLOCK * k, 1, 0)
+		if not r.is_empty():
+			got += int(r[0])
+	check("endless stars stop at the cap", got == D.ENDLESS_STAR_CAP and c.shift_stars == D.ENDLESS_STAR_CAP, str(got))
+	# A real normal shift ends: its stars go onto the career and the end card.
+	game.endless = false
+	game.practice = false
+	game.start_mission(1, 4242)
+	before = c.lifetime
+	game._end_mission(false, "test")
+	check("a lost shift: stars added and shown", game.last_stars.size() >= 1 and c.lifetime == before + game.last_stars.size()
+		and game.hud.fail_star_row.get_child_count() == D.STAR_GOALS.size(), str(game.last_stars))
+	# Debug modal (F12).
+	check("F12 is bound to the debug modal", InputMap.has_action("debug"))
+	check("debug works in a debug build (editor)", game.debug_available())
+	game.start_mission(1, 4243)
+	c.debug_used = false
+	var best_before: int = game.best_score(1)
+	game.paused = false
+	game.hud.toggle_debug()
+	var m = game.hud.debug_modal
+	check("debug modal opens and pauses the shift", m.visible and game.paused and game.hud.debug_open())
+	before = c.lifetime
+	var plus5: Button = null
+	for b in m.find_children("*", "Button", true, false):
+		if (b as Button).text == "+5":
+			plus5 = b
+	plus5.pressed.emit()
+	check("+5 adds five stars and marks the slot debug", c.lifetime == before + 5 and c.debug_used)
+	m._act(c.debug_empty_wallet)
+	check("wallet to 0 keeps the lifetime stars", c.wallet() == 0 and c.lifetime == before + 5)
+	m.set_field.value = 3
+	m._act(func(): c.debug_set(int(m.set_field.value)))
+	check("set total", c.lifetime == 3 and c.wallet() == 0)
+	var t0: float = game.mission_time
+	m._act(m._skip_block)
+	check("+5 min jumps to the next block", game.mission_time >= t0 and fmod(game.mission_time, D.ENDLESS_STAR_BLOCK) == 0.0)
+	game.bank = 1234
+	m.reset_button.pressed.emit()
+	check("reset career asks first", m.reset_confirm.visible and c.lifetime == 3)
+	m.reset_confirm.pressed.emit()
+	check("reset career: no stars, station and money kept", c.lifetime == 0 and c.spent == 0 and game.bank == 1234)
+	game.hud.toggle_debug()
+	check("debug modal closes and the shift runs again", not m.visible and not game.paused)
+	game.hud.toggle_debug()
+	m._end(true)
+	check("win now ends the shift with stars", game.state == game.State.ENDED and game.won and not m.visible
+		and c.lifetime == game.last_stars.size())
+	check("a debug slot keeps no best scores", game.best_score(1) == best_before)
+	# Shift done card: goal tiles, stars, big bar.
+	var sd = game.hud.end_panel
+	sd.finish()
+	var tl: Array = sd.tiles.get_children()
+	var met: Array = tl.filter(func(t): return bool(t.get_meta("met", false)))
+	check("shift done card: four goal tiles, one gold per star earned", sd.visible and tl.size() == 4
+		and met.size() == game.last_stars.size(), "%d tiles, %d met" % [tl.size(), met.size()])
+	var clock_tile: Array = tl.filter(func(t): return t.get_meta("goal", "") == "clock")
+	check("the Fast tile shows time taken against the target", clock_tile.size() == 1
+		and str(clock_tile[0].get_meta("time", "")).ends_with(" / 6:00"), str(clock_tile[0].get_meta("time", "")) if clock_tile.size() == 1 else "")
+	check("the big bar fills from where the shift began", is_equal_approx(sd.bar.shown, float(c.lifetime))
+		and is_equal_approx(sd.bar.before, float(c.lifetime_at_start)))
+	var bb = sd.bar
+	bb.setup(16, 10)
+	check("big bar marks: reached, next glows, later ones locked",
+		bb.mark_state(2) == "reached" and bb.mark_state(3) == "next" and bb.mark_state(4) == "locked")
+	# Endless shift done: one tile per block plus the unfinished one.
+	game.endless = true
+	game.start_mission(0, 4245)
+	c.endless_tick(D.ENDLESS_STAR_BLOCK, 0, 0)
+	c.endless_tick(D.ENDLESS_STAR_BLOCK * 2, 1, 0)
+	game.mission_time = D.ENDLESS_STAR_BLOCK * 2 + 60.0
+	game.end_shift()
+	sd.finish()
+	tl = sd.tiles.get_children()
+	check("endless shift done: two blocks and the unfinished one", sd.visible and tl.size() == 3
+		and int(tl[0].get_meta("stars")) == 2 and int(tl[1].get_meta("stars")) == 1 and int(tl[2].get_meta("block")) == -1,
+		"%d tiles" % tl.size())
+	check("endless shift done: minutes in the title, +3, how stars are earned", sd.title.text == "11 minutes on shift!"
+		and sd.plus_label.text == "+3" and sd.legend.visible and not sd.cap_label.visible, sd.title.text + " " + sd.plus_label.text)
+	check("endless: the unfinished block shows how far it got", str(tl[2].get_meta("progress", "")) == "1 / 5 min",
+		str(tl[2].get_meta("progress", "")))
+	check("numbers get thousands points", D.num(26804) == "26.804" and D.num(999) == "999" and D.num(1234567) == "1.234.567"
+		and D.num(-4200) == "-4.200")
+	game.endless = false
+	game.hud._refresh_debug_bits()
+	check("the DEBUG tag shows on a debug slot", game.hud.debug_tag.visible)
+	# Big bar unlocks: bays 3-5 and the towns need their mark.
+	game.start_mission(1, 4246)
+	game.set_menu_state()
+	game.station_mgr.reset_station()
+	c.lifetime = 4
+	c.kept.clear()
+	check("bay 3 is locked below 5 stars", game.station_mgr.bay_lock(2) == 5 and game.station_mgr.next_bay_cost() == -1 and not game.station_mgr.build_bay())
+	game.hud.station_panel.visible = true
+	game.hud._station_sig = ""
+	game.hud._refresh_station_panel()
+	var locked_btn: Array = game.hud.station_box.get_children().filter(func(n): return n is Button and n.has_meta("lock"))
+	check("the station shows bay 3 locked with its stars", locked_btn.size() == 1 and int(locked_btn[0].get_meta("lock")) == 5)
+	game.hud.station_panel.visible = false
+	c.lifetime = 5
+	check("5 stars open bay 3 for money", game.station_mgr.bay_lock(2) == 0 and game.station_mgr.next_bay_cost() == int(D.BAY_COSTS[2]))
+	check("bay 4 still needs 22", game.station_mgr.bay_lock(3) == 22)
+	check("Maple Hill locked until 28 stars", game.station_mgr.district_lock("maple") == 28 and game.station_mgr.district_lock("elm") == 0)
+	var other := ConfigFile.new()
+	other.set_value("career", "lifetime", 30)
+	other.save(sv.slot_path(2))
+	check("a town opens for every slot once one slot reached it", game.station_mgr.district_lock("maple") == 0
+		and game.station_mgr.district_lock("random") == 55)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(sv.slot_path(2)))
+	var crossed: Array = CareerS.marks_between(4, 16)
+	check("marks passed between 4 and 16 stars: three", crossed.size() == 3 and crossed[0].id == "bay_3" and crossed[2].id == "ladder")
+	# An old slot keeps the bays and town it already has.
+	var old2 := ConfigFile.new()
+	old2.set_value("station", "bays", ["engine", "carrier", "engine"])
+	old2.set_value("settings", "district", "maple")
+	old2.set_value("meta", "shifts", 2)
+	old2.save(sv.slot_path(1))
+	c.load_slot()
+	check("old save keeps bay 3 and Maple Hill, not bay 4", c.has_mark("bay_3") and c.has_mark("maple")
+		and not c.has_mark("bay_4") and c.lifetime == 2, str(c.kept))
+	var keep_nodes: Array = c.nodes.duplicate()
+	var prev_slot: int = sv.active
+	if sv.slot_used(3):
+		sv.delete_slot(3)
+	sv.set_active(3)  # an empty slot, as New game starts from
+	c.load_slot()
+	check("an empty slot gets no incident nodes and keeps nothing", c.nodes.is_empty() and c.kept.is_empty()
+		and not game.incident_on("electric"), str(c.nodes))
+	sv.set_active(prev_slot)
+	c.load_slot()
+	c.nodes = keep_nodes
+	check("old save keeps electrical fires, car fires and fuel leaks", c.has("electric") and c.has("car_fire")
+		and c.has("fuel_leak") and c.wallet() == 2)
+	# A shift passing marks shows their NEW! cards one after another.
+	c.kept.clear()
+	c.lifetime = 3
+	game.endless = false
+	game.start_mission(1, 4247)
+	game._end_mission(true, "test")  # +4 at most: passes 5
+	game.hud.end_panel.finish()
+	var uc = game.hud.unlock_card
+	check("passing a mark shows its NEW! card", uc.visible and uc.mark.get("id", "") == "bay_3", str(uc.mark.get("id", "")))
+	var shop_chip: Array = uc.chips.get_children().filter(func(n): return str(n.get_meta("text", "")).begins_with("in the shop"))
+	check("the card says where to get it", shop_chip.size() == 1)
+	uc.great.pressed.emit()
+	check("Great! closes the card", not uc.visible)
+	# Debug: jump to a mark.
+	game.hud.toggle_debug()
+	game.hud.debug_modal._jump(D.bar_mark("maple"))
+	check("debug: jump to a bar mark shows its card", c.lifetime == 28 and uc.visible and uc.mark.id == "maple"
+		and not game.hud.debug_modal.visible)
+	uc.next()
+	# Skill trees: buy left to right with stars; "Soon!" nodes can't be bought.
+	c.nodes.clear()
+	c.lifetime = 3
+	c.spent = 0
+	check("a node not in the game yet can't be bought", c.unlock_block("cat") == "soon" and not c.unlock("cat"))
+	c.ready_override = {"walk": true, "hookup": true, "hose": true}  # (as if they were built)
+	check("a node needs the one before it", c.unlock_block("hookup") == "before")
+	check("buying a node spends its stars", c.unlock("walk") and c.has("walk") and c.wallet() == 2)
+	check("then the next one opens", c.unlock_block("hookup") == "" and c.unlock("hookup") and c.wallet() == 1)
+	check("not enough stars", c.unlock_block("hose") == "stars" and not c.unlock("hose"))
+	var page = game.hud.skill_trees
+	page.open()
+	page.select("hose")
+	check("tree page: 30 nodes, owned ones ticked, the card says why it's locked", page.buttons.size() == 30
+		and str(page.buttons["walk"].get_meta("state")) == "owned" and str(page.unlock_button.get_meta("block")) == "stars"
+		and page.unlock_button.disabled)
+	c.lifetime = 10
+	page._sig = ""
+	page.refresh()
+	page.unlock_button.pressed.emit()
+	check("Unlock on the page buys the node", c.has("hose") and c.wallet() == 10 - 4)
+	check("after Unlock the next node is picked, its Unlock button ready", page.selected == "tank"
+		and page.unlock_button.visible and not page.unlock_button.disabled)
+	page.unlock_button.pressed.emit()
+	check("tapping Unlock again buys that one too", c.has("tank") and page.selected == "cutting")
+	page.close()
+	m = game.hud.debug_modal
+	m.node_buttons["storm"].pressed.emit()
+	check("debug: any node on for free, in any order", c.has("storm") and c.wallet() == 4 and c.debug_used)
+	m._act(func(): c.debug_tree_reset("crew"))
+	check("debug: reset a tree gives its stars back", not c.has("walk") and not c.has("tank") and c.wallet() == 10 and c.has("storm"))
+	m._act(func(): c.debug_tree_all("decoration"))
+	check("debug: unlock a whole tree", c.tree_count("decoration") == 10)
+	c.ready_override = {}
+	# Station styles: the picked style only once Station styles is bought; every model exists.
+	var UK = load("res://scripts/world/unit_kit.gd")
+	c.nodes.clear()
+	c.style = "old_brick"
+	check("station style: today's until Station styles is bought", game.station_style() == "today")
+	c.nodes = ["paint"]
+	check("... then the picked one", game.station_style() == "old_brick")
+	var models_ok := true
+	for sid in D.STATION_STYLES:
+		for part in ["bay", "office", "tower", "wing", "wall", "column", "door_model"]:
+			var model_name := str(D.STATION_STYLES[sid].get(part, ""))
+			if model_name == "":
+				continue  # no hose tower (village), no wings (roller doors)
+			var mi = UK.make(model_name, StandardMaterial3D.new())
+			models_ok = models_ok and mi.mesh != null
+			mi.free()
+	var wing = UK.make("barn_wing", StandardMaterial3D.new())
+	models_ok = models_ok and wing.mesh != null
+	wing.free()
+	check("every station style's models are in the kit (and the barn door wing)", models_ok)
+	c.style = "today"
+	c.nodes.clear()
+	# Looks: uniforms and station styles picked on the Looks page.
+	c.uniform = "red"
+	check("uniform: black + yellow until Uniforms is bought", c.uniform_worn() == "black"
+		and not c.can_pick("uniform", "navy") and not c.pick("uniform", "navy") and c.can_pick("uniform", "black"))
+	var crew = UK.make_rigged("hose_crew", StandardMaterial3D.new())
+	game.world.add_child(crew)
+	var cmi = UK.mesh_of(crew)
+	var suit_mat: StandardMaterial3D = null
+	for si in cmi.mesh.get_surface_count():
+		if UK._part_of(cmi.mesh, si) == "suit":
+			suit_mat = cmi.get_surface_override_material(si)
+	crew.queue_free()
+	var resc = UK.make_rigged("rescue_crew", StandardMaterial3D.new())
+	game.world.add_child(resc)
+	var rmi = UK.mesh_of(resc)
+	var rparts := []
+	var helmet_mat: StandardMaterial3D = null
+	for si in rmi.mesh.get_surface_count():
+		rparts.append(UK._part_of(rmi.mesh, si))
+		if rparts.back() == "helmet":
+			helmet_mat = rmi.get_surface_override_material(si)
+	resc.queue_free()
+	game.apply_looks()
+	check("crews have a suit part, in black", suit_mat != null and suit_mat.albedo_color.is_equal_approx(D.UNIFORMS.black.suit))
+	check("rescuers wear the same uniform and helmet (no hi-vis)", "suit" in rparts and not "hivis" in rparts
+		and helmet_mat != null and helmet_mat.albedo_color.is_equal_approx(D.UNIFORMS.black.helmet), str(rparts))
+	c.nodes = ["uniforms"]
+	game.apply_looks()
+	check("... the pick once Uniforms is bought, on every crew at once", c.uniform_worn() == "red"
+		and suit_mat.albedo_color.is_equal_approx(D.UNIFORMS.red.suit) and helmet_mat.albedo_color.is_equal_approx(D.UNIFORMS.red.helmet))
+	var lp = game.hud.looks
+	lp.open()
+	check("Looks page: 4 uniforms + 4 stations, worn one ticked, station styles locked", lp.tiles.size() == 8
+		and str(lp.tiles["uniform/red"].get_meta("state")) == "picked" and str(lp.tiles["style/village"].get_meta("state")) == "locked"
+		and str(lp.tiles["style/today"].get_meta("state")) == "picked")
+	lp.tiles["uniform/navy"].pressed.emit()
+	check("tapping a uniform picks it and dresses the crews", c.uniform == "navy" and suit_mat.albedo_color.is_equal_approx(D.UNIFORMS.navy.suit)
+		and str(lp.tiles["uniform/navy"].get_meta("state")) == "picked")
+	lp.tiles["style/village"].pressed.emit()
+	check("tapping a locked look goes to its skill tree node", not lp.visible and page.visible and page.selected == "paint" and c.style == "today")
+	page._sig = ""
+	page.refresh()
+	check("an owned Uniforms node's card has Pick (opens Looks)", (func():
+		page.select("uniforms")
+		page.unlock_button.pressed.emit()
+		return lp.visible and not page.unlock_button.disabled).call())
+	lp.close()
+	page.close()
+	m._act(func(): c.debug_uniform("beige"))
+	check("debug: any uniform (Uniforms switched on)", c.uniform_worn() == "beige" and m.uniform_buttons["beige"].button_pressed)
+	c.uniform = "red"
+	c.load_slot()
+	check("the uniform pick is saved with the slot", c.uniform == "beige")
+	m._act(func(): c.debug_style("modern"))
+	check("debug: any station style", c.style_built() == "modern" and m.style_buttons["modern"].button_pressed)
+	c.uniform = "black"
+	c.style = "today"
+	c.nodes.clear()
+	game.apply_looks()
+	# Decoration tree: flower boxes and the dog on the station only once bought.
+	if game.station:
+		var DecoScript = load("res://scripts/world/station_deco.gd")
+		c.nodes.clear()
+		var d0 = DecoScript.new()
+		game.world.add_child(d0)
+		d0.setup(game, game.station)
+		check("no flower boxes or dog without their nodes", d0.flowers.is_empty() and d0.dog == null)
+		d0.queue_free()
+		c.nodes = ["flag", "flowers", "dog"]
+		var d1 = DecoScript.new()
+		game.world.add_child(d1)
+		d1.setup(game, game.station)
+		check("flower boxes under the office windows, and the dog", d1.flowers.size() >= 4 and d1.dog != null, str(d1.flowers.size()))
+		var lane: float = game.station.bay_center(0).z
+		check("the dog sits at the outer edge, out of the trucks' lanes", absf(d1.dog_home.z - lane) >= 0.85 and absf(d1.dog_home.z - game.station.bay_center(1).z) >= 0.85)
+		d1._wag_left = 0.0
+		d1._door_moved(99)  # no truck in that bay: one coming back
+		check("a truck coming back: the dog wags its tail", d1._wag_left > 0.0 and d1._lap_left == 0.0)
+		d1.queue_free()
+		c.nodes.clear()
+	# Crew training: every Crew node changes its number.
+	c.nodes.clear()
+	var base_walk: float = game.walk_speed()
+	var base_charge: float = game.charge_time()
+	var base_reach: int = game.hose_reach()
+	var eng0 = null
+	for u in game.units:
+		if u.get("kind") == u.Kind.ENGINE:
+			eng0 = u
+	var base_drive: float = eng0._move_speed() if eng0 else 0.0
+	c.nodes = ["walk", "hookup", "hose", "tank", "cutting", "stretcher", "pump", "turnout", "driving"]
+	check("training: faster walking", is_equal_approx(game.walk_speed(), base_walk * 1.15))
+	check("training: quicker hook-up", is_equal_approx(game.charge_time(), base_charge * 0.7))
+	check("training: longer hose", game.hose_reach() == base_reach + 2)
+	check("training: faster cutting and turnout", is_equal_approx(game.train_time(D.EXTRICATE_TIME, "cutting"), D.EXTRICATE_TIME * 0.75)
+		and is_equal_approx(game.train_time(D.DOOR_TIME, "turnout"), D.DOOR_TIME * 0.6))
+	check("training: bigger tank and faster driving on an engine", eng0 != null and is_equal_approx(eng0.tank_max(), D.ENGINE_TANK * 1.3)
+		and is_equal_approx(eng0._move_speed(), base_drive * 1.1))
+	c.nodes.append("veteran")
+	check("training: veteran crews add 5% on top", is_equal_approx(game.walk_speed(), base_walk * 1.15 * 1.05)
+		and is_equal_approx(c.mult("pump"), 1.2 * 1.05))
+	check("crew nodes are in the game now (no Soon!)", c.unlock_block("walk") != "soon")
+	c.nodes.clear()
+	# Incidents tree (P7): electrical + CO2, car fire and fuel leak only once bought.
+	check("incidents off without their nodes", not game.incident_on("electric") and not game.incident_on("car_fire")
+		and not game.incident_on("fuel_leak"))
+	var acc_before: int = game.accidents.size()
+	game.incident_dir.dispatch({"kind": "accident", "trapped": 0, "fire": false})
+	check("no car crash while Car crash is locked", game.accidents.size() == acc_before)
+	check("no CO2 on C while electrical is locked", game.next_agent(D.Agent.FOAM) == D.Agent.WATER)
+	check("electric node waits for the one before it", c.unlock_block("electric") == "before")
+	var gq := FireGrid.new()
+	gq.map = game.grid.map
+	gq.electric = false
+	gq.setup(7, 1.0)
+	check("no electrical buildings while locked", not D.Fire.ELECTRIC in gq.building_hazard)
+	var gq2 := FireGrid.new()
+	gq2.map = game.grid.map
+	gq2.setup(7, 1.0)
+	check("... and there are some once unlocked", D.Fire.ELECTRIC in gq2.building_hazard)
+	c.nodes = ["electric"]
+	check("electric node on: CO2 back on C", game.incident_on("electric") and game.next_agent(D.Agent.FOAM) == D.Agent.CO2)
+	c.nodes.clear()
+	c.nodes.clear()
+	# Practice earns nothing.
+	game.practice = true
+	game.start_mission(0, 4244)
+	before = c.lifetime
+	game._end_mission(true, "test")
+	check("practice earns no stars", c.lifetime == before and game.last_stars.is_empty())
+	game.practice = false
+	# Clean up: back to the player's save dir (never written by tests).
+	for f in DirAccess.get_files_at(tdir):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(tdir.path_join(f)))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(tdir))
+	sv.dir = sv.DEFAULT_DIR
+	sv.active = 1
+	_open_all_marks()
+	game.set_menu_state()
+	game.station_mgr.reset_station()
+
+
+## Now and then (by day) a crew drills on the practice yard in front of its bay; drilling
+## fills the meter that makes hose laying faster; a vehicle called out mid-drill opens
+## its door at once but waits for its team to walk back in.
+func _drill_tests() -> void:
+	game.station_mgr.reset_station()
+	_quiet_start()
+	var py = game.practice_yard
+	var g: FireGrid = game.grid
+	game.step(DT)
+	check("no drill the moment a shift starts", py.drills.is_empty(), "%d" % py.drills.size())
+	check("drill meter starts empty: hoses at normal speed", py.drill < 0.05 and absf(game.hose_speed_mult() - 1.0) < 0.02)
+	var t := 0.0
+	while py.drills.is_empty() and t < D.DRILL_GAP_MAX:
+		game.step(1.0)
+		t += 1.0
+	check("... but a crew comes out to drill before long", not py.drills.is_empty(), "after %.0fs" % t)
+	var k0: int = py.drills.keys()[0]
+	var d0: Dictionary = py.drills[k0]
+	var left: float = d0.left
+	check("a drill lasts %d-%ds" % [int(D.DRILL_SECS_MIN), int(D.DRILL_SECS_MAX)], left >= D.DRILL_SECS_MIN - 1.0 and left <= D.DRILL_SECS_MAX)
+	var t2 := 0.0
+	while py.drills.has(k0) and t2 < D.DRILL_SECS_MAX + 15.0:
+		game.step(0.5)
+		t2 += 0.5
+	check("then they pack up and walk back in", not py.drills.has(k0), "still out after %.0fs" % t2)
+	for i in int((D.DOOR_HOLD + 4.0) / 0.5):
+		game.step(0.5)
+	check("... and their gate comes down behind them", game.station.door_amount(k0) < 0.1 or py.drills.has(k0), "%.2f" % game.station.door_amount(k0))
+	# Night: no new drills.
+	for k in py.drills.keys():
+		py._stop(k)
+	var night0: float = game.daylight.night
+	game.daylight.night = 1.0
+	for k in g.station_bays.size():
+		py.wait[k] = 0.0
+	for i in 4:
+		py.advance(0.5)
+	check("nobody drills at night", py.drills.is_empty())
+	check("no drill, no star", not py.star.visible)
+	game.daylight.night = night0
+	# Every exercise: out, gear set, the team stays on its lane.
+	var ex_ok := []
+	for kind in py.EX_COUNT:
+		py.start_drill(0, kind)
+		var tt := 0.0
+		while py.drills[0].out and tt < 15.0:
+			game.step(DT)
+			tt += DT
+		var on_lane := true
+		for i in 60:
+			game.step(DT)
+			var c: Vector2i = game.world_to_cell((py.drills[0].crew[0] as Node3D).global_position)
+			on_lane = on_lane and (c in g.bay_yard(0))
+		var gear := 0
+		for n in (py.drills[0].node as Node3D).get_children():
+			gear += 1 if (n as Node3D).visible else 0
+		if py.drills[0].out or not on_lane or gear < 2:
+			ex_ok.append("%d: out %s, lane %s, gear %d" % [kind, py.drills[0].out, on_lane, gear])
+		py._stop(0)
+	check("all %d exercises run on their own lane with their gear" % py.EX_COUNT, ex_ok.is_empty(), "%s" % [ex_ok])
+	# Never more than two teams out at once, even with four vehicles home.
+	game.station_vehicles.assign(["engine", "carrier", "engine", "carrier"])
+	_quiet_start()
+	g = game.grid
+	py = game.practice_yard
+	var most := 0
+	for k in g.station_bays.size():
+		py.wait[k] = 0.0
+	for i in 200:
+		game.step(1.0)
+		most = maxi(most, py.drills.size())
+	check("at most %d teams drill at once (4 vehicles home)" % py.MAX_DRILLS, most == py.MAX_DRILLS, "%d" % most)
+	game.station_mgr.reset_station()
+	_quiet_start()
+	g = game.grid
+	py = game.practice_yard
+	# Both teams out: the gates go up, they walk out, then drill.
+	py.start_drill(0)
+	py.start_drill(1)
+	check("a drill starts behind the gate, not out on the yard", py.drills[0].out and not (py.drills[0].crew[0] as Node3D).visible)
+	var t_out := 0.0
+	var gate_up_first := true
+	while (py.drills[0].out or py.drills[1].out) and t_out < 15.0:
+		game.step(DT)
+		t_out += DT
+		if (py.drills[0].crew[0] as Node3D).visible and game.station.door_amount(0) < 1.0:
+			gate_up_first = false
+	check("the gate goes up, then the team walks out to its spot", not py.drills[0].out and not py.drills[1].out and gate_up_first and t_out > 0.5, "%.1fs" % t_out)
+	var gate_open := true
+	for i in 40:
+		game.step(DT)
+		gate_open = gate_open and game.station.door_open(0) and game.station.door_open(1)
+	check("the gates stay up while the teams are outside", gate_open)
+	var lanes_clear := true
+	for k in py.drills:
+		for f in py.drills[k].crew:
+			if not (game.world_to_cell((f as Node3D).global_position) in g.bay_yard(k)):
+				lanes_clear = false
+	check("drill teams stay on their own bay's yard", lanes_clear and py.drills.size() == 2)
+	for k in py.drills:
+		py.drills[k].left = 9999.0
+	py.drill = 0.0
+	var t3 := 0.0
+	while t3 < D.DRILL_TIME + 1.0:
+		py.advance(1.0)
+		t3 += 1.0
+	check("after a long drill the crews are trained: hoses %d%% faster" % int(D.DRILL_BONUS * 100), py.trained() and absf(game.hose_speed_mult() - (1.0 + D.DRILL_BONUS)) < 0.01)
+	check("a full gold star over the drilling team says so", py.star != null and py.star.visible and py._star_fill.visible and py._star_fill.scale.x >= 0.99)
+	# Called out mid-drill: door up at once, the engine waits for its team.
+	var e = game.station_mgr.bay_vehicle(0)
+	var road: Vector2i = game.station_gate() + Vector2i(1, 0)
+	e.order_move(road)
+	for i in 4:
+		game.step(DT)
+	check("called out mid-drill: the engine waits in the bay", py.crew_out(0) and g.station_set.has(e.cell), "at %s" % e.cell)
+	check("... its team packs up and heads in", py.drills[0].back)
+	var door_seen := false
+	var left_bay := -1.0
+	var crew_in := -1.0
+	var t4 := 0.0
+	while t4 < 40.0 and left_bay < 0.0:
+		game.step(DT)
+		t4 += DT
+		door_seen = door_seen or (game.station.door_amount(0) > 0.5 and py.crew_out(0))
+		if crew_in < 0.0 and not py.crew_out(0):
+			crew_in = t4
+		if left_bay < 0.0 and not g.station_set.has(e.cell):
+			left_bay = t4
+	check("... the door goes up while they walk back", door_seen)
+	check("... and the engine leaves once they are in", crew_in >= 0.0 and left_bay >= crew_in, "in %.1fs, out %.1fs" % [crew_in, left_bay])
+	check("the other bay's drill carries on", py.drills.has(1) and not py.drills[1].back)
+	run_until(func(): return e.cell == road, 60.0)
+	check("the engine drives out across the yard to the road", e.cell == road, "at %s" % e.cell)
+	# All out: the meter sinks.
+	for k in g.station_bays.size():
+		var v = game.station_mgr.bay_vehicle(k)
+		if v != null:
+			v.at_home = false
+	var before: float = py.drill
+	for i in 20:
+		game.step(1.0)
+	check("with every vehicle out the drill meter sinks", py.drill < before, "%.2f -> %.2f" % [before, py.drill])
+	game.station_mgr.reset_station()

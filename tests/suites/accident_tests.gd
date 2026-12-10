@@ -1,0 +1,328 @@
+extends "res://tests/test_base.gd"
+## Car accidents: crashes, trapped people, fuel spills, foam, tow trucks.
+
+
+# ------------------------------------------------------------------ accidents
+
+## Street tile next to (not on) crash w, within deck gun range of its spills, that an engine can park on.
+func _crash_spot(w: Node3D) -> Vector2i:
+	var g: FireGrid = game.grid
+	var best := Vector2i(-1, -1)
+	var best_d := INF
+	for i in g.mat.size():
+		var c := g.cell_of(i)
+		if not g.is_street(c) or g.blocked_set.has(c) or g.spill_set.has(c) or g.lot_set.has(c):
+			continue
+		var worst := 0.0
+		for sp in w.spills:
+			worst = maxf(worst, Vector2(sp - c).length())
+		if worst > D.ENGINE_RANGE - 0.5:
+			continue
+		var d := Vector2(c - w.tiles[0]).length()
+		if d >= 2.0 and d < best_d:
+			best_d = d
+			best = c
+	return best
+
+
+func _accident_tests() -> void:
+	game.station_mgr.reset_station()
+	print("  --- a crash blocks the road")
+	_quiet_start()
+	var g: FireGrid = game.grid
+	game.incident_dir.accident(2, true)
+	check("a crash happens near a junction", game.accidents.size() == 1)
+	if game.accidents.is_empty():
+		return
+	var w: Node3D = game.accidents[0]
+	check("wreck tiles are blocked", w.tiles.all(func(t): return g.blocked_set.has(t)), "%s" % [w.tiles])
+	check("two people trapped, hidden in the car until cut free", w.victims.size() == 2
+		and w.victims.all(func(v): return v.pinned > 0.0 and not v.body.visible and v.needs_rescue()))
+	check("fuel on the road around it", w.spills.size() >= 2 and w.spills.all(func(c): return g.spill_set.has(c)))
+	check("the crash shows as an incident (beacons, stand-down)", game.incident_near(w.tiles[0]))
+	var side: Vector2i = w.tiles[0] - game.traffic.lane_dir(w.tiles[0]) * 3
+	var other: Vector2i = w.tiles[w.tiles.size() - 1] + game.traffic.lane_dir(w.tiles[0]) * 3
+	var around: Array[Vector2i] = g.road_path(side, {other: true}, func(c): return g.is_street(c))
+	check("routes go round the wreck", not around.is_empty() and not around.any(func(c): return g.blocked_set.has(c)),
+		"%d tiles" % around.size())
+	var on_wreck := [0]
+	run_until(func():
+		for c in game.traffic.cars:
+			if g.blocked_set.has(c.cell) and not c.service:
+				on_wreck[0] += 1
+		return false, 15.0)
+	check("traffic never drives into the wreck", on_wreck[0] == 0, "%d" % on_wreck[0])
+	check("an engine can't park on the wreck", not game.station_mgr.bay_vehicle(0).order_move(w.tiles[0]))
+	var next_to: Vector2i = w.tiles[0] - game.traffic.lane_dir(w.tiles[0])
+	if g.blocked_set.has(next_to):
+		next_to = w.tiles[0] + game.traffic.lane_dir(w.tiles[0]) * 2
+	var e_test: Node3D = game.station_mgr.bay_vehicle(0)
+	e_test.order_move(next_to)
+	var pk: Vector2i = e_test.park
+	check("an engine told to park right by the wreck stops a bit away", game.park_clear(pk)
+		and w.tiles.all(func(t): return maxi(absi(t.x - pk.x), absi(t.y - pk.y)) >= D.PARK_CLEARANCE), "at %s" % pk)
+	e_test.order_return()
+	run_until(func(): return e_test.at_home, 90.0)
+	# Water does nothing to a spill; foam covers it.
+	var sp: Vector2i = w.spills[w.spills.size() - 1]
+	g.apply_agent(sp, D.Agent.WATER, 5.0)
+	check("water doesn't wash a spill away", g.spill_set.has(sp))
+	var eng: Node3D = game.station_mgr.bay_vehicle(0)
+	eng.set_agent(D.Agent.FOAM)
+	var spot := _crash_spot(w)
+	check("engine sent to the crash with foam, beacons on", spot.x >= 0 and eng.order_move(spot) and eng.light_bar.active,
+		"spot %s" % spot)
+	# (Waits for the leak too: it can outlast the last spill by a few seconds.)
+	check("foam covers the spills and the leak", run_until(func(): return w.spills_left() == 0 and w.leak_left < 0.0, 160.0)
+		and not w.burning(), "left %d leak %.0f" % [w.spills_left(), w.leak_left])
+	# Extrication: the carrier's crew cuts each person free, then carries them out.
+	var van: Node3D = game.station_mgr.bay_vehicle(1)
+	var crew: Node3D = van.dropped
+	var cut_time := [0.0]
+	var first: Node3D = w.victims[0]
+	check("carrier brings its crew to the first person trapped", van.order_move(first.cell))
+	crew.target_victim = first  # what the player does: right-click the victim with the carrier selected
+	run_until(func(): return van.drop.x >= 0 and van.st == van.St.PARKED, 90.0)
+	var gap: int = maxi(absi(van.drop.x - first.cell.x), absi(van.drop.y - first.cell.y))
+	check("carrier parks a bit away from the victim (never on top of them)", gap >= D.PARK_CLEARANCE,
+		"%d tiles" % gap)
+	check("crew cuts them free before lifting them out", run_until(func():
+		if crew.cutting != null:
+			cut_time[0] += DT
+		return first.st != first.St.ALIVE, 150.0) and first.st == first.St.CARRIED and cut_time[0] >= D.EXTRICATE_TIME - 0.6,
+		"cut for %.1fs, st %d" % [cut_time[0], first.st])
+	check("the stretcher shows them", first.body.visible)
+	run_until(func(): return crew.carrying == null, 60.0)
+	var laid: Vector2i = game.world_to_cell(first.position)
+	check("the rescued person lies on the sidewalk, not in the road", first.is_out()
+		and not g.is_street(laid) and not g.walk_sides(laid).is_empty(), "at %s (crew %s)" % [laid, crew.cell])
+	var second: Node3D = w.victims[1]
+	check("crew goes back for the second person by itself", crew.target_victim == second or crew.cutting == second,
+		"target %s" % crew.target_victim)
+	check("second person cut free and carried out", run_until(func(): return second.is_out() or second.st == second.St.SAVED, 150.0),
+		"st %d" % second.st)
+	# Clear-up: tow trucks take the wreck away, the road opens, money paid.
+	var money0: float = game.money
+	var tow_seen := [false]
+	check("tow trucks clear the crash", run_until(func():
+		for c in game.traffic.cars:
+			if c.service:
+				tow_seen[0] = true
+		return game.accidents.is_empty(), 150.0) and tow_seen[0], "st %d" % w.st if is_instance_valid(w) else "")
+	check("road open again", w == null or not is_instance_valid(w) or w.tiles.all(func(t): return not g.blocked_set.has(t)))
+	check("clearing the crash pays", game.money >= money0 + D.MONEY_ACCIDENT_CLEARED - 0.01,
+		"$%.0f -> $%.0f" % [money0, game.money])
+
+	print("  --- leaks, sparks and spreading")
+	_quiet_start()
+	g = game.grid
+	game.incident_dir.accident(0, true)
+	w = game.accidents[0]
+	w.leak_left = 1.0
+	run_until(func(): return w.burning(), 5.0)
+	check("an unfoamed leak lights the wreck", g.is_burning(w.tiles[0]) and g.ftype[g.idx(w.tiles[0])] == D.Fire.OIL)
+	var lit_spill := [false]
+	run_until(func():
+		for c in w.spills:
+			if c != w.tiles[0] and g.is_burning(c) and not w.tiles.has(c):
+				lit_spill[0] = true
+		return lit_spill[0], 40.0)
+	check("fire next to a spill lights it", lit_spill[0])
+	_quiet_start()
+	g = game.grid
+	game.incident_dir.accident(0, false)
+	w = game.accidents[0]
+	var spill_c: Vector2i = w.spills[0]
+	check("a crash without a leak still spills fuel next to it", g.spill_set.has(spill_c) and w.leak_left < 0.0)
+	var sparks := 0
+	var parked_eng: Node3D = game.station_mgr.bay_vehicle(0)
+	var keep_cell: Vector2i = parked_eng.cell
+	parked_eng.cell = spill_c  # a vehicle on the spill: sooner or later a spark
+	for k in 200:
+		w.on_sim_tick(0.5)
+		if g.is_burning(spill_c):
+			sparks += 1
+			break
+	parked_eng.cell = keep_cell
+	check("a vehicle driving through spilt fuel can spark it", sparks > 0)
+
+	print("  --- icons over parked vehicles")
+	_quiet_start()
+	var parked_ok := true
+	for k in 2:
+		var pv: Node3D = game.station_mgr.bay_vehicle(k)
+		pv.sync_world_icon()
+		if pv.world_icon and pv.world_icon.visible:
+			parked_ok = false
+	check("vehicles in their bays show no icon over the roof", parked_ok)
+	var out_v: Node3D = game.station_mgr.bay_vehicle(0)
+	out_v.order_move(game.station_bay() + Vector2i(3, 0))
+	run_until(func(): return not out_v.at_home, 20.0)
+	out_v.sync_world_icon()
+	check("... out on the map it shows again", out_v.world_icon != null and out_v.world_icon.visible)
+
+	print("  --- tapping the crashed car sends the rescue crew")
+	_quiet_start()
+	g = game.grid
+	game.incident_dir.accident(2, false)
+	w = game.accidents[0]
+	var van2: Node3D = game.station_mgr.bay_vehicle(1)
+	var crew2: Node3D = van2.dropped
+	van2.order_move(_crash_spot(w))
+	run_until(func(): return van2.st == van2.St.PARKED, 90.0)
+	var centre: Vector3 = w.centre() if w.has_method("centre") else game.cell_to_world(w.tiles[0])
+	game.focus_camera(centre)
+	var hits: Array[String] = []
+	var misses: Array[String] = []
+	for h in [0.2, 0.5, 0.8]:
+		for off in [Vector3.ZERO, Vector3(0.35, 0, 0), Vector3(-0.35, 0, 0), Vector3(0, 0, 0.35), Vector3(0, 0, -0.35)]:
+			for t in w.tiles:
+				var p: Vector3 = game.cell_to_world(t) + off * game.TILE + Vector3(0, h, 0)
+				var tap_at: Vector2 = game.camera.unproject_position(p)
+				crew2.target_victim = null
+				game._set_selected(crew2)
+				game.tap(tap_at)
+				var tag := "%s h%.1f %s" % [t, h, off]
+				if crew2.target_victim != null and w.victims.has(crew2.target_victim):
+					hits.append(tag)
+				else:
+					misses.append(tag)
+	check("a tap anywhere on the crashed car sends the crew to the trapped people", misses.is_empty(),
+		"%d/%d missed: %s" % [misses.size(), hits.size() + misses.size(), ", ".join(misses.slice(0, 4))])
+	game._set_selected(crew2)
+	game.tap(game.camera.unproject_position(centre + Vector3(0, 0.5, 0)))
+	check("... and they start cutting", run_until(func(): return crew2.cutting != null, 90.0),
+		"crew at %s, target %s" % [crew2.cell, crew2.target_victim.cell if crew2.target_victim else "none"])
+
+	# From the station: the carrier selected, a tap on the car.
+	_quiet_start()
+	game.incident_dir.accident(2, false)
+	w = game.accidents[0]
+	var van3: Node3D = game.station_mgr.bay_vehicle(1)
+	var crew3: Node3D = van3.dropped if van3.dropped else van3.crew
+	game.focus_camera(w.centre())
+	game._set_selected(van3)
+	game.tap(game.camera.unproject_position(w.centre() + Vector3(0, 0.5, 0)))
+	check("carrier selected at the station, tap the car: it sets off with its crew", not van3.at_home or van3.st != van3.St.HOME,
+		"st %d" % van3.st)
+	check("... and its crew ends up cutting", run_until(func():
+		var cr = van3.crew if van3.crew else van3.dropped
+		return cr != null and is_instance_valid(cr) and cr.cutting != null, 150.0), "van st %d" % van3.st)
+	# A crew on foot far away taps the car.
+	_quiet_start()
+	game.incident_dir.accident(2, false)
+	w = game.accidents[0]
+	var van4: Node3D = game.station_mgr.bay_vehicle(1)
+	var far: Vector2i = game.station_bay() + Vector2i(2, 0)
+	van4.order_move(far)
+	run_until(func(): return van4.st == van4.St.PARKED, 60.0)
+	var crew4: Node3D = van4.dropped
+	if crew4 == null:
+		crew4 = van4.crew
+	game.focus_camera(w.centre())
+	game._set_selected(crew4)
+	game.tap(game.camera.unproject_position(w.centre() + Vector3(0, 0.5, 0)))
+	check("a crew far away taps the car: they get there and cut", run_until(func(): return crew4.cutting != null, 150.0),
+		"crew at %s target %s boarding %s" % [crew4.cell, crew4.target_victim, crew4.boarding])
+	# The carrier parked away with its crew out on foot: carrier selected, tap the car.
+	# The crew gets back in, rides over and still goes for the trapped person (they used to stand there).
+	_quiet_start()
+	game.incident_dir.accident(2, false)
+	w = game.accidents[0]
+	var van5: Node3D = game.station_mgr.bay_vehicle(1)
+	van5.order_move(game.station_bay() + Vector2i(2, 0))
+	run_until(func(): return van5.st == van5.St.PARKED and not van5.loaded, 60.0)
+	var crew5: Node3D = van5.dropped
+	check("carrier parked away, its crew out on foot", crew5 != null and crew5.riding == null and not van5.loaded)
+	game.focus_camera(w.centre())
+	game._set_selected(van5)
+	game.tap(game.camera.unproject_position(w.centre() + Vector3(0, 0.5, 0)))
+	check("... carrier tapped onto the car: the crew gets back in, rides over and cuts", run_until(
+		func(): return crew5.cutting != null, 180.0),
+		"crew at %s target %s van st %d" % [crew5.cell, crew5.target_victim, van5.st])
+	# A carrier sent home takes a new job on the way: while its crew walks over to get in,
+	# and once it is driving home with them.
+	_quiet_start()
+	var van6: Node3D = game.station_mgr.bay_vehicle(1)
+	var crew6: Node3D = van6.dropped if van6.dropped else van6.crew
+	var sb: Vector2i = game.station_bay()
+	var spots: Array[Vector2i] = []
+	for i in game.grid.mat.size():
+		var sc: Vector2i = game.grid.cell_of(i)
+		var dd: int = absi(sc.x - sb.x) + absi(sc.y - sb.y)
+		if game.grid.is_street(sc) and dd >= 14 and dd <= 22 and van6._drop_tile(sc).x >= 0:
+			if spots.is_empty() or absi(sc.x - spots[0].x) + absi(sc.y - spots[0].y) >= 10:
+				spots.append(sc)
+		if spots.size() >= 2:
+			break
+	check("two kerb spots away from the station", spots.size() == 2)
+	if spots.size() == 2:
+		van6.order_move(spots[0])
+		run_until(func(): return van6.st == van6.St.PARKED and not van6.loaded, 90.0)
+		van6.order_return()  # crew walks over to get in, then home
+		check("carrier sent home while its crew gets in: a new target wins", van6.order_move(spots[1])
+			and not van6.home_after_board, "st %d" % van6.st)
+		check("... it drives the crew to the new spot instead of home", run_until(func():
+			return van6.st == van6.St.PARKED and not van6.loaded, 120.0) and crew6.riding == null
+			and absi(van6.cell.x - spots[1].x) + absi(van6.cell.y - spots[1].y) <= 6,
+			"van at %s st %d, spot %s" % [van6.cell, van6.st, spots[1]])
+		van6.order_return()
+		run_until(func(): return van6.st == van6.St.RETURNING and van6.loaded and van6.path.size() > 3, 60.0)
+		check("carrier on its way home", van6.st == van6.St.RETURNING, "st %d" % van6.st)
+		check("... turns round for a new target", van6.order_move(spots[0]) and van6.st == van6.St.TO_DROP,
+			"st %d" % van6.st)
+		check("... and drops its crew there", run_until(func(): return van6.st == van6.St.PARKED and crew6.riding == null, 120.0)
+			and not crew6.returning and absi(van6.cell.x - spots[0].x) + absi(van6.cell.y - spots[0].y) <= 6,
+			"van at %s st %d" % [van6.cell, van6.st])
+		van6.order_return()
+		run_until(func(): return van6.st == van6.St.RETURNING and van6.loaded and van6.path.size() > 3, 60.0)
+		check("selecting the crew on board of a carrier going home and giving a target works too",
+			crew6.order_move(spots[1]) and van6.st == van6.St.TO_DROP, "st %d" % van6.st)
+
+	print("  --- a parked car on fire (car fire call)")
+	_quiet_start()
+	g = game.grid
+	var cf_tr = game.traffic
+	game.step(0.5)  # the lots fill up
+	var cf_ok: bool = game.incident_dir.car_fire()
+	check("a car fire starts on a car parked in a lot", cf_ok and game.car_fires.size() == 1)
+	if cf_ok:
+		var cf: Node3D = game.car_fires[0]
+		var cf_car: Node3D = cf.car
+		check("... the car burns in its spot (flames out of the car)", g.is_burning(cf.tile) and g.park_set.has(cf.tile)
+			and cf_car.cell == cf.tile and game._fire_variant(g.idx(cf.tile)) == "car")
+		check("... it is an incident of its own", game.incident_dir.incidents() >= 1 and game.incident_near(cf.tile))
+		var cf_jobs: Array = game.hud.job_bar._find_jobs() if game.hud and game.hud.get("job_bar") else []
+		var cf_pic := false
+		for j in cf_jobs:
+			if j.icon == "car_fire":
+				cf_pic = true
+		check("... the job bar shows it with the car fire picture", cf_pic or cf_jobs.is_empty(), "%d jobs" % cf_jobs.size())
+		check("... nobody drives into or out of that lot while it burns", cf_tr.lot_busy(cf.lot_k) and cf_tr.free_spots(cf.lot_k).is_empty())
+		game.step(3.0)
+		check("... the car goes soot black", (cf_car.model as MeshInstance3D).material_override != null)
+		var cf_eng: Node3D = game.station_mgr.bay_vehicle(0)
+		cf_eng.set_agent(D.Agent.WATER)
+		var cf_spot: Vector2i = Autopilot._engine_spot(game, [cf.tile])
+		check("engine sent to the car fire", cf_spot.x >= 0 and cf_eng.order_move(cf_spot) and cf_eng.light_bar.active, "spot %s" % cf_spot)
+		var cf_money0: float = game.money
+		check("the engine puts the car fire out", run_until(func(): return cf.st != cf.St.BURNING, 150.0) and cf.put_out,
+			"st %d put out %s, engine at %s" % [cf.st, cf.put_out, cf_eng.cell])
+		check("... and that pays", game.money >= cf_money0 + D.MONEY_CAR_FIRE - 0.01)
+		check("... no shop caught fire from it", g.building_names.size() > 0 and g.fire_sites() == 0)
+		var cf_tow := [false]
+		check("a tow truck takes the burnt car away", run_until(func():
+			for c in cf_tr.cars:
+				if c.service:
+					cf_tow[0] = true
+			return game.car_fires.is_empty(), 150.0) and cf_tow[0], "st %d" % cf.st if is_instance_valid(cf) else "")
+		check("... and the cf_spot is free again", not g.blocked_set.has(cf.tile) and not g.car_fire_set.has(cf.tile)
+			and not cf_tr.lot_closed.has(cf.lot_k))
+		cf_eng.order_return()
+
+	print("  --- the shift waits for the crash")
+	_quiet_start()
+	game.schedule = []
+	game.incident_dir.accident(1, false)
+	game.step(1.0)
+	check("no victory while a crash is open", game.is_playing())

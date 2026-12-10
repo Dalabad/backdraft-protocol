@@ -1,0 +1,389 @@
+extends "res://tests/test_base.gd"
+## Grid rules: fire spread, hazards, districts, one-way streets, dead ends, roundabouts.
+
+
+func _fresh(hazard: int) -> Array:
+	var g := FireGrid.new()
+	g.setup(7, 1.0)
+	var b := _building_with(g, hazard)
+	var c: Vector2i = g.building_tiles[b][4]
+	g.ignite(c, -1, 0.5)
+	return [g, c]
+
+
+func _grid_tests() -> void:
+	_district_tests()
+	# Hydrants stand on the kerb: every one is on a road tile beside a yard or building
+	# (never on a junction, where it would end up in the middle of the crossing).
+	var gq := FireGrid.new()
+	gq.setup(1, 1.0)
+	var bad_h: Array[String] = []
+	for wp_cell in gq.water_at.keys():
+		if gq.water_at[wp_cell] != D.Src.HYDRANT:
+			continue
+		var kerb := false
+		for d in FireGrid.DIRS:
+			var n: Vector2i = wp_cell + d
+			if gq.in_bounds(n) and gq.mat[gq.idx(n)] != D.Mat.ROAD:
+				kerb = true
+		if not kerb:
+			bad_h.append(str(wp_cell))
+	check("every hydrant stands on a kerb, none on a junction", bad_h.is_empty(), ", ".join(bad_h))
+	var g := FireGrid.new()
+	g.setup(7, 1.0)
+	check("map is square", g.w == 50 and g.h == 50, "%dx%d" % [g.w, g.h])
+	var n_blocks := 0
+	for k in g.building_names.size():
+		n_blocks += 0 if g.building_is_house[k] else 1
+	check("map parsed", g.building_names.size() > 60 and n_blocks == 22, "%d buildings, %d blocks" % [g.building_names.size(), n_blocks])
+	var n_houses := 0
+	for k in g.building_names.size():
+		n_houses += 1 if g.building_is_house[k] else 0
+	check("map has 40-70 single houses besides the apartment blocks", n_houses >= 40 and n_houses <= 70 and n_houses < g.building_names.size(), "%d houses" % n_houses)
+	var garage_ok := not g.garage_set.is_empty()
+	for gc in g.garage_set:
+		var gb: int = g.bld[g.idx(gc)]
+		garage_ok = garage_ok and gb >= 0 and g.building_is_house[gb] and (g.building_tiles[gb] as Array).has(gc)
+	check("garages belong to the house next to them", garage_ok, "%d garages" % g.garage_set.size())
+	check("some houses have gardens", not g.garden_set.is_empty())
+	check("map has a fire station: 2 bays and 3 plots to grow into", g.station_tiles.size() == 10 and g.station_bays.size() == 5
+		and g.expansion_set.size() == 6 and g.closed_set.size() == 6)
+	var st0: Vector2i = g.station_tiles[0]
+	check("fire station lot never burns", not g.ignite(st0, D.Fire.OIL, 0.5, false, true, true))
+	check("fire station lot is not an exit", not g.exit_set.has(g.station_tiles[g.station_tiles.size() - 1]))
+	check("map has a two-bay hospital", g.hospital_tiles.size() == 4 and g.hospital_bays.size() == 2)
+	check("hospital lot never burns", not g.ignite(g.hospital_tiles[0], D.Fire.OIL, 0.5, false, true, true))
+	check("hospital is not a building", g.bld[g.idx(g.hospital_tiles[0])] < 0)
+	# Vehicles use the garage doors (east), never the station walls.
+	var through_walls := 0
+	var any_tile := func(_t: Vector2i) -> bool: return true
+	for bay in g.station_bays:
+		var s0: Vector2i = g.station_bays[0]  # NW tile of the 2x2 station
+		for target in [s0 + Vector2i(0, -1), s0 + Vector2i(-1, 0), s0 + Vector2i(-1, 1), s0 + Vector2i(1, -1)]:
+			for p in [g.road_path(bay, {target: true}, any_tile), g.road_path(target, {bay: true}, any_tile), g.bfs_path(bay, {target: true}, any_tile)]:
+				for k in range(1, p.size()):
+					var a_in: bool = g.station_set.has(p[k - 1])
+					var b_in: bool = g.station_set.has(p[k])
+					if (a_in or b_in) and absi(p[k].x - p[k - 1].x) != 1:
+						through_walls += 1  # a north/south step into, out of or inside the station
+					elif a_in != b_in and (p[k] if a_in else p[k - 1]).x < (p[k - 1] if a_in else p[k]).x:
+						through_walls += 1  # in or out through the back (west) wall
+	check("units enter and leave the station only through the garage doors", through_walls == 0, "%d wall crossings" % through_walls)
+	var h_walls := 0
+	var h0: Vector2i = g.hospital_bays[0]  # NW tile of the 2x2 hospital
+	for bay in g.hospital_bays:
+		for target in [h0 + Vector2i(0, -1), h0 + Vector2i(-1, 0), h0 + Vector2i(-1, 1), h0 + Vector2i(1, -1)]:
+			for p in [g.road_path(bay, {target: true}, any_tile), g.road_path(target, {bay: true}, any_tile), g.bfs_path(bay, {target: true}, any_tile)]:
+				for k in range(1, p.size()):
+					var a_in: bool = g.hospital_set.has(p[k - 1])
+					var b_in: bool = g.hospital_set.has(p[k])
+					if (a_in or b_in) and absi(p[k].x - p[k - 1].x) != 1:
+						h_walls += 1
+					elif a_in != b_in and (p[k] if a_in else p[k - 1]).x < (p[k - 1] if a_in else p[k]).x:
+						h_walls += 1
+	check("ambulances enter and leave the hospital only through its bay doors", h_walls == 0, "%d wall crossings" % h_walls)
+	check("exits exist", g.exits.size() > 10, "%d exits" % g.exits.size())
+	var hz := {}
+	for v in g.building_hazard:
+		hz[v] = true
+	check("all 3 fire types present", hz.size() == 3)
+
+	var r := _fresh(D.Fire.OIL)
+	g = r[0]
+	var c: Vector2i = r[1]
+	check("oil building burns as oil", g.ftype[g.idx(c)] == D.Fire.OIL)
+	var before := g.burning_count()
+	var worse := false
+	for k in 10:
+		worse = g.apply_agent(c, D.Agent.WATER, 0.2).worse or worse
+	check("water on oil is worse", worse and g.intensity[g.idx(c)] > 0.5)
+	check("water on oil spreads it", g.burning_count() > before, "%d -> %d" % [before, g.burning_count()])
+
+	r = _fresh(D.Fire.OIL)
+	g = r[0]
+	c = r[1]
+	var out := false
+	for k in 5:
+		out = g.apply_agent(c, D.Agent.FOAM, 0.2).extinguished or out
+	check("foam extinguishes oil", out and not g.is_burning(c))
+
+	r = _fresh(D.Fire.ELECTRIC)
+	g = r[0]
+	c = r[1]
+	g.apply_agent(c, D.Agent.WATER, 0.2)
+	check("water on electrical is worse", g.intensity[g.idx(c)] > 0.5)
+	out = false
+	for k in 8:
+		out = g.apply_agent(c, D.Agent.CO2, 0.2).extinguished or out
+	check("CO2 extinguishes electrical", out and not g.is_burning(c))
+
+	r = _fresh(D.Fire.NORMAL)
+	g = r[0]
+	c = r[1]
+	out = false
+	for k in 5:
+		out = g.apply_agent(c, D.Agent.WATER, 0.2).extinguished or out
+	check("water extinguishes normal", out)
+
+	r = _fresh(D.Fire.NORMAL)
+	g = r[0]
+	for k in 200:
+		g.tick()
+	var burnt := 0
+	for f in g.fuel:
+		if f <= 0.0:
+			burnt += 1
+	check("unchecked fire spreads", g.burning_count() + burnt > 3, "%d burning, %d burnt" % [g.burning_count(), burnt])
+
+	r = _fresh(D.Fire.NORMAL)
+	g = r[0]
+	g.max_burning = 5
+	var peak := 0
+	for k in 300:
+		g.tick()
+		peak = maxi(peak, g.burning_count())
+	check("burning-tile cap holds", peak <= 5, "peak %d of 5" % peak)
+
+	# Pace: seconds until half of an untouched building is burning, per difficulty.
+	for diff in 3:
+		var secs: Array[String] = []
+		var worst := 9999.0
+		for seed_value in 5:
+			var pg := FireGrid.new()
+			pg.setup(100 + seed_value, D.DIFFICULTY[diff].spread)
+			pg.max_burning = int(D.DIFFICULTY[diff].max_tiles)
+			var pb := 0  # building A, 9 tiles
+			pg.building_hazard[pb] = D.Fire.NORMAL  # pace of a normal fire (oil grows ~30% faster)
+			var tiles: Array = pg.building_tiles[pb]
+			pg.ignite(tiles[4], -1, 0.35, false, false, true)
+			var ticks := 0
+			while ticks < 2000:
+				pg.tick()
+				ticks += 1
+				var n := 0
+				for tc in tiles:
+					if pg.is_burning(tc) or pg.fuel[pg.idx(tc)] <= 0.0:
+						n += 1
+				if n * 2 >= tiles.size():
+					break
+			var sec := ticks * 0.5
+			worst = minf(worst, sec)
+			secs.append("%.0f" % sec)
+		# Design: an untouched fire reaches the next tiles after about 20-30s (Easy a bit slower).
+		var lo: float = [28.0, 20.0, 18.0][diff]
+		var hi: float = [40.0, 30.0, 28.0][diff]
+		check("%s: fire spreads through a building in %.0f-%.0fs" % [D.DIFFICULTY[diff].name, lo, hi], worst >= lo and worst <= hi, "fastest %.0fs  [%s]" % [worst, ", ".join(secs)])
+
+	var path := g.bfs_path(Vector2i(2, 3), g.exit_set, func(_n): return true)
+	check("path to exit", path.size() > 1 and g.exit_set.has(path[path.size() - 1]))
+
+	# Vehicles keep to the roads: (6,1) yard -> (6,5) yard via the road column x=6.
+	var open_tile := func(t: Vector2i) -> bool: return g.mat[g.idx(t)] != D.Mat.BUILDING
+	var drive := g.road_path(Vector2i(2, 7), {Vector2i(20, 0): true}, open_tile)
+	var grass := 0
+	for t in drive:
+		if g.mat[g.idx(t)] == D.Mat.YARD:
+			grass += 1
+	check("road_path stays on roads", drive.size() > 1 and grass == 0, "%d yard tiles in %s" % [grass, drive])
+	# Keep right: eastbound along the lower lane (row 8) of the two-lane road at rows 7-8.
+	var east := g.road_path(Vector2i(3, 7), {Vector2i(22, 7): true}, open_tile)
+	var upper := 0
+	for t in east:
+		if t.y == 7:
+			upper += 1
+	check("vehicles keep to the right-hand lane", east.size() > 1 and upper == 2, "%d tiles in the westbound lane: %s" % [upper, east])
+	check("every road is two lanes wide", g.lane_h(Vector2i(5, 0)) == -1 and g.lane_h(Vector2i(5, 1)) == 1
+		and g.lane_h(Vector2i(5, 7)) == -1 and g.lane_h(Vector2i(5, 8)) == 1
+		and g.lane_v(Vector2i(8, 4)) == 1 and g.lane_v(Vector2i(9, 4)) == -1 and g.is_junction(Vector2i(8, 7))
+		and g.lane_h(Vector2i(8, 4)) == 0 and g.lane_v(Vector2i(5, 7)) == 0)
+	_test_one_way(g, open_tile)
+	_test_dead_ends(g, open_tile)
+	_test_roundabout(g, open_tile)
+	var walk := g.bfs_path(Vector2i(2, 7), {Vector2i(20, 0): true}, open_tile)
+	check("road_path reaches goal", drive.size() > 1 and drive[drive.size() - 1] == Vector2i(20, 0) and drive.size() >= walk.size())
+
+	var kinds := {}
+	for wp in g.water_points:
+		kinds[wp.kind] = true
+	check("map has hydrants, ponds and a lake", kinds.has(D.Src.HYDRANT) and kinds.has(D.Src.POND) and kinds.has(D.Src.LAKE)
+		and g.water_points.size() >= 4, "%d sources" % g.water_points.size())
+	# The lake: several tiles of water in a park, never burns, nobody crosses it.
+	var lake_ok := g.lake_set.size() >= 4
+	for lc in g.lake_set:
+		lake_ok = lake_ok and g.water_at.get(lc, -1) == D.Src.LAKE and g.fuel[g.idx(lc)] <= 0.0 \
+			and not g.ignite(lc, D.Fire.NORMAL, 0.5, false, true, true)
+	check("lake tiles are water sources that never burn", lake_ok, "%d lake tiles" % g.lake_set.size())
+	var lk: Vector2i = g.lake_set.keys()[0]
+	var lake_w := Vector2i(lk.x - 3, lk.y)
+	var lake_e := Vector2i(lk.x + 4, lk.y)
+	var crossed := false
+	for p in [g.bfs_path(lake_w, {lake_e: true}, open_tile), g.road_path(lake_w, {lake_e: true}, open_tile)]:
+		for pc in p:
+			crossed = crossed or g.lake_set.has(pc)
+	check("nobody walks or drives across the lake", not crossed)
+
+	# Water on oil splashes at the same rate whether applied in small or big steps.
+	var counts: Array[int] = []
+	for step in [0.01, 0.1]:
+		var sg := FireGrid.new()
+		sg.setup(3, 1.0)
+		var sc: Vector2i = sg.building_tiles[_building_with(sg, D.Fire.OIL)][4]
+		var n := 0
+		for k in int(20.0 / step):
+			sg.ignite(sc, D.Fire.OIL, 0.5, false, true, true)
+			sg.intensity[sg.idx(sc)] = 0.5
+			var res := sg.apply_agent(sc, D.Agent.WATER, step)
+			if (res.spread as Array).size() > 0:
+				n += 1
+				for d in FireGrid.DIRS:  # put the splash out so the next one can land
+					var nb: Vector2i = sc + d
+					sg.intensity[sg.idx(nb)] = 0.0
+					sg.fuel[sg.idx(nb)] = 1.0
+		counts.append(n)
+	check("oil splash rate is step-size independent", absi(counts[0] - counts[1]) <= 14 and counts[0] > 10,
+		"small steps %d, big steps %d splashes (expect ~32)" % [counts[0], counts[1]])
+
+
+# ------------------------------------------------------------------ districts
+
+## Generated cities: same street grid and size as Elm Park, a working station and
+## hospital, hydrants on kerbs only, every building next to something you can walk on.
+func _district_tests() -> void:
+	var elm := FireGrid.new()
+	elm.setup(1, 1.0)
+	check("same seed, same city", Districts.layout("random", 42) == Districts.layout("random", 42))
+	check("other seed, other city", Districts.layout("random", 42) != Districts.layout("random", 43))
+	check("Maple Hill is not Elm Park", Districts.layout("maple") != FireGrid.MAP)
+	var bad: Array[String] = []
+	for sd in [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 1234, 99999]:
+		var g := FireGrid.new()
+		g.map = Districts.layout("random", sd)
+		g.setup(1, 1.0)
+		if g.w != elm.w or g.h != elm.h:
+			bad.append("%d size" % sd)
+		if g.station_bays.size() != elm.station_bays.size() or g.hospital_bays.size() != elm.hospital_bays.size():
+			bad.append("%d bays" % sd)
+		for i in g.lane_x.size():  # same roads (a one-way may be dropped near the station)
+			if (g.lane_x[i] != 0) != (elm.lane_x[i] != 0) or (g.lane_y[i] != 0) != (elm.lane_y[i] != 0):
+				bad.append("%d lanes" % sd)
+				break
+		var hyd := 0
+		for c in g.water_at:
+			if g.water_at[c] != D.Src.HYDRANT:
+				continue
+			hyd += 1
+			if g.is_junction(c):
+				bad.append("%d hydrant in a junction %s" % [sd, c])
+		if g.one_ways.size() != elm.one_ways.size():
+			bad.append("%d one-ways %d" % [sd, g.one_ways.size()])
+		for c in g.one_way:
+			for t in g.station_tiles + g.hospital_tiles:
+				if maxi(absi(t.x - c.x), absi(t.y - c.y)) <= 2:
+					bad.append("%d one-way beside a lot %s" % [sd, c])
+		if hyd < 20:
+			bad.append("%d only %d hydrants" % [sd, hyd])
+		if g.building_names.size() < elm.building_names.size() - 12:
+			bad.append("%d only %d buildings" % [sd, g.building_names.size()])
+		for b in g.building_names.size():
+			var open := false
+			for c: Vector2i in g.building_tiles[b]:
+				for d in FireGrid.DIRS:
+					var n: Vector2i = c + d
+					if g.in_bounds(n) and g.mat[g.idx(n)] != D.Mat.BUILDING and not g.lake_set.has(n) and not g.lot_set.has(n):
+						open = true
+			if not open:
+				bad.append("%d building %s walled in" % [sd, g.building_names[b]])
+	check("random cities are playable (12 seeds)", bad.is_empty(), ", ".join(bad.slice(0, 5)))
+
+
+## Road looks (road_style.gd): Elm Park mixes downtown, suburb and an old-town quarter;
+## the old town keeps clear of the station and hospital and runs along whole streets;
+## lane arrows point into a junction and never lie on cobbles.
+## One-way streets (R7): both lanes run the marked way; cars and fire service vehicles
+## without beacons go round the block, with beacons they may take the short way in.
+func _test_one_way(g, open_tile: Callable) -> void:
+	check("Elm Park has three one-way streets", g.one_ways.size() == 3, "%d" % g.one_ways.size())
+	var same := true
+	for ow in g.one_ways:
+		for t: Vector2i in ow.tiles:
+			if g.lane_dir(t) != ow.dir or g.is_junction(t):
+				same = false
+	check("a one-way street's lane runs its way", same)
+	check("the one-way street down column 40 is one lane wide and runs south", g.one_way.get(Vector2i(40, 4)) == Vector2i(0, 1)
+		and not g.is_street(Vector2i(41, 4)) and not g.is_street(Vector2i(39, 4)))
+	check("its ends are junctions with the roads it meets", g.is_junction(Vector2i(40, 1)) and g.is_junction(Vector2i(40, 7))
+		and g.lane_v(Vector2i(40, 0)) == 1 and g.lane_v(Vector2i(41, 1)) == 0)
+	var from := Vector2i(40, 8)
+	var to := {Vector2i(40, 2): true}
+	var obey: Array[Vector2i] = g.road_path(from, to, open_tile, true)
+	var wrong := 0
+	for i in range(1, obey.size()):
+		if g.against_one_way(obey[i - 1], obey[i]):
+			wrong += 1
+	check("without beacons: never the wrong way down a one-way street", obey.size() > 1 and wrong == 0, "%s" % [obey])
+	var rush: Array[Vector2i] = g.road_path(from, to, open_tile, false)
+	check("with beacons: straight up the one-way street, much shorter", rush.size() > 1 and rush.size() + 6 < obey.size() and rush.has(Vector2i(40, 5)), "%d vs %d" % [rush.size(), obey.size()])
+
+
+## Dead ends (R8): a street ends in a turning circle round a grass island; traffic goes
+## round it keeping right and drives back out.
+func _test_dead_ends(g, open_tile: Callable) -> void:
+	var dead_ends: Array = g.circles.filter(func(ci): return not ci.roundabout)
+	check("Elm Park has two dead ends with a turning circle", dead_ends.size() == 2, "%d" % dead_ends.size())
+	var shape_ok := true
+	var flow_ok := true
+	for ci in dead_ends:
+		shape_ok = shape_ok and (ci.tiles as Array).size() == 10 and (ci.island as Array).size() == 2 and (ci.mouth as Array).size() == 2
+		for t: Vector2i in ci.tiles:
+			var n: Vector2i = t + (g.one_way[t] as Vector2i)
+			flow_ok = flow_ok and g.circle_set.has(n)
+		for t: Vector2i in ci.island:
+			shape_ok = shape_ok and g.walk_sides(t).is_empty() and not g.is_street(t)
+	check("turning circles: ten road tiles round a two-tile island without sidewalk, two-lane mouth", shape_ok)
+	check("the way round leads from circle tile to circle tile", flow_ok)
+	check("column 32 is cut below the circle", not g.is_street(Vector2i(32, 13)) and not g.is_street(Vector2i(33, 13)))
+	var round_trip: Array[Vector2i] = g.road_path(Vector2i(32, 9), {Vector2i(33, 9): true}, open_tile, true)
+	check("turning: all the way round the island, keeping right", round_trip.size() == 12 and round_trip.has(Vector2i(31, 11))
+		and round_trip.has(Vector2i(34, 11)) and round_trip.find(Vector2i(31, 11)) < round_trip.find(Vector2i(34, 11)), "%s" % [round_trip])
+	var on_road := func(c: Vector2i) -> bool: return g.is_street(c)
+	var through: Array[Vector2i] = g.road_path(Vector2i(32, 9), {Vector2i(32, 14): true}, on_road, true)
+	check("no way through a dead end: back out and round the block", through.size() > 12, "%d" % through.size())
+
+
+## Roundabout (R9): the crossing at (16, 7) is a ring of 12 road tiles round a 2 x 2
+## island; traffic goes round anticlockwise (keeping right) and leaves by any arm.
+func _test_roundabout(g, open_tile: Callable) -> void:
+	var rs: Array = g.circles.filter(func(ci): return ci.roundabout)
+	check("Elm Park has a roundabout", rs.size() == 1, "%d" % rs.size())
+	if rs.is_empty():
+		return
+	var ra: Dictionary = rs[0]
+	var flow_ok := true
+	for t: Vector2i in ra.tiles:
+		flow_ok = flow_ok and g.circle_set.has(t + (g.one_way[t] as Vector2i))
+	check("roundabout: 12 ring tiles round a 2 x 2 island, the way round stays on the ring",
+		(ra.tiles as Array).size() == 12 and (ra.island as Array).size() == 4 and flow_ok)
+	check("roundabout: anticlockwise (top row west, left side south)",
+		g.one_way[Vector2i(16, 6)] == Vector2i(-1, 0) and g.one_way[Vector2i(15, 7)] == Vector2i(0, 1)
+		and g.one_way[Vector2i(17, 9)] == Vector2i(1, 0) and g.one_way[Vector2i(18, 8)] == Vector2i(0, -1))
+	check("roundabout: its streets are no dead ends", not g.dead_end_set.has(Vector2i(16, 5)) and not g.dead_end_set.has(Vector2i(19, 8)))
+	# From the north arm (southbound lane, column 16).
+	var right_turn: Array[Vector2i] = g.road_path(Vector2i(16, 3), {Vector2i(12, 7): true}, open_tile, true)
+	check("right turn (north to west): a quarter round", right_turn.has(Vector2i(15, 6)) and right_turn.has(Vector2i(15, 7))
+		and not right_turn.has(Vector2i(16, 9)), "%s" % [right_turn])
+	var left_turn: Array[Vector2i] = g.road_path(Vector2i(16, 3), {Vector2i(22, 8): true}, open_tile, true)
+	var on_island := false
+	var wrong := 0
+	for i in range(1, left_turn.size()):
+		on_island = on_island or g.island_set.has(left_turn[i])
+		if g.against_one_way(left_turn[i - 1], left_turn[i]):
+			wrong += 1
+	check("left turn (north to east): three quarters round, never over the island or against the flow",
+		left_turn.has(Vector2i(15, 8)) and left_turn.has(Vector2i(17, 9)) and left_turn.has(Vector2i(18, 8))
+		and not on_island and wrong == 0, "%s" % [left_turn])
+	check("out of the ring by the right lane (east arm: eastbound row 8)", left_turn.has(Vector2i(19, 8)) and not left_turn.has(Vector2i(19, 7)))
+	var rush: Array[Vector2i] = g.road_path(Vector2i(16, 3), {Vector2i(22, 8): true}, open_tile, false)
+	var rush_island := false
+	for t in rush:
+		rush_island = rush_island or g.island_set.has(t)
+	check("with beacons: never across the island either", rush.size() > 1 and not rush_island, "%s" % [rush])
