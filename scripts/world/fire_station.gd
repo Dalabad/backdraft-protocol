@@ -11,9 +11,16 @@ extends Node3D
 const D = preload("res://scripts/core/game_data.gd")
 const UnitKit = preload("res://scripts/world/unit_kit.gd")
 
-const DOOR_X := 1.75       # door plane, from the bay centre towards +X (the apron)
-const DOOR_TOP := 1.45     # the door hangs from here (its rolled-up box)
-const DOOR_ROLLED := 0.06  # scale of a rolled-up door
+## Bay geometry (tools/blender/make_units_kit.py builds the bays to the same numbers):
+## a bay's lot is 4 tiles deep, centred on bay_center().
+const DOOR_X := 4.0 - D.BAY_DOOR_INSET  # door plane, from the bay centre towards +X (the apron)
+const DOOR_TOP := D.BAY_DOOR_TOP        # the door hangs from here (its rolled-up box)
+const DOOR_ROLLED := 0.05               # scale of a rolled-up door: D.BAY_CLEAR_HEIGHT stays free under it
+const BAY_ROOF := 3.1                   # the bays' flat roof (make_units_kit.py BAY_TOP)
+const OFFICE_ROOF := BAY_ROOF + 1.8     # the office storey's roof (OFFICE_TOP)
+## Hose tower, from the first bay's centre: inside the office's back half (the office
+## stands on the front half of the first two bays).
+const TOWER_AT := Vector3(0.55, 0, -0.45)
 
 var game: Node
 var grid  # FireGrid
@@ -55,13 +62,13 @@ func setup(g: Node, built: int) -> void:
 			_add_sign(office)
 		if str(look.tower) != "":
 			var tower := UnitKit.make(str(look.tower), red)
-			tower.position = bay_center(0) + Vector3(-1.45, 0, -0.45)
+			tower.position = bay_center(0) + TOWER_AT
 			add_child(tower)
 		var flood := SpotLight3D.new()
 		flood.light_color = Color(1.0, 0.92, 0.75)
-		flood.spot_range = 8.0
+		flood.spot_range = 11.0
 		flood.spot_angle = 50.0
-		flood.position = office.position + Vector3(game.TILE + 0.1, 2.0, 0)
+		flood.position = office.position + Vector3(DOOR_X + 0.35, BAY_ROOF - 0.2, 0)
 		flood.rotation_degrees = Vector3(-60, -90, 0)  # out over the apron (+X), tilted down
 		add_child(flood)
 		game.daylight.add_night_light(flood, 3.0)
@@ -74,14 +81,14 @@ func setup(g: Node, built: int) -> void:
 		label.outline_size = 14
 		label.text = "FIRE STATION"
 		label.modulate = Color(1, 0.55, 0.45)
-		label.position = office.position + Vector3(0, 4.8, 0)
+		label.position = office.position + Vector3(game.TILE, OFFICE_ROOF + 3.0, 0)
 		add_child(label)
 	_update_annex()
 
 
-## Centre of bay k's lot (both tiles), on the ground.
+## Centre of bay k's lot (all its tiles), on the ground.
 func bay_center(k: int) -> Vector3:
-	var t: Array[Vector2i] = grid.bay_tiles(k)
+	var t: Array[Vector2i] = grid.bay_lot(k)
 	var c := Vector3.ZERO
 	for tile in t:
 		c += game.cell_to_world(tile)
@@ -136,7 +143,7 @@ func _update_dividers() -> void:
 ## Bay whose lot holds tile c, or -1.
 func bay_at(c: Vector2i) -> int:
 	for k in bays.size():
-		if c in grid.bay_tiles(k):
+		if c in grid.bay_lot(k):
 			return k
 	return -1
 
@@ -174,7 +181,7 @@ func _finish(k: int) -> void:
 		door.position = bay_center(k) + Vector3(DOOR_X, 0, 0)
 		for side in [-1.0, 1.0]:
 			var wing := UnitKit.make(str(look.get("wing", "barn_wing")), game.make_mat(Color.WHITE))
-			wing.position = Vector3(0, 0, side * 0.85)
+			wing.position = Vector3(0, 0, side * D.BAY_DOOR_WIDTH * 0.5)
 			wing.set_meta("side", side)
 			door.add_child(wing)
 	else:
@@ -186,8 +193,8 @@ func _finish(k: int) -> void:
 	_pose_door(k)
 	var inside := OmniLight3D.new()
 	inside.light_color = Color(1.0, 0.9, 0.7)
-	inside.omni_range = 3.0
-	inside.position = bay_center(k) + Vector3(-0.5, 1.2, 0)
+	inside.omni_range = 5.5
+	inside.position = bay_center(k) + Vector3(0, D.BAY_DOOR_TOP - 0.3, 0)
 	add_child(inside)
 	game.daylight.add_night_light(inside, 1.6)
 	b.light = inside
@@ -199,7 +206,7 @@ func _finish(k: int) -> void:
 ## Door signal: a post on the apron beside bay k's door, red over green. Green only
 ## while the door is all the way up; brighter at night (a small glow light).
 func _add_signal(k: int) -> void:
-	# Barn doors swing out 0.85 m: their signal stands past the wings.
+	# Barn wings swing out half the door width: their signal stands past them.
 	var at := bay_center(k) + Vector3(DOOR_X + (1.0 if look.door == "barn" else 0.25), 0, game.TILE * 0.5 - 0.12)
 	var post := MeshInstance3D.new()
 	var pm := BoxMesh.new()
@@ -273,7 +280,7 @@ func _add_sign(office: Node3D) -> void:
 	sign.shaded = false
 	sign.double_sided = false
 	sign.rotation.y = PI * 0.5
-	sign.position = Vector3(1.85 + 0.056, 2.65 + 0.07, 0.0)  # office roof edge (make_units_kit.py OFFICE_TOP)
+	sign.position = Vector3(DOOR_X + 0.1 + 0.056, OFFICE_ROOF + 0.07, 0.0)  # office roof edge, over the bay fronts
 	office.add_child(sign)
 
 

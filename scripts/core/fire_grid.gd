@@ -9,7 +9,8 @@ const D = preload("res://scripts/core/game_data.gd")
 
 ## '.' road, ',' yard, ';' garden (yard with flower beds), 'H' hydrant (road), 'W' pond (yard),
 ## '~' lake in a park (a big water source; nobody walks or drives across it),
-## 'S' fire station (2 x 2, bays open east onto the road; never burns).
+## 'S' fire station: one bay per row, 4 tiles deep along X (a 7.5 u bay holds the longest
+##     vehicle), bays open east onto the road; never burns. Elm Park has two rows.
 ## '#' fire station expansion lot: one more bay per row once built (until then a
 ##     fenced construction site nobody drives into).
 ## '=' the station's practice yard: concrete in front of the bays (between their doors
@@ -58,11 +59,11 @@ const MAP := [
 	"..aaG;;,..bbG,cc..,,,,,,..66,G77.H;%%%%W..,;;,,,..",
 	"....................H.............................",
 	"..................................................",
-	"..,,,,,,..ccG,dd..,,##==..,;;,,;..,QQQQ,,,,,,,,,..",
-	"..,NNN,,..cc,;dd..PP##==..;~~~,,..,QQQQ@@@@TTT,,..",
-	"..,NNN,,..;;,;;;..PP##==..,~~~~;..,,,,,@**@TTT,,..",
-	"..,NNN,,..ee,,ff..;;SS==..,,~~~,..;;,ll@@@@TTT,,..",
-	"..,,,,,,..ee,Gff..;WSS==..;,,;,,..;;Gll,..,,,,,,..",
+	"..,,,,,,..ccG,dd..####==..,;;,,;..,QQQQ,,,,,,,,,..",
+	"..,NNN,,..cc,;dd..####==..;~~~,,..,QQQQ@@@@TTT,,..",
+	"..,NNN,,..;;,;;;..####==..,~~~~;..,,,,,@**@TTT,,..",
+	"..,NNN,,..ee,,ff..SSSS==..,,~~~,..;;,ll@@@@TTT,,..",
+	"..,,,,,,..ee,Gff..SSSS==..;,,;,,..;;Gll,..,,,,,,..",
 	"..........H.......................H...............",
 	"..................................................",
 	"..oo,;pp..,,,,,,..ss,tt,..,VVVV,..ww,;xx..yy,,zz..",
@@ -124,7 +125,8 @@ var lake_set := {}                   # Vector2i -> true: lake tile (blocks walki
 
 var station_tiles: Array[Vector2i] = []
 var station_set := {}
-var station_bays: Array[Vector2i] = []  # back tile of each bay (west end), where vehicles park; in build order
+var station_bays: Array[Vector2i] = []  # tile each bay's vehicle parks on (second from the door); in build order
+var bay_backs: Array[Vector2i] = []  # back tile (west end) of each bay's lot, same order
 var expansion_set := {}  # '#' tiles: station bays still to be built
 var yard_set := {}  # '=' tiles: the station's practice yard in front of the bays
 var closed_set := {}     # lot tiles of bays not built yet: nobody goes in
@@ -447,7 +449,9 @@ func setup(seed_value: int, spread_multiplier: float) -> void:
 				own.append(c)
 	own.sort_custom(func(a, b): return a.y < b.y)
 	more.sort_custom(func(a, b): return a.y > b.y)
-	station_bays.assign(own + more)
+	bay_backs.assign(own + more)
+	for back in bay_backs:
+		station_bays.append(_bay_park_tile(back))
 	for k in range(own.size(), station_bays.size()):
 		close_bay(k)
 	for c in hospital_tiles:
@@ -841,7 +845,28 @@ func step_ok(c: Vector2i, n: Vector2i) -> bool:
 	return true
 
 
-## Lot tiles of station bay k, back to front (west to east).
+## Where a vehicle parks in the bay whose lot starts at back tile `back`: the second
+## tile from the door (the back tile on a lot only 1-2 tiles deep). Its body sits
+## D.BAY_PULL_FORWARD ahead of that tile's centre, nose just behind the door.
+func _bay_park_tile(back: Vector2i) -> Vector2i:
+	var c := back
+	while station_set.has(c + STATION_DOOR * 2):
+		c += STATION_DOOR
+	return c
+
+
+## Every lot tile of station bay k, back to front (west to east).
+func bay_lot(k: int) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	var c: Vector2i = bay_backs[k]
+	while station_set.has(c):
+		out.append(c)
+		c += STATION_DOOR
+	return out
+
+
+## Tiles of station bay k a vehicle drives over, from its parking tile to the door
+## (the lot behind the parking tile is under the vehicle's tail).
 func bay_tiles(k: int) -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
 	var c: Vector2i = station_bays[k]
@@ -869,12 +894,12 @@ func bay_yard(k: int) -> Array[Vector2i]:
 
 
 func close_bay(k: int) -> void:
-	for c in bay_tiles(k):
+	for c in bay_lot(k):
 		closed_set[c] = true
 
 
 func open_bay(k: int) -> void:
-	for c in bay_tiles(k):
+	for c in bay_lot(k):
 		closed_set.erase(c)
 
 

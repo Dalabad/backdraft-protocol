@@ -35,7 +35,7 @@ func _grid_tests() -> void:
 	var n_blocks := 0
 	for k in g.building_names.size():
 		n_blocks += 0 if g.building_is_house[k] else 1
-	check("map parsed", g.building_names.size() > 60 and n_blocks == 22, "%d buildings, %d blocks" % [g.building_names.size(), n_blocks])
+	check("map parsed", g.building_names.size() > 60 and n_blocks == 21, "%d buildings, %d blocks" % [g.building_names.size(), n_blocks])
 	var n_houses := 0
 	for k in g.building_names.size():
 		n_houses += 1 if g.building_is_house[k] else 0
@@ -46,8 +46,13 @@ func _grid_tests() -> void:
 		garage_ok = garage_ok and gb >= 0 and g.building_is_house[gb] and (g.building_tiles[gb] as Array).has(gc)
 	check("garages belong to the house next to them", garage_ok, "%d garages" % g.garage_set.size())
 	check("some houses have gardens", not g.garden_set.is_empty())
-	check("map has a fire station: 2 bays and 3 plots to grow into", g.station_tiles.size() == 10 and g.station_bays.size() == 5
-		and g.expansion_set.size() == 6 and g.closed_set.size() == 6)
+	check("map has a fire station: 2 bays and 3 plots to grow into", g.station_tiles.size() == 20 and g.station_bays.size() == 5
+		and g.expansion_set.size() == 12 and g.closed_set.size() == 12)
+	var deep := true
+	for k in g.station_bays.size():
+		var lot: Array[Vector2i] = g.bay_lot(k)
+		deep = deep and lot.size() == 4 and g.bay_tiles(k).size() == 2 and g.station_bays[k] == lot[2]
+	check("every bay is 4 tiles deep; vehicles park on the second tile from the door", deep)
 	var st0: Vector2i = g.station_tiles[0]
 	check("fire station lot never burns", not g.ignite(st0, D.Fire.OIL, 0.5, false, true, true))
 	check("fire station lot is not an exit", not g.exit_set.has(g.station_tiles[g.station_tiles.size() - 1]))
@@ -58,7 +63,7 @@ func _grid_tests() -> void:
 	var through_walls := 0
 	var any_tile := func(_t: Vector2i) -> bool: return true
 	for bay in g.station_bays:
-		var s0: Vector2i = g.station_bays[0]  # NW tile of the 2x2 station
+		var s0: Vector2i = g.bay_backs[0]  # NW tile of the station
 		for target in [s0 + Vector2i(0, -1), s0 + Vector2i(-1, 0), s0 + Vector2i(-1, 1), s0 + Vector2i(1, -1)]:
 			for p in [g.road_path(bay, {target: true}, any_tile), g.road_path(target, {bay: true}, any_tile), g.bfs_path(bay, {target: true}, any_tile)]:
 				for k in range(1, p.size()):

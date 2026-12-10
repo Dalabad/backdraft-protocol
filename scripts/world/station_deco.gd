@@ -21,26 +21,26 @@ extends Node3D
 ##   mat: the dog sits on a mat (optional)
 const STYLE_SPOTS := {
 	"today": {
-		"boxes": [Vector3(1.94, 1.97, -1.4), Vector3(1.94, 1.97, -0.5), Vector3(1.94, 1.97, 0.5), Vector3(1.94, 1.97, 1.4)],
+		"boxes": [Vector3(3.94, 3.62, -1.4), Vector3(3.94, 3.62, -0.5), Vector3(3.94, 3.62, 0.5), Vector3(3.94, 3.62, 1.4)],
 		"tubs": [],
-		"dog": Vector3(2.55, 0, 0.9),
+		"dog": Vector3(4.55, 0, 0.9),
 		"step": false,
 	},
 	# Old brick: boxes under the arched windows (lower sills), tubs either side of the
 	# doors past where the barn wings swing, the dog on a stone step past them too.
 	"old_brick": {
-		"boxes": [Vector3(1.94, 1.89, -1.4), Vector3(1.94, 1.89, -0.5), Vector3(1.94, 1.89, 0.5), Vector3(1.94, 1.89, 1.4)],
-		"tubs": [Vector3(2.8, 0, 0.0), Vector3(2.8, 0, 2.0)],
-		"dog": Vector3(3.0, 0.08, 0.95),
+		"boxes": [Vector3(3.94, 3.41, -1.4), Vector3(3.94, 3.41, -0.5), Vector3(3.94, 3.41, 0.5), Vector3(3.94, 3.41, 1.4)],
+		"tubs": [Vector3(4.8, 0, 0.0), Vector3(4.8, 0, 2.0)],
+		"dog": Vector3(5.0, 0.08, 0.95),
 		"step": true,
 	},
 	# Village: boxes under the two front windows, baskets hanging by the doors (over the
 	# barn wings' tops), the dog at its red kennel on the apron corner.
 	"village": {
-		"boxes": [Vector3(1.94, 1.75, -1.45), Vector3(1.94, 1.75, 1.45)],
-		"baskets": [Vector3(1.99, 1.6, -1.93), Vector3(1.99, 1.6, 0.0), Vector3(1.99, 1.6, 1.93)],
+		"boxes": [Vector3(3.94, 3.18, -1.45), Vector3(3.94, 3.18, 1.45)],
+		"baskets": [Vector3(3.99, 2.7, -1.93), Vector3(3.99, 2.7, 0.0), Vector3(3.99, 2.7, 1.93)],
 		"tubs": [],
-		"dog": Vector3(3.4, 0, 0.88),
+		"dog": Vector3(5.4, 0, 0.88),
 		"step": false,
 		"kennel": true,
 	},
@@ -49,8 +49,8 @@ const STYLE_SPOTS := {
 	"modern": {
 		"boxes": [],
 		"tubs": [],
-		"planters": [Vector3(2.6, 0, 0.0), Vector3(2.6, 0, 2.0), Vector3(2.6, 0, -2.0)],
-		"dog": Vector3(3.45, 0, 0.88),
+		"planters": [Vector3(4.6, 0, 0.0), Vector3(4.6, 0, 2.0), Vector3(4.6, 0, -2.0)],
+		"dog": Vector3(5.45, 0, 0.88),
 		"step": false,
 		"mat": true,
 	},

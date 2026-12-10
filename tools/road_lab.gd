@@ -49,7 +49,7 @@ func _process(_d: float) -> bool:
 						break
 			picks.append({"centre": Vector2(best), "kind": 4 + st})
 		var bay0: Vector2i = game.grid.station_bays[0]
-		var tower: Vector3 = game.station.bay_center(0) + Vector3(-1.45, 0, -0.45)
+		var tower: Vector3 = game.station.bay_center(0) + game.station.TOWER_AT
 		picks.append({"centre": Vector2(bay0), "kind": 7, "name": "flag", "zoom": 6.0,
 			"world": tower + Vector3(-1.0, 0, -1.0), "zoom2": 7.0})
 		var yard: Array = game.grid.bay_yard(0)

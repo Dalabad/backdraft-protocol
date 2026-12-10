@@ -244,6 +244,7 @@ func spawn_vehicle(kind: String, k := -1) -> Node3D:
 		e.vtype = kind
 		game.world.add_child(e)
 		e.setup(game, tile)
+		_settle_in_bay(e, k)
 		e.at_home = true
 		e.light_bar.active = false
 		e._update_label()
@@ -273,7 +274,15 @@ func spawn_vehicle(kind: String, k := -1) -> Node3D:
 	van.park_home(game, k, crew)
 	if k < 0:
 		van.bay = -1  # leaves the map when it gets back, like a van without a bay
+	_settle_in_bay(van, k)
 	return van
+
+
+## A vehicle placed in its own bay stands with its body pulled forward to the door at
+## once (mobile_unit._bay_pull keeps it there) instead of creeping there as the shift starts.
+func _settle_in_bay(v: Node3D, k: int) -> void:
+	if k >= 0 and v.model != null:
+		v.model.position.z = -D.BAY_PULL_FORWARD
 
 
 ## The vehicle standing in (or belonging to) bay k, or null.
