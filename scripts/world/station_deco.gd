@@ -18,6 +18,8 @@ extends Node3D
 ##   step: the dog sits on a stone front step
 ##   baskets: hanging flower baskets, offsets from each office's centre (optional)
 ##   kennel: the dog sits in front of its kennel (optional)
+##   planters: long low planters on the apron, like tubs, running out to the street (optional)
+##   mat: the dog sits on a mat (optional)
 const STYLE_SPOTS := {
 	"today": {
 		"boxes": [Vector3(1.94, 1.97, -1.4), Vector3(1.94, 1.97, -0.5), Vector3(1.94, 1.97, 0.5), Vector3(1.94, 1.97, 1.4)],
@@ -42,6 +44,16 @@ const STYLE_SPOTS := {
 		"dog": Vector3(3.4, 0, 0.88),
 		"step": false,
 		"kennel": true,
+	},
+	# Modern glass: no boxes under the glass band; long low planters on the wall lines
+	# between the lanes (the flag pole stands past the middle one), the dog on a mat.
+	"modern": {
+		"boxes": [],
+		"tubs": [],
+		"planters": [Vector3(2.6, 0, 0.0), Vector3(2.6, 0, 2.0), Vector3(2.6, 0, -2.0)],
+		"dog": Vector3(3.45, 0, 0.88),
+		"step": false,
+		"mat": true,
 	},
 }
 const PETALS := [Color(1.0, 0.35, 0.62), Color(1.0, 0.81, 0.23), Color(0.69, 0.48, 1.0)]
@@ -96,6 +108,8 @@ func _add_tubs() -> void:
 		return
 	var mid: Vector3 = (station.bay_center(0) + station.bay_center(1)) * 0.5
 	var side := signf(station.bay_center(1).z - station.bay_center(0).z)
+	for off in _spots().get("planters", []):
+		flowers.append(_planter(mid + Vector3(off.x, off.y, off.z * side)))
 	for off in _spots().tubs:
 		var tub := Node3D.new()
 		tub.position = mid + Vector3(off.x, off.y, off.z * side)
@@ -147,6 +161,39 @@ func _flower_box(at: Vector3) -> Node3D:
 		f.position = Vector3(0.0, 0.09 + (k % 2) * 0.02, -0.24 + k * 0.096)
 		box.add_child(f)
 	return box
+
+
+## A long low concrete planter running out to the street (+X): a low hedge, flowers on top.
+func _planter(at: Vector3) -> Node3D:
+	var pl := Node3D.new()
+	pl.position = at
+	add_child(pl)
+	var trough := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.8, 0.18, 0.18)
+	trough.mesh = bm
+	trough.material_override = game.make_mat(Color(0.5, 0.52, 0.55))
+	trough.position.y = 0.09
+	pl.add_child(trough)
+	var hedge := MeshInstance3D.new()
+	var hm := BoxMesh.new()
+	hm.size = Vector3(0.72, 0.1, 0.12)
+	hedge.mesh = hm
+	hedge.material_override = game.make_mat(Color(0.25, 0.5, 0.2))
+	hedge.position.y = 0.22
+	pl.add_child(hedge)
+	for k in 6:
+		var f := MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = 0.04
+		sm.height = 0.07
+		sm.radial_segments = 8
+		sm.rings = 4
+		f.mesh = sm
+		f.material_override = game.make_mat(PETALS[k % PETALS.size()])
+		f.position = Vector3(-0.3 + k * 0.12, 0.28, 0.03 * (1 - 2 * (k % 2)))
+		pl.add_child(f)
+	return pl
 
 
 ## A hanging basket: a bracket from the wall, a short chain, a round basket of flowers.
@@ -260,6 +307,14 @@ func _build_dog() -> void:
 		slab.material_override = game.make_mat(Color(0.78, 0.74, 0.66))
 		slab.position = dog_home - Vector3(0, off.y * 0.5, 0)
 		add_child(slab)
+	if _spots().get("mat", false):
+		var mat := MeshInstance3D.new()
+		var mm := BoxMesh.new()
+		mm.size = Vector3(0.5, 0.015, 0.36)
+		mat.mesh = mm
+		mat.material_override = game.make_mat(Color(0.2, 0.3, 0.55))
+		mat.position = dog_home + Vector3(-0.03, 0.008, 0)
+		add_child(mat)
 	if _spots().get("kennel", false):
 		_build_kennel(dog_home + Vector3(-0.45, 0, 0))
 	dog = Node3D.new()

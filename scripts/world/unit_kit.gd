@@ -22,6 +22,7 @@ const PART_COLORS := {
 	"amber": Color(1.0, 0.55, 0.05), "board": Color(1.0, 0.45, 0.05),
 	"brick_old": Color(0.45, 0.17, 0.1), "stone": Color(0.78, 0.74, 0.66), "wood": Color(0.55, 0.33, 0.15),
 	"planks": Color(0.79, 0.54, 0.29), "barn_red": Color(0.82, 0.13, 0.09), "roof_red": Color(0.7, 0.19, 0.12),
+	"panel": Color(0.84, 0.86, 0.89), "glass_blue": Color(0.42, 0.64, 0.86), "glass_frosted": Color(0.42, 0.64, 0.86), "anthracite": Color(0.23, 0.26, 0.32),
 }
 ## Rigged civilians (pedestrians and victims): one person each, three looks. Besides idle and
 ## walk they have run, wait (at the kerb), wave (calling for help), cough (walking out of smoke)
@@ -112,6 +113,7 @@ const PATTERN_PARTS := {
 	"brick_old": [Vector2(0.24, 0.09), Vector2(0.06, 0.12), 1.0, 0.5, Vector3(1.25, 1.18, 1.09)],
 	"planks": [Vector2(0.15, 1000.0), Vector2(0.07, 0.0), 1.0, 0.0, Vector3(0.45, 0.4, 0.38)],
 	"roof_red": [Vector2(0.2, 0.09), Vector2(0.05, 0.18), 0.0, 0.5, Vector3(0.55, 0.5, 0.5)],
+	"panel": [Vector2(1.0, 0.45), Vector2(0.012, 0.03), 1.0, 0.0, Vector3(0.72, 0.73, 0.76)],
 }
 
 
@@ -141,14 +143,41 @@ static func _part_mat(part: String) -> Material:
 	if part in METALLIC:
 		m.metallic = 0.6
 		m.roughness = 0.35
-	if part == "glass":
+	if part in ["glass", "glass_blue", "glass_frosted"]:
 		m.roughness = 0.1
+	if part in ["glass_blue", "glass_frosted"]:
+		m.metallic = 0.3
+	if part == "glass_blue":
+		_glass_look(m)
 	if part in EMISSIVE:
 		m.emission_enabled = true
 		m.emission = c
 		m.emission_energy_multiplier = 0.4 if part == "reflect" else 2.0
 	_mats[part] = m
 	return m
+
+
+## See-through glass (glass_blue: the modern station's office band and doors) on the
+## higher quality settings (settings.gd QUALITY clear_glass); tinted and solid otherwise.
+static var clear_glass := false
+
+
+static func set_clear_glass(on: bool) -> void:
+	clear_glass = on
+	if _mats.has("glass_blue"):
+		_glass_look(_mats["glass_blue"])
+
+
+static func _glass_look(m: StandardMaterial3D) -> void:
+	var c: Color = PART_COLORS["glass_blue"]
+	if clear_glass:
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.albedo_color = Color(c.r, c.g, c.b, 0.28)
+		m.metallic_specular = 0.9
+	else:
+		m.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
+		m.albedo_color = c
+		m.metallic_specular = 0.5
 
 
 static func _part_of(mesh: Mesh, s: int) -> String:

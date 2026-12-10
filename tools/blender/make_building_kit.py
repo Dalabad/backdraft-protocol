@@ -110,7 +110,8 @@ class Builder:
     def finish(self, collection):
         me = bpy.data.meshes.new(self.name)
         self.bm.normal_update()
-        optimize(self.bm, self.name, hidden=wall_hidden if self.name.startswith("wall_") else None)
+        hidden = wall_hidden if self.name.startswith("wall_") else roof_hidden if self.name == "roof" else None
+        optimize(self.bm, self.name, hidden=hidden)
         self.bm.normal_update()
         self.bm.to_mesh(me)
         self.bm.free()
@@ -143,6 +144,13 @@ def wall_hidden(f, eps=1e-3):
     if abs(n[0]) > 0.999 and in_slab and all(abs(abs(p[0]) - H) < eps for p in g):
         return True
     return False
+
+
+def roof_hidden(f, eps=1e-3):
+    """The roof slab's edges: where they show, they lie in the plane of the top storey's
+    facade (same faces, flickering); elsewhere they are inside the building."""
+    n = (f.normal.x, f.normal.z, -f.normal.y)
+    return abs(n[0]) > 0.999 or abs(n[2]) > 0.999
 
 
 WALL_IN = H - 0.16   # inner face of the facade slab (outer face is the tile edge, z = H)

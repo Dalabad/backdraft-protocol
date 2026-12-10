@@ -53,6 +53,10 @@ rigidly on one bone): "<name>.root", and per figure k "<name>.f<k>.body" / ".leg
   station_bay_village / station_office_village
                   the "Village" station style: wooden boards, steep red barn roofs (ridge front to
                   back), a hayloft door and a bell in a little roof house; no hose tower
+  station_bay_modern / station_office_modern / station_tower_modern / glass_door
+                  the "Modern glass" station style: light grey panels, a red roof edge, a glass
+                  band with dark mullions, glass sectional bay doors (rolled up like roller_door),
+                  a slim dark tower with red stripes and a red light
   barn_wing_red   barn_wing in red boards (the village doors)
   barn_wing       one wing of the old style's hinged bay doors: hinge on the origin's Y axis,
                   0.85 m along +Z, 1.45 m tall, planks with an X brace. Two per bay.
@@ -100,6 +104,10 @@ PARTS = {
 "planks": (0.79, 0.54, 0.29, 1),
 "barn_red": (0.82, 0.13, 0.09, 1),
 "roof_red": (0.7, 0.19, 0.12, 1),
+    "panel": (0.84, 0.86, 0.89, 1),
+    "glass_blue": (0.42, 0.64, 0.86, 1),
+    "glass_frosted": (0.42, 0.64, 0.86, 1),
+    "anthracite": (0.23, 0.26, 0.32, 1),
     "concrete": (0.62, 0.62, 0.6, 1),
     "roofing": (0.22, 0.22, 0.24, 1),
     "ems": (0.1, 0.35, 0.85, 1),
@@ -775,10 +783,11 @@ def bay_walls(coll):
     two bays (z = 0), running from the back (x = -2) to the front pillars. bay_wall*: a
     full wall where a bay has no built neighbour. bay_column*: where two built bays meet,
     only a ceiling beam (the pier between the doors holds it), so the bays read as one hall."""
-    x0, xf = -2.0, 1.75
+    x0, xf = -1.995, 1.75  # back end just inside the bays' back wall (not in its outer plane)
     tw = 0.04
     out = []
-    for (name, part) in (("bay_wall", "brick"), ("bay_wall_old", "brick_old"), ("bay_wall_village", "planks")):
+    for (name, part) in (("bay_wall", "brick"), ("bay_wall_old", "brick_old"), ("bay_wall_village", "planks"),
+                         ("bay_wall_modern", "panel")):
         b = Builder(name)
         b.box(part, x0, xf, 0.0, BAY_TOP, -tw, tw)
         if name == "bay_wall_old":  # the stone band at roof level, on both faces
@@ -795,6 +804,9 @@ def bay_walls(coll):
     out.append(b.finish(coll))
     b = Builder("bay_column_village")
     b.box("wood", x0 + 0.12, xf, BAY_H - 0.12, BAY_H, -0.07, 0.07)
+    out.append(b.finish(coll))
+    b = Builder("bay_column_modern")
+    b.box("anthracite", x0 + 0.12, xf, BAY_H - 0.1, BAY_H, -0.05, 0.05)
     out.append(b.finish(coll))
     return out
 
@@ -1113,6 +1125,165 @@ def station_office_village(coll):
     b.sphere("gear", (bx, yr + 0.45, 0.0), 0.04)
     b.box("white", bx - 0.3, bx + 0.3, yr + 0.6, yr + 0.64, -0.3, 0.3)
     b.pyramid("roof_red", (bx, yr + 0.84, 0.0), 0.46, 0.4)
+    return b.finish(coll)
+
+
+# ---------------------------------------------------------------- station style: Modern glass
+
+def station_bay_modern(coll):
+    """Modern bay, same footprint as station_bay (opening to +X): light grey panels, slim
+    dark door posts, a glass band over the door, an LED strip, a flat roof with a red edge.
+    The door is glass_door (rolls up like roller_door)."""
+    b = Builder("station_bay_modern")
+    x0, x1, z0, z1 = -2.0, 1.85, -1.0, 1.0
+    b.box("concrete", -2.0, 2.0, 0.0, 0.02, z0, z1)
+    for k in range(5):
+        b.box("hivis", 0.4 + k * 0.3, 0.55 + k * 0.3, 0.02, 0.025, -0.03, 0.03)
+    b.box("hivis", -1.9, -1.84, 0.02, 0.025, -0.5, 0.5)
+    b.box("panel", x0, x0 + 0.12, 0.0, BAY_TOP, z0, z1)                  # back wall
+    b.box("dark", x0 + 0.12, x0 + 0.13, 0.02, BAY_H, z0, z1)
+    b.box("white", x0 + 0.12, x1 - 0.2, BAY_H - 0.01, BAY_H, z0, z1)     # light ceiling
+    for zc in (z0 + 0.07, z1 - 0.07):                                    # slim dark posts
+        b.box("anthracite", x1 - 0.12, x1 + 0.02, 0.0, BAY_H + 0.05, zc - 0.07, zc + 0.07)
+    b.box("panel", x1 - 0.1, x1 + 0.03, BAY_H, BAY_TOP, z0, z1)          # header
+    b.box("glass_frosted", x1 + 0.03, x1 + 0.04, BAY_H + 0.07, BAY_TOP - 0.06, z0 + 0.06, z1 - 0.06)
+    for zc in (-0.5, 0.0, 0.5):
+        b.box("anthracite", x1 + 0.035, x1 + 0.05, BAY_H + 0.07, BAY_TOP - 0.06, zc - 0.015, zc + 0.015)
+    b.box("anthracite", x1 + 0.03, x1 + 0.05, BAY_H + 0.04, BAY_H + 0.07, z0 + 0.04, z1 - 0.04)
+    b.box("anthracite", x1 + 0.03, x1 + 0.05, BAY_TOP - 0.06, BAY_TOP - 0.03, z0 + 0.04, z1 - 0.04)
+    b.box("metal", x1 - 0.24, x1 - 0.1, BAY_H - 0.14, BAY_H + 0.02, z0 + 0.12, z1 - 0.12)  # door box
+    b.box("lamp", x1 + 0.02, x1 + 0.05, BAY_H + 0.01, BAY_H + 0.035, z0 + 0.15, z1 - 0.15)  # LED strip
+    # Flat roof, grey parapets with a red edge on top.
+    b.box("roofing", x0, x1, BAY_TOP, BAY_TOP + 0.04, z0, z1)
+    b.box("panel", x0, x0 + 0.08, BAY_TOP, BAY_TOP + 0.12, z0, z1)
+    b.box("panel", x1 - 0.08, x1, BAY_TOP, BAY_TOP + 0.12, z0, z1)
+    for zc in (z0, z1):
+        b.box("panel", x0, x1, BAY_TOP, BAY_TOP + 0.12, zc - 0.04, zc + 0.04)
+    # Kept inside the parapets' outline: under the office (a hair wider than two bays)
+    # the red edge then stays hidden instead of flickering through its walls.
+    b.box("red", x0 + 0.005, x0 + 0.09, BAY_TOP + 0.12, BAY_TOP + 0.17, z0 + 0.005, z1 - 0.005)
+    b.box("red", x1 - 0.09, x1 - 0.005, BAY_TOP + 0.12, BAY_TOP + 0.17, z0 + 0.005, z1 - 0.005)
+    for zc in (z0, z1):
+        b.box("red", x0 + 0.005, x1 - 0.005, BAY_TOP + 0.12, BAY_TOP + 0.17, zc - 0.035, zc + 0.035)
+    for zc in (z0 + 0.12, z1 - 0.12):                                    # steel bollards
+        b.cyl("chrome", (1.95, 0.2, zc), 0.04, 0.4, "y", 10)
+        b.cyl("red", (1.95, 0.33, zc), 0.045, 0.05, "y", 10)
+    return b.finish(coll)
+
+
+def glass_door(coll):
+    """Glass sectional door for one modern bay: like roller_door it hangs down from the
+    origin (top edge), 1.45 m tall and 1.7 m wide along Z; four glass rows in dark frames."""
+    b = Builder("glass_door")
+    b.box("glass_blue", -0.015, 0.015, -BAY_H, 0.0, -0.85, 0.85)
+    for k in range(5):
+        y = -k * BAY_H / 4.0
+        b.box("anthracite", -0.025, 0.025, y - 0.025, y + 0.025, -0.85, 0.85)
+    for zc in (-0.84, -0.28, 0.28, 0.84):
+        b.box("anthracite", -0.025, 0.025, -BAY_H, 0.0, zc - 0.02, zc + 0.02)
+    b.box("red", 0.02, 0.035, -BAY_H, -BAY_H + 0.05, -0.85, 0.85)      # bottom rail
+    for zc in (-0.7, -0.14, 0.42):                                       # light glints
+        b.box("white", 0.016, 0.02, -0.9, -0.25, zc, zc + 0.04, rx=-25)
+    return b.finish(coll)
+
+
+def station_office_modern(coll):
+    """Modern upper storey over two bays: light grey panels, a band of glass with dark
+    mullions round the front and sides and three windows at the back, a red roof edge (the
+    "FIRE STATION" letters are a Label3D the station adds: scripts/world/fire_station.gd).
+    Hollow behind the glass: an office room with desks, screens, chairs and red lockers
+    (the glass turns see-through on the higher quality settings: scripts/world/unit_kit.gd
+    set_clear_glass). Shell pieces only touch, never share an outer plane (no flicker)."""
+    b = Builder("station_office_modern")
+    x0, x1, z0, z1 = -2.03, 1.85, -2.05, 2.05
+    y0, y1 = BAY_TOP, OFFICE_TOP
+    g0, g1 = y0 + 0.24, y1 - 0.12
+    t = 0.06
+    tb = 0.1
+    fy = y0 + 0.19  # room floor: above the bays' parapets and red edges under it
+    wins = (-1.2, 0.0, 1.2)  # back windows, 0.6 m wide
+    # Back wall: full height at the ends, sill under the windows, piers between them.
+    b.box("panel", x0, x0 + tb, y0, g0, z0, z1)
+    edges = [z0] + [e for zc in wins for e in (zc - 0.3, zc + 0.3)] + [z1]
+    for k in range(0, len(edges), 2):
+        b.box("panel", x0, x0 + tb, g0, g1, edges[k], edges[k + 1])
+    # Sides (from the back wall on), the front sill and the corner posts.
+    for (c0, c1) in ((z0, z0 + t), (z1 - t, z1)):
+        b.box("panel", x0 + tb, x1, y0, g0, c0, c1)
+        b.box("panel", x0 + tb, x0 + 0.5, g0, g1, c0, c1)
+    b.box("panel", x1 - t, x1, y0, g0, z0 + t, z1 - t)
+    for (c0, c1) in ((z0 + t, z0 + 0.12), (z1 - 0.12, z1 - t)):
+        b.box("panel", x1 - 0.12, x1, g0, g1, c0, c1)
+    for (c0, c1) in ((z0, z0 + t), (z1 - t, z1)):
+        b.box("panel", x1 - 0.12, x1, g0, g1, c0, c1)
+    b.box("panel", x0, x1, g1, y1, z0, z1)                               # ceiling slab
+    b.box("concrete", x0 + tb, x1 - t, y0, fy, z0 + t, z1 - t)          # floor, inside the shell
+    b.box("white", x0 + tb, x1 - t, g1 - 0.005, g1, z0 + t, z1 - t)     # inner ceiling
+    for xc in (-0.8, 0.6):                                              # ceiling lights
+        b.box("lamp", xc - 0.3, xc + 0.3, g1 - 0.012, g1 - 0.005, -1.4, 1.4)
+    # Inside: desks with screens and red chairs facing the street, lockers by the side walls.
+    for zc in (-1.3, -0.45, 0.45, 1.3):
+        b.box("white", 0.95, 1.35, fy, fy + 0.19, zc - 0.3, zc + 0.3)
+        b.box("dark", 1.2, 1.23, fy + 0.19, fy + 0.33, zc - 0.13, zc + 0.13)
+        b.box("glass", 1.19, 1.2, fy + 0.21, fy + 0.32, zc - 0.11, zc + 0.11)
+        b.box("red", 0.6, 0.78, fy, fy + 0.11, zc - 0.09, zc + 0.09)
+        b.box("red", 0.58, 0.62, fy + 0.11, fy + 0.27, zc - 0.09, zc + 0.09)
+    for (c0, c1) in ((z0 + t, z0 + t + 0.18), (z1 - t - 0.18, z1 - t)):
+        for k in range(2):
+            xa = x0 + tb + 0.02 + k * 0.17
+            b.box("red", xa, xa + 0.15, fy, fy + 0.45, c0, c1)
+    b.box("white", -0.2, 0.3, fy, fy + 0.17, 1.4, 1.9)            # table by the side glass
+    # Back windows: see-through like the rest, dark frames.
+    for zc in wins:
+        b.box("glass_blue", x0 + 0.03, x0 + 0.05, g0, g1, zc - 0.3, zc + 0.3)
+        b.box("anthracite", x0 - 0.02, x0 + 0.01, g0, g0 + 0.03, zc - 0.31, zc + 0.31)
+        b.box("anthracite", x0 - 0.02, x0 + 0.01, g1 - 0.03, g1, zc - 0.31, zc + 0.31)
+        for zz in (zc - 0.3, zc, zc + 0.3):
+            b.box("anthracite", x0 - 0.02, x0 + 0.01, g0, g1, zz - 0.015, zz + 0.015)
+    # Front: one long glass band in the wall plane, dark mullions over it.
+    b.box("glass_blue", x1 - 0.02, x1, g0, g1, z0 + 0.12, z1 - 0.12)
+    n = 8
+    for k in range(n + 1):
+        zc = z0 + 0.12 + k * (z1 - z0 - 0.24) / n
+        b.box("anthracite", x1 - 0.03, x1 + 0.03, g0, g1, zc - 0.02, zc + 0.02)
+    for yy in (g0, g1):
+        b.box("anthracite", x1 - 0.03, x1 + 0.03, yy - 0.02, yy + 0.02, z0 + 0.1, z1 - 0.1)
+    for (zs, zf) in ((z0, z0 + 0.02), (z1 - 0.02, z1)):                  # sides
+        b.box("glass_blue", x0 + 0.5, x1 - 0.12, g0, g1, zs, zf)
+        for k in range(6):
+            xc = x0 + 0.5 + k * (x1 - 0.12 - x0 - 0.5) / 5
+            zo = zs - 0.01 if zs < 0 else zf - 0.01
+            b.box("anthracite", xc - 0.02, xc + 0.02, g0, g1, zo - 0.01, zo + 0.03)
+        for yy in (g0, g1):
+            b.box("anthracite", x0 + 0.48, x1 - 0.1, yy - 0.02, yy + 0.02, zs - 0.01, zf + 0.01)
+    # Flat roof: parapets and a red edge all round; a deep red band at the front for the sign.
+    b.box("roofing", x0, x1, y1, y1 + 0.04, z0, z1)
+    # Parapets and red copings meet at the back corners without sharing an outer plane.
+    for (c0, c1) in ((z0, z0 + 0.08), (z1 - 0.08, z1)):
+        b.box("panel", x0 + 0.08, x1, y1, y1 + 0.12, c0, c1)
+        b.box("red", x0 + 0.06, x1, y1 + 0.12, y1 + 0.17, c0 - 0.02, c1 + 0.02)
+    b.box("panel", x0, x0 + 0.08, y1, y1 + 0.12, z0, z1)
+    b.box("red", x0 - 0.02, x0 + 0.1, y1 + 0.12, y1 + 0.175, z0 - 0.025, z1 + 0.025)
+    b.box("red", x1 - 0.08, x1 + 0.05, y1 - 0.1, y1 + 0.24, z0 - 0.03, z1 + 0.03)
+    b.box("metal", -0.9, -0.3, y1 + 0.04, y1 + 0.28, 0.7, 1.2)          # AC unit
+    for k in range(4):                                                   # solar panels
+        zc = -1.5 + k * 0.5
+        b.box("glass", -1.6, -1.0, y1 + 0.1, y1 + 0.13, zc - 0.22, zc + 0.22, rz=20)
+    return b.finish(coll)
+
+
+def station_tower_modern(coll):
+    """Slim modern tower, 0.6 x 0.6 m, standing on the ground at the origin: dark panels,
+    a glass slit up the front, two red stripes near the top and a red light."""
+    b = Builder("station_tower_modern")
+    h = 4.5
+    b.box("anthracite", -0.3, 0.3, 0.0, h, -0.3, 0.3)
+    b.box("glass_frosted", 0.3, 0.315, OFFICE_TOP + 0.15, h - 0.6, -0.06, 0.06)
+    for y in (h - 0.45, h - 0.25):
+        b.box("red", -0.31, 0.31, y, y + 0.1, -0.31, 0.31)
+    b.box("dark", -0.32, 0.32, h, h + 0.04, -0.32, 0.32)
+    b.cyl("metal", (0, h + 0.1, 0), 0.04, 0.12, "y", 8)
+    b.cyl("light", (0, h + 0.22, 0), 0.08, 0.12, "y", 10)
     return b.finish(coll)
 
 
@@ -1448,7 +1619,8 @@ def main():
             civ_rig(coll, "civ_a"), civ_rig(coll, "civ_b"), civ_rig(coll, "civ_c"),
             car(coll, "car_sedan", False), car(coll, "car_hatch", True), tow_truck(coll), engine_reel(coll), crew_van_crew(coll),
             station_bay_old(coll), barn_wing(coll), *bay_walls(coll), station_bay_village(coll), station_office_village(coll),
-            barn_wing(coll, "barn_wing_red", "barn_red"), station_office_old(coll), station_tower_old(coll)]
+            barn_wing(coll, "barn_wing_red", "barn_red"), station_office_old(coll), station_tower_old(coll),
+            station_bay_modern(coll), glass_door(coll), station_office_modern(coll), station_tower_modern(coll)]
     if OUT_GLB:
         bpy.ops.object.select_all(action="DESELECT")
         for ob in objs:

@@ -352,6 +352,11 @@ const STATION_STYLES := {
 	"village": {"name": "Village", "bay": "station_bay_village", "office": "station_office_village", "tower": "", "door": "barn", "wing": "barn_wing_red",
 		"wall": "bay_wall_village", "column": "bay_column_village",
 		"flag_at": Vector3(2.85, 0, 0.0)},
+	# Glass doors roll up like today's (door_model); the flag on a tall pole by the doors;
+	# sign: letters on the office's red roof edge.
+	"modern": {"name": "Modern glass", "bay": "station_bay_modern", "office": "station_office_modern", "tower": "station_tower_modern",
+		"door": "roller", "door_model": "glass_door", "wall": "bay_wall_modern", "column": "bay_column_modern",
+		"flag_at": Vector3(3.3, 0, 0.0), "sign": "FIRE STATION"},
 }
 
 ## Crew training (PLAN.md section 3): node id -> how much better that stat gets

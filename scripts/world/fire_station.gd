@@ -51,6 +51,8 @@ func setup(g: Node, built: int) -> void:
 		var office := UnitKit.make(str(look.office), red)
 		office.position = (bay_center(0) + bay_center(1)) * 0.5
 		add_child(office)
+		if look.has("sign"):
+			_add_sign(office)
 		if str(look.tower) != "":
 			var tower := UnitKit.make(str(look.tower), red)
 			tower.position = bay_center(0) + Vector3(-1.45, 0, -0.45)
@@ -176,7 +178,7 @@ func _finish(k: int) -> void:
 			wing.set_meta("side", side)
 			door.add_child(wing)
 	else:
-		door = UnitKit.make("roller_door", game.make_mat(Color.WHITE))
+		door = UnitKit.make(str(look.get("door_model", "roller_door")), game.make_mat(Color.WHITE))
 		door.position = bay_center(k) + Vector3(DOOR_X, DOOR_TOP, 0)
 	add_child(door)
 	b.door = door
@@ -258,6 +260,21 @@ func _pose_signal(k: int) -> void:
 	sig.red.material_override = sig.red.get_meta("mats")[1 if go else 0]
 	sig.green.material_override = sig.green.get_meta("mats")[0 if go else 1]
 	(sig.glow as OmniLight3D).light_color = Color(0.2, 1.0, 0.35) if go else Color(1.0, 0.15, 0.1)
+
+
+## White letters on the office's red roof edge, facing the street (+X).
+func _add_sign(office: Node3D) -> void:
+	var sign := Label3D.new()
+	sign.text = str(look.sign)
+	sign.font_size = 64
+	sign.pixel_size = 0.0042
+	sign.outline_size = 0
+	sign.modulate = Color(1.0, 0.97, 0.92)
+	sign.shaded = false
+	sign.double_sided = false
+	sign.rotation.y = PI * 0.5
+	sign.position = Vector3(1.85 + 0.056, 2.65 + 0.07, 0.0)  # office roof edge (make_units_kit.py OFFICE_TOP)
+	office.add_child(sign)
 
 
 ## The second office storey goes up once bays 3 and 4 both stand.

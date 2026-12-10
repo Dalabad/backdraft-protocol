@@ -4,7 +4,8 @@ extends RefCounted
 ##   fullscreen                   bool (PC; ignored in test runs)
 ##   quality                      0 ultra low, 1 low, 2 medium, 3 high (anti-aliasing,
 ##                                shadows, glow; ultra low also swaps the fire effects
-##                                for plain glowing cones: no particles, no fire lights)
+##                                for plain glowing cones: no particles, no fire lights;
+##                                medium and high make the modern station's glass see-through)
 ##   quality_levels               how many levels there were when quality was saved
 ##                                (a save from before ultra low counted 3: shifted up)
 ##   ui_size                      0 small, 1 normal, 2 big (scales every 2D control)
@@ -13,13 +14,14 @@ extends RefCounted
 ##   read_aloud                   radio messages spoken by the system voice
 ## apply() pushes them all to the engine; each setter saves and applies its own.
 
+const UnitKit = preload("res://scripts/world/unit_kit.gd")
 const MUSIC_BUS := "Music"  # the tune (scripts/audio/music.gd), full in the menu, soft in shifts
 const QUALITY := [
 	{"name": "Ultra low", "msaa": Viewport.MSAA_DISABLED, "scale": 0.67, "shadows": false, "glow": false, "atlas": 1024,
 		"simple_fire": true},
 	{"name": "Low", "msaa": Viewport.MSAA_DISABLED, "scale": 0.75, "shadows": false, "glow": false, "atlas": 2048},
-	{"name": "Medium", "msaa": Viewport.MSAA_2X, "scale": 1.0, "shadows": true, "glow": true, "atlas": 4096},
-	{"name": "High", "msaa": Viewport.MSAA_4X, "scale": 1.0, "shadows": true, "glow": true, "atlas": 8192},
+	{"name": "Medium", "msaa": Viewport.MSAA_2X, "scale": 1.0, "shadows": true, "glow": true, "atlas": 4096, "clear_glass": true},
+	{"name": "High", "msaa": Viewport.MSAA_4X, "scale": 1.0, "shadows": true, "glow": true, "atlas": 8192, "clear_glass": true},
 ]
 const UI_SIZES := [{"name": "Small", "f": 0.85}, {"name": "Normal", "f": 1.0}, {"name": "Big", "f": 1.1}]
 const DEFAULTS := {"vol_all": 1.0, "vol_fx": 1.0, "vol_music": 0.8, "fullscreen": false, "quality": 2, "ui_size": 1,
@@ -73,6 +75,7 @@ func apply() -> void:
 		game.daylight.sun.shadow_enabled = q.shadows
 		game.daylight.moon.shadow_enabled = q.shadows
 		game.daylight.env.glow_enabled = q.glow
+	UnitKit.set_clear_glass(bool(q.get("clear_glass", false)))
 	if game.has_method("set_simple_fire"):
 		game.set_simple_fire(bool(q.get("simple_fire", false)))
 	if game.has_method("apply_label_layer"):

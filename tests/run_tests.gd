@@ -3801,7 +3801,7 @@ func _career_tests() -> void:
 	check("... then the picked one", game.station_style() == "old_brick")
 	var models_ok := true
 	for sid in D.STATION_STYLES:
-		for part in ["bay", "office", "tower", "wing", "wall", "column"]:
+		for part in ["bay", "office", "tower", "wing", "wall", "column", "door_model"]:
 			var model_name := str(D.STATION_STYLES[sid].get(part, ""))
 			if model_name == "":
 				continue  # no hose tower (village), no wings (roller doors)
