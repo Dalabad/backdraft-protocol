@@ -359,14 +359,14 @@ const STATION_STYLES := {
 		"flag_at": Vector3(3.3, 0, 0.0), "sign": "FIRE STATION"},
 }
 
-## Uniforms (Decoration node "uniforms", PLAN.md section 5): the firefighters' jacket and
-## trousers (suit) and their reflective bands (stripe). Black + yellow until the node is
-## bought; helmets keep their agent colour. In picker order.
+## Uniforms (Decoration node "uniforms", PLAN.md section 5): every crew's jacket and
+## trousers (suit), reflective bands (stripe) and helmet, rescuers too (the icon over a
+## crew shows its agent). Black + yellow until the node is bought. In picker order.
 const UNIFORMS := {
-	"black": {"name": "Black + yellow", "suit": Color(0.16, 0.16, 0.19), "stripe": Color(1.0, 0.82, 0.2)},
-	"beige": {"name": "Beige", "suit": Color(0.72, 0.58, 0.3), "stripe": Color(0.85, 0.9, 0.55)},
-	"red": {"name": "Red", "suit": Color(0.72, 0.1, 0.07), "stripe": Color(0.95, 0.95, 0.9)},
-	"navy": {"name": "Navy", "suit": Color(0.13, 0.19, 0.38), "stripe": Color(0.82, 0.85, 0.9)},
+	"black": {"name": "Black + yellow", "suit": Color(0.16, 0.16, 0.19), "stripe": Color(1.0, 0.82, 0.2), "helmet": Color(1.0, 0.82, 0.23)},
+	"beige": {"name": "Beige", "suit": Color(0.72, 0.58, 0.3), "stripe": Color(0.85, 0.9, 0.55), "helmet": Color(0.88, 0.15, 0.11)},
+	"red": {"name": "Red", "suit": Color(0.72, 0.1, 0.07), "stripe": Color(0.95, 0.95, 0.9), "helmet": Color(0.97, 0.96, 0.93)},
+	"navy": {"name": "Navy", "suit": Color(0.13, 0.19, 0.38), "stripe": Color(0.82, 0.85, 0.9), "helmet": Color(0.88, 0.15, 0.11)},
 }
 
 ## Crew training (PLAN.md section 3): node id -> how much better that stat gets

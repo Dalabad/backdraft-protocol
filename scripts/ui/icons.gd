@@ -220,7 +220,7 @@ static func _uniform(id: String) -> Array:
 	var u: Dictionary = D.UNIFORMS.get(id, D.UNIFORMS.black)
 	var suit: Color = u.suit
 	var band: Color = u.stripe
-	var helmet: Color = {"black": Color(1.0, 0.82, 0.23), "red": Color(0.97, 0.96, 0.93)}.get(id, Color(0.88, 0.15, 0.11))
+	var helmet: Color = u.helmet
 	var skin := Color(0.95, 0.79, 0.63)
 	var out := []
 	for sx in [-1.0, 1.0]:

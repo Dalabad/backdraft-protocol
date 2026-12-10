@@ -3826,12 +3826,24 @@ func _career_tests() -> void:
 		if UK._part_of(cmi.mesh, si) == "suit":
 			suit_mat = cmi.get_surface_override_material(si)
 	crew.queue_free()
+	var resc = UK.make_rigged("rescue_crew", StandardMaterial3D.new())
+	game.world.add_child(resc)
+	var rmi = UK.mesh_of(resc)
+	var rparts := []
+	var helmet_mat: StandardMaterial3D = null
+	for si in rmi.mesh.get_surface_count():
+		rparts.append(UK._part_of(rmi.mesh, si))
+		if rparts.back() == "helmet":
+			helmet_mat = rmi.get_surface_override_material(si)
+	resc.queue_free()
 	game.apply_looks()
 	check("crews have a suit part, in black", suit_mat != null and suit_mat.albedo_color.is_equal_approx(D.UNIFORMS.black.suit))
+	check("rescuers wear the same uniform and helmet (no hi-vis)", "suit" in rparts and not "hivis" in rparts
+		and helmet_mat != null and helmet_mat.albedo_color.is_equal_approx(D.UNIFORMS.black.helmet), str(rparts))
 	c.nodes = ["uniforms"]
 	game.apply_looks()
 	check("... the pick once Uniforms is bought, on every crew at once", c.uniform_worn() == "red"
-		and suit_mat.albedo_color.is_equal_approx(D.UNIFORMS.red.suit))
+		and suit_mat.albedo_color.is_equal_approx(D.UNIFORMS.red.suit) and helmet_mat.albedo_color.is_equal_approx(D.UNIFORMS.red.helmet))
 	var lp = game.hud.looks
 	lp.open()
 	check("Looks page: 4 uniforms + 4 stations, worn one ticked, station styles locked", lp.tiles.size() == 8

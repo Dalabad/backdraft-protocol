@@ -17,7 +17,7 @@ Models:
   engine_reel     the engine's hose reel, in engine space (add it to the engine; hidden while the crew is out)
   hose_crew       three firefighters and a hose-reel cart (cart at z = +0.45, like the old layout)  [rigged]
   hose_nozzle     hose line from the origin to z = -1 with a branch pipe (scaled to 0 when rolled up)
-  rescue_crew     two rescuers in hi-vis, one with an axe, one with a medical bag  [rigged]
+  rescue_crew     two rescuers in the crews' uniform, one with an axe, one with a medical bag  [rigged]
   attack_crew     two firefighters on a hand line, one behind the other, both gripping the hose
                   (runtime adds hose_nozzle at (0, 0.6, 0.25): its branch pipe sits in the front hands)  [rigged]
   ladder_hand     one firefighter for the practice yard's ladder drill: raises, foots and
@@ -95,6 +95,7 @@ PARTS = {
     "reflect": (0.85, 0.9, 0.55, 1),
     "suit": (0.16, 0.16, 0.19, 1),
     "suit_stripe": (1.0, 0.82, 0.2, 1),
+    "helmet": (1.0, 0.82, 0.23, 1),
     "hivis": (1.0, 0.78, 0.08, 1),
     "board": (1.0, 0.45, 0.05, 1),
     "skin": (0.86, 0.66, 0.5, 1),
@@ -412,10 +413,10 @@ def _animate(rig, name, figures, anims=("idle", "walk")):
 
 # ---------------------------------------------------------------- people
 
-def figure(b, at, facing_deg=0.0, suit="suit", helmet="accent", pose="stand", tank=True, stripes="suit_stripe",
+def figure(b, at, facing_deg=0.0, suit="suit", helmet="helmet", pose="stand", tank=True, stripes="suit_stripe",
            rig=False, phase=0.0, carry=False, hair="hair", style="short", trousers=None):
     """Stylised person ~1.08 m tall, chunky enough to read from the iso camera.
-    suit: jacket/trousers part ("suit" / "suit_stripe" = the firefighters' uniform, recoloured in game). helmet: part or None (civilian: hair). pose: stand | hold | wave.
+    suit: jacket/trousers part ("suit" / "suit_stripe" / "helmet" = the firefighters' uniform, recoloured in game). helmet: part or None (civilian: hair). pose: stand | hold | wave.
     Civilians: hair part, style short | long (ponytail) | cap, trousers part (default "pants").
     rig: give the figure its own bones (body, legs, arms) on the model's rig; phase offsets its stride;
     carry: arms hold something (they don't swing)."""
@@ -609,9 +610,9 @@ def victim_down(coll):
 def rescue_carry(coll):
     """Two rescuers carrying a stretcher (walking toward -Z). The victim lies on it at y = 0.47."""
     b = Builder("rescue_carry")
-    figure(b, (0, 0, -0.88), suit="hivis", helmet="white", pose="stand", stripes="reflect",
+    figure(b, (0, 0, -0.88), pose="stand",
            rig=True, carry=True)
-    figure(b, (0, 0, 0.88), suit="hivis", helmet="white", pose="stand", stripes="reflect",
+    figure(b, (0, 0, 0.88), pose="stand",
            rig=True, phase=math.pi, carry=True)
     # Stretcher: two poles running into the rescuers' hands, a canvas bed, short legs, straps.
     for sx in (-1, 1):
@@ -673,13 +674,13 @@ def ambulance(coll):
 
 
 def crew_van_crew(coll):
-    """The troop carrier's two-person crew seen through its side windows: one yellow helmet
+    """The troop carrier's two-person crew seen through its side windows: one helmet (uniform colour)
     on each side, in the second window, in crew_van space. Shown while the crew is aboard,
     hidden while they are out (like the HUD icon)."""
     b = Builder("crew_van_crew")
     w = 0.52
     for sx in (-1, 1):
-        b.sphere("hivis", (sx * (w - 0.06), 0.8, -0.22 + 0.16), 0.115, sy=0.8)
+        b.sphere("helmet", (sx * (w - 0.06), 0.8, -0.22 + 0.16), 0.115, sy=0.8)
     return b.finish(coll)
 
 
@@ -712,7 +713,7 @@ def crew_van(coll):
         b.box("light", sx * 0.44 - 0.05, sx * 0.44 + 0.05, 0.8, 0.94, 1.0, 1.015)  # tail lights
     # The driver's helmet in the first window on the left (driver's side): the driver
     # stays with the truck, so it is part of the carrier, not of crew_van_crew.
-    b.sphere("hivis", (-(w - 0.06), 0.8, -0.46), 0.115, sy=0.8)
+    b.sphere("helmet", (-(w - 0.06), 0.8, -0.46), 0.115, sy=0.8)
     # Sliding side door outline on the right.
     b.box("dark", w - 0.01, w + 0.016, 0.26, 1.0, -0.26, -0.24)
     b.box("dark", w - 0.01, w + 0.016, 0.26, 1.0, 0.24, 0.26)
@@ -1426,8 +1427,8 @@ def street_lamp(coll):
 
 def rescue_crew(coll):
     b = Builder("rescue_crew")
-    figure(b, (-0.24, 0, 0.05), suit="hivis", helmet="white", pose="stand", stripes="reflect", rig=True)
-    figure(b, (0.24, 0, -0.05), suit="hivis", helmet="white", pose="stand", stripes="reflect",
+    figure(b, (-0.24, 0, 0.05), pose="stand", rig=True)
+    figure(b, (0.24, 0, -0.05), pose="stand",
            rig=True, phase=2.2)
     # Axe in the left rescuer's hand, medical bag in the right one's (they swing with the arm).
     b.bone = "rescue_crew.f0.arm.L"

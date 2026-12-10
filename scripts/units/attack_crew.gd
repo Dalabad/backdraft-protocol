@@ -36,7 +36,7 @@ func ride_with(g: Node, e: Node3D) -> void:
 	setup(g, e.cell)
 
 
-## Two firefighters on the hand line (Blender kit), helmets in the agent colour.
+## Two firefighters on the hand line (Blender kit), line in the agent colour, helmets in the uniform (unit_kit.gd).
 func _make_model() -> Node3D:
 	return UnitKit.make_rigged("attack_crew", game.make_mat(D.AGENT_COLORS[_agent()]))
 
