@@ -118,6 +118,7 @@ func _station_tests() -> void:
 
 	_crew_tests()
 	_engine_type_tests()
+	_bay_fit_tests()
 
 
 ## Kit-mesh vertices of the lamp parts within 3 cm of box [lo, hi]: their AABB.
@@ -427,6 +428,71 @@ func _engine_type_tests() -> void:
 	pk.close()
 	sm.reset_station()
 	game.career.lifetime = stars
+
+
+## Real scale: the kit's bays and doors have the sizes of the bay rule (D.BAY_*) in every
+## station style, and every vehicle stands wholly inside its bay with the door shut.
+func _bay_fit_tests() -> void:
+	var UK = load("res://scripts/world/unit_kit.gd")
+	var St = load("res://scripts/world/fire_station.gd")
+	var sm = game.station_mgr
+	var c = game.career
+	var size_of := func(model: String) -> AABB:
+		var mi = UK.make(model, StandardMaterial3D.new())
+		var bb: AABB = mi.mesh.get_aabb()
+		mi.free()
+		return bb
+	var kit_ok := true
+	var bad := []
+	for sid in D.STATION_STYLES:
+		var look: Dictionary = D.STATION_STYLES[sid]
+		var bay: AABB = size_of.call(str(look.bay))
+		# 4 tiles deep, the door opening D.BAY_DOOR_TOP high under the roof.
+		if absf(bay.position.x + 4.0) > 0.02 or bay.end.x < St.DOOR_X or bay.end.y < D.BAY_DOOR_TOP + 0.3:
+			bad.append("%s bay %s" % [sid, bay])
+		if look.door == "barn":
+			var wing: AABB = size_of.call(str(look.wing))
+			if absf(wing.size.y - D.BAY_DOOR_TOP) > 0.02 or wing.size.z * 2.0 < D.BAY_DOOR_WIDTH - 0.01:
+				bad.append("%s wing %s" % [sid, wing])
+		else:
+			var door: AABB = size_of.call(str(look.get("door_model", "roller_door")))
+			# Hung from the opening's top; rolled up, its lowest edge stays over the clear height.
+			if absf(door.position.y + D.BAY_DOOR_TOP) > 0.03 or door.size.z < D.BAY_DOOR_WIDTH \
+					or St.DOOR_TOP + door.position.y * St.DOOR_ROLLED < D.BAY_CLEAR_HEIGHT:
+				bad.append("%s door %s" % [sid, door])
+	kit_ok = bad.is_empty()
+	check("every style's bay is 4 tiles deep, its door %.2f high and %.1f wide; rolled up %.1f stays clear"
+		% [D.BAY_DOOR_TOP, D.BAY_DOOR_WIDTH, D.BAY_CLEAR_HEIGHT], kit_ok, str(bad))
+	# Every vehicle type parked in bays 1 and 2: inside the back wall and the shut door,
+	# narrower than the opening and lower than the clear height.
+	game.set_menu_state()
+	sm.reset_station()
+	var stars: int = c.lifetime
+	c.lifetime = 999
+	var ids: Array = D.VEHICLE_INFO.keys()
+	var fit_bad := []
+	for pair in range(0, ids.size(), 2):
+		game.station_vehicles[0] = ids[pair]
+		game.station_vehicles[1] = ids[pair + 1] if pair + 1 < ids.size() else ids[0]
+		sm.save_station()
+		_quiet_start()
+		run_until(func(): return false, 0.5)
+		for k in 2:
+			var v: Node3D = sm.bay_vehicle(k)
+			var mi = UK.mesh_of(v.model)
+			var bb: AABB = mi.global_transform * mi.mesh.get_aabb()
+			var at: Vector3 = game.station.bay_center(k)
+			var back: float = at.x - 4.0 + D.BAY_BACK_INSET
+			var door: float = at.x + St.DOOR_X
+			var half_w := maxf(absf(bb.position.z - at.z), absf(bb.end.z - at.z))
+			if bb.position.x < back + 0.1 or bb.end.x > door - 0.1 or half_w > D.BAY_DOOR_WIDTH * 0.5 \
+					or bb.end.y > D.BAY_MAX_VEHICLE_HEIGHT + 0.01 or not v.at_home:
+				fit_bad.append("%s: x %.2f..%.2f (wall %.2f, door %.2f) half width %.2f top %.2f"
+					% [v.get("vtype") if v.get("vtype") else "carrier", bb.position.x, bb.end.x, back, door, half_w, bb.end.y])
+	check("every vehicle type fits wholly inside its bay with the door shut", fit_bad.is_empty(), str(fit_bad))
+	c.lifetime = stars
+	game.set_menu_state()
+	sm.reset_station()
 
 
 # ------------------------------------------------------------------ saves

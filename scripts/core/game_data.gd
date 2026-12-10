@@ -159,6 +159,15 @@ const BAY_DEPTH := 7.5
 const BAY_CLEAR_HEIGHT := 2.4
 const BAY_MAX_VEHICLE_HEIGHT := 2.1
 const BAY_MARGIN := 0.3
+## Bay building (tools/blender/make_units_kit.py builds the same numbers): the shut door
+## stands BAY_DOOR_INSET inside the lot's front edge, the back wall's inner face
+## BAY_BACK_INSET inside its back edge; the door opening is BAY_DOOR_TOP high and
+## BAY_DOOR_WIDTH wide (a bay is one tile wide). A rolled-up door keeps BAY_CLEAR_HEIGHT
+## free under it.
+const BAY_DOOR_INSET := 0.25
+const BAY_BACK_INSET := 0.12
+const BAY_DOOR_TOP := 2.55
+const BAY_DOOR_WIDTH := 1.8
 
 
 ## Size [length, width, height] of vehicle `id` (VEHICLE_SIZE key); [0, 0, 0] if unknown
@@ -202,7 +211,11 @@ const START_VEHICLES := ["engine", "carrier"]
 ## Roller doors: seconds to roll fully up (or down), and how long they stay up after
 ## the last vehicle went through.
 const DOOR_TIME := 1.2
-const BAY_PULL_FORWARD := 1.5  # metres a vehicle stands forward of its bay's back tile: nose just behind the door, so it shows through an open door (and its tail is clear of the back wall)
+## A parked vehicle's body stands this far forward of its parking tile's centre (the
+## second tile from the door, fire_grid.bay_tiles): nose BAY_MARGIN + 0.15 behind the shut
+## door, so it shows through an open one; even the longest vehicle's tail stays clear of
+## the back wall (station_tests checks every vehicle).
+const BAY_PULL_FORWARD := 1.35
 const DOOR_HOLD := 1.5
 ## Seconds to swing round on the apron before backing into the bay.
 const BACK_IN_TURN_TIME := 0.6
@@ -463,12 +476,12 @@ const STATION_STYLES := {
 	# (flag_at: from the middle of the first two bays, z towards the later bays).
 	"village": {"name": "Village", "bay": "station_bay_village", "office": "station_office_village", "tower": "", "door": "barn", "wing": "barn_wing_red",
 		"wall": "bay_wall_village", "column": "bay_column_village",
-		"flag_at": Vector3(2.85, 0, 0.0)},
+		"flag_at": Vector3(4.85, 0, 0.0)},
 	# Glass doors roll up like today's (door_model); the flag on a tall pole by the doors;
 	# sign: letters on the office's red roof edge.
 	"modern": {"name": "Modern glass", "bay": "station_bay_modern", "office": "station_office_modern", "tower": "station_tower_modern",
 		"door": "roller", "door_model": "glass_door", "wall": "bay_wall_modern", "column": "bay_column_modern",
-		"flag_at": Vector3(3.3, 0, 0.0), "sign": "FIRE STATION"},
+		"flag_at": Vector3(5.3, 0, 0.0), "sign": "FIRE STATION"},
 }
 
 ## Uniforms (Decoration node "uniforms"): every crew's jacket and

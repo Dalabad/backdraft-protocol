@@ -212,7 +212,7 @@ func _build_flag() -> void:
 	if game.station == null or not game.deco_on("flag"):  # Decoration tree, node 1
 		return
 	var st: Node3D = game.station
-	var tower_at: Vector3 = st.bay_center(0) + Vector3(-1.45, 0, -0.45)
+	var tower_at: Vector3 = st.bay_center(0) + st.TOWER_AT
 	var top := 0.0
 	var pole_h := 1.4
 	if st.look.has("flag_at") and st.bays.size() >= 2:
@@ -220,7 +220,7 @@ func _build_flag() -> void:
 		var off: Vector3 = st.look.flag_at
 		var side := signf(st.bay_center(1).z - st.bay_center(0).z)
 		tower_at = (st.bay_center(0) + st.bay_center(1)) * 0.5 + Vector3(off.x, off.y, off.z * side)
-		pole_h = 3.3
+		pole_h = 6.0  # well over the bay roofs (3.1), near the office roof
 		top = pole_h - 1.4
 	else:
 		var probe := UnitKit.make(str(st.look.tower), StandardMaterial3D.new())
