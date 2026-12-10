@@ -1358,8 +1358,12 @@ def hospital(coll):
     for zc in (-1.0, 1.0):
         b.box("lamp", x0 + t + 0.4, x0 + t + 1.6, bay_h - 0.03, bay_h - 0.01, zc - 0.15, zc + 0.15)  # bay ceiling light
     # Front pillars, and a blue band between every storey all the way round.
+    # The pillars are white with red guard stripes at bumper height, so they stand out
+    # against the concrete apron and bay floor.
     for zc, wd in ((z0 + 0.08, 0.08), (0.0, 0.09), (z1 - 0.08, 0.08)):
-        b.box("concrete", x1 - 0.12, x1 + 0.02, 0.0, bay_h, zc - wd, zc + wd)
+        b.box("white", x1 - 0.12, x1 + 0.02, 0.0, bay_h, zc - wd, zc + wd)
+        for y0 in (0.12, 0.42):
+            b.box("medic", x1 - 0.125, x1 + 0.025, y0, y0 + 0.16, zc - wd - 0.005, zc + wd + 0.005)
     for yb in (bay_h, 2.35):
         b.box("ems", x0 - 0.02, x1 + 0.03, yb, yb + 0.1, z0 - 0.02, z1 + 0.02)
     # Ward windows: two rows on the front and on both sides.
@@ -1375,7 +1379,9 @@ def hospital(coll):
     b.box("medic", cx1 - 0.02, cx1 + 0.03, bay_h + 0.05, bay_h + 0.22, z0 + 0.05, z1 - 0.05)
     b.box("white", cx1 + 0.03, cx1 + 0.04, bay_h + 0.1, bay_h + 0.17, -0.8, 0.8)   # "EMERGENCY" lettering strip
     for zc in (z0 + 0.12, z1 - 0.12):
-        b.cyl("chrome", (cx1 - 0.08, (bay_h + 0.05) / 2, zc), 0.04, bay_h + 0.05, "y", 8)
+        b.cyl("white", (cx1 - 0.08, (bay_h + 0.05) / 2, zc), 0.04, bay_h + 0.05, "y", 8)
+        for y0 in (0.12, 0.42):  # red guard stripes, as on the bay pillars
+            b.cyl("medic", (cx1 - 0.08, y0 + 0.08, zc), 0.045, 0.16, "y", 8)
     for zc in (-1.0, 1.0):
         b.box("lamp", x1 + 0.2, x1 + 0.5, bay_h + 0.03, bay_h + 0.05, zc - 0.12, zc + 0.12)  # canopy downlights
     # Red crosses: on the front above the canopy, and on both sides.
