@@ -29,18 +29,18 @@ var _sig := ""
 func setup(h: Node, g: Node) -> void:
 	hud = h
 	game = g
-	theme = hud._menu_theme()
-	hud._place(self, 0, 0, 1, 1, 0, 0, 0, 0)
+	theme = hud.menu_theme()
+	hud.place(self, 0, 0, 1, 1, 0, 0, 0, 0)
 	visible = false
 	var bg := ColorRect.new()
 	bg.color = Color(0.07, 0.1, 0.21)
 	bg.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(bg)
-	hud._place(bg, 0, 0, 1, 1, 0, 0, 0, 0)
+	hud.place(bg, 0, 0, 1, 1, 0, 0, 0, 0)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 18)
 	add_child(v)
-	hud._place(v, 0, 0, 1, 1, 32, 20, -32, -20)
+	hud.place(v, 0, 0, 1, 1, 32, 20, -32, -20)
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 22)
 	v.add_child(top)
@@ -51,10 +51,10 @@ func setup(h: Node, g: Node) -> void:
 	back.focus_mode = Control.FOCUS_NONE
 	back.tooltip_text = "Back to the skill trees"
 	for st in ["normal", "hover", "pressed"]:
-		back.add_theme_stylebox_override(st, hud._menu_box(hud.HUD_NAVY_LIGHT if st != "pressed" else hud.HUD_NAVY, 42, hud.HUD_INK, 3, hud.HUD_DEEP, 6))
+		back.add_theme_stylebox_override(st, hud.menu_box(hud.HUD_NAVY_LIGHT if st != "pressed" else hud.HUD_NAVY, 42, hud.HUD_INK, 3, hud.HUD_DEEP, 6))
 	back.pressed.connect(close)
 	top.add_child(back)
-	var t: Label = hud._hud_label(top, 46, hud.HUD_GOLD)
+	var t: Label = hud.hud_label(top, 46, hud.HUD_GOLD)
 	t.text = "Looks"
 	t.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	var row := HBoxContainer.new()
@@ -64,7 +64,7 @@ func setup(h: Node, g: Node) -> void:
 	v.add_child(row)
 	_panel(row, "uniform", "t_uniform", "Uniform")
 	var sv := _panel(row, "style", "station", "Station")
-	style_note = hud._label(sv, 20)
+	style_note = hud.label(sv, 20)
 	style_note.text = "A new station is built when the next shift starts."
 	style_note.add_theme_color_override("font_color", hud.HUD_CREAM)
 	style_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -73,7 +73,7 @@ func setup(h: Node, g: Node) -> void:
 ## One panel: picture + title, then a 2 x 2 grid of tiles (filled in refresh).
 func _panel(parent: Control, kind: String, icon: String, title: String) -> VBoxContainer:
 	var p := PanelContainer.new()
-	var sb: StyleBoxFlat = hud._menu_box(hud.HUD_NAVY, 32, hud.HUD_GOLD, 3, hud.HUD_DEEP, 8)
+	var sb: StyleBoxFlat = hud.menu_box(hud.HUD_NAVY, 32, hud.HUD_GOLD, 3, hud.HUD_DEEP, 8)
 	sb.set_content_margin_all(26)
 	p.add_theme_stylebox_override("panel", sb)
 	p.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -84,8 +84,8 @@ func _panel(parent: Control, kind: String, icon: String, title: String) -> VBoxC
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 12)
 	pv.add_child(head)
-	hud._icon_rect(head, icon, 54)
-	var hl: Label = hud._hud_label(head, 38, hud.HUD_GOLD)
+	hud.icon_rect(head, icon, 54)
+	var hl: Label = hud.hud_label(head, 38, hud.HUD_GOLD)
 	hl.text = title
 	hl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	var grid := GridContainer.new()
@@ -140,7 +140,7 @@ func _tile(grid: GridContainer, kind: String, id: String, name: String) -> void:
 	b.set_meta("state", "picked" if picked else ("open" if open else "locked"))
 	var bgc: Color = PICKED_BG if picked else (OPEN_BG if open else LOCKED_BG)
 	for st in ["normal", "hover", "pressed"]:
-		var sb: StyleBoxFlat = hud._menu_box(bgc.lightened(0.06) if st == "hover" else bgc, 26,
+		var sb: StyleBoxFlat = hud.menu_box(bgc.lightened(0.06) if st == "hover" else bgc, 26,
 			GREEN if picked else hud.HUD_INK, 6 if picked else 3, hud.HUD_DEEP, 2 if st == "pressed" else 6)
 		b.add_theme_stylebox_override(st, sb)
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
@@ -160,13 +160,13 @@ func _tile(grid: GridContainer, kind: String, id: String, name: String) -> void:
 	if not open:
 		pic.modulate = Color(1, 1, 1, 0.4)
 	tv.add_child(pic)
-	var nl: Label = hud._hud_label(tv, 24, Color(0.16, 0.1, 0.07) if open else Color(0.6, 0.65, 0.78))
+	var nl: Label = hud.hud_label(tv, 24, Color(0.16, 0.1, 0.07) if open else Color(0.6, 0.65, 0.78))
 	nl.text = name
 	nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	# Corner badge: tick (in use) or padlock (locked).
 	if picked or not open:
 		var dot := Panel.new()
-		dot.add_theme_stylebox_override("panel", hud._menu_box(GREEN if picked else Color(0.55, 0.59, 0.7), 99, hud.HUD_INK, 3, Color(0, 0, 0, 0), 0))
+		dot.add_theme_stylebox_override("panel", hud.menu_box(GREEN if picked else Color(0.55, 0.59, 0.7), 99, hud.HUD_INK, 3, Color(0, 0, 0, 0), 0))
 		dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		b.add_child(dot)
 		dot.position = Vector2(TILE.x - 52, 10)

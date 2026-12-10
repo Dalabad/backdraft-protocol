@@ -161,8 +161,8 @@ var action_panel: PanelContainer  # bottom right: buttons for the selected unit
 var play_controls := PlayControlsScript.new(self)  # play_controls.gd: top bar, menu sheet, unit buttons
 var bay_shop := BayShopScript.new(self)  # bay_shop.gd: the shop in a shift, the Station card
 ## Buying needs a second tap within CONFIRM_MS (a stray tap never spends money).
-var _confirm_key := ""
-var _confirm_ms := 0
+var confirm_key := ""
+var confirm_ms := 0
 const CONFIRM_MS := 4000
 ## Touch targets: no button smaller than this (px at the 1600x900 base size).
 const TOUCH_MIN := 52.0
@@ -187,7 +187,7 @@ func setup(g: Node) -> void:
 	fail_card.game = g
 	root = Control.new()
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_place(root, 0, 0, 1, 1, 0, 0, 0, 0)
+	place(root, 0, 0, 1, 1, 0, 0, 0, 0)
 	add_child(root)
 
 	# Below every panel, so the HUD stays clickable over an arrow.
@@ -200,13 +200,13 @@ func setup(g: Node) -> void:
 	job_bar = JobBarScript.new()
 	root.add_child(job_bar)
 	job_bar.setup(self, game)
-	_place(job_bar, 0, 1, 1, 1, 0, 0, 0, 0)
+	place(job_bar, 0, 1, 1, 1, 0, 0, 0, 0)
 	job_bar.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	toolbar = job_bar
 	bay_shop.build_shop()
 
 	info_panel = _panel(root)
-	_place(info_panel, 1, 0, 1, 0, -8, 54, -8, 54)
+	place(info_panel, 1, 0, 1, 0, -8, 54, -8, 54)
 	info_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	info_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	(info_panel.get_theme_stylebox("panel") as StyleBoxFlat).bg_color.a = 0.6
@@ -224,7 +224,7 @@ func setup(g: Node) -> void:
 	info_icon.custom_minimum_size = Vector2(INFO_ICON, INFO_ICON)
 	info_icon.visible = false
 	ih.add_child(info_icon)
-	info_label = _label(ih, 14)
+	info_label = label(ih, 14)
 	info_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	info_label.custom_minimum_size = Vector2(260, 0)
 	info_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -234,9 +234,9 @@ func setup(g: Node) -> void:
 	legend.add_theme_constant_override("separation", 4)
 	iv.add_child(legend)
 	for f in 3:
-		_icon_rect(legend, Icons.fire(f), INFO_ICON)
-		_label(legend, 16).text = ">"
-		_icon_rect(legend, Icons.agent(f), INFO_ICON)
+		icon_rect(legend, Icons.fire(f), INFO_ICON)
+		label(legend, 16).text = ">"
+		icon_rect(legend, Icons.agent(f), INFO_ICON)
 		if f < 2:
 			legend.add_child(VSeparator.new())
 	legend.visible = false
@@ -246,7 +246,7 @@ func setup(g: Node) -> void:
 
 	# Radio messages: a cream speech bubble with a walkie-talkie, bottom left above the bar.
 	log_panel = PanelContainer.new()
-	var lsb := _menu_box(HUD_CREAM, 18, HUD_INK, 3, HUD_DEEP, 5)
+	var lsb := menu_box(HUD_CREAM, 18, HUD_INK, 3, HUD_DEEP, 5)
 	lsb.corner_radius_bottom_left = 4
 	lsb.content_margin_left = 10
 	lsb.content_margin_right = 16
@@ -255,16 +255,16 @@ func setup(g: Node) -> void:
 	log_panel.add_theme_stylebox_override("panel", lsb)
 	root.add_child(log_panel)
 	# Anchored to the bottom-left above the toolbar, grows upward only as far as its text.
-	_place(log_panel, 0, 1, 0, 1, 22, bar_top(), 560, bar_top())
+	place(log_panel, 0, 1, 0, 1, 22, bar_top(), 560, bar_top())
 	log_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	log_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE  # clicks go through to the map
 	var lh := HBoxContainer.new()
 	lh.add_theme_constant_override("separation", 10)
 	lh.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	log_panel.add_child(lh)
-	var radio := _icon_rect(lh, "radio", 40)
+	var radio := icon_rect(lh, "radio", 40)
 	radio.size_flags_vertical = Control.SIZE_SHRINK_END
-	log_label = _label(lh, 17)
+	log_label = label(lh, 17)
 	log_label.add_theme_color_override("font_color", MENU_INK)
 	log_label.custom_minimum_size = Vector2(460, 0)
 	log_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -282,7 +282,7 @@ func setup(g: Node) -> void:
 	help_panel = HelpCardScript.new()
 	root.add_child(help_panel)
 	help_panel.setup(self, game)
-	_place(help_panel, 0.5, 0.5, 0.5, 0.5, -570, -295, 570, 295)
+	place(help_panel, 0.5, 0.5, 0.5, 0.5, -570, -295, 570, 295)
 	help_panel.visible = false
 	_build_star_toast()
 	skill_trees = SkillTreesScript.new()
@@ -306,9 +306,9 @@ func setup(g: Node) -> void:
 func _build_menu() -> void:
 	menu_panel = Control.new()
 	menu_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	menu_panel.theme = _menu_theme()
+	menu_panel.theme = menu_theme()
 	root.add_child(menu_panel)
-	_place(menu_panel, 0, 0, 1, 1, 0, 0, 0, 0)
+	place(menu_panel, 0, 0, 1, 1, 0, 0, 0, 0)
 	# Warm haze at the bottom so the buttons stand out from the streets.
 	var fade := TextureRect.new()
 	var gt := GradientTexture2D.new()
@@ -323,7 +323,7 @@ func _build_menu() -> void:
 	fade.stretch_mode = TextureRect.STRETCH_SCALE
 	fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	menu_panel.add_child(fade)
-	_place(fade, 0, 0.5, 1, 1, 0, 0, 0, 0)
+	place(fade, 0, 0.5, 1, 1, 0, 0, 0, 0)
 
 	# Badge and name.
 	var top := VBoxContainer.new()
@@ -331,7 +331,7 @@ func _build_menu() -> void:
 	top.alignment = BoxContainer.ALIGNMENT_BEGIN
 	top.add_theme_constant_override("separation", -10)
 	menu_panel.add_child(top)
-	_place(top, 0.5, 0, 0.5, 0, -400, 28, 400, 28 + MENU_LOGO_H)
+	place(top, 0.5, 0, 0.5, 0, -400, 28, 400, 28 + MENU_LOGO_H)
 	menu_badge = top
 	var badge := TextureRect.new()
 	badge.texture = LOGO_HELMET
@@ -341,7 +341,7 @@ func _build_menu() -> void:
 	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top.add_child(badge)
 	# Title: white BACKDRAFT with a red outline and a dark 3D edge, PROTOCOL on a red ribbon.
-	var title := _label(top, 76)
+	var title := label(top, 76)
 	title.text = "BACKDRAFT"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_override("font", LOGO_FONT)
@@ -371,7 +371,7 @@ func _build_menu() -> void:
 	sub.add_theme_font_size_override("font_size", 25)
 	sub.add_theme_color_override("font_color", Color(1.0, 0.82, 0.25))
 	ribbon.add_child(sub)
-	_place(sub, 0, 0, 1, 1, 0, 0, 0, -5)
+	place(sub, 0, 0, 1, 1, 0, 0, 0, -5)
 
 	# The three big buttons.
 	var nav := HBoxContainer.new()
@@ -379,21 +379,21 @@ func _build_menu() -> void:
 	nav.add_theme_constant_override("separation", 28)
 	nav.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	menu_panel.add_child(nav)
-	_place(nav, 0.5, 1, 0.5, 1, -400, -250, 400, -40)
+	place(nav, 0.5, 1, 0.5, 1, -400, -250, 400, -40)
 	menu_nav = nav
 	_round_button(nav, "new", "New", 112, Color(1.0, 0.54, 0.12), Color(0.72, 0.35, 0.03), setup_card.open_setup)
 	_round_button(nav, "play", "Play", 150, MENU_RED, MENU_RED_DARK, play_quick)
 	_round_button(nav, "station", "Station", 112, Color(0.18, 0.49, 0.88), Color(0.1, 0.31, 0.58), _open_station)
 
 	# Top left: settings.
-	var gear := _square_button(menu_panel, "gear", settings_card.open)
-	_place(gear, 0, 0, 0, 0, 40, 40, 108, 108)
+	var gear := square_button(menu_panel, "gear", settings_card.open)
+	place(gear, 0, 0, 0, 0, 40, 40, 108, 108)
 
 	# Corners: help (left), quit (right).
-	var help := _square_button(menu_panel, "help", toggle_help)
-	_place(help, 0, 1, 0, 1, 40, -108, 108, -40)
-	var quit := _square_button(menu_panel, "quit", func(): get_tree().quit())
-	_place(quit, 1, 1, 1, 1, -108, -108, -40, -40)
+	var help := square_button(menu_panel, "help", toggle_help)
+	place(help, 0, 1, 0, 1, 40, -108, 108, -40)
+	var quit := square_button(menu_panel, "quit", func(): get_tree().quit())
+	place(quit, 1, 1, 1, 1, -108, -108, -40, -40)
 
 	# Top right: the active save slot and its station; tap for the Saves card.
 	menu_pill = Button.new()
@@ -401,14 +401,14 @@ func _build_menu() -> void:
 	menu_pill.custom_minimum_size = Vector2(0, 60)
 	menu_pill.add_theme_font_size_override("font_size", 18)
 	for st in ["normal", "hover", "pressed"]:
-		var pb := _menu_box(Color(1.0, 0.93, 0.8) if st == "hover" else Color.WHITE, 999, Color.WHITE, 0, MENU_SHADE, 2 if st == "pressed" else 4)
+		var pb := menu_box(Color(1.0, 0.93, 0.8) if st == "hover" else Color.WHITE, 999, Color.WHITE, 0, MENU_SHADE, 2 if st == "pressed" else 4)
 		pb.content_margin_left = 8
 		pb.content_margin_right = 18
 		menu_pill.add_theme_stylebox_override(st, pb)
 	menu_pill.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	menu_pill.pressed.connect(saves_card.open)
 	menu_panel.add_child(menu_pill)
-	_place(menu_pill, 1, 0, 1, 0, -40, 40, -40, 100)
+	place(menu_pill, 1, 0, 1, 0, -40, 40, -40, 100)
 	menu_pill.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 
 	setup_card.build()
@@ -419,7 +419,7 @@ func _build_menu() -> void:
 
 ## Theme for everything in the menu: rounded white buttons with dark text, a bold
 ## rounded font where the system has one.
-func _menu_theme() -> Theme:
+func menu_theme() -> Theme:
 	var th := Theme.new()
 	var f := SystemFont.new()
 	f.font_names = PackedStringArray(["Arial Rounded MT Bold", "Nunito", "Segoe UI Black", "Segoe UI", "Roboto", "Arial"])
@@ -431,7 +431,7 @@ func _menu_theme() -> Theme:
 		var bg: Color = MENU_RED if on else (Color(1.0, 0.93, 0.8) if st == "hover" else Color.WHITE)
 		if st == "disabled":
 			bg = Color(0.92, 0.9, 0.87)
-		var sb := _menu_box(bg, 16, MENU_RED if on else Color(0.9, 0.84, 0.75), 2,
+		var sb := menu_box(bg, 16, MENU_RED if on else Color(0.9, 0.84, 0.75), 2,
 			MENU_RED_DARK if on else MENU_SHADE, 2 if on else 4)
 		sb.set_content_margin_all(8)
 		th.set_stylebox(st, "Button", sb)
@@ -446,7 +446,7 @@ func _menu_theme() -> Theme:
 
 
 ## Rounded box with a hard drop shadow below it (a chunky, toy-like button or card).
-func _menu_box(bg: Color, radius: int, border: Color, border_w: int, shade: Color, drop: int) -> StyleBoxFlat:
+func menu_box(bg: Color, radius: int, border: Color, border_w: int, shade: Color, drop: int) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = bg
 	sb.set_corner_radius_all(radius)
@@ -473,18 +473,18 @@ func _round_button(parent: Control, icon: String, text: String, d: int, col: Col
 	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	for st in ["normal", "hover", "pressed"]:
 		var c: Color = col.lightened(0.12) if st == "hover" else (col.darkened(0.1) if st == "pressed" else col)
-		b.add_theme_stylebox_override(st, _menu_box(c, d / 2, Color.WHITE, 6 if d > 130 else 5, shade, 3 if st == "pressed" else 8))
+		b.add_theme_stylebox_override(st, menu_box(c, d / 2, Color.WHITE, 6 if d > 130 else 5, shade, 3 if st == "pressed" else 8))
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	b.pressed.connect(cb)
 	v.add_child(b)
-	var l := _label(v, 28 if d > 130 else 22)
+	var l := label(v, 28 if d > 130 else 22)
 	l.text = text
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	return b
 
 
 ## White rounded square with just a picture (corner buttons).
-func _square_button(parent: Control, icon: String, cb: Callable) -> Button:
+func square_button(parent: Control, icon: String, cb: Callable) -> Button:
 	var b := Button.new()
 	b.custom_minimum_size = Vector2(68, 68)
 	b.focus_mode = Control.FOCUS_NONE
@@ -492,7 +492,7 @@ func _square_button(parent: Control, icon: String, cb: Callable) -> Button:
 	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	for st in ["normal", "hover", "pressed"]:
 		var c: Color = Color(1.0, 0.93, 0.8) if st == "hover" else Color.WHITE
-		b.add_theme_stylebox_override(st, _menu_box(c, 20, Color.WHITE, 0, MENU_SHADE, 2 if st == "pressed" else 5))
+		b.add_theme_stylebox_override(st, menu_box(c, 20, Color.WHITE, 0, MENU_SHADE, 2 if st == "pressed" else 5))
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	b.pressed.connect(cb)
 	parent.add_child(b)
@@ -500,21 +500,21 @@ func _square_button(parent: Control, icon: String, cb: Callable) -> Button:
 
 
 ## Cream card in the middle of the screen with a title and a close button.
-func _menu_card(title: String, icon: String, w: float, h: float) -> Array:
+func menu_card(title: String, icon: String, w: float, h: float) -> Array:
 	var card := PanelContainer.new()
-	var sb := _menu_box(MENU_CREAM, 24, MENU_RED, 4, MENU_RED_DARK, 8)
+	var sb := menu_box(MENU_CREAM, 24, MENU_RED, 4, MENU_RED_DARK, 8)
 	sb.set_content_margin_all(20)
 	card.add_theme_stylebox_override("panel", sb)
 	menu_panel.add_child(card)
-	_place(card, 0.5, 0.5, 0.5, 0.5, -w / 2, -h / 2, w / 2, h / 2)
+	place(card, 0.5, 0.5, 0.5, 0.5, -w / 2, -h / 2, w / 2, h / 2)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 12)
 	card.add_child(v)
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 12)
 	v.add_child(head)
-	_icon_rect(head, icon, 48)
-	var t := _label(head, 32)
+	icon_rect(head, icon, 48)
+	var t := label(head, 32)
 	t.text = title
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var close := Button.new()
@@ -522,7 +522,7 @@ func _menu_card(title: String, icon: String, w: float, h: float) -> Array:
 	close.custom_minimum_size = Vector2(TOUCH_MIN, TOUCH_MIN)
 	close.focus_mode = Control.FOCUS_NONE
 	close.tooltip_text = "Close"
-	close.pressed.connect(_close_cards)
+	close.pressed.connect(close_cards)
 	head.add_child(close)
 	card.visible = false
 	return [card, v]
@@ -535,15 +535,15 @@ const MENU_LINE := Color(0.9, 0.85, 0.78)
 
 ## A big toggle tile with its own content row; picked: tinted and a thick border in `col`.
 ## Returns [button, content HBox].
-func _pick_button(parent: Control, picked: bool, col: Color, min_size: Vector2) -> Array:
+func pick_button(parent: Control, picked: bool, col: Color, min_size: Vector2) -> Array:
 	var b := Button.new()
 	b.toggle_mode = true
 	b.button_pressed = picked
 	b.focus_mode = Control.FOCUS_NONE
 	b.custom_minimum_size = min_size
-	var off := _menu_box(Color.WHITE, 16, MENU_LINE, 2, Color(0, 0, 0, 0), 0)
-	var hov := _menu_box(Color(1.0, 0.97, 0.92), 16, MENU_LINE, 2, Color(0, 0, 0, 0), 0)
-	var on := _menu_box(col.lerp(Color.WHITE, 0.88), 16, col, 5, Color(0, 0, 0, 0), 0)
+	var off := menu_box(Color.WHITE, 16, MENU_LINE, 2, Color(0, 0, 0, 0), 0)
+	var hov := menu_box(Color(1.0, 0.97, 0.92), 16, MENU_LINE, 2, Color(0, 0, 0, 0), 0)
+	var on := menu_box(col.lerp(Color.WHITE, 0.88), 16, col, 5, Color(0, 0, 0, 0), 0)
 	for st in ["normal", "hover", "pressed", "hover_pressed"]:
 		var sb: StyleBoxFlat = on if picked else (hov if st == "hover" else off)
 		b.add_theme_stylebox_override(st, sb)
@@ -560,22 +560,22 @@ func _pick_button(parent: Control, picked: bool, col: Color, min_size: Vector2) 
 
 
 ## The menu city shows the active slot's station.
-func _restart_menu_city() -> void:
+func restart_menu_city() -> void:
 	if game.demo:
 		game.start_demo()
 
 
 func _open_station() -> void:
-	_close_cards()
+	close_cards()
 	bay_shop.station_sig = ""
 	_station_open_sig = "%d|%s" % [game.bank, ",".join(game.station_vehicles)]
 	station_panel.visible = true
-	_card_shown(true)
+	card_shown(true)
 	bay_shop.refresh_station()
 
 
 ## Close the cards; if the station changed, the city behind the menu restarts with it.
-func _close_cards() -> void:
+func close_cards() -> void:
 	if station_panel and station_panel.visible and game.demo \
 			and _station_open_sig != "%d|%s" % [game.bank, ",".join(game.station_vehicles)]:
 		game.start_demo()
@@ -590,11 +590,11 @@ func _close_cards() -> void:
 	if settings_panel:
 		settings_panel.visible = false
 	help_panel.visible = false
-	_card_shown(false)
+	card_shown(false)
 
 
 ## While a card is open the badge and the big buttons step aside.
-func _card_shown(v: bool) -> void:
+func card_shown(v: bool) -> void:
 	if menu_badge:
 		menu_badge.visible = not v
 		menu_nav.visible = not v
@@ -629,7 +629,7 @@ func bar_moved() -> void:
 			p.offset_bottom = bar_top()
 
 
-func _place(c: Control, al: float, at: float, ar: float, ab: float, ol: float, ot: float, orr: float, ob: float) -> void:
+func place(c: Control, al: float, at: float, ar: float, ab: float, ol: float, ot: float, orr: float, ob: float) -> void:
 	c.anchor_left = al
 	c.anchor_top = at
 	c.anchor_right = ar
@@ -651,7 +651,7 @@ func _panel(parent: Control) -> PanelContainer:
 	return p
 
 
-func _icon_rect(parent: Control, name: String, size: int) -> TextureRect:
+func icon_rect(parent: Control, name: String, size: int) -> TextureRect:
 	var t := TextureRect.new()
 	t.texture = Icons.tex(name, size)
 	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -661,7 +661,7 @@ func _icon_rect(parent: Control, name: String, size: int) -> TextureRect:
 
 
 ## Picture on a button: above the text (`top`) or left of it.
-func _set_icon(b: Button, tex: Texture2D, top := false) -> void:
+func set_icon(b: Button, tex: Texture2D, top := false) -> void:
 	b.icon = tex
 	b.expand_icon = false
 	if top:
@@ -669,7 +669,7 @@ func _set_icon(b: Button, tex: Texture2D, top := false) -> void:
 		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 
 
-func _label(parent: Control, size: int) -> Label:
+func label(parent: Control, size: int) -> Label:
 	var l := Label.new()
 	l.add_theme_font_size_override("font_size", size)
 	parent.add_child(l)
@@ -693,20 +693,20 @@ func _set_game_ui(v: bool) -> void:
 
 
 ## A label in the title font (Lilita One).
-func _hud_label(parent: Control, size: int, col: Color) -> Label:
-	var l := _label(parent, size)
+func hud_label(parent: Control, size: int, col: Color) -> Label:
+	var l := label(parent, size)
 	l.add_theme_font_override("font", LOGO_FONT)
 	l.add_theme_color_override("font_color", col)
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return l
 
 
-func _confirm_pending(key: String) -> bool:
-	return _confirm_key == key and Time.get_ticks_msec() - _confirm_ms < CONFIRM_MS
+func confirm_pending(key: String) -> bool:
+	return confirm_key == key and Time.get_ticks_msec() - confirm_ms < CONFIRM_MS
 
 
-func _confirm_sig() -> String:
-	return _confirm_key if _confirm_key != "" and Time.get_ticks_msec() - _confirm_ms < CONFIRM_MS else ""
+func confirm_sig() -> String:
+	return confirm_key if confirm_key != "" and Time.get_ticks_msec() - confirm_ms < CONFIRM_MS else ""
 
 
 func show_menu() -> void:
@@ -718,12 +718,12 @@ func show_menu() -> void:
 	end_panel.visible = false
 	fail_panel.visible = false
 	top_bar.visible = false
-	_close_cards()
+	close_cards()
 	_set_game_ui(false)
 
 
 func show_game() -> void:
-	_close_cards()
+	close_cards()
 	unlock_card.visible = false
 	skill_trees.visible = false
 	looks.visible = false
@@ -746,7 +746,7 @@ func show_end(victory: bool, reason: String, score: int, best: int, lines: Array
 
 
 ## Wide chunky button: a picture and a word on a coloured pill with a hard shadow.
-func _pill_button(parent: Control, icon: String, text: String, col: Color, shade: Color, w: int, cb: Callable) -> Button:
+func pill_button(parent: Control, icon: String, text: String, col: Color, shade: Color, w: int, cb: Callable) -> Button:
 	var b := Button.new()
 	b.text = text
 	b.icon = Icons.tex(icon, 52)
@@ -759,7 +759,7 @@ func _pill_button(parent: Control, icon: String, text: String, col: Color, shade
 	b.add_theme_constant_override("h_separation", 14)
 	for st in ["normal", "hover", "pressed"]:
 		var c: Color = col.lightened(0.1) if st == "hover" else (col.darkened(0.1) if st == "pressed" else col)
-		var bsb := _menu_box(c, 999, HUD_INK, 3, shade, 3 if st == "pressed" else 7)
+		var bsb := menu_box(c, 999, HUD_INK, 3, shade, 3 if st == "pressed" else 7)
 		bsb.content_margin_left = 22
 		bsb.content_margin_right = 34
 		b.add_theme_stylebox_override(st, bsb)
@@ -783,16 +783,16 @@ func blocking_rects() -> Array[Rect2]:
 ## and a big hand that bobs over the thing to tap.
 func _build_guide() -> void:
 	guide_panel = PanelContainer.new()
-	guide_panel.theme = _menu_theme()
+	guide_panel.theme = menu_theme()
 	guide_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var sb := _menu_box(MENU_CREAM, 999, MENU_RED, 4, MENU_RED_DARK, 5)
+	var sb := menu_box(MENU_CREAM, 999, MENU_RED, 4, MENU_RED_DARK, 5)
 	sb.content_margin_left = 18
 	sb.content_margin_right = 26
 	sb.content_margin_top = 6
 	sb.content_margin_bottom = 6
 	guide_panel.add_theme_stylebox_override("panel", sb)
 	root.add_child(guide_panel)
-	_place(guide_panel, 0.5, 0, 0.5, 0, -360, 64, 360, 130)
+	place(guide_panel, 0.5, 0, 0.5, 0, -360, 64, 360, 130)
 	guide_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 10)
@@ -805,7 +805,7 @@ func _build_guide() -> void:
 		d.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		h.add_child(d)
 		guide_dots.append(d)
-	guide_label = _label(h, 24)
+	guide_label = label(h, 24)
 	guide_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	guide_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	guide_panel.visible = false
@@ -827,7 +827,7 @@ func refresh_guide() -> void:
 	guide_label.text = game.PRACTICE_STEPS[k]
 	for i in guide_dots.size():
 		var c: Color = Color(0.18, 0.64, 0.29) if i + 1 < k or k == 5 else (MENU_RED if i + 1 == k else Color(0.88, 0.83, 0.75))
-		guide_dots[i].add_theme_stylebox_override("panel", _menu_box(c, 999, c, 0, Color(0, 0, 0, 0), 0))
+		guide_dots[i].add_theme_stylebox_override("panel", menu_box(c, 999, c, 0, Color(0, 0, 0, 0), 0))
 
 
 ## The hand over its target, bobbing; at the screen edge when the target is out of view.
@@ -849,8 +849,8 @@ func _update_guide() -> void:
 func toggle_help() -> void:
 	var show := not help_panel.visible
 	if menu_panel.visible:
-		_close_cards()
-		_card_shown(show)
+		close_cards()
+		card_shown(show)
 	help_panel.visible = show
 	if show:
 		help_panel.open(menu_panel.visible)
@@ -914,7 +914,7 @@ func _refresh_log() -> void:
 
 func refresh() -> void:
 	_update_guide()
-	_refresh_debug_bits()
+	refresh_debug_bits()
 	if star_toast_panel.visible and Time.get_ticks_msec() - _star_toast_ms > STAR_TOAST_MS:
 		star_toast_panel.visible = false
 	if game.grid == null or game.is_in_menu():
@@ -931,7 +931,7 @@ func refresh() -> void:
 		mute_button.text = mt
 		mute_button.icon = Icons.tex("muted" if m else "sound", 36)
 	_refresh_log()
-	info_label.text = _info_text()
+	info_label.text = info_text()
 	legend.visible = info_expanded
 	var c: Vector2i = game.hover
 	var burning: bool = game.grid.in_bounds(c) and game.grid.intensity[game.grid.idx(c)] > 0.0
@@ -942,7 +942,7 @@ func refresh() -> void:
 
 ## Compact by default: one line for the tile under the cursor / last tap (fire, victim,
 ## water). I (or the Info button) shows everything: unit hints, fuel, the agent legend.
-func _info_text() -> String:
+func info_text() -> String:
 	if not info_expanded:
 		return _info_short()
 	var lines: Array[String] = []
@@ -1009,8 +1009,8 @@ func _info_short() -> String:
 
 # ---------------------------------------------------------------- stars
 
-## A row for the stars a shift earned (filled by _fill_stars), centred.
-func _star_row(parent: Control) -> HBoxContainer:
+## A row for the stars a shift earned (filled by fill_stars), centred.
+func star_row(parent: Control) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 10)
@@ -1021,7 +1021,7 @@ func _star_row(parent: Control) -> HBoxContainer:
 
 ## Normal shift: the four goals, each its picture on a gold star when met, a grey star
 ## when not. Endless: one gold star per star earned. Nothing in practice.
-func _fill_stars(row: HBoxContainer) -> void:
+func fill_stars(row: HBoxContainer) -> void:
 	for c in row.get_children():
 		row.remove_child(c)
 		c.queue_free()
@@ -1030,9 +1030,9 @@ func _fill_stars(row: HBoxContainer) -> void:
 		return
 	if game.endless:
 		for k in game.last_stars.size():
-			_icon_rect(row, "star", 56)
+			icon_rect(row, "star", 56)
 		if game.last_stars.is_empty():
-			_icon_rect(row, "star_empty", 56)
+			icon_rect(row, "star_empty", 56)
 		return
 	var goal_icon := {"heart": "heart", "house": "house", "clock": "clock", "shift": "station"}
 	for g in D.STAR_GOALS:
@@ -1043,14 +1043,14 @@ func _fill_stars(row: HBoxContainer) -> void:
 		v.set_meta("goal", g)
 		v.set_meta("got", got)
 		row.add_child(v)
-		_icon_rect(v, "star" if got else "star_empty", 56)
-		var ic := _icon_rect(v, goal_icon[g], 34)
+		icon_rect(v, "star" if got else "star_empty", 56)
+		var ic := icon_rect(v, goal_icon[g], 34)
 		ic.modulate.a = 1.0 if got else 0.4
 
 
 func _build_star_toast() -> void:
 	star_toast_panel = PanelContainer.new()
-	var sb := _menu_box(HUD_NAVY, 22, HUD_GOLD, 3, HUD_DEEP, 5)
+	var sb := menu_box(HUD_NAVY, 22, HUD_GOLD, 3, HUD_DEEP, 5)
 	sb.content_margin_left = 16
 	sb.content_margin_right = 20
 	sb.content_margin_top = 6
@@ -1058,7 +1058,7 @@ func _build_star_toast() -> void:
 	star_toast_panel.add_theme_stylebox_override("panel", sb)
 	star_toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(star_toast_panel)
-	_place(star_toast_panel, 0.5, 0, 0.5, 0, 0, 70, 0, 70)
+	place(star_toast_panel, 0.5, 0, 0.5, 0, 0, 70, 0, 70)
 	star_toast_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 10)
@@ -1068,7 +1068,7 @@ func _build_star_toast() -> void:
 	star_toast_row.add_theme_constant_override("separation", 2)
 	star_toast_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	h.add_child(star_toast_row)
-	star_toast_label = _hud_label(h, 26, Color.WHITE)
+	star_toast_label = hud_label(h, 26, Color.WHITE)
 	star_toast_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	star_toast_panel.visible = false
 
@@ -1080,9 +1080,9 @@ func star_toast(n: int, clean: bool) -> void:
 		star_toast_row.remove_child(c)
 		c.queue_free()
 	for k in n:
-		_icon_rect(star_toast_row, "star", 40)
+		icon_rect(star_toast_row, "star", 40)
 	if clean:
-		_icon_rect(star_toast_row, "heart", 34)
+		icon_rect(star_toast_row, "heart", 34)
 	star_toast_label.text = "+%d%s" % [n, " · clean 5 minutes!" if clean else ""]
 	star_toast_panel.visible = true
 	_star_toast_ms = Time.get_ticks_msec()
@@ -1096,7 +1096,7 @@ func _build_debug() -> void:
 	debug_modal.setup(self, game)
 	# Orange DEBUG tag, bottom right corner: this slot was changed with the debug modal.
 	debug_tag = PanelContainer.new()
-	var sb := _menu_box(Color(1.0, 0.54, 0.12), 10, HUD_INK, 2, HUD_DEEP, 0)
+	var sb := menu_box(Color(1.0, 0.54, 0.12), 10, HUD_INK, 2, HUD_DEEP, 0)
 	sb.content_margin_left = 8
 	sb.content_margin_right = 10
 	sb.content_margin_top = 2
@@ -1104,27 +1104,27 @@ func _build_debug() -> void:
 	debug_tag.add_theme_stylebox_override("panel", sb)
 	debug_tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(debug_tag)
-	_place(debug_tag, 1, 1, 1, 1, -8, -6, -8, -6)
+	place(debug_tag, 1, 1, 1, 1, -8, -6, -8, -6)
 	debug_tag.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	debug_tag.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 4)
 	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	debug_tag.add_child(h)
-	_icon_rect(h, "bug", 20)
-	var l := _hud_label(h, 16, Color.WHITE)
+	icon_rect(h, "bug", 20)
+	var l := hud_label(h, 16, Color.WHITE)
 	l.text = "DEBUG"
 	debug_tag.visible = false
 	# Bug button (right edge, middle) once debug was switched on by the logo taps.
-	debug_button = _square_button(root, "bug", toggle_debug)
-	_place(debug_button, 1, 0.5, 1, 0.5, -76, -34, -8, 34)
+	debug_button = square_button(root, "bug", toggle_debug)
+	place(debug_button, 1, 0.5, 1, 0.5, -76, -34, -8, 34)
 	debug_button.tooltip_text = "Debug (F12)"
 	debug_button.visible = false
 	# The modal over everything else.
 	root.move_child(debug_modal, root.get_child_count() - 1)
 
 
-func _refresh_debug_bits() -> void:
+func refresh_debug_bits() -> void:
 	if station_trees_button and station_panel.visible:
 		var st_txt := "Skill trees   %s ★" % D.num(game.career.wallet())
 		if station_trees_button.text != st_txt:
@@ -1147,7 +1147,7 @@ func toggle_debug() -> void:
 
 
 ## Settings logo: 7 taps in a row (at most 1.5 s apart) switch debug on or off.
-func _on_settings_logo(event: InputEvent) -> void:
+func on_settings_logo(event: InputEvent) -> void:
 	var tap: bool = (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT) \
 		or (event is InputEventScreenTouch and event.pressed)
 	if not tap or (event is InputEventMouse and event.device == InputEvent.DEVICE_ID_EMULATION):

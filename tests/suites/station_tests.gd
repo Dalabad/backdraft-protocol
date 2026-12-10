@@ -394,7 +394,7 @@ func _save_tests() -> void:
 	check("Saves card: three slots, two to play, one new", cards.size() == 3 and texts.count("Play") == 2 and texts.count("New") == 1, ", ".join(texts))
 	# New card: a new career. Nothing is saved while choosing; Start goes into a free
 	# slot, and replaces a used one only on a second tap.
-	game.hud._close_cards()
+	game.hud.close_cards()
 	# Slot 2 has reached Maple Hill's mark: the town is open on the New card.
 	var s2cfg := ConfigFile.new()
 	s2cfg.load(sv.slot_path(2))
@@ -410,7 +410,7 @@ func _save_tests() -> void:
 	game.set_time_of_day(2, false)
 	check("choosing saves nothing", game.district == "maple" and game.load_district() == "elm"
 		and FileAccess.get_file_as_string(sv.slot_path(1)) == slot1_before and not sv.slot_used(3))
-	game.hud._close_cards()
+	game.hud.close_cards()
 	check("closing the New card forgets the picks", game.district == "elm" and game.time_of_day == 2)
 	game.hud.setup_card.open_setup()
 	(game.hud.setup_card.district_buttons["maple"] as Button).pressed.emit()
@@ -465,7 +465,7 @@ func _save_tests() -> void:
 	game.hud.setup_card.press_start()
 	check("Start on a used slot asks first", game.hud.setup_card.setup_start_title.text == "Replace?"
 		and not game.in_mission() and FileAccess.get_file_as_string(sv.slot_path(1)) == slot1_before)
-	game.hud._close_cards()
+	game.hud.close_cards()
 	game.use_slot(2)
 	check("another slot has its own district", game.district == "elm")
 	game.use_slot(1)
@@ -475,7 +475,7 @@ func _save_tests() -> void:
 	check("deleting the active slot starts it over", not sv.slot_used(1) and game.bank == D.START_BANK)
 	# Settings: shared by every slot, applied at once, kept for next time.
 	var st = game.settings
-	game.hud._close_cards()
+	game.hud.close_cards()
 	game.hud.settings_card.open()
 	check("Settings card opens with three volume sliders", game.hud.settings_panel.visible and game.hud.settings_card.sliders.size() == 3)
 	(game.hud.settings_card.sliders["vol_fx"] as HSlider).value = 0.5
@@ -512,7 +512,7 @@ func _save_tests() -> void:
 	for k in st.DEFAULTS:
 		sv.set_global("settings", k, st.DEFAULTS[k])
 	st.setup(game)
-	game.hud._close_cards()
+	game.hud.close_cards()
 	for f in DirAccess.get_files_at(tdir):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(tdir.path_join(f)))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(tdir))
@@ -648,7 +648,7 @@ func _career_tests() -> void:
 	check("numbers get thousands points", D.num(26804) == "26.804" and D.num(999) == "999" and D.num(1234567) == "1.234.567"
 		and D.num(-4200) == "-4.200")
 	game.endless = false
-	game.hud._refresh_debug_bits()
+	game.hud.refresh_debug_bits()
 	check("the DEBUG tag shows on a debug slot", game.hud.debug_tag.visible)
 	# Big bar unlocks: bays 3-5 and the towns need their mark.
 	game.start_mission(1, 4246)

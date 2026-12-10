@@ -40,18 +40,18 @@ var _sig := ""
 func setup(h: Node, g: Node) -> void:
 	hud = h
 	game = g
-	theme = hud._menu_theme()
-	hud._place(self, 0, 0, 1, 1, 0, 0, 0, 0)
+	theme = hud.menu_theme()
+	hud.place(self, 0, 0, 1, 1, 0, 0, 0, 0)
 	visible = false
 	var bg := ColorRect.new()
 	bg.color = Color(0.07, 0.1, 0.21)
 	bg.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(bg)
-	hud._place(bg, 0, 0, 1, 1, 0, 0, 0, 0)
+	hud.place(bg, 0, 0, 1, 1, 0, 0, 0, 0)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 10)
 	add_child(v)
-	hud._place(v, 0, 0, 1, 1, 32, 20, -32, -20)
+	hud.place(v, 0, 0, 1, 1, 32, 20, -32, -20)
 	# Top: back, title, wallet, small big bar.
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 22)
@@ -66,20 +66,20 @@ func setup(h: Node, g: Node) -> void:
 	back.focus_mode = Control.FOCUS_NONE
 	back.tooltip_text = "Back"
 	for st in ["normal", "hover", "pressed"]:
-		back.add_theme_stylebox_override(st, hud._menu_box(hud.HUD_NAVY_LIGHT if st != "pressed" else hud.HUD_NAVY, 42, hud.HUD_INK, 3, hud.HUD_DEEP, 6))
+		back.add_theme_stylebox_override(st, hud.menu_box(hud.HUD_NAVY_LIGHT if st != "pressed" else hud.HUD_NAVY, 42, hud.HUD_INK, 3, hud.HUD_DEEP, 6))
 	back.pressed.connect(close)
 	top.add_child(back)
-	var t: Label = hud._hud_label(top, 46, hud.HUD_GOLD)
+	var t: Label = hud.hud_label(top, 46, hud.HUD_GOLD)
 	t.text = "Skill trees"
 	t.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	var chip := _chip(top)
-	hud._icon_rect(chip.get_child(0), "star", 40)
-	wallet_label = hud._hud_label(chip.get_child(0), 34, hud.HUD_CREAM)
+	hud.icon_rect(chip.get_child(0), "star", 40)
+	wallet_label = hud.hud_label(chip.get_child(0), 34, hud.HUD_CREAM)
 	wallet_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	var sp := Control.new()
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(sp)
-	looks_button = hud._pill_button(top, "looks", "Looks", Color(0.49, 0.25, 0.77), Color(0.27, 0.1, 0.47), 0, func(): hud.looks.open())
+	looks_button = hud.pill_button(top, "looks", "Looks", Color(0.49, 0.25, 0.77), Color(0.27, 0.1, 0.47), 0, func(): hud.looks.open())
 	looks_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	looks_button.add_theme_font_size_override("font_size", 30)
 	bar = BigBarScript.new()
@@ -93,7 +93,7 @@ func setup(h: Node, g: Node) -> void:
 	v.add_child(rows_box)
 	# The tapped node's card.
 	var card := PanelContainer.new()
-	var csb: StyleBoxFlat = hud._menu_box(Color(1.0, 0.97, 0.93, 0.97), 28, hud.HUD_INK, 3, hud.HUD_DEEP, 6)
+	var csb: StyleBoxFlat = hud.menu_box(Color(1.0, 0.97, 0.93, 0.97), 28, hud.HUD_INK, 3, hud.HUD_DEEP, 6)
 	csb.content_margin_left = 24
 	csb.content_margin_right = 24
 	csb.content_margin_top = 12
@@ -112,23 +112,23 @@ func setup(h: Node, g: Node) -> void:
 	dv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	dv.alignment = BoxContainer.ALIGNMENT_CENTER
 	ch.add_child(dv)
-	detail_name = hud._hud_label(dv, 34, hud.MENU_RED)
-	detail_desc = hud._label(dv, 20)
+	detail_name = hud.hud_label(dv, 34, hud.MENU_RED)
+	detail_desc = hud.label(dv, 20)
 	detail_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	# Fixed size: the card never jumps with longer or shorter text (3 lines fit).
 	detail_desc.max_lines_visible = 3
 	detail_desc.custom_minimum_size.y = 84
 	detail_desc.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	card.custom_minimum_size.y = 160
-	unlock_button = hud._pill_button(ch, "star", "Unlock", Color(0.3, 0.7, 0.32), Color(0.1, 0.37, 0.14), 290, _unlock)
+	unlock_button = hud.pill_button(ch, "star", "Unlock", Color(0.3, 0.7, 0.32), Color(0.1, 0.37, 0.14), 290, _unlock)
 	unlock_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	for st in ["disabled"]:
-		unlock_button.add_theme_stylebox_override(st, hud._menu_box(Color(0.6, 0.62, 0.68), 999, hud.HUD_INK, 3, hud.HUD_DEEP, 3))
+		unlock_button.add_theme_stylebox_override(st, hud.menu_box(Color(0.6, 0.62, 0.68), 999, hud.HUD_INK, 3, hud.HUD_DEEP, 3))
 
 
 func _chip(parent: Control) -> PanelContainer:
 	var chip := PanelContainer.new()
-	var csb: StyleBoxFlat = hud._menu_box(hud.HUD_DEEP, 999, hud.HUD_INK, 3, Color(0, 0, 0, 0), 0)
+	var csb: StyleBoxFlat = hud.menu_box(hud.HUD_DEEP, 999, hud.HUD_INK, 3, Color(0, 0, 0, 0), 0)
 	csb.content_margin_left = 12
 	csb.content_margin_right = 18
 	csb.content_margin_top = 2
@@ -199,7 +199,7 @@ func _tree_row(t: Dictionary) -> void:
 	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	rows_box.add_child(row)
 	var head := PanelContainer.new()
-	head.add_theme_stylebox_override("panel", hud._menu_box(t.color, 24, hud.HUD_INK, 3, hud.HUD_DEEP, 6))
+	head.add_theme_stylebox_override("panel", hud.menu_box(t.color, 24, hud.HUD_INK, 3, hud.HUD_DEEP, 6))
 	head.custom_minimum_size = Vector2(190, 124)
 	head.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(head)
@@ -207,12 +207,12 @@ func _tree_row(t: Dictionary) -> void:
 	hv.alignment = BoxContainer.ALIGNMENT_CENTER
 	hv.add_theme_constant_override("separation", 0)
 	head.add_child(hv)
-	var hi: TextureRect = hud._icon_rect(hv, str(t.icon), 50)
+	var hi: TextureRect = hud.icon_rect(hv, str(t.icon), 50)
 	hi.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	var hn: Label = hud._hud_label(hv, 26, hud.HUD_CREAM)
+	var hn: Label = hud.hud_label(hv, 26, hud.HUD_CREAM)
 	hn.text = str(t.name)
 	hn.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var hc: Label = hud._label(hv, 15)
+	var hc: Label = hud.label(hv, 15)
 	hc.text = "%d / %d" % [c.tree_count(t.id), t.nodes.size()]
 	hc.add_theme_color_override("font_color", hud.HUD_CREAM)
 	hc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -225,14 +225,14 @@ func _tree_row(t: Dictionary) -> void:
 	while run < t.nodes.size() and c.has(t.nodes[run].id):
 		run += 1
 	var track := Panel.new()
-	track.add_theme_stylebox_override("panel", hud._menu_box(Color(0.16, 0.2, 0.34), 4, hud.HUD_INK, 2, Color(0, 0, 0, 0), 0))
+	track.add_theme_stylebox_override("panel", hud.menu_box(Color(0.16, 0.2, 0.34), 4, hud.HUD_INK, 2, Color(0, 0, 0, 0), 0))
 	track.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	lane.add_child(track)
 	track.position = Vector2(CELL * 0.5, 4 + NODE * 0.5 - 5)
 	track.size = Vector2(CELL * (t.nodes.size() - 1), 10)
 	if run > 0:
 		var fill := Panel.new()
-		fill.add_theme_stylebox_override("panel", hud._menu_box(hud.HUD_GOLD, 4, hud.HUD_INK, 2, Color(0, 0, 0, 0), 0))
+		fill.add_theme_stylebox_override("panel", hud.menu_box(hud.HUD_GOLD, 4, hud.HUD_INK, 2, Color(0, 0, 0, 0), 0))
 		fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		lane.add_child(fill)
 		fill.position = track.position
@@ -259,7 +259,7 @@ func _node(lane: Control, nd: Dictionary, k: int) -> void:
 	var rim: Color = hud.HUD_GOLD if owned else (GREEN if ready else hud.HUD_INK)
 	var sel: bool = id == selected
 	for st in ["normal", "hover", "pressed"]:
-		var sb: StyleBoxFlat = hud._menu_box(bgc.lightened(0.08) if st == "hover" else bgc, int(NODE / 2), Color.WHITE if sel else rim,
+		var sb: StyleBoxFlat = hud.menu_box(bgc.lightened(0.08) if st == "hover" else bgc, int(NODE / 2), Color.WHITE if sel else rim,
 			6 if sel or ready or owned else 3, hud.HUD_DEEP, 2 if st == "pressed" else 5)
 		b.add_theme_stylebox_override(st, sb)
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
@@ -277,7 +277,7 @@ func _node(lane: Control, nd: Dictionary, k: int) -> void:
 		bi.texture = Icons.tex("check" if owned else "lock", 26)
 		bi.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var dot := Panel.new()
-		dot.add_theme_stylebox_override("panel", hud._menu_box(GREEN if owned else Color(0.35, 0.38, 0.5), 99, hud.HUD_INK, 2, Color(0, 0, 0, 0), 0))
+		dot.add_theme_stylebox_override("panel", hud.menu_box(GREEN if owned else Color(0.35, 0.38, 0.5), 99, hud.HUD_INK, 2, Color(0, 0, 0, 0), 0))
 		dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		lane.add_child(dot)
 		dot.position = Vector2(x + NODE - 30, 0)
@@ -298,13 +298,13 @@ func _node(lane: Control, nd: Dictionary, k: int) -> void:
 		pr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		under.add_child(pr)
 		if block == "soon":
-			var sl: Label = hud._hud_label(pr, 18, Color(0.6, 0.65, 0.78))
+			var sl: Label = hud.hud_label(pr, 18, Color(0.6, 0.65, 0.78))
 			sl.text = "Soon!"
 		else:
-			hud._icon_rect(pr, "star", 20)
-			var cl: Label = hud._hud_label(pr, 20, hud.HUD_GOLD if ready else Color(0.6, 0.65, 0.78))
+			hud.icon_rect(pr, "star", 20)
+			var cl: Label = hud.hud_label(pr, 20, hud.HUD_GOLD if ready else Color(0.6, 0.65, 0.78))
 			cl.text = str(D.TREE_COSTS[k])
-	var nl: Label = hud._label(under, 14)
+	var nl: Label = hud.label(under, 14)
 	nl.text = str(nd.name)
 	nl.add_theme_color_override("font_color", hud.HUD_CREAM if owned or ready else Color(0.6, 0.65, 0.78))
 	nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

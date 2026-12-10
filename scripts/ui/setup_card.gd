@@ -26,7 +26,7 @@ func _init(h: CanvasLayer) -> void:
 
 
 func build() -> void:
-	var made: Array = hud._menu_card("New game", "fire_normal", 1040, 610)
+	var made: Array = hud.menu_card("New game", "fire_normal", 1040, 610)
 	hud.setup_panel = made[0]
 	setup_box = VBoxContainer.new()
 	setup_box.add_theme_constant_override("separation", 12)
@@ -54,17 +54,17 @@ func fill() -> void:
 		for kind in info.bays:
 			if str(kind) != "":
 				trucks += 1
-		var made: Array = hud._pick_button(row1, k == new_slot, Icons.SLOT_COLORS[k - 1], Vector2(0, 84))
+		var made: Array = hud.pick_button(row1, k == new_slot, Icons.SLOT_COLORS[k - 1], Vector2(0, 84))
 		var b: Button = made[0]
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		hud._icon_rect(made[1], "slot_%d" % k, 52)
+		hud.icon_rect(made[1], "slot_%d" % k, 52)
 		var tv := VBoxContainer.new()
 		tv.add_theme_constant_override("separation", -4)
 		tv.alignment = BoxContainer.ALIGNMENT_CENTER
 		tv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		(made[1] as HBoxContainer).add_child(tv)
-		var l1: Label = hud._label(tv, 19)
-		var l2: Label = hud._label(tv, 15)
+		var l1: Label = hud.label(tv, 19)
+		var l2: Label = hud.label(tv, 15)
 		if info.used:
 			l1.text = "$%s  ·  %d trucks" % [D.num(int(info.bank)), trucks]
 			l2.text = "Used: starting here wipes it"
@@ -75,7 +75,7 @@ func fill() -> void:
 			l2.add_theme_color_override("font_color", hud.MENU_MUTED)
 		b.pressed.connect(func():
 			new_slot = k
-			hud._confirm_key = ""
+			hud.confirm_key = ""
 			fill())
 	# 2 · the town
 	var s2 := _section(v, "2", "Which town?")
@@ -86,7 +86,7 @@ func fill() -> void:
 	district_buttons.clear()
 	for d in Districts.LIST:
 		var id: String = d.id
-		var made: Array = hud._pick_button(row2, id == game.district, hud.MENU_RED, Vector2(0, 112))
+		var made: Array = hud.pick_button(row2, id == game.district, hud.MENU_RED, Vector2(0, 112))
 		var b: Button = made[0]
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var lock: int = game.station_mgr.district_lock(id)
@@ -103,8 +103,8 @@ func fill() -> void:
 		tv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		(made[1] as HBoxContainer).add_child(tv)
-		hud._label(tv, 19).text = d.name
-		var sub: Label = hud._label(tv, 15)
+		hud.label(tv, 19).text = d.name
+		var sub: Label = hud.label(tv, 15)
 		sub.text = DISTRICT_NOTES.get(id, "")
 		sub.add_theme_color_override("font_color", hud.MENU_MUTED)
 		if lock > 0:
@@ -115,15 +115,15 @@ func fill() -> void:
 			lr.add_theme_constant_override("separation", 4)
 			lr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			tv.add_child(lr)
-			hud._icon_rect(lr, "lock", 26)
-			hud._icon_rect(lr, "star", 24)
-			var ln: Label = hud._label(lr, 18)
+			hud.icon_rect(lr, "lock", 26)
+			hud.icon_rect(lr, "star", 24)
+			var ln: Label = hud.label(lr, 18)
 			ln.text = str(lock)
 			b.pressed.connect(func(): pass)
 			district_buttons[id] = b
 			continue
 		if id == "random":
-			var dice: Button = hud._square_button(made[1], "dice", func():
+			var dice: Button = hud.square_button(made[1], "dice", func():
 				game.new_city_seed()
 				game.set_district("random", false)
 				fill())
@@ -158,7 +158,7 @@ func fill() -> void:
 	setup_start.size_flags_vertical = Control.SIZE_SHRINK_END
 	for st in ["normal", "hover", "pressed"]:
 		var c: Color = hud.MENU_RED.lightened(0.1) if st == "hover" else hud.MENU_RED
-		setup_start.add_theme_stylebox_override(st, hud._menu_box(c, 999, Color.WHITE, 4, hud.MENU_RED_DARK, 3 if st == "pressed" else 7))
+		setup_start.add_theme_stylebox_override(st, hud.menu_box(c, 999, Color.WHITE, 4, hud.MENU_RED_DARK, 3 if st == "pressed" else 7))
 	setup_start.pressed.connect(press_start)
 	row3.add_child(setup_start)
 	var sh := HBoxContainer.new()
@@ -167,15 +167,15 @@ func fill() -> void:
 	sh.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	setup_start.add_child(sh)
 	sh.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var sic: TextureRect = hud._icon_rect(sh, "play", 36)
+	var sic: TextureRect = hud.icon_rect(sh, "play", 36)
 	sic.name = "StartIcon"
 	var sv2 := VBoxContainer.new()
 	sv2.alignment = BoxContainer.ALIGNMENT_CENTER
 	sv2.add_theme_constant_override("separation", -8)
 	sv2.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sh.add_child(sv2)
-	setup_start_title = hud._label(sv2, 30)
-	setup_start_sub = hud._label(sv2, 15)
+	setup_start_title = hud.label(sv2, 30)
+	setup_start_sub = hud.label(sv2, 15)
 	for l in [setup_start_title, setup_start_sub]:
 		l.add_theme_color_override("font_color", Color.WHITE)
 	refresh_start()
@@ -184,7 +184,7 @@ func fill() -> void:
 ## A white rounded section: [header row, body]. Header: number dot and title.
 func _section(parent: Control, num: String, title: String) -> Array:
 	var box := PanelContainer.new()
-	var sb: StyleBoxFlat = hud._menu_box(Color.WHITE, 18, Color.WHITE, 0, Color(0, 0, 0, 0), 0)
+	var sb: StyleBoxFlat = hud.menu_box(Color.WHITE, 18, Color.WHITE, 0, Color(0, 0, 0, 0), 0)
 	sb.content_margin_left = 16
 	sb.content_margin_right = 16
 	sb.content_margin_top = 10
@@ -199,19 +199,19 @@ func _section(parent: Control, num: String, title: String) -> Array:
 	v.add_child(head)
 	var dot := PanelContainer.new()
 	dot.custom_minimum_size = Vector2(36, 36)
-	dot.add_theme_stylebox_override("panel", hud._menu_box(hud.MENU_INK, 999, hud.MENU_INK, 0, Color(0, 0, 0, 0), 0))
+	dot.add_theme_stylebox_override("panel", hud.menu_box(hud.MENU_INK, 999, hud.MENU_INK, 0, Color(0, 0, 0, 0), 0))
 	head.add_child(dot)
-	var dl: Label = hud._label(dot, 20)
+	var dl: Label = hud.label(dot, 20)
 	dl.text = num
 	dl.add_theme_color_override("font_color", Color.WHITE)
 	dl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	dl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	hud._label(head, 23).text = title
+	hud.label(head, 23).text = title
 	return [head, v]
 
 
 func _note(head: Control, text: String) -> void:
-	var l: Label = hud._label(head, 16)
+	var l: Label = hud.label(head, 16)
 	l.text = text
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -224,7 +224,7 @@ func _chip(head: Control, col: Color, text: String) -> void:
 	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(gap)
 	var chip := PanelContainer.new()
-	var sb: StyleBoxFlat = hud._menu_box(col.lerp(Color.WHITE, 0.86), 999, col, 0, Color(0, 0, 0, 0), 0)
+	var sb: StyleBoxFlat = hud.menu_box(col.lerp(Color.WHITE, 0.86), 999, col, 0, Color(0, 0, 0, 0), 0)
 	sb.content_margin_left = 8
 	sb.content_margin_right = 14
 	chip.add_theme_stylebox_override("panel", sb)
@@ -235,9 +235,9 @@ func _chip(head: Control, col: Color, text: String) -> void:
 	var dot := Panel.new()
 	dot.custom_minimum_size = Vector2(18, 18)
 	dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	dot.add_theme_stylebox_override("panel", hud._menu_box(col, 999, col, 0, Color(0, 0, 0, 0), 0))
+	dot.add_theme_stylebox_override("panel", hud.menu_box(col, 999, col, 0, Color(0, 0, 0, 0), 0))
 	h.add_child(dot)
-	var l: Label = hud._label(h, 16)
+	var l: Label = hud.label(h, 16)
 	l.text = text
 	l.add_theme_color_override("font_color", col.darkened(0.35))
 
@@ -247,7 +247,7 @@ func _icon_group(parent: Control, caption: String, items: Array, selected: int, 
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 4)
 	parent.add_child(v)
-	var cap: Label = hud._label(v, 15)
+	var cap: Label = hud.label(v, 15)
 	cap.text = caption
 	cap.add_theme_color_override("font_color", hud.MENU_MUTED)
 	var row := HBoxContainer.new()
@@ -264,10 +264,10 @@ func _icon_group(parent: Control, caption: String, items: Array, selected: int, 
 		b.button_pressed = k == selected
 		b.focus_mode = Control.FOCUS_NONE
 		b.custom_minimum_size = Vector2(64, 64)
-		b.add_theme_stylebox_override("normal", hud._menu_box(Color.WHITE, 14, hud.MENU_LINE, 2, Color(0, 0, 0, 0), 0))
-		b.add_theme_stylebox_override("hover", hud._menu_box(Color(1.0, 0.97, 0.92), 14, hud.MENU_LINE, 2, Color(0, 0, 0, 0), 0))
-		b.add_theme_stylebox_override("pressed", hud._menu_box(hud.MENU_RED, 14, hud.MENU_RED, 0, Color(0, 0, 0, 0), 0))
-		b.add_theme_stylebox_override("hover_pressed", hud._menu_box(hud.MENU_RED.lightened(0.1), 14, hud.MENU_RED, 0, Color(0, 0, 0, 0), 0))
+		b.add_theme_stylebox_override("normal", hud.menu_box(Color.WHITE, 14, hud.MENU_LINE, 2, Color(0, 0, 0, 0), 0))
+		b.add_theme_stylebox_override("hover", hud.menu_box(Color(1.0, 0.97, 0.92), 14, hud.MENU_LINE, 2, Color(0, 0, 0, 0), 0))
+		b.add_theme_stylebox_override("pressed", hud.menu_box(hud.MENU_RED, 14, hud.MENU_RED, 0, Color(0, 0, 0, 0), 0))
+		b.add_theme_stylebox_override("hover_pressed", hud.menu_box(hud.MENU_RED.lightened(0.1), 14, hud.MENU_RED, 0, Color(0, 0, 0, 0), 0))
 		b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 		b.pressed.connect(cb.bind(k))
 		row.add_child(b)
@@ -275,30 +275,30 @@ func _icon_group(parent: Control, caption: String, items: Array, selected: int, 
 
 ## New card, for a new career in slot `slot` (default: the first free one, else the active).
 func open_setup(slot := 0) -> void:
-	hud._close_cards()
+	hud.close_cards()
 	if slot <= 0:
 		slot = game.saves.active
 		for k in range(game.saves.SLOTS, 0, -1):
 			if not game.saves.slot_used(k):
 				slot = k
 	new_slot = slot
-	hud._confirm_key = ""
+	hud.confirm_key = ""
 	game.new_city_seed()  # a fresh random city each time
 	game.restore_picks()
 	fill()
 	hud.setup_panel.visible = true
-	hud._card_shown(true)
+	hud.card_shown(true)
 
 
 ## Start: straight away into a free slot; a used one is replaced only on a second tap.
 func press_start() -> void:
 	var key := "replace%d" % new_slot
-	if game.saves.slot_used(new_slot) and not hud._confirm_pending(key):
-		hud._confirm_key = key
-		hud._confirm_ms = Time.get_ticks_msec()
+	if game.saves.slot_used(new_slot) and not hud.confirm_pending(key):
+		hud.confirm_key = key
+		hud.confirm_ms = Time.get_ticks_msec()
 		refresh_start()
 		return
-	hud._confirm_key = ""
+	hud.confirm_key = ""
 	game.new_game(new_slot)
 
 
@@ -306,7 +306,7 @@ func refresh_start() -> void:
 	if setup_start == null or setup_start_title == null:
 		return
 	var ic := setup_start.find_child("StartIcon", true, false) as TextureRect
-	if hud._confirm_pending("replace%d" % new_slot):
+	if hud.confirm_pending("replace%d" % new_slot):
 		setup_start_title.text = "Replace?"
 		setup_start_sub.text = "slot %d starts over" % new_slot
 		if ic:

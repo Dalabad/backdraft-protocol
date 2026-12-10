@@ -120,7 +120,7 @@ func _touch_tests() -> void:
 	game._set_selected(car)
 	hud.refresh()
 	check("carrier: crew type buttons show", hud.play_controls.role_buttons[0].get_parent().visible)
-	check("info box is short by default (I for details)", hud._info_text().count("\n") <= 3 and not hud.info_expanded)
+	check("info box is short by default (I for details)", hud.info_text().count("\n") <= 3 and not hud.info_expanded)
 	hud.play_controls.role_buttons[1].pressed.emit()
 	check("Attack button switches the carrier crew to a hand line", game.station_mgr.carrier_role(car) == "attack")
 	hud.refresh()

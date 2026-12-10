@@ -56,7 +56,7 @@ var _peak := {}                   # fire job key -> most tiles seen burning (pro
 func setup(h: Node, g: Node) -> void:
 	hud = h
 	game = g
-	var sb: StyleBoxFlat = hud._menu_box(hud.HUD_NAVY, 30, hud.HUD_GOLD, 3, hud.HUD_DEEP, 0)
+	var sb: StyleBoxFlat = hud.menu_box(hud.HUD_NAVY, 30, hud.HUD_GOLD, 3, hud.HUD_DEEP, 0)
 	sb.corner_radius_bottom_left = 0
 	sb.corner_radius_bottom_right = 0
 	sb.border_width_bottom = 0
@@ -91,7 +91,7 @@ func setup(h: Node, g: Node) -> void:
 	var green := Color(0.2, 0.62, 0.24)
 	for st in ["normal", "hover", "pressed"]:
 		var c := green.lightened(0.1) if st == "hover" else (green.darkened(0.1) if st == "pressed" else green)
-		var bsb: StyleBoxFlat = hud._menu_box(c, 32, hud.HUD_INK, 3, hud.HUD_DEEP, 2 if st == "pressed" else 4)
+		var bsb: StyleBoxFlat = hud.menu_box(c, 32, hud.HUD_INK, 3, hud.HUD_DEEP, 2 if st == "pressed" else 4)
 		bsb.set_content_margin_all(6)
 		shop_button.add_theme_stylebox_override(st, bsb)
 	shop_button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
@@ -345,7 +345,7 @@ func _rebuild(groups: Dictionary) -> void:
 	# At the station.
 	var home := _job_card("home", "At the station", "", Color(0, 0, 0, 0))
 	if groups.home.is_empty():
-		var l: Label = hud._hud_label(home, 16, Color(0.67, 0.7, 0.8))
+		var l: Label = hud.hud_label(home, 16, Color(0.67, 0.7, 0.8))
 		l.text = "all out"
 		l.custom_minimum_size = Vector2(70, CARD.y)
 		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -384,7 +384,7 @@ func _line() -> void:
 ## edge transparent: the station's group, no frame.
 func _job_card(icon: String, title: String, key: String, edge: Color) -> HBoxContainer:
 	var p := PanelContainer.new()
-	var sb: StyleBoxFlat = hud._menu_box(Color(1, 1, 1, 0.07 if edge.a > 0.0 else 0.0), 16, edge, 3, Color(0, 0, 0, 0), 0)
+	var sb: StyleBoxFlat = hud.menu_box(Color(1, 1, 1, 0.07 if edge.a > 0.0 else 0.0), 16, edge, 3, Color(0, 0, 0, 0), 0)
 	sb.content_margin_left = 12
 	sb.content_margin_right = 12
 	sb.content_margin_top = 3
@@ -403,13 +403,13 @@ func _job_card(icon: String, title: String, key: String, edge: Color) -> HBoxCon
 	var pad := Control.new()  # clear of the first tile's bay number
 	pad.custom_minimum_size = Vector2(14, 0)
 	head.add_child(pad)
-	hud._icon_rect(head, icon, 18).custom_minimum_size = Vector2(18, 16)
+	hud.icon_rect(head, icon, 18).custom_minimum_size = Vector2(18, 16)
 	if key != "":
 		var track := Panel.new()
 		track.custom_minimum_size = Vector2(60, 10)
 		track.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		track.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		track.add_theme_stylebox_override("panel", hud._menu_box(hud.HUD_DEEP, 6, hud.HUD_INK, 2, Color(0, 0, 0, 0), 0))
+		track.add_theme_stylebox_override("panel", hud.menu_box(hud.HUD_DEEP, 6, hud.HUD_INK, 2, Color(0, 0, 0, 0), 0))
 		head.add_child(track)
 		var fill := ColorRect.new()
 		fill.color = ORANGE
@@ -437,7 +437,7 @@ func _mine_card(parent: Control, k: int, v: Node3D, job) -> void:
 	var sel: bool = v == game.selected
 	for st in ["normal", "hover", "pressed"]:
 		var c := CREAM.darkened(0.05) if st == "hover" else CREAM
-		b.add_theme_stylebox_override(st, hud._menu_box(c, 14, hud.HUD_GOLD if sel else hud.HUD_INK,
+		b.add_theme_stylebox_override(st, hud.menu_box(c, 14, hud.HUD_GOLD if sel else hud.HUD_INK,
 			4 if sel else 3, hud.HUD_DEEP, 1 if st == "pressed" else 3))
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	b.pressed.connect(Callable(game.station_mgr, "select_bay").bind(k))
@@ -450,12 +450,12 @@ func _mine_card(parent: Control, k: int, v: Node3D, job) -> void:
 	b.add_child(pic)
 	# Gold bay number, top left, sticking out of the tile.
 	var num := PanelContainer.new()
-	num.add_theme_stylebox_override("panel", hud._menu_box(hud.HUD_GOLD, 12, hud.HUD_INK, 2, Color(0, 0, 0, 0), 0))
+	num.add_theme_stylebox_override("panel", hud.menu_box(hud.HUD_GOLD, 12, hud.HUD_INK, 2, Color(0, 0, 0, 0), 0))
 	num.position = Vector2(-8, -9)
 	num.custom_minimum_size = Vector2(24, 24)
 	num.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(num)
-	var nl: Label = hud._hud_label(num, 14, hud.HUD_INK)
+	var nl: Label = hud.hud_label(num, 14, hud.HUD_INK)
 	nl.text = str(k + 1)
 	nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	nl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -475,7 +475,7 @@ func _mine_card(parent: Control, k: int, v: Node3D, job) -> void:
 	st_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pill.add_child(st_icon)
 	var tag := PanelContainer.new()  # metres left, on a small dark pill
-	var tsb: StyleBoxFlat = hud._menu_box(hud.HUD_INK, 8, hud.HUD_INK, 0, Color(0, 0, 0, 0), 0)
+	var tsb: StyleBoxFlat = hud.menu_box(hud.HUD_INK, 8, hud.HUD_INK, 0, Color(0, 0, 0, 0), 0)
 	tsb.content_margin_left = 5
 	tsb.content_margin_right = 5
 	tag.add_theme_stylebox_override("panel", tsb)
@@ -483,7 +483,7 @@ func _mine_card(parent: Control, k: int, v: Node3D, job) -> void:
 	tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pill.add_child(tag)
 	pill.move_child(tag, 0)
-	var metres: Label = hud._hud_label(tag, 12, Color.WHITE)
+	var metres: Label = hud.hud_label(tag, 12, Color.WHITE)
 	var update := func() -> void:
 		var t := _status(v, job)
 		var dist := t.ends_with(" m")
