@@ -791,7 +791,7 @@ func _mission_tests() -> void:
 	var looks_at_centre: bool = (game.camera.position - game.cam_distance * game.camera.basis.z).distance_to(centre0) < 0.01
 	check("middle mouse drag turns the camera (and only while held)", absf(turned - 1.0) < 0.01 and looks_at_centre, "turned %.2f rad" % turned)
 	game.camera.rotation.y = yaw0
-	game._update_camera()
+	game.view.update_camera()
 
 	# Day to night: afternoon sun at the start, dark with night lights on later.
 	game.time_of_day = 3  # "Day to night" (not saved; restored below)
@@ -2849,7 +2849,7 @@ func _touch_tests() -> void:
 	hud.slow_button.pressed.emit()
 	game._set_selected(eng)
 	var zoom_before: float = game.cam_zoom
-	game._zoom_by(1.5)
+	game.view.zoom_by(1.5)
 	check("pinch zooms in", game.cam_zoom < zoom_before)
 	# Carrier: crew type by button.
 	game._set_selected(car)

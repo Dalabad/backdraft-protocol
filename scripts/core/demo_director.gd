@@ -40,7 +40,7 @@ func reset() -> void:
 ## The world is built and the vehicles are in: frame the station, light the opening fire.
 func begin() -> void:
 	game.cam_zoom = ZOOM
-	game._apply_zoom()
+	game.view.apply_zoom()
 	game.focus_camera(game.cell_to_world(game.station_bay()))
 	_focus = game.cam_target
 	_opening()
@@ -62,7 +62,7 @@ func tick(dt: float) -> void:
 		_focus = follow.global_position
 	game.cam_target = game.cam_target.lerp(Vector3(_focus.x, 0.0, _focus.z), 1.0 - exp(-PAN_RATE * dt))
 	game.camera.rotation.y = wrapf(game.camera.rotation.y + TURN_RATE * dt, -PI, PI)
-	game._update_camera()
+	game.view.update_camera()
 
 
 ## The menu city opens on a whole apartment block well alight, a few blocks from the

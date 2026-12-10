@@ -1,0 +1,453 @@
+extends RefCounted
+## Camera and player input for main.gd: keys, mouse, touch and pinch, picking the
+## tile or unit under the pointer, giving orders by tap or right-click, and the
+## hover marker. main.gd forwards its own input and camera calls here.
+
+const D = preload("res://scripts/core/game_data.gd")
+const FireGrid = preload("res://scripts/core/fire_grid.gd")
+const HoseCrewScript = preload("res://scripts/units/hose_crew.gd")
+const MobileUnitScript = preload("res://scripts/units/mobile_unit.gd")
+const CrewTransportScript = preload("res://scripts/units/crew_transport.gd")
+const TILE := D.TILE_M
+
+const TOUCH_DRAG_PX := 14.0     # a finger moving further than this pans instead of tapping
+const CAM_TURN_STEP := PI / 6.0  # rotate buttons turn the view this much
+const CAM_TURN_SPEED := 0.005  # radians per pixel dragged
+const CAM_ZOOM_MIN := 12.0
+const CAM_ZOOM_MAX := 80.0
+const CAM_ZOOM_STEP := 3.0
+## Zoom is metres visible per this many pixels of window height: a bigger window
+## shows more of the map at the same scale (the HUD keeps its size too).
+const CAM_BASE_HEIGHT := 900.0
+
+var game: Node
+var cam_orbiting := false  # middle mouse held: horizontal drag turns the camera
+## Touch (tablets): finger index -> screen position. One finger taps or drags the
+## view; two fingers pinch to zoom and drag to pan.
+var touches := {}
+var _touch_start := Vector2.ZERO
+var _touch_dragged := false
+
+
+func _init(g: Node) -> void:
+	game = g
+
+
+## Centre the view on a world position (fire indicator clicks).
+func focus_camera(p: Vector3) -> void:
+	game.cam_target = Vector3(p.x, 0.0, p.z)
+	update_camera()
+
+
+func zoom(step_size: float) -> void:
+	game.cam_zoom = clampf(game.cam_zoom + step_size, CAM_ZOOM_MIN, CAM_ZOOM_MAX)
+	apply_zoom()
+
+
+## Orthographic size follows the window height, so resizing shows more (or less) map.
+## The camera backs off as the view grows, so the near edge of the view is never
+## clipped, and the shadows reach across everything in view.
+func apply_zoom() -> void:
+	var h: float = game.get_viewport().get_visible_rect().size.y
+	game.camera.size = game.cam_zoom * maxf(h, 1.0) / CAM_BASE_HEIGHT
+	game.cam_distance = 60.0 + game.camera.size
+	game.camera.far = game.cam_distance * 2.0 + 200.0
+	if game.daylight:
+		game.daylight.set_shadow_distance(game.cam_distance + game.camera.size)
+	update_camera()
+
+
+func update_keys(dt: float) -> void:
+	var v := Vector2.ZERO
+	if Input.is_action_pressed("cam_left"): v.x -= 1
+	if Input.is_action_pressed("cam_right"): v.x += 1
+	if Input.is_action_pressed("cam_up"): v.y -= 1
+	if Input.is_action_pressed("cam_down"): v.y += 1
+	if v == Vector2.ZERO:
+		return
+	var right: Vector3 = game.camera.global_basis.x
+	var fwd: Vector3 = -game.camera.global_basis.z
+	right.y = 0
+	fwd.y = 0
+	var move: Vector3 = (right.normalized() * v.x - fwd.normalized() * v.y) * game.camera.size * 0.8 * dt
+	game.cam_target += move
+	clamp_camera()
+	update_camera()
+
+
+func clamp_camera() -> void:
+	game.cam_target.x = clampf(game.cam_target.x, 0, FireGrid.MAP[0].length() * TILE)
+	game.cam_target.z = clampf(game.cam_target.z, 0, FireGrid.MAP.size() * TILE)
+
+
+func update_camera() -> void:
+	game.camera.position = game.cam_target + game.camera.basis.z * game.cam_distance
+
+
+## Drag the map by `delta` screen pixels (the ground under the finger follows it).
+func pan_screen(delta: Vector2) -> void:
+	var mid: Vector2 = game.get_viewport().get_visible_rect().size * 0.5
+	var a := ground_point(mid)
+	var b := ground_point(mid + delta)
+	if a.x < -900.0 or b.x < -900.0:
+		return
+	game.cam_target -= Vector3(b.x - a.x, 0.0, b.z - a.z)
+	clamp_camera()
+	update_camera()
+
+
+## Pinch: factor > 1 spreads the fingers (zoom in).
+func zoom_by(factor: float) -> void:
+	if factor <= 0.0:
+		return
+	game.cam_zoom = clampf(game.cam_zoom / factor, CAM_ZOOM_MIN, CAM_ZOOM_MAX)
+	apply_zoom()
+
+
+## Turn the view around its centre (rotate buttons; middle mouse on PC).
+func turn_camera(steps: float) -> void:
+	game.camera.rotation.y = wrapf(game.camera.rotation.y + steps * CAM_TURN_STEP, -PI, PI)
+	update_camera()
+
+
+func zoom_step(dir: int) -> void:
+	zoom(CAM_ZOOM_STEP * dir)
+
+
+func handle(event: InputEvent) -> void:
+	if event.is_action_pressed("debug") and game.debug_available():
+		game.hud.toggle_debug()
+		return
+	if game.hud.debug_open():  # the debug modal takes every key while it is open
+		if event.is_action_pressed("cancel"):
+			game.hud.toggle_debug()
+		return
+	if event.is_action_pressed("help"):
+		game.hud.toggle_help()
+	if not game.is_playing() or game.demo:
+		cam_orbiting = false
+		touches.clear()
+		return
+	if event is InputEventScreenTouch or event is InputEventScreenDrag:
+		touch_input(event)
+		return
+	if event is InputEventMagnifyGesture:  # trackpad / touch pinch
+		zoom_by((event as InputEventMagnifyGesture).factor)
+		return
+	if event is InputEventPanGesture:
+		pan_screen((event as InputEventPanGesture).delta * 8.0)
+		return
+	if event is InputEventMouse and event.device == InputEvent.DEVICE_ID_EMULATION:
+		return  # a mouse event made from a touch: the touch itself was handled
+	# Hold the middle mouse button and drag sideways to turn around the view centre.
+	if event is InputEventMouseButton and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_MIDDLE:
+		cam_orbiting = event.pressed
+		return
+	if event is InputEventMouseMotion and cam_orbiting:
+		game.camera.rotation.y = wrapf(game.camera.rotation.y - (event as InputEventMouseMotion).relative.x * CAM_TURN_SPEED, -PI, PI)
+		update_camera()
+		return
+	if event is InputEventMouseButton and event.pressed:
+		var mb := event as InputEventMouseButton
+		match mb.button_index:
+			MOUSE_BUTTON_WHEEL_UP:
+				zoom(-CAM_ZOOM_STEP)
+			MOUSE_BUTTON_WHEEL_DOWN:
+				zoom(CAM_ZOOM_STEP)
+			MOUSE_BUTTON_LEFT:
+				tap(mb.position)  # same as a tap: select, or order the selected unit
+			MOUSE_BUTTON_RIGHT:
+				right_click(mb.position)
+		return
+	for k in D.MAX_BAYS:
+		if event.is_action_pressed("bay_%d" % (k + 1)):
+			game.select_bay(k)
+	if event.is_action_pressed("log"):
+		game.hud.toggle_log()
+	if event.is_action_pressed("mute"):
+		game.toggle_mute()
+	if event.is_action_pressed("info"):
+		game.hud.toggle_info()
+	if event.is_action_pressed("fast_forward"):
+		game.toggle_fast_forward()
+	elif event.is_action_pressed("slowmo"):
+		game.toggle_slowmo()
+	elif event.is_action_pressed("pause"):
+		game.toggle_pause()
+	elif event.is_action_pressed("cancel"):
+		game._set_selected(null)
+	elif event.is_action_pressed("agent"):
+		game.cycle_agent()
+	elif event.is_action_pressed("role"):
+		game.toggle_role()
+	elif event.is_action_pressed("return_unit"):
+		game.return_selected()
+	elif event.is_action_pressed("zoom_in"):
+		zoom(-CAM_ZOOM_STEP)
+	elif event.is_action_pressed("zoom_out"):
+		zoom(CAM_ZOOM_STEP)
+
+
+## A vehicle or crew of ours at screen point (null if none).
+func unit_under(screen: Vector2) -> Node3D:
+	var c := pick_cell(screen)
+	var gp := ground_point(screen)
+	var pick: Node3D = game.unit_near(gp)
+	if pick == null:
+		pick = game.crew_near(gp)
+	if pick == null:
+		pick = game.crew_at(c)
+	if pick == null:
+		pick = game.van_near(gp)
+	return pick
+
+
+## The vehicle of the station bay at screen point (null if none).
+func bay_vehicle_under(screen: Vector2) -> Node3D:
+	var grid: FireGrid = game.grid
+	var c := pick_cell(screen)
+	if game.station and grid.in_bounds(c) and grid.station_set.has(c):
+		var k: int = game.station.bay_at(c)
+		if k >= 0:
+			return game.bay_vehicle(k)
+	return null
+
+
+## Touch: one tap does what a left- or right-click does. Nothing selected: select what
+## is under the finger. Something selected: tapping another unit selects it (a crew
+## tapping a parked van gets in), tapping the selected unit again deselects it, and
+## tapping anything else (a tile, a victim, a fire, the station) gives the order a
+## right-click would give.
+func tap(screen: Vector2) -> void:
+	var grid: FireGrid = game.grid
+	if grid == null:
+		return
+	game.hover = pick_cell(screen)  # no hover on touch: the tapped tile fills the info panel
+	var sel: Node3D = game.selected if game.selected != null and is_instance_valid(game.selected) else null
+	if send_to_wreck(sel, screen):
+		return
+	var pick := unit_under(screen)
+	if sel == null:
+		game._set_selected(pick if pick != null else bay_vehicle_under(screen))
+		return
+	if pick == sel:
+		game._set_selected(null)
+		return
+	if pick != null:
+		var crew_on_foot: bool = sel is HoseCrewScript or sel.kind == MobileUnitScript.Kind.CREW
+		if crew_on_foot and pick.kind == MobileUnitScript.Kind.TRANSPORT and pick.st == CrewTransportScript.St.PARKED:
+			right_click(screen)  # get in
+		else:
+			game._set_selected(pick)
+		return
+	right_click(screen)
+
+
+## Fingers on the map: one finger taps (on release, if it did not move) or drags the
+## view; two fingers pinch to zoom, twist to turn and move together to pan.
+func touch_input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch:
+		var t := event as InputEventScreenTouch
+		if t.pressed:
+			touches[t.index] = t.position
+			if touches.size() == 1:
+				_touch_start = t.position
+				_touch_dragged = false
+			else:
+				_touch_dragged = true  # a second finger: no tap from this gesture
+		else:
+			var was_single := touches.size() == 1
+			touches.erase(t.index)
+			if was_single and not _touch_dragged:
+				tap(t.position)
+		return
+	var d := event as InputEventScreenDrag
+	if not touches.has(d.index):
+		touches[d.index] = d.position
+	if touches.size() >= 2:
+		var keys := touches.keys()
+		var other: Vector2 = touches[keys[0] if keys[0] != d.index else keys[1]]
+		var before: Vector2 = touches[d.index]
+		var d0 := before.distance_to(other)
+		var d1 := d.position.distance_to(other)
+		if d0 > 1.0 and d1 > 1.0:
+			zoom_by(d1 / d0)
+			# Twist: the view turns with the fingers.
+			var da := wrapf((d.position - other).angle() - (before - other).angle(), -PI, PI)
+			if absf(da) > 0.0005:
+				turn_camera(da / CAM_TURN_STEP)
+		pan_screen((d.position - before) * 0.5)  # the midpoint moves half as far
+	else:
+		if not _touch_dragged and d.position.distance_to(_touch_start) > TOUCH_DRAG_PX:
+			_touch_dragged = true
+		if _touch_dragged:
+			pan_screen(d.relative)
+	touches[d.index] = d.position
+
+
+func right_click(screen: Vector2) -> void:
+	var grid: FireGrid = game.grid
+	if game.selected == null or not is_instance_valid(game.selected):
+		return
+	if send_to_wreck(game.selected, screen):
+		return
+	var c := pick_cell(screen)
+	if not grid.in_bounds(c):
+		return
+	# A rescue crew right-clicking a victim's own tile always goes for the victim,
+	# even with a van next to them.
+	if game.selected.kind == MobileUnitScript.Kind.CREW and game.victim_at(c) != null:
+		if game.selected.order_rescue(game.victim_at(c)):
+			game.callout("Crew moving to rescue the victim.")
+		return
+	# A crew moved onto a parked van gets in.
+	if game.selected is HoseCrewScript or game.selected.kind == MobileUnitScript.Kind.CREW:
+		var v: Node3D = game.van_near(ground_point(screen))
+		if v == null:
+			for t in game.transports:
+				if t.cell == c:
+					v = t
+		if v and v.st == CrewTransportScript.St.PARKED:
+			if game.selected.order_board(v):
+				game.callout("%s walking over to get in the van." % game.selected.display_name())
+			else:
+				game.callout("That van can't take them now (someone is on board or getting in).")
+			return
+	if grid.hospital_set.has(c):
+		game.callout("The hospital lot is for ambulances only.")
+		return
+	if game.selected is HoseCrewScript:
+		if game.selected.order_move(c):
+			game.callout("%s crew relocating." % D.AGENT_NAMES[game.selected.agent])
+		return
+	if game.selected.kind == MobileUnitScript.Kind.TRANSPORT:
+		var tv: Node3D = game.victim_near(c)
+		if tv and van_rescue_crew(game.selected) != null:
+			# Out at the kerb, they go straight for the victim (a crew out on foot gets back in first).
+			if game.selected.order_move(tv.cell, tv):
+				game.callout("Troop carrier taking its crew to the victim.")
+			return
+		game.selected.order_move(c)
+		return
+	var v: Node3D = game.victim_near(c) if game.selected.kind == MobileUnitScript.Kind.CREW else null
+	if v:
+		if game.selected.order_rescue(v):
+			game.callout("Crew moving to rescue the victim.")
+	else:
+		game.selected.order_move(c)
+
+
+## A rescue crew (or a carrier bringing one) and a tap on a crashed car with someone
+## still trapped: go for them. Checked before anything else, as the car stands up off
+## the road (a tap on it can land a tile off) and other crews often stand next to it.
+func send_to_wreck(sel: Node3D, screen: Vector2) -> bool:
+	if sel == null:
+		return false
+	var crew_sel: bool = sel.kind == MobileUnitScript.Kind.CREW
+	var van_sel: bool = sel.kind == MobileUnitScript.Kind.TRANSPORT and van_rescue_crew(sel) != null
+	if not crew_sel and not van_sel:
+		return false
+	var w := wreck_under(screen)
+	if w == null:
+		return false
+	# The trapped person nearest to whoever goes.
+	var v: Node3D = null
+	var best := INF
+	for cand in w.victims:
+		if is_instance_valid(cand) and cand.is_active():
+			var d := Vector2(cand.cell - sel.cell).length()
+			if d < best:
+				best = d
+				v = cand
+	if v == null:
+		return false
+	if crew_sel:
+		if sel.order_rescue(v):
+			game.callout("Crew moving to the crash to free the people trapped.")
+		return true
+	if sel.order_move(v.cell, v):
+		game.callout("Troop carrier taking its crew to the crash.")
+	return true
+
+
+## Transport van's rescue crew: on board, or out on foot (a carrier's own crew), else null.
+func van_rescue_crew(van: Node3D) -> Node3D:
+	var c = van.crew if van.loaded else van.dropped
+	if c != null and is_instance_valid(c) and c.alive and c.kind == MobileUnitScript.Kind.CREW:
+		return c
+	return null
+
+
+## The crash with someone still trapped under screen point `screen`, or null. Each wreck
+## tile counts at the road and at the car's height, about a tile across on screen.
+func wreck_under(screen: Vector2) -> Node3D:
+	var best: Node3D = null
+	var best_d := INF
+	var side: Vector3 = game.camera.global_transform.basis.x
+	for w in game.accidents:
+		if not is_instance_valid(w) or w.trapped_left() == 0:
+			continue
+		for t in w.tiles:
+			for h in [0.0, 0.6]:
+				var p: Vector3 = game.cell_to_world(t) + Vector3(0, h, 0)
+				if game.camera.is_position_behind(p):
+					continue
+				var sp: Vector2 = game.camera.unproject_position(p)
+				var r: float = (game.camera.unproject_position(p + side * TILE * 0.75) - sp).length()
+				var d := sp.distance_to(screen)
+				if d < r and d < best_d:
+					best_d = d
+					best = w
+	return best
+
+
+func ground_point(screen: Vector2) -> Vector3:
+	var o: Vector3 = game.camera.project_ray_origin(screen)
+	var n: Vector3 = game.camera.project_ray_normal(screen)
+	var hit = Plane(Vector3.UP, 0.0).intersects_ray(o, n)
+	return hit if hit != null else Vector3(-999, 0, -999)
+
+
+## Picks the tile under the mouse, checking building roofs before the ground.
+func pick_cell(screen: Vector2) -> Vector2i:
+	var grid: FireGrid = game.grid
+	if grid == null:
+		return Vector2i(-1, -1)
+	var o: Vector3 = game.camera.project_ray_origin(screen)
+	var n: Vector3 = game.camera.project_ray_normal(screen)
+	for hgt in game.pick_heights:
+		var hit = Plane(Vector3.UP, hgt).intersects_ray(o, n)
+		if hit == null:
+			continue
+		var c: Vector2i = game.world_to_cell(hit)
+		if grid.in_bounds(c):
+			var i := grid.idx(c)
+			if grid.bld[i] >= 0 and absf(game._tile_top(i) - hgt) < 0.01:
+				return c
+	return game.world_to_cell(ground_point(screen))
+
+
+func update_hover() -> void:
+	var grid: FireGrid = game.grid
+	if game.world == null or grid == null:
+		return
+	game.hover = pick_cell(game.get_viewport().get_mouse_position())
+	var valid := grid.in_bounds(game.hover)
+	game.hover_mesh.visible = valid and game.in_mission()
+	game.range_mesh.visible = false
+	game.preview_supply = ""
+	game.hose_preview.clear_line()
+	if not valid:
+		return
+	var i := grid.idx(game.hover)
+	game.hover_mesh.position = game.cell_to_world(game.hover) + Vector3(0, game._tile_top(i) + 0.08, 0)
+	var ok := true
+	# With an engine selected: where it would park, and its deck-gun reach.
+	if game.selected and is_instance_valid(game.selected) and game.selected.kind == MobileUnitScript.Kind.ENGINE:
+		ok = grid.mat[i] != D.Mat.BUILDING and not grid.is_burning(game.hover) and not grid.lot_set.has(game.hover)
+		var ecyl := game.range_mesh.mesh as CylinderMesh
+		ecyl.top_radius = (D.ENGINE_RANGE + 0.5) * TILE
+		ecyl.bottom_radius = ecyl.top_radius
+		game.range_mesh.position = game.cell_to_world(game.hover) + Vector3(0, 0.05, 0)
+		game.range_mesh.visible = ok
+	game.hover_mesh.material_override = game.make_mat(Color(0.3, 1.0, 0.4) if ok else Color(1.0, 0.25, 0.2), true, 0.35)
