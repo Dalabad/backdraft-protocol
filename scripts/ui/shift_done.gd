@@ -1,5 +1,5 @@
 extends Control
-## Shift done card (canvas boards Progress 1 and 1b), shown when a shift is won or an
+## Shift done card, shown when a shift is won or an
 ## endless shift is ended. Normal shift: four goal tiles whose stars pop in one by one
 ## (missed ones stay grey). Endless: one tile per 5-minute block with its stars, plus the
 ## unfinished block ("2 min short"). Then "+N", the lifetime total, and the big bar
@@ -32,7 +32,7 @@ var legend: HBoxContainer  # endless: how its stars are earned
 var score_label: Label
 var bar: Control  # big_bar.gd
 var next_button: Button
-var trees_button: Button  # Skill trees (P5): hidden until the tree page exists
+var trees_button: Button  # opens the skill trees; shows the wallet
 var menu_button: Button
 var _tween: Tween
 
@@ -40,30 +40,30 @@ var _tween: Tween
 func setup(h: Node, g: Node) -> void:
 	hud = h
 	game = g
-	theme = hud._menu_theme()
-	hud._place(self, 0, 0, 1, 1, 0, 0, 0, 0)
+	theme = hud.menu_theme()
+	hud.place(self, 0, 0, 1, 1, 0, 0, 0, 0)
 	visible = false
 	var dim := ColorRect.new()
 	dim.color = Color(0.03, 0.05, 0.12, 0.62)
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP  # the town behind can't be tapped
 	add_child(dim)
-	hud._place(dim, 0, 0, 1, 1, 0, 0, 0, 0)
+	hud.place(dim, 0, 0, 1, 1, 0, 0, 0, 0)
 	var card := PanelContainer.new()
-	var sb: StyleBoxFlat = hud._menu_box(hud.HUD_NAVY, 36, hud.HUD_GOLD, 4, hud.HUD_DEEP, 8)
+	var sb: StyleBoxFlat = hud.menu_box(hud.HUD_NAVY, 36, hud.HUD_GOLD, 4, hud.HUD_DEEP, 8)
 	sb.content_margin_left = 50
 	sb.content_margin_right = 50
 	sb.content_margin_top = 72
 	sb.content_margin_bottom = 34
 	card.add_theme_stylebox_override("panel", sb)
 	add_child(card)
-	hud._place(card, 0.5, 0.5, 0.5, 0.5, -470, -360, 470, 360)
+	hud.place(card, 0.5, 0.5, 0.5, 0.5, -470, -360, 470, 360)
 	card.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	card.grow_vertical = Control.GROW_DIRECTION_END  # the top stays under the helmet badge
 	var v := VBoxContainer.new()
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.add_theme_constant_override("separation", 18)
 	card.add_child(v)
-	title = hud._hud_label(v, 58, hud.HUD_GOLD)
+	title = hud.hud_label(v, 58, hud.HUD_GOLD)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	# Endless: how the stars are earned, in pictures and short words.
 	legend = HBoxContainer.new()
@@ -71,9 +71,9 @@ func setup(h: Node, g: Node) -> void:
 	legend.add_theme_constant_override("separation", 8)
 	v.add_child(legend)
 	for part in [["clock", "every 5 minutes on shift"], ["heart", "+1 if nobody is lost in them"]]:
-		hud._icon_rect(legend, "star", 30)
-		hud._icon_rect(legend, part[0], 30)
-		var ll: Label = hud._label(legend, 20)
+		hud.icon_rect(legend, "star", 30)
+		hud.icon_rect(legend, part[0], 30)
+		var ll: Label = hud.label(legend, 20)
 		ll.text = part[1] + ("     " if part[0] == "clock" else "")
 		ll.add_theme_color_override("font_color", Color(0.87, 0.9, 1.0))
 		ll.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -87,7 +87,7 @@ func setup(h: Node, g: Node) -> void:
 	sum.add_theme_constant_override("separation", 14)
 	v.add_child(sum)
 	var chip := PanelContainer.new()
-	var csb: StyleBoxFlat = hud._menu_box(hud.HUD_DEEP, 999, hud.HUD_INK, 3, Color(0, 0, 0, 0), 0)
+	var csb: StyleBoxFlat = hud.menu_box(hud.HUD_DEEP, 999, hud.HUD_INK, 3, Color(0, 0, 0, 0), 0)
 	csb.content_margin_left = 16
 	csb.content_margin_right = 14
 	csb.content_margin_top = 2
@@ -97,22 +97,22 @@ func setup(h: Node, g: Node) -> void:
 	var ch := HBoxContainer.new()
 	ch.add_theme_constant_override("separation", 6)
 	chip.add_child(ch)
-	plus_label = hud._hud_label(ch, 32, hud.HUD_GOLD)
+	plus_label = hud.hud_label(ch, 32, hud.HUD_GOLD)
 	plus_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	hud._icon_rect(ch, "star", 34)
-	var this_shift: Label = hud._label(ch, 20)
+	hud.icon_rect(ch, "star", 34)
+	var this_shift: Label = hud.label(ch, 20)
 	this_shift.text = "this shift"
 	this_shift.add_theme_color_override("font_color", Color(0.87, 0.9, 1.0))
 	this_shift.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	cap_label = hud._label(sum, 16)
+	cap_label = hud.label(sum, 16)
 	cap_label.add_theme_color_override("font_color", Color(0.6, 0.65, 0.78))
 	cap_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	total_label = hud._label(sum, 20)
+	total_label = hud.label(sum, 20)
 	total_label.add_theme_color_override("font_color", Color(0.87, 0.9, 1.0))
 	total_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	hud._icon_rect(sum, "star", 26)
-	hud._icon_rect(sum, "trophy", 26)
-	score_label = hud._label(sum, 20)
+	hud.icon_rect(sum, "star", 26)
+	hud.icon_rect(sum, "trophy", 26)
+	score_label = hud.label(sum, 20)
 	score_label.add_theme_color_override("font_color", Color(0.87, 0.9, 1.0))
 	score_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	bar = BigBarScript.new()
@@ -123,23 +123,23 @@ func setup(h: Node, g: Node) -> void:
 	bh.alignment = BoxContainer.ALIGNMENT_CENTER
 	bh.add_theme_constant_override("separation", 18)
 	v.add_child(bh)
-	next_button = hud._pill_button(bh, "next", "Next shift", Color(0.3, 0.7, 0.32), Color(0.1, 0.37, 0.14), 300,
+	next_button = hud.pill_button(bh, "next", "Next shift", Color(0.3, 0.7, 0.32), Color(0.1, 0.37, 0.14), 300,
 		func(): game.start_mission(game.difficulty, -1))
-	trees_button = hud._pill_button(bh, "tree", "Skill trees", Color(0.93, 0.6, 0.12), Color(0.55, 0.32, 0.0), 330,
+	trees_button = hud.pill_button(bh, "tree", "Skill trees", Color(0.93, 0.6, 0.12), Color(0.55, 0.32, 0.0), 330,
 		func(): hud.skill_trees.open())
-	menu_button = hud._pill_button(bh, "home", "Menu", hud.HUD_NAVY_LIGHT, hud.HUD_DEEP, 220, hud.show_menu)
+	menu_button = hud.pill_button(bh, "home", "Menu", hud.HUD_NAVY_LIGHT, hud.HUD_DEEP, 220, hud.show_menu)
 	# Helmet badge on the top edge, half over the rim (as on the fail card).
 	var badge := Panel.new()
-	badge.add_theme_stylebox_override("panel", hud._menu_box(hud.HUD_CREAM, 60, hud.HUD_GOLD, 5, hud.HUD_DEEP, 6))
+	badge.add_theme_stylebox_override("panel", hud.menu_box(hud.HUD_CREAM, 60, hud.HUD_GOLD, 5, hud.HUD_DEEP, 6))
 	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(badge)
-	hud._place(badge, 0.5, 0.5, 0.5, 0.5, -60, -420, 60, -300)
+	hud.place(badge, 0.5, 0.5, 0.5, 0.5, -60, -420, 60, -300)
 	var helm := TextureRect.new()
 	helm.texture = hud.LOGO_HELMET
 	helm.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	helm.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	badge.add_child(helm)
-	hud._place(helm, 0, 0, 1, 1, 16, 18, -16, -14)
+	hud.place(helm, 0, 0, 1, 1, 16, 18, -16, -14)
 
 
 ## Fill and show the card for the shift that just ended; stars pop in, then the bar fills.
@@ -218,14 +218,14 @@ func _goal_tile(goal: String, met: bool) -> TextureRect:
 	row.add_theme_constant_override("separation", 6)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(row)
-	hud._icon_rect(row, info[0] if met else info[1], 34)
-	var l: Label = hud._label(row, 17)
+	hud.icon_rect(row, info[0] if met else info[1], 34)
+	var l: Label = hud.label(row, 17)
 	l.text = info[2]
 	l.add_theme_color_override("font_color", hud.HUD_CREAM if met else Color(0.6, 0.65, 0.78))
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	if goal == "clock":
 		# Time taken against the target, e.g. "4:12 / 6:00" (green under, red over).
-		var t := hud._label(v, 22) as Label
+		var t := hud.label(v, 22) as Label
 		t.text = "%s / %s" % [clock_text(game.mission_time), clock_text(D.STAR_PAR_TIME)]
 		t.add_theme_color_override("font_color", Color(0.55, 0.9, 0.5) if met else Color(1.0, 0.5, 0.45))
 		t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -268,7 +268,7 @@ func _endless_tiles(c) -> Array[TextureRect]:
 			var s := _star(slot, j < n, 60)
 			if j < n:
 				out.append(s)
-			var ic: TextureRect = hud._icon_rect(slot, "clock" if j == 0 else why2, 28)
+			var ic: TextureRect = hud.icon_rect(slot, "clock" if j == 0 else why2, 28)
 			ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 			if j >= n and j == 0:
 				ic.modulate.a = 0.4  # (only when the cap was reached)
@@ -292,14 +292,14 @@ func _endless_tiles(c) -> Array[TextureRect]:
 		pb.custom_minimum_size = Vector2(130, 14)
 		pb.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		pb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var bg: StyleBoxFlat = hud._menu_box(hud.HUD_DEEP, 7, hud.HUD_INK, 2, Color(0, 0, 0, 0), 0)
-		var fg: StyleBoxFlat = hud._menu_box(Color(0.18, 0.49, 0.88), 7, hud.HUD_INK, 2, Color(0, 0, 0, 0), 0)
+		var bg: StyleBoxFlat = hud.menu_box(hud.HUD_DEEP, 7, hud.HUD_INK, 2, Color(0, 0, 0, 0), 0)
+		var fg: StyleBoxFlat = hud.menu_box(Color(0.18, 0.49, 0.88), 7, hud.HUD_INK, 2, Color(0, 0, 0, 0), 0)
 		pb.add_theme_stylebox_override("background", bg)
 		pb.add_theme_stylebox_override("fill", fg)
 		v.add_child(pb)
 		var why := _hrow(v, 6)
-		hud._icon_rect(why, "clock", 26)
-		var l: Label = hud._label(why, 18)
+		hud.icon_rect(why, "clock", 26)
+		var l: Label = hud.label(why, 18)
 		l.text = "%d / %d min" % [mins, block_min]
 		l.add_theme_color_override("font_color", Color(0.75, 0.8, 0.95))
 		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -316,13 +316,13 @@ func _tile(lit: bool) -> PanelContainer:
 	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tiles.add_child(holder)
 	var tile := PanelContainer.new()
-	var sb: StyleBoxFlat = hud._menu_box(Color(1.0, 0.81, 0.23, 0.16) if lit else Color(1, 1, 1, 0.06), 24,
+	var sb: StyleBoxFlat = hud.menu_box(Color(1.0, 0.81, 0.23, 0.16) if lit else Color(1, 1, 1, 0.06), 24,
 		hud.HUD_INK, 3, Color(0, 0, 0, 0), 0)
 	sb.set_content_margin_all(10)
 	tile.add_theme_stylebox_override("panel", sb)
 	tile.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	holder.add_child(tile)
-	hud._place(tile, 0, 0, 1, 1, 0, 0, 0, 0)
+	hud.place(tile, 0, 0, 1, 1, 0, 0, 0, 0)
 	var v := VBoxContainer.new()
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.add_theme_constant_override("separation", 8)
@@ -332,7 +332,7 @@ func _tile(lit: bool) -> PanelContainer:
 
 
 func _tile_title(v: Control, text: String, lit: bool) -> void:
-	var l: Label = hud._hud_label(v, 26, hud.HUD_CREAM if lit else Color(0.6, 0.65, 0.78))
+	var l: Label = hud.hud_label(v, 26, hud.HUD_CREAM if lit else Color(0.6, 0.65, 0.78))
 	l.text = text
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
@@ -368,14 +368,14 @@ func _star(parent: Control, gold: bool, px: int) -> TextureRect:
 ## Green tick (met) or red cross (missed) in the tile's top right corner.
 func _corner(tile: Control, met: bool) -> void:
 	var dot := Panel.new()
-	dot.add_theme_stylebox_override("panel", hud._menu_box(Color(0.18, 0.6, 0.23) if met else Color(0.77, 0.12, 0.09),
+	dot.add_theme_stylebox_override("panel", hud.menu_box(Color(0.18, 0.6, 0.23) if met else Color(0.77, 0.12, 0.09),
 		99, hud.HUD_INK, 3, Color(0, 0, 0, 0), 0))
 	dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tile.get_parent().add_child(dot)
-	hud._place(dot, 1, 0, 1, 0, -46, 12, -12, 46)
+	hud.place(dot, 1, 0, 1, 0, -46, 12, -12, 46)
 	var ic := TextureRect.new()
 	ic.texture = Icons.tex("check" if met else "cross", 20)
 	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ic.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
 	dot.add_child(ic)
-	hud._place(ic, 0, 0, 1, 1, 0, 0, 0, 0)
+	hud.place(ic, 0, 0, 1, 1, 0, 0, 0, 0)

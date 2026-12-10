@@ -1,5 +1,5 @@
 extends Node3D
-## Decoration tree things on the fire station (PLAN.md section 3), all made in code:
+## Decoration tree things on the fire station, all made in code:
 ## - Flower boxes (node "flowers"): a box of pink, yellow and purple flowers under every
 ##   office window facing the apron (the first office and, once built, the annex).
 ## - Station dog (node "dog"): a black and white border collie sitting on the apron just past
@@ -7,10 +7,9 @@ extends Node3D
 ##   comes back it wags its tail.
 ## The flag (node "flag") is the waving one on the hose tower (ambient_fx.gd).
 ## Built at the start of a shift: nodes bought during a shift show from the next one.
-## Every station style has its own spots for these (STYLE_SPOTS; PLAN.md P8b lists the
-## ones planned for the other styles), not one place shared by all.
+## Every station style has its own spots for these (STYLE_SPOTS), not one place shared by all.
 
-## Per station style (P8b adds old_brick, village, modern):
+## Per station style (today, old_brick, village, modern):
 ##   boxes: flower boxes, offsets from each office's centre (x out of the front face)
 ##   tubs: big flower tubs on the apron, offsets from the first office's centre (z is
 ##         along the bays, towards the later ones; always on a wall line, between lanes)
@@ -281,7 +280,7 @@ func _spots() -> Dictionary:
 	return STYLE_SPOTS.get(style, STYLE_SPOTS.today)
 
 
-## A sitting border collie like the user's own (photos, 2026-12-09): black head and body,
+## A sitting border collie: black head and body,
 ## a thin white blaze from the forehead down the side of the nose, black muzzle with a
 ## white chin, a full white ruff round the neck, white chest and front legs, black ears
 ## half up with the tips folding over, brown eyes, pink tongue out, a green tag on its

@@ -33,23 +33,23 @@ var _was_paused := false
 func setup(h: Node, g: Node) -> void:
 	hud = h
 	game = g
-	theme = hud._menu_theme()
-	hud._place(self, 0, 0, 1, 1, 0, 0, 0, 0)
+	theme = hud.menu_theme()
+	hud.place(self, 0, 0, 1, 1, 0, 0, 0, 0)
 	visible = false
 	var dim := ColorRect.new()
 	dim.color = Color(0.03, 0.05, 0.12, 0.6)
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(dim)
-	hud._place(dim, 0, 0, 1, 1, 0, 0, 0, 0)
+	hud.place(dim, 0, 0, 1, 1, 0, 0, 0, 0)
 	var card := PanelContainer.new()
-	var sb: StyleBoxFlat = hud._menu_box(hud.HUD_NAVY, 30, hud.HUD_GOLD, 3, hud.HUD_DEEP, 8)
+	var sb: StyleBoxFlat = hud.menu_box(hud.HUD_NAVY, 30, hud.HUD_GOLD, 3, hud.HUD_DEEP, 8)
 	sb.content_margin_left = 24
 	sb.content_margin_right = 24
 	sb.content_margin_top = 18
 	sb.content_margin_bottom = 22
 	card.add_theme_stylebox_override("panel", sb)
 	add_child(card)
-	hud._place(card, 0.5, 0.5, 0.5, 0.5, -470, -420, 470, 420)
+	hud.place(card, 0.5, 0.5, 0.5, 0.5, -470, -420, 470, 420)
 	card.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	card.grow_vertical = Control.GROW_DIRECTION_BOTH
 	var v := VBoxContainer.new()
@@ -62,8 +62,8 @@ func setup(h: Node, g: Node) -> void:
 	hv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hv.add_theme_constant_override("separation", 0)
 	head.add_child(hv)
-	title = hud._hud_label(hv, 34, hud.HUD_GOLD)
-	sub = hud._label(hv, 16)
+	title = hud.hud_label(hv, 34, hud.HUD_GOLD)
+	sub = hud.label(hv, 16)
 	sub.add_theme_color_override("font_color", Color(0.87, 0.9, 1.0))
 	var close := Button.new()
 	close.icon = Icons.tex("close", 30)
@@ -72,15 +72,15 @@ func setup(h: Node, g: Node) -> void:
 	close.focus_mode = Control.FOCUS_NONE
 	close.tooltip_text = "Close"
 	for st in ["normal", "hover", "pressed"]:
-		close.add_theme_stylebox_override(st, hud._menu_box(CREAM if st != "hover" else CREAM.darkened(0.05), 30, hud.HUD_INK, 3, hud.HUD_DEEP, 2 if st == "pressed" else 5))
+		close.add_theme_stylebox_override(st, hud.menu_box(CREAM if st != "hover" else CREAM.darkened(0.05), 30, hud.HUD_INK, 3, hud.HUD_DEEP, 2 if st == "pressed" else 5))
 	close.pressed.connect(self.close)
 	head.add_child(close)
 	for kind in ["engine", "carrier"]:
 		var rh := HBoxContainer.new()
 		rh.add_theme_constant_override("separation", 10)
 		v.add_child(rh)
-		hud._icon_rect(rh, kind, 38)
-		var rl: Label = hud._hud_label(rh, 24, CREAM)
+		hud.icon_rect(rh, kind, 38)
+		var rl: Label = hud.hud_label(rh, 24, CREAM)
 		rl.text = "Fire engines" if kind == "engine" else "Troop carriers"
 		rl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		var row := HBoxContainer.new()
@@ -159,7 +159,7 @@ func _card(row: HBoxContainer, t: String, in_bay: bool) -> void:
 	b.set_meta("state", "in_bay" if in_bay else ("locked" if lock > 0 else ("ok" if can else "money")))
 	var bg: Color = LOCKED if lock > 0 else (PICKED if in_bay or armed == t else CREAM)
 	for st in ["normal", "hover", "pressed", "disabled"]:
-		var sbx: StyleBoxFlat = hud._menu_box(bg.lightened(0.05) if st == "hover" else bg, 22,
+		var sbx: StyleBoxFlat = hud.menu_box(bg.lightened(0.05) if st == "hover" else bg, 22,
 			hud.HUD_GOLD if in_bay or armed == t else hud.HUD_INK, 5 if in_bay or armed == t else 3, hud.HUD_DEEP, 2 if st == "pressed" else 6)
 		b.add_theme_stylebox_override(st, sbx)
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
@@ -184,10 +184,10 @@ func _card(row: HBoxContainer, t: String, in_bay: bool) -> void:
 	if lock > 0:
 		pic.modulate = Color(1, 1, 1, 0.4)
 	v.add_child(pic)
-	var nl: Label = hud._hud_label(v, 22, Color(0.16, 0.1, 0.07) if lock == 0 else Color(0.6, 0.65, 0.78))
+	var nl: Label = hud.hud_label(v, 22, Color(0.16, 0.1, 0.07) if lock == 0 else Color(0.6, 0.65, 0.78))
 	nl.text = str(info.short)
 	nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var tg: Label = hud._label(v, 13)
+	var tg: Label = hud.label(v, 13)
 	tg.text = str(info.tag)
 	tg.add_theme_color_override("font_color", Color(0.35, 0.29, 0.23) if lock == 0 else Color(0.6, 0.65, 0.78))
 	tg.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -199,7 +199,7 @@ func _card(row: HBoxContainer, t: String, in_bay: bool) -> void:
 	v.add_child(sp)
 	_price_pill(v, t, lock, cost, in_bay, can)
 	if mode == "swap" and not in_bay and lock == 0:
-		var nt: Label = hud._label(v, 11)
+		var nt: Label = hud.label(v, 11)
 		var cur: String = game.station_vehicles[bay]
 		nt.text = "$%s, minus $%s for your old one" % [D.num(int(info.cost)), D.num(int(int(D.VEHICLE_INFO[cur].cost) * D.VEHICLE_RESALE))]
 		nt.add_theme_color_override("font_color", Color(0.35, 0.29, 0.23))
@@ -227,7 +227,7 @@ func _stats(parent: Control, t: String) -> void:
 			p.custom_minimum_size = Vector2(10, 14)
 			p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			var on: bool = k < int(ceil(tank / 10.0))
-			p.add_theme_stylebox_override("panel", hud._menu_box(Color(0.18, 0.55, 1.0) if on else Color(0.85, 0.8, 0.72), 2, hud.HUD_INK, 1, Color(0, 0, 0, 0), 0))
+			p.add_theme_stylebox_override("panel", hud.menu_box(Color(0.18, 0.55, 1.0) if on else Color(0.85, 0.8, 0.72), 2, hud.HUD_INK, 1, Color(0, 0, 0, 0), 0))
 			pips.add_child(p)
 		if tank <= 0.0:
 			tv.modulate = Color(1, 1, 1, 0.45)
@@ -262,7 +262,7 @@ func _price_pill(parent: Control, t: String, lock: int, cost: int, in_bay: bool,
 	var col: Color = GREEN if can else GREY
 	if lock > 0:
 		col = Color(0, 0, 0, 0.35)
-	var psb: StyleBoxFlat = hud._menu_box(col, 999, hud.HUD_INK, 3, hud.HUD_DEEP if lock == 0 else Color(0, 0, 0, 0), 4 if lock == 0 else 0)
+	var psb: StyleBoxFlat = hud.menu_box(col, 999, hud.HUD_INK, 3, hud.HUD_DEEP if lock == 0 else Color(0, 0, 0, 0), 4 if lock == 0 else 0)
 	psb.content_margin_left = 14
 	psb.content_margin_right = 16
 	psb.content_margin_top = 2
@@ -275,24 +275,24 @@ func _price_pill(parent: Control, t: String, lock: int, cost: int, in_bay: bool,
 	pill.add_child(h)
 	var txt := ""
 	if lock > 0:
-		hud._icon_rect(h, "star", 26)
+		hud.icon_rect(h, "star", 26)
 		txt = str(lock)
 	elif in_bay:
-		hud._icon_rect(h, "check", 24)
+		hud.icon_rect(h, "check", 24)
 		txt = "In bay"
 	else:
-		hud._icon_rect(h, "coin", 26)
+		hud.icon_rect(h, "coin", 26)
 		if armed == t:
 			txt = "Tap again"
 		elif mode == "swap":
 			txt = ("Swap $%s" % D.num(cost)) if cost >= 0 else ("Swap +$%s" % D.num(-cost))
 		else:
 			txt = "$%s" % D.num(cost)
-	var l: Label = hud._hud_label(h, 22, hud.HUD_GOLD if lock > 0 else Color.WHITE)
+	var l: Label = hud.hud_label(h, 22, hud.HUD_GOLD if lock > 0 else Color.WHITE)
 	l.text = txt
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	if lock > 0:
-		hud._icon_rect(h, "lock", 24)
+		hud.icon_rect(h, "lock", 24)
 
 
 ## First tap picks a card, the second buys (or swaps) it. A locked or too dear one

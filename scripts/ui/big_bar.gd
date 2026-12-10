@@ -1,5 +1,5 @@
 extends Control
-## The big bar (PLAN.md section 2): lifetime stars along a track, the unlock marks above
+## The big bar: lifetime stars along a track, the unlock marks above
 ## it (picture in a circle: reached = cream with a green tick, the next one glows, later
 ## ones dark), their star numbers below. `shown` is the fill (animate it with fill_to);
 ## the part between `before` and `shown` is the newly earned stars, drawn brighter.

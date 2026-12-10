@@ -32,14 +32,14 @@ func _init(h: CanvasLayer) -> void:
 	hud = h
 
 
-## Top bar (A2 look): pause, then a navy chip strip with a gold rim (money, clock,
+## Top bar: pause, then a navy chip strip with a gold rim (money, clock,
 ## people saved, fires), then slow and fast; the shift's alarm count on a red tag below.
 func build_top_bar() -> void:
 	hud.top_bar = PanelContainer.new()
 	hud.top_bar.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	hud.top_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.root.add_child(hud.top_bar)
-	hud._place(hud.top_bar, 0.5, 0, 0.5, 0, 0, 12, 0, 12)
+	hud.place(hud.top_bar, 0.5, 0, 0.5, 0, 0, 12, 0, 12)
 	hud.top_bar.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 6)
@@ -52,7 +52,7 @@ func build_top_bar() -> void:
 	v.add_child(row)
 	pause_button = round_button(row, "pause", 62, hud.MENU_RED, Callable(game, "toggle_pause"), "Pause [P]")
 	var chips := PanelContainer.new()
-	var csb: StyleBoxFlat = hud._menu_box(hud.HUD_NAVY, 20, hud.HUD_GOLD, 3, hud.HUD_DEEP, 6)
+	var csb: StyleBoxFlat = hud.menu_box(hud.HUD_NAVY, 20, hud.HUD_GOLD, 3, hud.HUD_DEEP, 6)
 	csb.content_margin_left = 4
 	csb.content_margin_right = 4
 	csb.content_margin_top = 2
@@ -74,14 +74,14 @@ func build_top_bar() -> void:
 	slow_button = round_button(row, "slow", 52, hud.HUD_NAVY_LIGHT, Callable(game, "toggle_slowmo"), "Slow [Space]")
 	ff_button = round_button(row, "fast", 52, hud.HUD_NAVY_LIGHT, Callable(game, "toggle_fast_forward"), "Fast [F]")
 	var tag := PanelContainer.new()
-	var tsb: StyleBoxFlat = hud._menu_box(hud.MENU_RED, 999, hud.HUD_INK, 3, Color(0.29, 0.03, 0.02), 4)
+	var tsb: StyleBoxFlat = hud.menu_box(hud.MENU_RED, 999, hud.HUD_INK, 3, Color(0.29, 0.03, 0.02), 4)
 	tsb.content_margin_left = 18
 	tsb.content_margin_right = 18
 	tag.add_theme_stylebox_override("panel", tsb)
 	tag.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(tag)
-	alarm_label = hud._hud_label(tag, 19, hud.HUD_GOLD)
+	alarm_label = hud.hud_label(tag, 19, hud.HUD_GOLD)
 
 
 ## One chip of the top bar: a picture and a number, a thin gold line after it.
@@ -95,9 +95,9 @@ func _chip(parent: Control, icon: String, col: Color, last: bool) -> Array:
 	h.add_theme_constant_override("separation", 6)
 	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	m.add_child(h)
-	var ic: TextureRect = hud._icon_rect(h, icon, 30)
+	var ic: TextureRect = hud.icon_rect(h, icon, 30)
 	ic.custom_minimum_size = Vector2(30, 46)
-	var l: Label = hud._hud_label(h, 28, col)
+	var l: Label = hud.hud_label(h, 28, col)
 	l.custom_minimum_size.x = 24
 	if not last:
 		var line := ColorRect.new()
@@ -131,7 +131,7 @@ func _round_styles(b: Button, on: bool) -> void:
 	var d := int(b.custom_minimum_size.x)
 	for st in ["normal", "hover", "pressed", "hover_pressed"]:
 		var c: Color = col.lightened(0.12) if st == "hover" else (col.darkened(0.1) if st.begins_with("pressed") or st == "hover_pressed" else col)
-		b.add_theme_stylebox_override(st, hud._menu_box(c, d / 2, hud.HUD_GOLD if on else hud.HUD_INK, 5 if on else 3, hud.HUD_DEEP, 2 if st == "pressed" else 4))
+		b.add_theme_stylebox_override(st, hud.menu_box(c, d / 2, hud.HUD_GOLD if on else hud.HUD_INK, 5 if on else 3, hud.HUD_DEEP, 2 if st == "pressed" else 4))
 
 
 ## Gold rim on (pause, slow or fast is active); only restyles when it changes.
@@ -172,11 +172,11 @@ func build_menu_sheet() -> void:
 	hud.controls = Control.new()
 	hud.controls.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.root.add_child(hud.controls)
-	hud._place(hud.controls, 0, 0, 0, 0, 0, 0, 0, 0)
+	hud.place(hud.controls, 0, 0, 0, 0, 0, 0, 0, 0)
 	hud.menu_button = round_button(hud.controls, "menu", 66, hud.HUD_GOLD, _toggle_sheet, "Menu")
 	hud.menu_button.position = Vector2(18, 14)
 	hud.hud_menu = PanelContainer.new()
-	var sb: StyleBoxFlat = hud._menu_box(hud.HUD_NAVY, 22, hud.HUD_GOLD, 3, hud.HUD_DEEP, 6)
+	var sb: StyleBoxFlat = hud.menu_box(hud.HUD_NAVY, 22, hud.HUD_GOLD, 3, hud.HUD_DEEP, 6)
 	sb.set_content_margin_all(12)
 	hud.hud_menu.add_theme_stylebox_override("panel", sb)
 	hud.hud_menu.custom_minimum_size = Vector2(270, 0)
@@ -197,8 +197,8 @@ func build_menu_sheet() -> void:
 	var hint := HBoxContainer.new()
 	hint.add_theme_constant_override("separation", 10)
 	v.add_child(hint)
-	hud._icon_rect(hint, "hand", 40).custom_minimum_size = Vector2(44, 44)
-	var hl: Label = hud._label(hint, 15)
+	hud.icon_rect(hint, "hand", 40).custom_minimum_size = Vector2(44, 44)
+	var hl: Label = hud.label(hint, 15)
 	hl.add_theme_color_override("font_color", Color(0.85, 0.83, 0.78))
 	hl.text = "Pinch: zoom\nTwist two fingers: turn"
 	hud.hud_menu.visible = false
@@ -217,7 +217,7 @@ func _sheet_row(parent: Control, icon: String, text: String, cb: Callable, bg :=
 		b.add_theme_color_override(st, Color.WHITE)
 	for st in ["normal", "hover", "pressed"]:
 		var c: Color = bg if st == "normal" else Color(bg.r, bg.g, bg.b, bg.a + 0.12)
-		var rsb: StyleBoxFlat = hud._menu_box(c, 14, c, 0, Color(0, 0, 0, 0), 0)
+		var rsb: StyleBoxFlat = hud.menu_box(c, 14, c, 0, Color(0, 0, 0, 0), 0)
 		rsb.set_content_margin_all(6)
 		b.add_theme_stylebox_override(st, rsb)
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
@@ -237,20 +237,20 @@ func _toggle_sheet() -> void:
 ## The one that is on wears a gold rim.
 func build_action_panel() -> void:
 	hud.action_panel = PanelContainer.new()
-	var sb: StyleBoxFlat = hud._menu_box(hud.HUD_NAVY, 24, hud.HUD_GOLD, 3, hud.HUD_DEEP, 6)
+	var sb: StyleBoxFlat = hud.menu_box(hud.HUD_NAVY, 24, hud.HUD_GOLD, 3, hud.HUD_DEEP, 6)
 	sb.content_margin_left = 16
 	sb.content_margin_right = 16
 	sb.content_margin_top = 10
 	sb.content_margin_bottom = 12
 	hud.action_panel.add_theme_stylebox_override("panel", sb)
 	hud.root.add_child(hud.action_panel)
-	hud._place(hud.action_panel, 1, 1, 1, 1, -16, hud.bar_top(), -16, hud.bar_top())
+	hud.place(hud.action_panel, 1, 1, 1, 1, -16, hud.bar_top(), -16, hud.bar_top())
 	hud.action_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	hud.action_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 8)
 	hud.action_panel.add_child(v)
-	action_title = hud._hud_label(v, 22, Color.WHITE)
+	action_title = hud.hud_label(v, 22, Color.WHITE)
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 12)
 	v.add_child(h)

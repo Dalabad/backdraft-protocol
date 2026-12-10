@@ -1,5 +1,5 @@
 extends SceneTree
-## Parking lot look check (R6): a daytime close-up of a shop's parking lot with cars in it
+## Parking lot look check: a daytime close-up of a shop's parking lot with cars in it
 ## (lot.png), then the same lot with a car on fire (lot_fire.png) and a fire engine parked
 ## in a spot putting it out (lot_engine.png), saved to the folder given after "--".
 ##   Godot --audio-driver Dummy --path . -s res://tools/lot_shot.gd -- <out dir>

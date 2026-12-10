@@ -321,7 +321,7 @@ const ENDLESS_MAX_TRAPPED := 2
 const SCORE_PER_MINUTE := 60
 const SCORE_PER_ALARM := 100
 
-## Stars (career.gd, PLAN.md section 1). A normal shift earns one star per goal met:
+## Stars (career.gd). A normal shift earns one star per goal met:
 ## heart = nobody lost, house = no building lost, clock = won under par time, shift = the
 ## shift ended (a failed one too). Endless: one star per block on shift, +1 if nobody and
 ## no house was lost in that block, at most ENDLESS_STAR_CAP per shift.
@@ -339,11 +339,11 @@ const STAR_GOALS := ["heart", "house", "clock", "shift"]
 const STAR_PAR_TIME := 360.0  # seconds (draft)
 const ENDLESS_STAR_BLOCK := 300.0
 const ENDLESS_STAR_CAP := 8
-## The big bar (PLAN.md section 2): lifetime stars unlock these. P4 makes them gate the
-## game (bays, districts); until then the bar only shows them.
+## The big bar: lifetime stars unlock these. Bays and districts stay locked until their
+## mark is reached (station_manager.gd).
 ## Unlock card (shift_done.gd / unlock_card.gd): "for" says what it is for (with the
 ## picture `use`), "where" where to get it (shop: a price in D.BAY_COSTS / on the New card),
-## "soon": not in the game yet (P9-P12), the card says so.
+## "soon": not in the game yet, the card says so.
 const BAR_MARKS := [
 	{"stars": 5, "id": "bay_3", "icon": "bay", "name": "Bay 3", "use": "engine",
 		"for": "Room for one more truck.", "where": "bay", "bay": 2},
@@ -364,11 +364,11 @@ const BAR_MARKS := [
 	{"stars": 70, "id": "golden_engine", "icon": "engine_gold", "name": "Golden engine", "use": "picture",
 		"for": "A shiny gold paint for your fire engine.", "soon": true},
 ]
-## Skill trees (PLAN.md section 3): spend stars, left to right, each node needs the one
+## Skill trees: spend stars, left to right, each node needs the one
 ## before it. "ready": false = not in the game yet (its step is still to come): shown with
 ## "Soon!" and can't be bought.
 const TREE_COSTS := [1, 1, 2, 2, 2, 3, 3, 3, 4, 4]
-## Station styles (Decoration node 2 "paint", PLAN.md P8b): the models each style builds
+## Station styles (Decoration node 2 "paint"): the models each style builds
 ## the station from. door: "roller" (slides up) or "barn" (two wings on hinges).
 const STATION_STYLES := {
 	"today": {"name": "Today's", "bay": "station_bay", "office": "station_office", "tower": "station_tower", "door": "roller",
@@ -387,7 +387,7 @@ const STATION_STYLES := {
 		"flag_at": Vector3(3.3, 0, 0.0), "sign": "FIRE STATION"},
 }
 
-## Uniforms (Decoration node "uniforms", PLAN.md section 5): every crew's jacket and
+## Uniforms (Decoration node "uniforms"): every crew's jacket and
 ## trousers (suit), reflective bands (stripe) and helmet, rescuers too (the icon over a
 ## crew shows its agent). Black + yellow until the node is bought. In picker order.
 const UNIFORMS := {
@@ -397,7 +397,7 @@ const UNIFORMS := {
 	"navy": {"name": "Navy", "suit": Color(0.13, 0.19, 0.38), "stripe": Color(0.82, 0.85, 0.9), "helmet": Color(0.88, 0.15, 0.11)},
 }
 
-## Crew training (PLAN.md section 3): node id -> how much better that stat gets
+## Crew training (Crew tree): node id -> how much better that stat gets
 ## (career.mult: speeds and amounts are multiplied by it, times divided by it).
 const TRAINING := {"walk": 1.15, "hookup": 1.0 / 0.7, "tank": 1.3, "cutting": 1.0 / 0.75,
 	"stretcher": 1.2, "pump": 1.2, "turnout": 1.0 / 0.6, "driving": 1.1}

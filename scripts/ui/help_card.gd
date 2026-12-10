@@ -78,8 +78,8 @@ var watched := {}  # lesson index -> true once played to the end
 func setup(h: Node, g: Node) -> void:
 	hud = h
 	game = g
-	theme = hud._menu_theme()
-	var sb: StyleBoxFlat = hud._menu_box(hud.MENU_CREAM, 24, hud.MENU_RED, 4, hud.MENU_RED_DARK, 8)
+	theme = hud.menu_theme()
+	var sb: StyleBoxFlat = hud.menu_box(hud.MENU_CREAM, 24, hud.MENU_RED, 4, hud.MENU_RED_DARK, 8)
 	sb.set_content_margin_all(20)
 	add_theme_stylebox_override("panel", sb)
 	var v := VBoxContainer.new()
@@ -88,8 +88,8 @@ func setup(h: Node, g: Node) -> void:
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 12)
 	v.add_child(head)
-	hud._icon_rect(head, "help", 44)
-	var title: Label = hud._label(head, 32)
+	hud.icon_rect(head, "help", 44)
+	var title: Label = hud.label(head, 32)
 	title.text = "Show me how"
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var close := Button.new()
@@ -117,7 +117,7 @@ func _build_stage(parent: Control) -> void:
 	stage.custom_minimum_size = STAGE
 	stage.clip_contents = true
 	stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	stage.add_theme_stylebox_override("panel", hud._menu_box(Color(0.62, 0.8, 0.5), 18, Color.WHITE, 4, Color(0.9, 0.85, 0.78), 4))
+	stage.add_theme_stylebox_override("panel", hud.menu_box(Color(0.62, 0.8, 0.5), 18, Color.WHITE, 4, Color(0.9, 0.85, 0.78), 4))
 	stage_box.add_child(stage)
 	# A road across the middle, with its lines.
 	var road := ColorRect.new()
@@ -157,9 +157,9 @@ func _build_stage(parent: Control) -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 14)
 	stage_box.add_child(row)
-	var again: Button = hud._square_button(row, "play", func(): t = 0.0)
+	var again: Button = hud.square_button(row, "play", func(): t = 0.0)
 	again.tooltip_text = "Play again"
-	caption = hud._label(row, 24)
+	caption = hud.label(row, 24)
 	caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	caption.custom_minimum_size = Vector2(500, 0)
@@ -168,7 +168,7 @@ func _build_stage(parent: Control) -> void:
 	keys_view.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	keys_view.visible = false
 	left.add_child(keys_view)
-	var kl: Label = hud._label(keys_view, 13)
+	var kl: Label = hud.label(keys_view, 13)
 	kl.text = hud.HELP_TEXT
 	kl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	kl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -212,7 +212,7 @@ func _build_lessons(parent: Control) -> void:
 	try_button.add_theme_color_override("font_hover_color", Color.WHITE)
 	var blue := Color(0.18, 0.49, 0.88)
 	for st in ["normal", "hover", "pressed"]:
-		try_button.add_theme_stylebox_override(st, hud._menu_box(blue.lightened(0.1) if st == "hover" else blue, 999, Color.WHITE, 4, Color(0.1, 0.31, 0.58), 3 if st == "pressed" else 6))
+		try_button.add_theme_stylebox_override(st, hud.menu_box(blue.lightened(0.1) if st == "hover" else blue, 999, Color.WHITE, 4, Color(0.1, 0.31, 0.58), 3 if st == "pressed" else 6))
 	try_button.pressed.connect(func():
 		hud.toggle_help()
 		game.coach.start_practice())
@@ -256,14 +256,14 @@ func _refresh_buttons() -> void:
 	for k in lesson_buttons.size():
 		var b := lesson_buttons[k]
 		var on := stage_box.visible and k == lesson
-		b.add_theme_stylebox_override("normal", hud._menu_box(
+		b.add_theme_stylebox_override("normal", hud.menu_box(
 			Color(1.0, 0.95, 0.93) if on else (Color(0.87, 0.94, 0.88) if watched.has(k) else Color.WHITE),
 			16, hud.MENU_RED if on else Color.WHITE, 4 if on else 0, Color(0, 0, 0, 0), 0))
 		var mark := ""
 		if watched.has(k) and not on:
 			mark = "   ✓"
 		b.text = "  " + str(LESSONS[k].name) + mark
-	keys_button.add_theme_stylebox_override("normal", hud._menu_box(
+	keys_button.add_theme_stylebox_override("normal", hud.menu_box(
 		Color(1.0, 0.95, 0.93) if keys_view.visible else Color.WHITE, 16,
 		hud.MENU_RED if keys_view.visible else Color.WHITE, 4 if keys_view.visible else 0, Color(0, 0, 0, 0), 0))
 

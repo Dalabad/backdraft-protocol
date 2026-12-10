@@ -2,7 +2,7 @@ extends RefCounted
 ## The main menu's Settings card for hud.gd: for this device, the same in every save.
 ## Three columns (Sound, Screen, Helpers), each row with a name and one line saying what
 ## it does; a note at the bottom points to New game for the picks that belong to a save.
-## Seven taps on its logo switch debug on or off (hud._on_settings_logo).
+## Seven taps on its logo switch debug on or off (hud.on_settings_logo).
 ## Holds hud as `hud` (its panel, menu colours and widget helpers) and main as `game`.
 
 const Icons = preload("res://scripts/ui/icons.gd")
@@ -19,11 +19,11 @@ func _init(h: CanvasLayer) -> void:
 
 
 func build() -> void:
-	var made: Array = hud._menu_card("Settings", "gear", 1180, 600)
+	var made: Array = hud.menu_card("Settings", "gear", 1180, 600)
 	hud.settings_panel = made[0]
 	var v: VBoxContainer = made[1]
 	var head: HBoxContainer = v.get_child(0)
-	var note: Label = hud._label(head, 16)
+	var note: Label = hud.label(head, 16)
 	note.text = "For this device, the same in all three saves"
 	note.add_theme_color_override("font_color", hud.MENU_MUTED)
 	head.move_child(note, 2)
@@ -31,7 +31,7 @@ func build() -> void:
 	# The logo: 7 taps switch the debug modal on or off (for exported games and tablets).
 	var logo: TextureRect = head.get_child(0)
 	logo.mouse_filter = Control.MOUSE_FILTER_STOP
-	logo.gui_input.connect(hud._on_settings_logo)
+	logo.gui_input.connect(hud.on_settings_logo)
 	var cols := HBoxContainer.new()
 	cols.add_theme_constant_override("separation", 16)
 	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -61,7 +61,7 @@ func build() -> void:
 	_switch_row(hlp, "read_aloud", "Read out loud", "Say the radio messages")
 	# Where the other picks live.
 	var foot := PanelContainer.new()
-	var fs: StyleBoxFlat = hud._menu_box(Color(0.92, 0.95, 1.0), 14, Color.WHITE, 0, Color(0, 0, 0, 0), 0)
+	var fs: StyleBoxFlat = hud.menu_box(Color(0.92, 0.95, 1.0), 14, Color.WHITE, 0, Color(0, 0, 0, 0), 0)
 	fs.content_margin_left = 14
 	fs.content_margin_right = 14
 	fs.content_margin_top = 6
@@ -71,15 +71,15 @@ func build() -> void:
 	var fh := HBoxContainer.new()
 	fh.add_theme_constant_override("separation", 10)
 	foot.add_child(fh)
-	hud._icon_rect(fh, "help", 26)
-	var fl: Label = hud._label(fh, 16)
+	hud.icon_rect(fh, "help", 26)
+	var fl: Label = hud.label(fh, 16)
 	fl.text = "Town, day or night and how hard are picked on New game: they belong to one save."
 	fl.add_theme_color_override("font_color", Color(0.11, 0.31, 0.58))
 
 
 func _column(parent: Control, icon: String, title: String) -> VBoxContainer:
 	var box := PanelContainer.new()
-	var sb: StyleBoxFlat = hud._menu_box(Color.WHITE, 18, Color.WHITE, 0, Color(0, 0, 0, 0), 0)
+	var sb: StyleBoxFlat = hud.menu_box(Color.WHITE, 18, Color.WHITE, 0, Color(0, 0, 0, 0), 0)
 	sb.set_content_margin_all(16)
 	box.add_theme_stylebox_override("panel", sb)
 	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -100,8 +100,8 @@ func _text(parent: Control, title: String, note: String) -> VBoxContainer:
 	var gap := Control.new()
 	gap.custom_minimum_size = Vector2(0, 4)
 	v.add_child(gap)
-	hud._label(v, 18).text = title
-	var n: Label = hud._label(v, 14)
+	hud.label(v, 18).text = title
+	var n: Label = hud.label(v, 14)
 	n.text = note
 	n.add_theme_color_override("font_color", hud.MENU_MUTED)
 	return v
@@ -128,9 +128,9 @@ func _tile_row(parent: Control, items: Array, selected: int, cb: Callable) -> vo
 			b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 			b.custom_minimum_size = Vector2(0, 80)
-		b.add_theme_stylebox_override("normal", hud._menu_box(Color.WHITE, 14, hud.MENU_LINE, 2, Color(0, 0, 0, 0), 0))
-		b.add_theme_stylebox_override("hover", hud._menu_box(Color(1.0, 0.97, 0.92), 14, hud.MENU_LINE, 2, Color(0, 0, 0, 0), 0))
-		var on: StyleBoxFlat = hud._menu_box(hud.MENU_RED.lerp(Color.WHITE, 0.88), 14, hud.MENU_RED, 4, Color(0, 0, 0, 0), 0)
+		b.add_theme_stylebox_override("normal", hud.menu_box(Color.WHITE, 14, hud.MENU_LINE, 2, Color(0, 0, 0, 0), 0))
+		b.add_theme_stylebox_override("hover", hud.menu_box(Color(1.0, 0.97, 0.92), 14, hud.MENU_LINE, 2, Color(0, 0, 0, 0), 0))
+		var on: StyleBoxFlat = hud.menu_box(hud.MENU_RED.lerp(Color.WHITE, 0.88), 14, hud.MENU_RED, 4, Color(0, 0, 0, 0), 0)
 		b.add_theme_stylebox_override("pressed", on)
 		b.add_theme_stylebox_override("hover_pressed", on)
 		b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
@@ -152,15 +152,15 @@ func _switch_row(parent: Control, key: String, title: String, note: String) -> v
 	sw.custom_minimum_size = Vector2(88, 52)
 	sw.size_flags_vertical = Control.SIZE_SHRINK_END
 	sw.tooltip_text = title
-	sw.add_theme_stylebox_override("normal", hud._menu_box(Color(0.88, 0.83, 0.75), 999, Color.WHITE, 0, Color(0, 0, 0, 0), 0))
-	sw.add_theme_stylebox_override("hover", hud._menu_box(Color(0.85, 0.8, 0.72), 999, Color.WHITE, 0, Color(0, 0, 0, 0), 0))
-	var green: StyleBoxFlat = hud._menu_box(Color(0.18, 0.64, 0.29), 999, Color.WHITE, 0, Color(0, 0, 0, 0), 0)
+	sw.add_theme_stylebox_override("normal", hud.menu_box(Color(0.88, 0.83, 0.75), 999, Color.WHITE, 0, Color(0, 0, 0, 0), 0))
+	sw.add_theme_stylebox_override("hover", hud.menu_box(Color(0.85, 0.8, 0.72), 999, Color.WHITE, 0, Color(0, 0, 0, 0), 0))
+	var green: StyleBoxFlat = hud.menu_box(Color(0.18, 0.64, 0.29), 999, Color.WHITE, 0, Color(0, 0, 0, 0), 0)
 	sw.add_theme_stylebox_override("pressed", green)
 	sw.add_theme_stylebox_override("hover_pressed", green)
 	sw.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	var knob := Panel.new()
 	knob.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	knob.add_theme_stylebox_override("panel", hud._menu_box(Color.WHITE, 999, Color.WHITE, 0, Color(0, 0, 0, 0.2), 2))
+	knob.add_theme_stylebox_override("panel", hud.menu_box(Color.WHITE, 999, Color.WHITE, 0, Color(0, 0, 0, 0.2), 2))
 	sw.add_child(knob)
 	var place := func(on: bool):
 		knob.position = Vector2(42 if on else 6, 6)
@@ -178,8 +178,8 @@ func _head(parent: Control, icon: String, text: String) -> void:
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 8)
 	parent.add_child(h)
-	hud._icon_rect(h, icon, 36)
-	hud._label(h, 22).text = text
+	hud.icon_rect(h, icon, 36)
+	hud.label(h, 22).text = text
 
 
 ## A big touch slider (0..1) with a picture of what it sets.
@@ -188,7 +188,7 @@ func _slider(parent: Control, icon: String, key: String) -> void:
 	h.add_theme_constant_override("separation", 14)
 	parent.add_child(h)
 	if icon != "":
-		var ic: TextureRect = hud._icon_rect(h, icon, 48)
+		var ic: TextureRect = hud.icon_rect(h, icon, 48)
 		ic.custom_minimum_size = Vector2(56, 56)
 	var sl := HSlider.new()
 	sl.min_value = 0.0
@@ -201,11 +201,11 @@ func _slider(parent: Control, icon: String, key: String) -> void:
 	sl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	sl.add_theme_icon_override("grabber", Icons.tex("knob", 44))
 	sl.add_theme_icon_override("grabber_highlight", Icons.tex("knob", 48))
-	var track: StyleBoxFlat = hud._menu_box(Color(0.88, 0.82, 0.74), 999, Color.WHITE, 0, Color(0, 0, 0, 0), 0)
+	var track: StyleBoxFlat = hud.menu_box(Color(0.88, 0.82, 0.74), 999, Color.WHITE, 0, Color(0, 0, 0, 0), 0)
 	track.content_margin_top = 8
 	track.content_margin_bottom = 8
 	sl.add_theme_stylebox_override("slider", track)
-	var fill: StyleBoxFlat = hud._menu_box(hud.MENU_RED, 999, Color.WHITE, 0, Color(0, 0, 0, 0), 0)
+	var fill: StyleBoxFlat = hud.menu_box(hud.MENU_RED, 999, Color.WHITE, 0, Color(0, 0, 0, 0), 0)
 	fill.content_margin_top = 8
 	fill.content_margin_bottom = 8
 	sl.add_theme_stylebox_override("grabber_area", fill)
@@ -216,6 +216,6 @@ func _slider(parent: Control, icon: String, key: String) -> void:
 
 
 func open() -> void:
-	hud._close_cards()
+	hud.close_cards()
 	hud.settings_panel.visible = true
-	hud._card_shown(true)
+	hud.card_shown(true)

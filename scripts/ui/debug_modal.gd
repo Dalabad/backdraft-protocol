@@ -1,6 +1,6 @@
 extends Control
 ## Debug modal (F12, or the bug button): change the active slot's career to try features
-## without playing for hours. Sections top to bottom (PLAN.md section 6): Stars, Big bar,
+## without playing for hours. Sections top to bottom: Stars, Big bar,
 ## Skill trees, Looks, Shift, Career. Every change marks the
 ## slot as "debug" (career.debug_used): it keeps no best scores from then on.
 ## The game is paused while the modal is open.
@@ -25,20 +25,20 @@ var _was_paused := false
 func setup(h: Node, g: Node) -> void:
 	hud = h
 	game = g
-	theme = hud._menu_theme()
-	hud._place(self, 0, 0, 1, 1, 0, 0, 0, 0)
+	theme = hud.menu_theme()
+	hud.place(self, 0, 0, 1, 1, 0, 0, 0, 0)
 	visible = false
 	var dim := ColorRect.new()
 	dim.color = Color(0.03, 0.05, 0.12, 0.6)
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP  # nothing behind can be tapped
 	add_child(dim)
-	hud._place(dim, 0, 0, 1, 1, 0, 0, 0, 0)
+	hud.place(dim, 0, 0, 1, 1, 0, 0, 0, 0)
 	var card := PanelContainer.new()
-	var sb: StyleBoxFlat = hud._menu_box(hud.HUD_NAVY, 26, hud.HUD_GOLD, 4, hud.HUD_DEEP, 8)
+	var sb: StyleBoxFlat = hud.menu_box(hud.HUD_NAVY, 26, hud.HUD_GOLD, 4, hud.HUD_DEEP, 8)
 	sb.set_content_margin_all(22)
 	card.add_theme_stylebox_override("panel", sb)
 	add_child(card)
-	hud._place(card, 0.5, 0.5, 0.5, 0.5, -520, -330, 520, 330)  # grows to fit its sections
+	hud.place(card, 0.5, 0.5, 0.5, 0.5, -520, -330, 520, 330)  # grows to fit its sections
 	card.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	card.grow_vertical = Control.GROW_DIRECTION_BOTH
 	var v := VBoxContainer.new()
@@ -48,8 +48,8 @@ func setup(h: Node, g: Node) -> void:
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 12)
 	v.add_child(head)
-	hud._icon_rect(head, "bug", 44)
-	var t: Label = hud._hud_label(head, 34, hud.HUD_GOLD)
+	hud.icon_rect(head, "bug", 44)
+	var t: Label = hud.hud_label(head, 34, hud.HUD_GOLD)
 	t.text = "Debug"
 	var note := _note(head, "F12 or Esc closes · changes this save only")
 	note.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -63,7 +63,7 @@ func setup(h: Node, g: Node) -> void:
 	head.add_child(close)
 	# Stars
 	var sr := _section(v, "star", "Stars")
-	stars_label = hud._hud_label(sr, 24, Color.WHITE)
+	stars_label = hud.hud_label(sr, 24, Color.WHITE)
 	var br := _row(v)
 	for n in [1, 5, 20]:
 		_button(br, "+%d" % n, "star", func(): _act(func(): game.career.debug_add(n)))
@@ -95,7 +95,7 @@ func setup(h: Node, g: Node) -> void:
 	for tree in D.TREES:
 		var tr := _row(v)
 		tr.add_theme_constant_override("separation", 4)
-		var tl: Label = hud._hud_label(tr, 18, hud.HUD_CREAM)
+		var tl: Label = hud.hud_label(tr, 18, hud.HUD_CREAM)
 		tl.text = str(tree.name)
 		tl.custom_minimum_size = Vector2(110, 0)
 		tl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -116,7 +116,7 @@ func setup(h: Node, g: Node) -> void:
 	for uid in D.UNIFORMS:
 		var ub := _pick_button(lk, "u_" + uid, str(D.UNIFORMS[uid].name), func(): _act(func(): game.career.debug_uniform(uid)))
 		uniform_buttons[uid] = ub
-	var stl: Label = hud._hud_label(lk, 18, hud.HUD_CREAM)
+	var stl: Label = hud.hud_label(lk, 18, hud.HUD_CREAM)
 	stl.text = "  Station (next shift):"
 	stl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	for sid in D.STATION_STYLES:
@@ -219,8 +219,8 @@ func _section(parent: Control, icon: String, title: String) -> HBoxContainer:
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 10)
 	parent.add_child(h)
-	hud._icon_rect(h, icon, 32)
-	var l: Label = hud._hud_label(h, 24, hud.HUD_GOLD)
+	hud.icon_rect(h, icon, 32)
+	var l: Label = hud.hud_label(h, 24, hud.HUD_GOLD)
 	l.text = title
 	return h
 
@@ -245,7 +245,7 @@ func _button(parent: Control, text: String, icon: String, cb: Callable) -> Butto
 
 
 func _note(parent: Control, text: String) -> Label:
-	var l: Label = hud._label(parent, 16)
+	var l: Label = hud.label(parent, 16)
 	l.text = text
 	l.add_theme_color_override("font_color", Color(0.75, 0.8, 0.95))
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
