@@ -69,6 +69,8 @@ const UnlockCardScript = preload("res://scripts/ui/unlock_card.gd")
 const SkillTreesScript = preload("res://scripts/ui/skill_trees.gd")
 const LooksScript = preload("res://scripts/ui/looks.gd")
 const SetupCardScript = preload("res://scripts/ui/setup_card.gd")
+const SavesCardScript = preload("res://scripts/ui/saves_card.gd")
+const SettingsCardScript = preload("res://scripts/ui/settings_card.gd")
 ## The job bar's height (px at the 1600x900 base size): panels above it sit this high.
 const BAR_H := 108.0  # job bar height (bar 5E, slim strip)
 ## Icon sizes (px): action buttons, bay cards, info box.
@@ -108,9 +110,8 @@ var menu_badge: Control           # bobs gently
 var menu_pill: Button             # top right: active save slot and its station (opens Saves)
 var saves_panel: PanelContainer   # Saves: the three slots
 var settings_panel: PanelContainer  # Settings: sound and picture
-var settings_sliders: Dictionary = {}  # setting key -> HSlider
-var saves_row: HBoxContainer
-var _saves_sig := ""
+var saves_card := SavesCardScript.new(self)  # saves_card.gd: fills and runs the Saves card
+var settings_card := SettingsCardScript.new(self)  # settings_card.gd: builds the Settings card
 var menu_nav: Control             # the three big buttons
 var setup_panel: PanelContainer   # New: time of day, mode, difficulty
 var setup_card := SetupCardScript.new(self)  # setup_card.gd: fills and runs the New game card
@@ -196,6 +197,8 @@ const LOG_HISTORY := 10
 func setup(g: Node) -> void:
 	game = g
 	setup_card.game = g
+	saves_card.game = g
+	settings_card.game = g
 	root = Control.new()
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_place(root, 0, 0, 1, 1, 0, 0, 0, 0)
@@ -397,7 +400,7 @@ func _build_menu() -> void:
 	_round_button(nav, "station", "Station", 112, Color(0.18, 0.49, 0.88), Color(0.1, 0.31, 0.58), _open_station)
 
 	# Top left: settings.
-	var gear := _square_button(menu_panel, "gear", _open_settings)
+	var gear := _square_button(menu_panel, "gear", settings_card.open)
 	_place(gear, 0, 0, 0, 0, 40, 40, 108, 108)
 
 	# Corners: help (left), quit (right).
@@ -417,15 +420,15 @@ func _build_menu() -> void:
 		pb.content_margin_right = 18
 		menu_pill.add_theme_stylebox_override(st, pb)
 	menu_pill.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-	menu_pill.pressed.connect(_open_saves)
+	menu_pill.pressed.connect(saves_card.open)
 	menu_panel.add_child(menu_pill)
 	_place(menu_pill, 1, 0, 1, 0, -40, 40, -40, 100)
 	menu_pill.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 
 	setup_card.build()
 	_build_station_panel()
-	_build_saves_panel()
-	_build_settings_panel()
+	saves_card.build()
+	settings_card.build()
 
 
 ## Theme for everything in the menu: rounded white buttons with dark text, a bold
@@ -539,7 +542,7 @@ func _menu_card(title: String, icon: String, w: float, h: float) -> Array:
 	return [card, v]
 
 
-## New game card: setup_card.gd.
+## New game card: setup_card.gd. Saves card: saves_card.gd. Settings card: settings_card.gd.
 const MENU_MUTED := Color(0.42, 0.35, 0.28)
 const MENU_LINE := Color(0.9, 0.85, 0.78)
 
@@ -588,334 +591,6 @@ func _build_station_panel() -> void:
 	station_box.add_theme_constant_override("separation", 8)
 	station_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sc.add_child(station_box)
-
-
-## Saves: three slot cards side by side.
-func _build_saves_panel() -> void:
-	var made := _menu_card("Saves", "saves", 980, 560)
-	saves_panel = made[0]
-	saves_row = HBoxContainer.new()
-	saves_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	saves_row.add_theme_constant_override("separation", 18)
-	saves_row.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	(made[1] as VBoxContainer).add_child(saves_row)
-
-
-func _open_saves() -> void:
-	_close_cards()
-	_saves_sig = ""
-	saves_panel.visible = true
-	_card_shown(true)
-	_refresh_saves()
-
-
-## One card per slot: number badge, vehicles, money, best score, when last played;
-## Play and Delete (tap twice) on a used slot, New on an empty one.
-func _refresh_saves() -> void:
-	if saves_panel == null or not saves_panel.visible:
-		return
-	var sv = game.saves
-	var sig := "%d|%s" % [sv.active, _confirm_sig()]
-	for k in range(1, sv.SLOTS + 1):
-		sig += "|" + str(sv.slot_info(k))
-	if sig == _saves_sig:
-		return
-	_saves_sig = sig
-	for ch in saves_row.get_children():
-		ch.queue_free()
-	for k in range(1, sv.SLOTS + 1):
-		var info: Dictionary = sv.slot_info(k)
-		var on: bool = k == sv.active
-		var card := PanelContainer.new()
-		card.custom_minimum_size = Vector2(290, 400)
-		var cs := _menu_box(Color.WHITE, 20, Icons.SLOT_COLORS[k - 1] if on else Color(0.9, 0.84, 0.75), 5 if on else 2, MENU_SHADE, 5)
-		cs.set_content_margin_all(14)
-		card.add_theme_stylebox_override("panel", cs)
-		saves_row.add_child(card)
-		var v := VBoxContainer.new()
-		v.add_theme_constant_override("separation", 10)
-		card.add_child(v)
-		var badge := _icon_rect(v, "slot_%d" % k, 72)
-		badge.custom_minimum_size = Vector2(72, 72)
-		if not info.used:
-			var nb := Button.new()
-			nb.text = "New"
-			nb.icon = Icons.tex("build", 64)
-			nb.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			nb.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
-			nb.custom_minimum_size = Vector2(0, 200)
-			nb.size_flags_vertical = Control.SIZE_EXPAND_FILL
-			nb.add_theme_font_size_override("font_size", 24)
-			nb.focus_mode = Control.FOCUS_NONE
-			nb.pressed.connect(func(): setup_card.open_setup(k))
-			v.add_child(nb)
-			continue
-		var vr := HFlowContainer.new()
-		vr.add_theme_constant_override("h_separation", 4)
-		v.add_child(vr)
-		for kind in info.bays:
-			if str(kind) != "":
-				_icon_rect(vr, str(kind), 40)
-		_label(v, 24).text = "$%s" % D.num(int(info.bank))
-		var tr := HBoxContainer.new()
-		tr.add_theme_constant_override("separation", 6)
-		v.add_child(tr)
-		_icon_rect(tr, "trophy", 32)
-		_label(tr, 20).text = D.num(int(info.best))
-		var when := _label(v, 15)
-		when.text = game.saves.when_text(int(info.last_played))
-		when.add_theme_color_override("font_color", Color(0.45, 0.38, 0.32))
-		var sp := Control.new()
-		sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		v.add_child(sp)
-		var bh := HBoxContainer.new()
-		bh.add_theme_constant_override("separation", 8)
-		v.add_child(bh)
-		var play := Button.new()
-		play.text = " Play"
-		play.icon = Icons.tex("play", 32)
-		play.custom_minimum_size = Vector2(0, 64)
-		play.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		play.focus_mode = Control.FOCUS_NONE
-		play.add_theme_font_size_override("font_size", 24)
-		play.add_theme_color_override("font_color", Color.WHITE)
-		play.add_theme_color_override("font_hover_color", Color.WHITE)
-		for st in ["normal", "hover", "pressed"]:
-			play.add_theme_stylebox_override(st, _menu_box(MENU_RED.lightened(0.1) if st == "hover" else MENU_RED, 16, MENU_RED, 0, MENU_RED_DARK, 2 if st == "pressed" else 5))
-		play.pressed.connect(func():
-			game.use_slot(k)
-			play_quick())
-		bh.add_child(play)
-		var del := Button.new()
-		del.icon = Icons.tex("trash", 32)
-		del.custom_minimum_size = Vector2(64, 64)
-		del.focus_mode = Control.FOCUS_NONE
-		del.tooltip_text = "Delete"
-		var key := "del%d" % k
-		if _confirm_pending(key):
-			del.text = "Sure?"
-			del.modulate = Color(1.0, 0.75, 0.4)
-		del.pressed.connect(func():
-			if _confirm_pending(key):
-				_confirm_key = ""
-				game.delete_slot(k)
-				if k == game.saves.active:
-					_restart_menu_city()
-			else:
-				_confirm_key = key
-				_confirm_ms = Time.get_ticks_msec()
-			_saves_sig = ""
-			_refresh_saves())
-		bh.add_child(del)
-
-
-## Settings: for this device, the same in every save. Three columns (Sound, Screen,
-## Helpers), each row with a name and one line saying what it does; a note at the
-## bottom points to New game for the picks that belong to a save.
-var settings_switches: Dictionary = {}  # setting key -> its switch Button
-
-
-func _build_settings_panel() -> void:
-	var made := _menu_card("Settings", "gear", 1180, 600)
-	settings_panel = made[0]
-	var v: VBoxContainer = made[1]
-	var head: HBoxContainer = v.get_child(0)
-	var note := _label(head, 16)
-	note.text = "For this device, the same in all three saves"
-	note.add_theme_color_override("font_color", MENU_MUTED)
-	head.move_child(note, 2)
-	var st = game.settings
-	# The logo: 7 taps switch the debug modal on or off (for exported games and tablets).
-	var logo: TextureRect = head.get_child(0)
-	logo.mouse_filter = Control.MOUSE_FILTER_STOP
-	logo.gui_input.connect(_on_settings_logo)
-	var cols := HBoxContainer.new()
-	cols.add_theme_constant_override("separation", 16)
-	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	v.add_child(cols)
-	# Sound
-	var snd := _settings_column(cols, "sound", "Sound")
-	for row in [["vol_all", "Everything", "How loud the whole game is"],
-			["vol_fx", "Trucks and fire", "Sirens, engines, water, crackling"],
-			["vol_music", "Music", "Soft in the menu, softer in a shift"]]:
-		_setting_text(snd, row[1], row[2])
-		_volume_slider(snd, "", row[0])
-	# Screen
-	var scr := _settings_column(cols, "picture", "Screen")
-	_setting_text(scr, "Look", "Prettier needs a faster computer")
-	var looks: Array = []
-	for k in st.QUALITY.size():
-		looks.append(["quality_%d" % k, ["Fastest", "Fast", "Normal", "Pretty"][k], 15])
-	_tile_row(scr, looks, int(st.get_value("quality")), func(k: int): st.set_value("quality", k))
-	_setting_text(scr, "Button size", "Bigger is easier on a tablet")
-	_tile_row(scr, [["", "Aa", 18], ["", "Aa", 26], ["", "Aa", 34]], int(st.get_value("ui_size")),
-		func(k: int): st.set_value("ui_size", k))
-	_switch_row(scr, "fullscreen", "Full screen", "Hide the window edges")
-	# Helpers
-	var hlp := _settings_column(cols, "hand", "Helpers")
-	_switch_row(hlp, "arrows", "Arrows to fires", "Point to fires off screen")
-	_switch_row(hlp, "labels", "Names on the map", "Numbers over houses and trucks")
-	_switch_row(hlp, "read_aloud", "Read out loud", "Say the radio messages")
-	# Where the other picks live.
-	var foot := PanelContainer.new()
-	var fs := _menu_box(Color(0.92, 0.95, 1.0), 14, Color.WHITE, 0, Color(0, 0, 0, 0), 0)
-	fs.content_margin_left = 14
-	fs.content_margin_right = 14
-	fs.content_margin_top = 6
-	fs.content_margin_bottom = 6
-	foot.add_theme_stylebox_override("panel", fs)
-	v.add_child(foot)
-	var fh := HBoxContainer.new()
-	fh.add_theme_constant_override("separation", 10)
-	foot.add_child(fh)
-	_icon_rect(fh, "help", 26)
-	var fl := _label(fh, 16)
-	fl.text = "Town, day or night and how hard are picked on New game: they belong to one save."
-	fl.add_theme_color_override("font_color", Color(0.11, 0.31, 0.58))
-
-
-func _settings_column(parent: Control, icon: String, title: String) -> VBoxContainer:
-	var box := PanelContainer.new()
-	var sb := _menu_box(Color.WHITE, 18, Color.WHITE, 0, Color(0, 0, 0, 0), 0)
-	sb.set_content_margin_all(16)
-	box.add_theme_stylebox_override("panel", sb)
-	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	parent.add_child(box)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 6)
-	box.add_child(v)
-	_section_head(v, icon, title)
-	return v
-
-
-## A setting's name and one line on what it does.
-func _setting_text(parent: Control, title: String, note: String) -> VBoxContainer:
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", -6)
-	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	parent.add_child(v)
-	var gap := Control.new()
-	gap.custom_minimum_size = Vector2(0, 4)
-	v.add_child(gap)
-	_label(v, 18).text = title
-	var n := _label(v, 14)
-	n.text = note
-	n.add_theme_color_override("font_color", MENU_MUTED)
-	return v
-
-
-## A row of equal tiles (picture and/or text), one picked at a time.
-func _tile_row(parent: Control, items: Array, selected: int, cb: Callable) -> void:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
-	parent.add_child(row)
-	var group := ButtonGroup.new()
-	for k in items.size():
-		var b := Button.new()
-		b.toggle_mode = true
-		b.button_group = group
-		b.button_pressed = k == selected
-		b.focus_mode = Control.FOCUS_NONE
-		b.custom_minimum_size = Vector2(0, 68)
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.text = items[k][1]
-		b.add_theme_font_size_override("font_size", items[k][2])
-		if items[k][0] != "":
-			b.icon = Icons.tex(items[k][0], 34)
-			b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
-			b.custom_minimum_size = Vector2(0, 80)
-		b.add_theme_stylebox_override("normal", _menu_box(Color.WHITE, 14, MENU_LINE, 2, Color(0, 0, 0, 0), 0))
-		b.add_theme_stylebox_override("hover", _menu_box(Color(1.0, 0.97, 0.92), 14, MENU_LINE, 2, Color(0, 0, 0, 0), 0))
-		var on := _menu_box(MENU_RED.lerp(Color.WHITE, 0.88), 14, MENU_RED, 4, Color(0, 0, 0, 0), 0)
-		b.add_theme_stylebox_override("pressed", on)
-		b.add_theme_stylebox_override("hover_pressed", on)
-		b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-		for c in ["font_pressed_color", "font_hover_pressed_color"]:
-			b.add_theme_color_override(c, MENU_INK)
-		b.pressed.connect(cb.bind(k))
-		row.add_child(b)
-
-
-## Name, what it does, and an on/off switch on the right.
-func _switch_row(parent: Control, key: String, title: String, note: String) -> void:
-	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 10)
-	parent.add_child(h)
-	_setting_text(h, title, note)
-	var sw := Button.new()
-	sw.toggle_mode = true
-	sw.focus_mode = Control.FOCUS_NONE
-	sw.custom_minimum_size = Vector2(88, 52)
-	sw.size_flags_vertical = Control.SIZE_SHRINK_END
-	sw.tooltip_text = title
-	sw.add_theme_stylebox_override("normal", _menu_box(Color(0.88, 0.83, 0.75), 999, Color.WHITE, 0, Color(0, 0, 0, 0), 0))
-	sw.add_theme_stylebox_override("hover", _menu_box(Color(0.85, 0.8, 0.72), 999, Color.WHITE, 0, Color(0, 0, 0, 0), 0))
-	var green := _menu_box(Color(0.18, 0.64, 0.29), 999, Color.WHITE, 0, Color(0, 0, 0, 0), 0)
-	sw.add_theme_stylebox_override("pressed", green)
-	sw.add_theme_stylebox_override("hover_pressed", green)
-	sw.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-	var knob := Panel.new()
-	knob.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	knob.add_theme_stylebox_override("panel", _menu_box(Color.WHITE, 999, Color.WHITE, 0, Color(0, 0, 0, 0.2), 2))
-	sw.add_child(knob)
-	var place := func(on: bool):
-		knob.position = Vector2(42 if on else 6, 6)
-		knob.size = Vector2(40, 40)
-	sw.toggled.connect(func(on: bool):
-		place.call(on)
-		game.settings.set_value(key, on))
-	sw.button_pressed = bool(game.settings.get_value(key))
-	place.call(sw.button_pressed)
-	h.add_child(sw)
-	settings_switches[key] = sw
-
-
-func _section_head(parent: Control, icon: String, text: String) -> void:
-	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 8)
-	parent.add_child(h)
-	_icon_rect(h, icon, 36)
-	_label(h, 22).text = text
-
-
-## A big touch slider (0..1) with a picture of what it sets.
-func _volume_slider(parent: Control, icon: String, key: String) -> void:
-	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 14)
-	parent.add_child(h)
-	if icon != "":
-		var ic := _icon_rect(h, icon, 48)
-		ic.custom_minimum_size = Vector2(56, 56)
-	var sl := HSlider.new()
-	sl.min_value = 0.0
-	sl.max_value = 1.0
-	sl.step = 0.05
-	sl.value = float(game.settings.get_value(key))
-	sl.focus_mode = Control.FOCUS_NONE
-	sl.custom_minimum_size = Vector2(0, 56)
-	sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	sl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	sl.add_theme_icon_override("grabber", Icons.tex("knob", 44))
-	sl.add_theme_icon_override("grabber_highlight", Icons.tex("knob", 48))
-	var track := _menu_box(Color(0.88, 0.82, 0.74), 999, Color.WHITE, 0, Color(0, 0, 0, 0), 0)
-	track.content_margin_top = 8
-	track.content_margin_bottom = 8
-	sl.add_theme_stylebox_override("slider", track)
-	var fill := _menu_box(MENU_RED, 999, Color.WHITE, 0, Color(0, 0, 0, 0), 0)
-	fill.content_margin_top = 8
-	fill.content_margin_bottom = 8
-	sl.add_theme_stylebox_override("grabber_area", fill)
-	sl.add_theme_stylebox_override("grabber_area_highlight", fill)
-	sl.value_changed.connect(func(v: float): game.settings.set_value(key, v))
-	h.add_child(sl)
-	settings_sliders[key] = sl
-
-
-func _open_settings() -> void:
-	_close_cards()
-	settings_panel.visible = true
-	_card_shown(true)
 
 
 ## The menu city shows the active slot's station.
@@ -971,7 +646,7 @@ func _refresh_menu() -> void:
 	menu_badge.offset_bottom = menu_badge.offset_top + MENU_LOGO_H
 	menu_pill.icon = Icons.tex("slot_%d" % game.saves.active, 44)
 	menu_pill.text = "  $%s  ·  %d bays" % [D.num(game.bank), game.station_mgr.bays_built()]
-	_refresh_saves()
+	saves_card.refresh()
 
 
 ## Bottom offset for panels that sit on top of the job bar (higher when the bar grew by
