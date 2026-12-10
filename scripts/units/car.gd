@@ -53,6 +53,10 @@ func _make_model() -> Node3D:
 	return UnitKit.make(model_name, body_mat)
 
 
+func size_id() -> String:
+	return model_name
+
+
 func _setup_extra() -> void:
 	label.visible = false
 	headlights = HeadlightsScript.new()
@@ -143,6 +147,10 @@ func park_now(c: Vector2i, lane_dir: Vector2i, kerb := true) -> void:
 	model.position.x = _side
 	model.position.z = 0.0 if kerb else D.LOT_PARK_BACK
 	snap_model()
+	if kerb:
+		reset_trail(lane_dir)
+	else:
+		trail.clear()  # nose in, in its own spot
 
 
 ## Pull in at the kerb of this tile, facing along its lane (never left standing the

@@ -71,6 +71,7 @@ var accidents_cleared := 0
 var car_fires: Array = []   # parked cars on fire in a lot (car_fire.gd), until towed away
 var ambulances: Array = []
 var transports: Array = []  # crew transport vans (CrewTransportScript)
+var _parked_body := {}    # tile -> vehicles whose body (tail included) stands still there
 var _parked := {}         # tile -> vehicles standing still there (vehicle_parked_at)
 var _parked_key := ""
 ## The fire station (persistent between missions, in the active save slot): the bank
@@ -620,7 +621,8 @@ func on_victim_out(v: Node3D) -> void:
 
 
 ## Hitboxes: every crew, engine and ambulance takes up its tile and the tile it is
-## stepping into; no other unit moves in there. The station and hospital lots are exempt (garages).
+## stepping into, a long vehicle also the tiles its tail covers (mobile_unit.trail);
+## no other unit moves in there. The station and hospital lots are exempt (garages).
 func tile_taken(c: Vector2i, who: Node) -> bool:
 	if grid.blocked_set.has(c):
 		# A wreck: only a crew on foot gets onto it, at the end of its walk (the victim inside).
@@ -633,7 +635,9 @@ func tile_taken(c: Vector2i, who: Node) -> bool:
 	for n in others:
 		if n == who or not is_instance_valid(n) or n.is_queued_for_deletion() or not n.in_traffic():
 			continue
-		if n.cell == c or (n.stepping_to == c and not n.path.is_empty()):
+		# People on foot only meet a vehicle's own tile (they pass its tail on the sidewalk).
+		var here: bool = n.covers(c) if who == null or who.drives() else n.cell == c
+		if here or (n.stepping_to == c and not n.path.is_empty()):
 			return true
 	return false
 
@@ -646,7 +650,7 @@ func traffic_gate(who: Node, next: Vector2i, delta: float) -> bool:
 	# Never park on top of another vehicle: the last step waits while one stands there,
 	# and after a while the vehicle looks for another spot.
 	if who.drives() and who.path.size() == 1 and not grid.lot_set.has(next) and who.get("returning") != true \
-			and vehicle_parked_at(next, who):
+			and vehicle_parked_at(next, who, true):
 		who.blocked_for += delta
 		if who.blocked_for >= D.BLOCK_REPLAN_TIME and who.has_method("repick_stop"):
 			who.blocked_for = 0.0
@@ -895,7 +899,7 @@ func _rescue_taken(v: Node3D, who: Node3D) -> bool:
 ## An engine, crew van or ambulance stands on tile c (parked ones included).
 func vehicle_on(c: Vector2i) -> bool:
 	for n in units + ambulances + transports:
-		if is_instance_valid(n) and not n.is_queued_for_deletion() and n.alive and n.drives() and n.cell == c:
+		if is_instance_valid(n) and not n.is_queued_for_deletion() and n.alive and n.drives() and n.covers(c):
 			return true
 	return false
 
@@ -1023,20 +1027,28 @@ func hose_walkable(c: Vector2i) -> bool:
 
 ## A vehicle stands still on tile c (parked on a job, waiting, or in its bay), other than
 ## `own`: people on foot walk round it, and only climb into their own (their path's goal).
-func vehicle_parked_at(c: Vector2i, own: Node = null) -> bool:
+## People count only the tile a vehicle holds (they pass its tail on the sidewalk);
+## with `body`, the tiles its tail covers count too (another vehicle can't park there).
+func vehicle_parked_at(c: Vector2i, own: Node = null, body := false) -> bool:
 	var key := "%d|%f" % [Engine.get_process_frames(), mission_time]
 	if key != _parked_key:
 		_parked_key = key
 		_parked.clear()
+		_parked_body.clear()
 		for v in units + transports + ambulances:
 			if is_instance_valid(v) and not v.is_queued_for_deletion() and v.alive and v.drives() \
 					and v.path.is_empty():
 				if not _parked.has(v.cell):
 					_parked[v.cell] = []
 				_parked[v.cell].append(v)
-	if not _parked.has(c):
+				for t in v.body_tiles():
+					if not _parked_body.has(t):
+						_parked_body[t] = []
+					_parked_body[t].append(v)
+	var at: Dictionary = _parked_body if body else _parked
+	if not at.has(c):
 		return false
-	for v in _parked[c]:
+	for v in at[c]:
 		if v != own:
 			return true
 	return false
@@ -1313,6 +1325,7 @@ func on_unit_returned(u: Node3D) -> void:
 		u.returning = false
 		u.backing = 0
 		u.path.clear()
+		u.trail.clear()  # inside the bay (station lot): holds no road
 		u.position = cell_to_world(u.cell)
 		if u.get("light_bar"):
 			u.light_bar.active = false
@@ -1448,7 +1461,7 @@ func vehicle_claims(c: Vector2i, who: Node) -> bool:
 			continue
 		if grid.lot_set.has(n.cell) and n.path.is_empty():
 			continue  # in its bay or a lot: off the street
-		if n.path.is_empty() and n.cell == c:
+		if n.path.is_empty() and n.covers(c):
 			return true
 		if not n.path.is_empty() and n.path.back() == c:
 			return true

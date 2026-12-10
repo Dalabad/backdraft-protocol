@@ -535,6 +535,7 @@ func _city_tests() -> void:
 	_quiet_start()
 	_traffic_flow_tests()
 	_parking_tests()
+	_vehicle_length_tests()
 
 
 ## Traffic-light and sign poles stand at the kerb edge, clear of the line people walk along
@@ -1228,3 +1229,119 @@ func _test_practice_yard(g, tl) -> void:
 			if g.yard_set.has(c) and absf(w.z - game.cell_to_world(c).z) < 0.7:
 				on_yard.append("%s %s at %s" % [n.name, n.get_meta("sign", ""), c])
 	check("nothing stands in the vehicles' way across the practice yard", on_yard.is_empty(), "%s" % [on_yard])
+
+
+## A straight run of `n` lane tiles (no junctions), all with the same lane direction:
+## [first tile, direction], or [] if the town has none.
+func _straight_lane(g: FireGrid, n: int) -> Array:
+	for i in g.mat.size():
+		var c: Vector2i = g.cell_of(i)
+		if not g.is_street(c) or g.is_junction(c):
+			continue
+		var d: Vector2i = g.lane_dir(c)
+		if d == Vector2i.ZERO:
+			continue
+		var ok := true
+		for k in n:
+			var t: Vector2i = c + d * k
+			if not g.in_bounds(t) or not g.is_street(t) or g.is_junction(t) or g.lane_dir(t) != d \
+					or g.lot_set.has(t) or game.traffic.kerb_at.has(t):
+				ok = false
+				break
+		if ok:
+			return [c, d]
+	return []
+
+
+## Real scale (S2): every vehicle has a length; a vehicle longer than a tile also holds the
+## tiles its tail covers, so nothing drives or parks into them; people on foot still pass
+## its tail; every vehicle fits a station bay, under the door too.
+func _vehicle_length_tests() -> void:
+	var missing := []
+	for t in D.VEHICLE_INFO:
+		if not D.VEHICLE_SIZE.has(t):
+			missing.append(t)
+	check("every vehicle type has a real-scale size", missing.is_empty(), str(missing))
+	var no_fit := []
+	for id in D.VEHICLE_SIZE:
+		if not D.fits_bay(id):
+			no_fit.append(id)
+	check("every vehicle fits a bay (7.5 deep) and under its door (3.5 m vehicle = 2.1 u)", no_fit.is_empty(), str(no_fit))
+	var tails := {}
+	for id in ["engine", "engine_gtlf", "engine_lf8", "engine_lf16", "carrier", "ambulance", "car_sedan", "car_hatch"]:
+		tails[id] = D.trail_tiles(D.vehicle_size(id)[0])
+	check("tail tiles follow the length: engines 2 (oldtimer 1), carrier, ambulance and cars 1",
+		tails == {"engine": 2, "engine_gtlf": 2, "engine_lf8": 2, "engine_lf16": 1, "carrier": 1, "ambulance": 1,
+			"car_sedan": 1, "car_hatch": 1}, str(tails))
+	check("a person on foot holds no tail", D.trail_tiles(0.0) == 0)
+	game.district = "elm"
+	game.city_seed = 1
+	_quiet_start()
+	var g: FireGrid = game.grid
+	var tr = game.traffic
+	for c in tr.cars.duplicate():  # an empty town: only the vehicles under test move
+		tr.cars.erase(c)
+		c.free()
+	var run := _straight_lane(g, 6)
+	check("the town has a straight lane of 6 tiles", not run.is_empty())
+	if run.is_empty():
+		return
+	var start: Vector2i = run[0]
+	var d: Vector2i = run[1]
+	# An engine drives 4 tiles down the lane: its tail follows, two tiles behind it.
+	var eng: Node3D = game.station_mgr.spawn_vehicle("engine")
+	eng.at_home = false
+	eng.cell = start
+	eng.position = game.cell_to_world(start)
+	eng.trail.clear()
+	eng.path = [start + d, start + d * 2, start + d * 3, start + d * 4] as Array[Vector2i]
+	run_until(func(): return eng.path.is_empty(), 10.0)
+	check("a driven engine holds its tile and the two behind it",
+		eng.cell == start + d * 4 and eng.trail == ([start + d * 3, start + d * 2] as Array[Vector2i]),
+		"at %s trail %s" % [eng.cell, eng.trail])
+	var car: Node3D = tr._new_car(start)
+	check("a car may not drive into the engine's tail", game.tile_taken(start + d * 2, car))
+	var van: Node3D = game.station_mgr.spawn_vehicle("carrier")
+	var walker: Node3D = van.dropped
+	check("a person on foot passes the engine's tail (sidewalk), but not the engine",
+		walker != null and not game.tile_taken(start + d * 2, walker) and game.tile_taken(start + d * 4, walker))
+	# A car following the engine stops behind its tail, not on it.
+	car.cell = start
+	car.position = game.cell_to_world(start)
+	car.trail.clear()
+	car._face(game.cell_to_world(start + d))
+	car.start_trip([start + d, start + d * 2, start + d * 3, start + d * 4, start + d * 5] as Array[Vector2i], "exit")
+	run_until(func(): return false, 6.0)
+	check("a car queueing behind the engine stops short of its tail",
+		not eng.covers(car.cell) and car.cell == start + d, "car at %s, engine %s" % [car.cell, eng.body_tiles()])
+	tr.cars.erase(car)
+	car.free()
+	# Parked vehicles: another vehicle won't park on a parked engine's tail.
+	eng.path.clear()
+	check("another vehicle can't park on a parked engine's tail",
+		game.vehicle_parked_at(start + d * 2, null, true) and not game.vehicle_parked_at(start + d * 2),
+		"body %s" % [eng.body_tiles()])
+	game.units.erase(eng)
+	eng.free()
+	# A car parked at the kerb covers the tile behind it: no second car parks there.
+	var k: Dictionary = {}
+	for kk in tr.kerbs:
+		var ld: Vector2i = tr.lane_dir(kk.road)
+		if tr.kerb_at.has(kk.road - ld) and g.is_street(kk.road - ld):
+			k = kk
+			break
+	if not k.is_empty():
+		var ld: Vector2i = tr.lane_dir(k.road)
+		var a: Node3D = tr._new_car(k.road)
+		a.park_now(k.road, ld)
+		var b: Node3D = tr._new_car(k.road - ld)
+		check("a car parked at the kerb covers the tile behind it", a.trail == ([k.road - ld] as Array[Vector2i]), str(a.trail))
+		check("no second car parks on its tail", not tr.can_park(b, k.road - ld))
+		for c in [a, b]:
+			tr.cars.erase(c)
+			c.free()
+	# Back in its bay a vehicle holds no road.
+	var e2: Node3D = game.station_mgr.spawn_vehicle("engine", 0)
+	e2.trail = [Vector2i(1, 1)] as Array[Vector2i]
+	game.on_unit_returned(e2)
+	check("home in its bay, a vehicle's tail holds no road", e2.trail.is_empty())

@@ -87,6 +87,10 @@ func _make_model() -> Node3D:
 	return UnitKit.make(str(stat("model")), game.make_mat(D.GEAR_COLOR))
 
 
+func size_id() -> String:
+	return vtype if D.VEHICLE_SIZE.has(vtype) else "engine"
+
+
 func _setup_extra() -> void:
 	tank = tank_max()
 	supply_line = HoseLineScript.new()

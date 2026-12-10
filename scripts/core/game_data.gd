@@ -107,6 +107,54 @@ const VEHICLE_INFO := {
 }
 
 
+## Real-scale size of every vehicle, [length, width, height] in game units
+## (1 u = 1.67 real m; people and lanes already match this scale). Keyed by the player's
+## vehicle type (VEHICLE_INFO id) or, for the others, by their model name.
+const VEHICLE_SIZE := {
+	"engine": [5.1, 1.5, 1.9],       # HLF 20: 8.5 x 2.5 x 3.2 m
+	"engine_gtlf": [6.3, 1.5, 2.0],  # GTLF: 10.5 x 2.55 x 3.4 m
+	"engine_lf8": [4.5, 1.5, 1.8],   # LF 8/6: 7.5 x 2.5 x 3.0 m
+	"engine_lf16": [4.2, 1.45, 1.7], # LF 16-TS: 7.0 x 2.4 x 2.8 m
+	"carrier": [3.3, 1.2, 1.6],      # MTW: 5.5 x 2.0 x 2.6 m
+	"ambulance": [4.0, 1.4, 1.7],
+	"tow_truck": [4.0, 1.4, 1.7],
+	"car_sedan": [2.8, 1.1, 0.9],
+	"car_hatch": [2.4, 1.05, 0.9],
+}
+## A vehicle's reference point (its node) sits on the centre of the tile it holds; its
+## nose is VEHICLE_NOSE ahead of that and the body runs back from there. The tail may
+## hang TAIL_SLACK into a tile without holding it.
+const VEHICLE_NOSE := 0.95
+const TAIL_SLACK := 0.4
+## Station bays (rebuilt at real scale): inside depth and the clear height under the
+## door. Every vehicle must fit with BAY_MARGIN to spare at each end, and a vehicle up
+## to 3.5 m high (2.1 u) must pass under the door (user, 2026-12-10).
+const BAY_DEPTH := 7.5
+const BAY_CLEAR_HEIGHT := 2.4
+const BAY_MAX_VEHICLE_HEIGHT := 2.1
+const BAY_MARGIN := 0.3
+
+
+## Size [length, width, height] of vehicle `id` (VEHICLE_SIZE key); [0, 0, 0] if unknown
+## (people on foot).
+static func vehicle_size(id: String) -> Array:
+	return VEHICLE_SIZE.get(id, [0.0, 0.0, 0.0])
+
+
+## Tiles behind its own tile that a vehicle of length `len` (u) also holds.
+static func trail_tiles(len: float) -> int:
+	if len <= 0.0:
+		return 0
+	return maxi(0, ceili((len - VEHICLE_NOSE - TILE_M * 0.5 - TAIL_SLACK) / TILE_M - 0.001))
+
+
+## Vehicle `id` fits in a station bay: long enough inside and low enough for the door.
+static func fits_bay(id: String) -> bool:
+	var s := vehicle_size(id)
+	return s[0] + 2.0 * BAY_MARGIN <= BAY_DEPTH and s[2] <= BAY_MAX_VEHICLE_HEIGHT \
+		and BAY_MAX_VEHICLE_HEIGHT < BAY_CLEAR_HEIGHT
+
+
 ## "engine" or "carrier" for vehicle type t ("" for none or unknown).
 static func vehicle_kind(t: String) -> String:
 	return str(VEHICLE_INFO[t].kind) if VEHICLE_INFO.has(t) else ""

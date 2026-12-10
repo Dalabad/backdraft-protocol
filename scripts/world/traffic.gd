@@ -244,7 +244,7 @@ func emergency_near(car: Node3D) -> bool:
 ## A car on the move stands on (or is driving into) road tile c.
 func car_on(c: Vector2i) -> bool:
 	for car in cars:
-		if car.moving() and (car.cell == c or car.stepping_to == c):
+		if car.moving() and (car.covers(c) or car.stepping_to == c):
 			return true
 	return false
 
@@ -252,7 +252,7 @@ func car_on(c: Vector2i) -> bool:
 ## A car in traffic holds road tile c (stands on it or is stepping into it).
 func car_blocks(c: Vector2i) -> bool:
 	for car in cars:
-		if car.in_traffic() and (car.cell == c or (car.stepping_to == c and not car.path.is_empty())):
+		if car.in_traffic() and (car.covers(c) or (car.stepping_to == c and not car.path.is_empty())):
 			return true
 	return false
 
@@ -269,7 +269,7 @@ func car_head_on(c: Vector2i, from: Vector2i) -> bool:
 func parked_ahead(car: Node3D) -> bool:
 	var nxt: Vector2i = car.path[0] if not car.path.is_empty() else car.cell
 	for o in cars:
-		if o != car and o.st == o.St.PARKED and o.lot_k < 0 and (o.cell == car.cell or o.cell == nxt):
+		if o != car and o.st == o.St.PARKED and o.lot_k < 0 and (o.covers(car.cell) or o.covers(nxt)):
 			return true
 	return false
 
@@ -285,25 +285,31 @@ func garage_busy(gg: Dictionary) -> bool:
 ## out to pass it), or null.
 func kerb_car_near(c: Vector2i) -> Node3D:
 	for car in cars:
-		if car.cell == c and (car.st == car.St.PARKED or car.st == car.St.YIELDING) and absf(car._side) > 0.1:
+		if car.covers(c) and (car.st == car.St.PARKED or car.st == car.St.YIELDING) and absf(car._side) > 0.1:
 			return car
 	return null
 
 
 func _parked_at(c: Vector2i) -> bool:
 	for car in cars:
-		if car.st == car.St.PARKED and car.cell == c:
+		if car.st == car.St.PARKED and car.covers(c):
 			return true
 	return false
 
 
-## `car` may park at the kerb of road tile c.
+## `car` may park at the kerb of road tile c: no other parked car stands on c or on
+## the tiles `car`'s own tail covers there.
 func can_park(car: Node3D, c: Vector2i) -> bool:
 	if not kerb_at.has(c) or fire_near(c):
 		return false
+	var mine: Array[Vector2i] = [c]
+	if car.cell == c:
+		mine.append_array(car.trail)
 	for o in cars:
-		if o != car and o.st == o.St.PARKED and o.cell == c:
-			return false
+		if o != car and o.st == o.St.PARKED:
+			for t in mine:
+				if o.covers(t):
+					return false
 	return true
 
 
@@ -474,7 +480,7 @@ func _route_service(car: Node3D, goals: Dictionary, how: String) -> bool:
 ## Ambient cars on road tile c are moved off it (a crash is about to happen there).
 func clear_tile(c: Vector2i) -> void:
 	for car in cars.duplicate():
-		if not car.service and (car.cell == c or car.stepping_to == c):
+		if not car.service and (car.covers(c) or car.stepping_to == c):
 			cars.erase(car)
 			car.queue_free()
 
@@ -652,6 +658,7 @@ func parked_in_lot(car: Node3D) -> void:
 	car.st = car.St.PARKED
 	car.path.clear()
 	car.stepping_to = Vector2i(-1, -1)
+	car.trail.clear()  # in its own spot: holds no aisle or road
 	car.park_left = rng.randf_range(D.LOT_STAY_MIN, D.LOT_STAY_MAX)
 	if lot_user.get(car.lot_k) == car:
 		lot_user.erase(car.lot_k)

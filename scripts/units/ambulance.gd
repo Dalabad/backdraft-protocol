@@ -34,6 +34,10 @@ func _make_model() -> Node3D:
 	return UnitKit.make("ambulance", game.make_mat(Color(0.95, 0.95, 0.95)))
 
 
+func size_id() -> String:
+	return "ambulance"
+
+
 func _setup_extra() -> void:
 	light_bar = BeaconsScript.new()
 	light_bar.setup(model, "ambulance")  # on the model: turns with it

@@ -19,6 +19,9 @@ var vtype := ""  # the player's vehicles: their type (D.VEHICLE_INFO id)
 var cell := Vector2i.ZERO
 var path: Array[Vector2i] = []
 var stepping_to := Vector2i(-1, -1)  # tile being moved into (part of the hitbox)
+## Vehicles longer than a tile: the tiles behind `cell` the body still stands on, nearest
+## first (part of the hitbox). Filled as it drives; see body_length() and D.trail_tiles.
+var trail: Array[Vector2i] = []
 var blocked_for := 0.0               # seconds waiting on another unit in the way
 var goal := Vector2i(-1, -1)
 var speed := 2.0  # tiles per second
@@ -130,6 +133,56 @@ func order_hint() -> String:
 
 func passable(_c: Vector2i) -> bool:
 	return false
+
+
+## Vehicle size id (D.VEHICLE_SIZE key); "" for people on foot.
+func size_id() -> String:
+	return ""
+
+
+## Length of the body in game units (0 on foot).
+func body_length() -> float:
+	return D.vehicle_size(size_id())[0]
+
+
+## The body stands on tile c: its own tile or one its tail still covers.
+func covers(c: Vector2i) -> bool:
+	return cell == c or trail.has(c)
+
+
+## Every tile the body stands on, own tile first.
+func body_tiles() -> Array[Vector2i]:
+	var out: Array[Vector2i] = [cell]
+	out.append_array(trail)
+	return out
+
+
+## Placed (not driven) on `cell` facing `fwd`: the tail covers the road tiles straight
+## behind it, as far as the body reaches and the road (or a parking lot) goes.
+func reset_trail(fwd := Vector2i.ZERO) -> void:
+	trail.clear()
+	if fwd == Vector2i.ZERO:
+		return
+	var g = game.grid
+	var c := cell
+	for k in D.trail_tiles(body_length()):
+		c -= fwd
+		if not g.in_bounds(c) or not (g.is_street(c) or g.park_set.has(c)):
+			break
+		trail.append(c)
+
+
+## Just moved from tile `from` onto `cell`: the tail follows into the tiles it left.
+## Backing into a bay the tail leads (inside the station lot, which nobody else uses).
+func _shift_trail(from: Vector2i) -> void:
+	var n := D.trail_tiles(body_length())
+	if n == 0 or backing > 0:
+		trail.clear()
+		return
+	trail.push_front(from)
+	trail.erase(cell)  # turned back onto a tile the tail still held
+	while trail.size() > n:
+		trail.pop_back()
 
 
 ## May push past a unit in its way after waiting D.BLOCK_SQUEEZE_TIME (ambient cars don't).
@@ -498,7 +551,9 @@ func _move_along(delta: float) -> bool:
 		_face(target)
 	position = position.move_toward(target, _move_speed() * _junction_speed(next) * game.tile_size * delta)
 	if position.distance_to(target) < 0.05:
+		var from := cell
 		cell = next
+		_shift_trail(from)
 		path.remove_at(0)
 		_entered_cell()
 		if drives() and not path.is_empty() and not may_go_wrong_way() \
