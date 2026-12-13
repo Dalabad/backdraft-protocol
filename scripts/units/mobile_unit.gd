@@ -343,43 +343,84 @@ func _go_to_station() -> bool:
 ## or if it is already there). Like a real crew: along the near lane to the road in front
 ## of the bay's yard, then across into the opposite lane (grid.bay_turn), so it stands nose
 ## away from the station with its tail to the door and backs straight in, never swinging
-## its tail round on the yard. Without an opposite lane there, or when the way only
-## reaches the mouth from that lane, it drives up to the apron and swings round there.
+## its tail round on the yard. The last stretch is built here, as a straight run down the
+## near lane (the pathfinder knows no lanes), and the search to the start of that run may
+## not use the run or the opposite lane beside it: coming the other way round, or from the
+## opposite lane, a vehicle goes round the block. Where there is no opposite lane, or no
+## such way, it drives up to the apron and swings round there.
 func home_route() -> Array[Vector2i]:
 	var g = game.grid
-	var turn: Vector2i = g.bay_turn(bay)
 	if at_back_in_spot():
 		return [] as Array[Vector2i]
+	var turn: Vector2i = g.bay_turn(bay)
 	if turn.x >= 0:
-		# Up to a tile before the mouth on the near lane, arriving along it, then on to the
-		# mouth and across. The opposite-lane tiles alongside are kept out of that route, so
-		# a vehicle coming the other way round goes round the block instead of cutting over.
-		var mouth: Vector2i = g.bay_mouth(bay)
-		var ld: Vector2i = g.lane_dir(mouth)
-		var across: Vector2i = turn - mouth
-		var no := {}
-		for i in range(-1, 6):
-			no[turn - ld * i] = true
-		var ok := func(c: Vector2i) -> bool: return not no.has(c) and passable(c)
-		for k in range(1, 4):
-			var up: Vector2i = mouth - ld * k
-			if ld == Vector2i.ZERO or across == ld or not g.in_bounds(up) or not g.is_street(up):
-				break
-			if no.has(cell):
-				break  # standing in the opposite lane there already
-			var p: Array[Vector2i] = g.road_path(cell, {up: true}, ok, not may_go_wrong_way())
-			var n := p.size()
-			if n == 0 or (n >= 2 and p[n - 1] - p[n - 2] != ld) or (n == 1 and cell != up):
-				continue
-			for i in range(k - 1, -1, -1):
-				p.append(mouth - ld * i)
-			p.append(turn)
-			p.remove_at(0)
+		var p := _route_via_turn(turn)
+		if not p.is_empty():
 			return p
 	var q := _route({g.bay_apron(bay): true})
 	if not q.is_empty():
 		q.remove_at(0)
 	return q
+
+
+## home_route across the road: [] where that is not possible from here.
+func _route_via_turn(turn: Vector2i) -> Array[Vector2i]:
+	var g = game.grid
+	var mouth: Vector2i = g.bay_mouth(bay)
+	var ld: Vector2i = g.lane_dir(mouth)
+	var none: Array[Vector2i] = []
+	var across: Vector2i = turn - mouth
+	if ld == Vector2i.ZERO or Vector2(across).dot(Vector2(ld)) != 0.0:
+		return none
+	var run: Array[Vector2i] = []  # the near lane, from the start of the straight run to the mouth
+	for i in range(3, -1, -1):
+		var t: Vector2i = mouth - ld * i
+		if not g.in_bounds(t) or not g.is_street(t):
+			run.clear()
+			for j in range(i - 1, -1, -1):  # a shorter run (the road ends early)
+				run.append(mouth - ld * j)
+			break
+		run.append(t)
+	var opp: Vector2i = -ld
+	var strip := {}  # the opposite lane beside the run and the yard's mouth: not to be driven along
+	for i in range(-1, 6):
+		strip[turn + opp * i] = true
+	var no := strip.duplicate()
+	for t in run.slice(1):
+		no[t] = true  # the run, apart from its first tile, is only entered from the one before it
+	# Already on the run: straight on.
+	var at := run.find(cell)
+	if at >= 0:
+		var out: Array[Vector2i] = []
+		out.assign(run.slice(at + 1))
+		out.append(turn)
+		return out
+	# In the opposite lane beside it (heading the way that lane goes): on out of that strip first.
+	var lead: Array[Vector2i] = []
+	var from := cell
+	if strip.has(cell):
+		var guard := 0
+		while strip.has(from) and guard < 12:
+			from += opp
+			guard += 1
+			if not g.in_bounds(from) or not g.is_street(from):
+				return none
+			lead.append(from)
+	var ok := func(c: Vector2i) -> bool: return not no.has(c) and passable(c)
+	var start: Vector2i = run[0]
+	var p: Array[Vector2i] = []
+	if from == start:
+		p = [from] as Array[Vector2i]
+	else:
+		p = g.road_path(from, {start: true}, ok, not may_go_wrong_way())
+	if p.is_empty():
+		return none
+	var out: Array[Vector2i] = []
+	out.append_array(lead)
+	out.append_array(p.slice(1))
+	out.append_array(run.slice(1))
+	out.append(turn)
+	return out
 
 
 ## On a tile a vehicle backs into its bay from: across the road from it (see home_route)

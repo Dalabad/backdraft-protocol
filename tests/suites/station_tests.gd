@@ -34,6 +34,29 @@ func _station_tests() -> void:
 	_beacon_tests()
 	_audio_tests()
 
+	# From any road tile, the way home crosses the road in front of the bay (never the yard swing),
+	# and its last steps are the straight run down the near lane, then across.
+	var turn: Vector2i = g.bay_turn(0)
+	var keep_cell: Vector2i = eng.cell
+	var bad: Array = []
+	var checked := 0
+	if turn.x >= 0:
+		for y in g.h:
+			for x in g.w:
+				var t := Vector2i(x, y)
+				if not g.is_street(t) or g.station_set.has(t) or g.yard_set.has(t) or t == turn \
+						or maxi(absi(x - turn.x), absi(y - turn.y)) > 8:
+					continue  # (near the bay: that is where the odd cases are)
+				eng.cell = t
+				var hp: Array[Vector2i] = eng.home_route()
+				checked += 1
+				var n := hp.size()
+				if n < 1 or hp[n - 1] != turn or (n >= 2 and hp[n - 2] != g.bay_mouth(0)) or (n == 1 and t != g.bay_mouth(0)):
+					bad.append("%s: %s" % [t, hp.slice(maxi(0, n - 3))])
+	eng.cell = keep_cell
+	check("from every road tile the way home ends across the road in front of the bay", turn.x >= 0 and checked > 60 and bad.is_empty(),
+		"%d of %d bad, e.g. %s" % [bad.size(), checked, bad.slice(0, 3)])
+
 	# Out of the bay: the door rolls up first, then the engine drives out.
 	var dest := Vector2i(30, 21)
 	check("engine accepts a job from its bay", eng.order_move(dest) and not eng.at_home)
