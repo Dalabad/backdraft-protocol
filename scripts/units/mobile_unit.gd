@@ -432,6 +432,7 @@ func _back_in(delta: float) -> void:
 		return
 	if path.is_empty() or _move_along(delta):
 		backing = 0
+		_pull = -D.BAY_PULL_FORWARD  # parked: the body is exactly in its parking position
 		returning = true
 		game.on_unit_returned(self)
 
@@ -762,6 +763,20 @@ func _reset_track(p: Vector2, axle: float) -> void:
 ## through the back wall: ease the body forward (towards the door) while it is on a bay
 ## tile, back into line once it is out on the apron.
 func _bay_pull(delta: float) -> void:
+	if backing == 2 and bay >= 0:
+		# Reversing in: the body takes up its parked offset in step with the node's way
+		# from the door to the parking tile, so it stops exactly in its parking position
+		# instead of backing too deep and creeping forward afterwards.
+		var g = game.grid
+		var door: Vector2 = Vector2(g.STATION_DOOR)
+		var tiles: Array[Vector2i] = g.bay_tiles(bay)
+		var park: Vector3 = game.cell_to_world(tiles[0])
+		var edge: Vector3 = game.cell_to_world(tiles[tiles.size() - 1]) + Vector3(door.x, 0.0, door.y) * game.tile_size * 0.5
+		var span: float = (edge - park).dot(Vector3(door.x, 0.0, door.y))
+		# (it counts as arrived 0.05 u short of the tile centre: the offset is complete by then)
+		var done: float = (position - park).dot(Vector3(door.x, 0.0, door.y)) - 0.05
+		_pull = -D.BAY_PULL_FORWARD * (1.0 - clampf(done / maxf(span - 0.05, 0.01), 0.0, 1.0))
+		return
 	var want := -D.BAY_PULL_FORWARD if bay >= 0 and game.grid.station_set.has(cell) else 0.0
 	_pull = move_toward(_pull, want, delta * 1.2)
 
