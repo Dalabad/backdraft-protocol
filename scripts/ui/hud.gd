@@ -740,7 +740,7 @@ func show_game() -> void:
 	fail_panel.visible = false
 	top_bar.visible = true
 	_set_game_ui(true)
-	end_shift_button.visible = game.endless
+	end_shift_button.visible = game.endless or game.test_map
 
 
 func show_end(victory: bool, reason: String, score: int, best: int, lines: Array[String]) -> void:

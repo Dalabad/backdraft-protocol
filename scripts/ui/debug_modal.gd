@@ -1,7 +1,7 @@
 extends Control
 ## Debug modal (F12, or the bug button): change the active slot's career to try features
 ## without playing for hours. Sections top to bottom: Stars, Big bar,
-## Skill trees, Looks, Shift, Career. Every change marks the
+## Skill trees, Looks, Shift, Test map, Career. Every change marks the
 ## slot as "debug" (career.debug_used): it keeps no best scores from then on.
 ## The game is paused while the modal is open.
 
@@ -14,6 +14,8 @@ var stars_label: Label
 var set_field: SpinBox
 var shift_buttons: Array[Button] = []
 var shift_note: Label
+var test_map_button: Button
+var test_map_leave: Button
 var reset_button: Button
 var reset_confirm: Button
 var node_buttons := {}  # skill tree node id -> its toggle button
@@ -128,6 +130,13 @@ func setup(h: Node, g: Node) -> void:
 	shift_buttons.append(_button(shr, "Win now", "trophy", func(): _act(_end.bind(true))))
 	shift_buttons.append(_button(shr, "Fail now", "burnt", func(): _act(_end.bind(false))))
 	shift_note = _note(shr, "")
+	# Test map: a fixed town with every vehicle in its bay and houses that burn for good
+	# (test_map.gd). A practice shift: nothing of it is saved and no stars are earned.
+	var tm := _section(v, "map", "Test map")
+	test_map_button = _button(tm, "Test map", "map", _open_test_map)
+	test_map_button.tooltip_text = "A station with every vehicle, and burning houses of each fire type"
+	test_map_leave = _button(tm, "Back to menu", "home", _leave_test_map)
+	_note(tm, "Practice: nothing is saved")
 	# Career
 	_section(v, "saves", "Career")
 	var cr := _row(v)
@@ -168,6 +177,8 @@ func refresh() -> void:
 		b.disabled = not in_shift
 	shift_buttons[0].tooltip_text = "Endless: earns the next 5-minute stars"
 	shift_note.text = "" if in_shift else "Only during a shift"
+	test_map_button.visible = not game.test_map
+	test_map_leave.visible = game.test_map
 
 
 ## Run a change; the slot is now a debug slot.
@@ -198,6 +209,18 @@ func _end(victory: bool) -> void:
 	close()
 	game.paused = false
 	game._end_mission(victory, "Debug: shift %s." % ("won" if victory else "lost"))
+
+
+## Leave whatever is going on for the test map.
+func _open_test_map() -> void:
+	close()
+	game.tmap.start()
+
+
+## Back to the menu from the test map (the same as End shift there).
+func _leave_test_map() -> void:
+	close()
+	game.end_shift()
 
 
 # ---------------------------------------------------------------- building blocks

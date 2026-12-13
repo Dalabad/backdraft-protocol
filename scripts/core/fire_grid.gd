@@ -153,6 +153,11 @@ var car_fire_set := {}
 ## as oil. Value: foam still needed to cover the spill (D.SPILL_FOAM when fresh).
 var blocked_set := {}
 var spill_set := {}
+## Debug test map (test_map.gd): tiles whose fire never goes out or spreads. They keep
+## burning with their type; an extinguishing agent knocks the intensity down to PIN_FLOOR
+## at most, and it grows back every tick, so the effect of an agent can be watched.
+var pinned := {}  # Vector2i -> true
+const PIN_FLOOR := 0.05
 
 ## Lanes per tile (see _setup_lanes): lane_x[i] the travel direction along X on tile i
 ## (+1 east, -1 west, 0 none), lane_y[i] along Z (+1 south, -1 north). Read them with
@@ -1067,6 +1072,8 @@ func tick() -> Dictionary:
 		var c := cell_of(i)
 		var t := ftype[i]
 		intensity[i] = minf(1.0, intensity[i] + D.GROWTH * D.TYPE_GROWTH[t])
+		if pinned.has(c):
+			continue  # never burns down and never spreads
 		fuel[i] -= D.BURN_RATE * intensity[i]
 		if fuel[i] <= 0.0:
 			fuel[i] = 0.0
@@ -1123,9 +1130,11 @@ func apply_agent(c: Vector2i, agent: int, amount: float) -> Dictionary:
 	var t := ftype[i]
 	var eff: float = D.EFFECT[agent][t]
 	intensity[i] = clampf(intensity[i] + eff * amount, 0.0, 1.0)
+	if pinned.has(c):
+		intensity[i] = maxf(intensity[i], PIN_FLOOR)  # knocked back, never out
 	if eff > 0.0:
 		res.worse = true
-		if agent == D.Agent.WATER and t == D.Fire.OIL and rng.randf() < D.WATER_OIL_SPLASH_PER_POWER * amount:
+		if not pinned.has(c) and agent == D.Agent.WATER and t == D.Fire.OIL and rng.randf() < D.WATER_OIL_SPLASH_PER_POWER * amount:
 			var dirs := DIRS.duplicate()
 			dirs.shuffle()
 			for d in dirs:

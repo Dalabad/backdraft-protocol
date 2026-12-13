@@ -132,12 +132,16 @@ func build() -> void:
 	game.vegetation = VegetationScript.new()
 	game.world.add_child(game.vegetation)
 	game.vegetation.setup(game, avoid)
-	game.pedestrians = PedestriansScript.new()
-	game.world.add_child(game.pedestrians)
-	game.pedestrians.setup(game)
-	game.traffic = TrafficScript.new()
-	game.world.add_child(game.traffic)
-	game.traffic.setup(game)
+	if game.test_map:  # the debug test map has no ambient life
+		game.pedestrians = null
+		game.traffic = null
+	else:
+		game.pedestrians = PedestriansScript.new()
+		game.world.add_child(game.pedestrians)
+		game.pedestrians.setup(game)
+		game.traffic = TrafficScript.new()
+		game.world.add_child(game.traffic)
+		game.traffic.setup(game)
 	game.world.add_child(game.traffic_lights)
 	game.traffic_lights.setup(game)
 	game.street_props = StreetPropsScript.new()
@@ -150,7 +154,7 @@ func build() -> void:
 		var outskirts := OutskirtsScript.new()
 		game.world.add_child(outskirts)
 		outskirts.setup(game)
-		if game.fx_enabled:
+		if game.fx_enabled and not game.test_map:
 			var ambient := AmbientFxScript.new()
 			game.world.add_child(ambient)
 			ambient.setup(game)

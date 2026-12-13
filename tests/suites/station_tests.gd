@@ -1384,3 +1384,118 @@ func _drill_tests() -> void:
 		game.step(1.0)
 	check("with every vehicle out the drill meter sinks", py.drill < before, "%.2f -> %.2f" % [before, py.drill])
 	game.station_mgr.reset_station()
+
+
+# ------------------------------------------------------------------ debug test map
+
+## The debug modal's test map (test_map.gd): one bay per vehicle type with its vehicle in,
+## a burning house per fire type that neither spreads nor goes out, no alarms or traffic,
+## the save slot untouched, and the way back to the menu.
+func _test_map_tests() -> void:
+	var sv = game.saves
+	var old_dir: String = sv.dir
+	var tdir := "user://_test_testmap"
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(tdir))
+	for f in DirAccess.get_files_at(tdir):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(tdir.path_join(f)))
+	sv.dir = tdir
+	sv.active = 1
+	game.career.load_slot()
+	game.bank = 777
+	game.station_vehicles.assign(["engine", "carrier"])
+	game.station_mgr.save_station()
+	game.career.lifetime = 12
+	game.career.save()
+	var slot_before := FileAccess.get_file_as_string(sv.slot_path(1))
+	var stars_before: int = game.career.lifetime
+	# Opened from the debug modal: a labelled button with a picture, big enough to tap.
+	game.set_menu_state()
+	var dm = game.hud.debug_modal
+	dm.open()
+	var btn: Button = dm.test_map_button
+	check("debug modal: a Test map button with an icon, touch size", btn.visible and btn.text.contains("Test map") and btn.icon != null
+		and btn.custom_minimum_size.y >= game.hud.TOUCH_MIN and not dm.test_map_leave.visible)
+	btn.pressed.emit()
+	var g: FireGrid = game.grid
+	var kinds: Array[String] = game.tmap.vehicle_types()
+	check("the button starts the test map as a practice shift", game.test_map and game.practice and game.in_mission() and not dm.visible)
+	check("the map is the fixed layout", g.map == game.tmap.layout() and game.tmap.layout() == game.tmap.layout())
+	check("one bay per vehicle type", g.station_bays.size() == kinds.size() and kinds.size() == D.VEHICLE_INFO.size()
+		and game.station_vehicles == kinds, "%d bays" % g.station_bays.size())
+	var all_in := true
+	for k in kinds.size():
+		var v: Node3D = game.station_mgr.bay_vehicle(k)
+		var right: bool = v != null and v.at_home and g.station_set.has(v.cell) and (kinds[k] != "carrier" or v.kind == MobileUnitScript.Kind.TRANSPORT) \
+			and (D.vehicle_kind(kinds[k]) != "engine" or v.vtype == kinds[k])
+		all_in = all_in and right
+	check("each bay holds its vehicle, parked inside", all_in)
+	check("no traffic, pedestrians, alarms or victims", game.traffic == null and game.pedestrians == null and game.schedule.is_empty()
+		and game.victims.is_empty() and game.accidents.is_empty())
+	var types: Dictionary = game.tmap.house_types()
+	check("a house per fire type", types.size() == 3 and types.values().has(D.Fire.NORMAL) and types.values().has(D.Fire.OIL)
+		and types.values().has(D.Fire.ELECTRIC))
+	var burning := 0
+	var fires_ok := true
+	for b: int in types:
+		for c: Vector2i in g.building_tiles[b]:
+			burning += 1
+			fires_ok = fires_ok and g.is_burning(c) and g.ftype[g.idx(c)] == types[b] and g.pinned.has(c) and g.known[g.idx(c)] == 1
+	check("every house burns with its type from the start", fires_ok and g.burning_count() == burning, "%d tiles" % burning)
+	# Every burning tile can be reached on foot from the road in front of the bays.
+	var reach := true
+	for b: int in types:
+		var goals := {}
+		for c: Vector2i in g.building_tiles[b]:
+			for d in FireGrid.DIRS:
+				var n: Vector2i = c + d
+				if g.in_bounds(n) and g.mat[g.idx(n)] != D.Mat.BUILDING:
+					goals[n] = true
+		var path := g.bfs_path(g.bay_mouth(0), goals, func(n: Vector2i): return g.mat[g.idx(n)] != D.Mat.BUILDING)
+		reach = reach and not path.is_empty() and path.size() >= 4
+	check("hose and attack crews can walk from the road to every house", reach)
+	# Left alone it burns on: no spread, no burn-out, no alarm, no end card.
+	for i in 400:
+		game.step(1.0)
+	check("ten minutes on: still the same fires, nothing spread or lost", g.burning_count() == burning and game.buildings_lost == 0
+		and game.alarms_run == 0 and game.state == game.State.PLAYING and game.last_stars.is_empty(), "%d burning" % g.burning_count())
+	# Every agent on every fire: it is knocked back, never out, never to the next tile.
+	var knocked := true
+	var stays := true
+	for b: int in types:
+		var c: Vector2i = g.building_tiles[b][0]
+		var t: int = types[b]
+		for agent in [D.Agent.WATER, D.Agent.FOAM, D.Agent.CO2]:
+			for i in 40:
+				g.apply_agent(c, agent, 1.0)
+			stays = stays and g.is_burning(c)
+			if D.EFFECT[agent][t] < 0.0:
+				knocked = knocked and g.intensity[g.idx(c)] <= g.PIN_FLOOR + 0.001
+	check("a helpful agent knocks the fire right down", knocked)
+	check("... but it stays lit", stays and g.burning_count() == burning, "%d burning" % g.burning_count())
+	for i in 60:
+		game.step(1.0)
+	var back := true
+	for b: int in types:
+		back = back and g.intensity[g.idx(g.building_tiles[b][0])] > 0.5
+	check("... and it grows back", back and g.burning_count() == burning)
+	# Nothing of it reaches the save.
+	game.money += 900
+	game.bank = int(game.money)
+	game.station_mgr.save_station()
+	game._save_best(99999)
+	check("the player's slot is untouched, no stars", FileAccess.get_file_as_string(sv.slot_path(1)) == slot_before
+		and game.career.lifetime == stars_before)
+	# Back to the menu: End shift, no result card; the player's own station returns.
+	dm.open()
+	check("debug modal in the test map: a way back instead of the opener", dm.test_map_leave.visible and not btn.visible)
+	check("End shift is on the menu sheet", game.hud.end_shift_button.visible)
+	dm.close()
+	game.end_shift()
+	check("End shift leaves the test map for the menu", not game.test_map and not game.practice and game.state == game.State.MENU
+		and game.bank == 777 and game.station_vehicles.size() == 2)
+	game.start_mission(1, 5)
+	check("a normal shift afterwards has the town back", not game.test_map and game.grid.map == Districts.layout("elm")
+		and game.traffic != null)
+	game.set_menu_state()
+	sv.dir = old_dir
+	_open_all_marks()  # (the slot loaded above reset the career the other suites rely on)
