@@ -361,6 +361,7 @@ const CAR_YIELD_HOLD := 1.2     # wait this long after they have passed
 const CAR_KERB_SHIFT := 0.9     # metres onto the kerb when pulled over or parked
 const CAR_PARK_SHIFT := 0.7     # metres toward the kerb when parked (two wheels on the kerb)
 const VEHICLE_TURN_RATE := 5.0  # rad/s: how fast a vehicle's body swings round to its heading
+const STEER_FOLLOW_RATE := 8.0  # rad/s: the most a steering body's yaw may change (a tight corner needs about 6); a jump in the rear-axle track is spread over frames
 const TURN_ROUND := 1.0          # tiles: the front axle starts curving this far before a corner's tile centre and ends this far after (less between two close corners)
 const TURN_ROUND_JUNCTION := 0.5  # tiles: the same where the corner's inside is road too (turning inside a junction)
 const SPIN_SHIFT_SPEED := 6.0   # u/s: how fast the body slides back onto the node when a turn on the spot is cut short by driving off

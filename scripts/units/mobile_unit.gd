@@ -705,7 +705,11 @@ func _steer_model(delta: float) -> void:
 		_add_track(p, axle)
 		var dir := p - _track_point(axle)
 		if dir.length() > 0.01:
-			model_yaw = atan2(-dir.x, -dir.y)
+			# The yaw the track gives can jump (a stale bend in it leaves the rear axle's reach,
+			# or the body takes up steering after swinging round): follow it at a bounded rate.
+			var diff := wrapf(atan2(-dir.x, -dir.y) - model_yaw, -PI, PI)
+			var max_turn: float = D.STEER_FOLLOW_RATE * delta
+			model_yaw = wrapf(model_yaw + clampf(diff, -max_turn, max_turn), -PI, PI)
 	elif step > 0.0005 or _track.is_empty() or path.is_empty() or not _steering \
 			or absf(wrapf(want - _drive_yaw, -PI, PI)) > 0.001:
 		_steering = false

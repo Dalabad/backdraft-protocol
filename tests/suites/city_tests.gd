@@ -101,6 +101,18 @@ func _vehicle_motion_tests() -> void:
 		"axle %.2f, %.2f off the path" % [axle, off_path])
 	check("and the body is in line with the new way once past it", absf(eng.model.rotation.y) < 0.02,
 		"%.2f" % eng.model.rotation.y)
+	# A jump in the yaw the rear-axle track gives (here the body is 0.8 rad off a track along the
+	# heading) is followed at D.STEER_FOLLOW_RATE at most, not in one frame.
+	eng.position = corner - Vector3(4.0, 0, 0)
+	eng._face(corner)
+	eng.snap_model()
+	var steady: float = eng.model_yaw
+	eng.model_yaw = steady + 0.8
+	eng.position += Vector3(0.05, 0, 0)
+	eng._steer_model(1.0 / 60.0)
+	var yaw_step := absf(wrapf(eng.model_yaw - steady - 0.8, -PI, PI))
+	check("steering body yaw changes at a bounded rate (no one-frame flip)",
+		yaw_step > 0.0 and yaw_step <= D.STEER_FOLLOW_RATE / 60.0 + 0.001, "%.3f rad in one frame" % yaw_step)
 	# Driving a real path round a corner, the front axle curves through it: it always moves
 	# roughly the way the body points (a slip under 55 degrees, like steered wheels; it was 90), never
 	# sideways (a slide), and the body ends up in line with the new way.
