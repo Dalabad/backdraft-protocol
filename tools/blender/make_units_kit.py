@@ -16,6 +16,10 @@ Models:
   engine          fire engine, ~1.1 x 1.2 x 2.0, deck gun nozzle at about y = 1.2, empty reel bracket at the back
   engine_gtlf     the Big city engine (GTLF), drawn at real size 10.5 x 2.5 x 3.4 m (not stretched), three axles,
                   four roller shutters a side, roof deck gun and tank hatch; engine_gtlf_reel is its roof hose reel
+  engine_lf8      the 1990s engine (LF 8/6), drawn at real size 7.5 x 2.5 x 3.0 m: flat-front crew cab with two blue beacons,
+                  three roller shutters a side, orange roof box; engine_lf8_reel is its roof hose reel
+  engine_lf16     the oldtimer engine (LF 16-TS), drawn at real size 7.0 x 2.4 x 2.8 m: round bonnet nose, wings, hinged
+                  locker flaps, wooden roof ladder, one blue dome; engine_lf16_reel is its roof hose reel
   engine_reel     the engine's hose reel, in engine space (add it to the engine; hidden while the crew is out)
   hose_crew       three firefighters and a hose-reel cart (cart at z = +0.45, like the old layout)  [rigged]
   hose_nozzle     hose line from the origin to z = -1 with a branch pipe (scaled to 0 when rolled up)
@@ -2088,6 +2092,298 @@ def engine_gtlf_reel(coll, name="engine_gtlf_reel"):
     return b.finish(coll)
 
 
+# ---------------------------------------------------------------- 1990s (LF 8/6) and oldtimer (LF 16-TS) engines
+
+# Both are drawn directly at real size from the approved model sheet (metres: a = along the
+# vehicle from the tail, l = across from the centre line, h = height), not stretched from the
+# generic engine. 0.6 u per metre in every direction, so the sheet's 7.5 x 2.5 x 3.0 m (LF 8/6)
+# and 7.0 x 2.4 x 2.8 m (LF 16-TS) are exactly VEHICLE_SIZE. Wherever the sheet is wider or
+# taller than that, the model keeps inside the size (body and wings narrower, roof gear lower).
+EN_U = 0.6
+# Game code places things on these models with D.vehicle_point(): the base-drawing points of the
+# beacon lamps and the rear axle map through a fit [sx, sy, sz, dz] instead of a stretch
+# (D.VEHICLE_STRETCH). The lamps are drawn from the same fit, so they cannot drift apart:
+# LF 8/6: two beacons side by side on the cab roof (a 5.60..5.84 m, h 2.82..2.99 m, 0.09..0.75 m
+# off centre); rear axle at a 1.5 m.
+LF8_FIT = (1.32, 1.675, 1.8282, 1.5805)
+# LF 16-TS: one dome on the cab roof (a 5.07 m, 0.28 m across; the two lamps are its halves);
+# rear axle at a 1.4 m.
+LF16_FIT = (0.25, 1.585, 1.5899, 1.4799)
+# The base drawing's lamp boxes (Beacons.LAMPS["engine"]): [left min, left max, right min, right max].
+ENGINE_BASE_LAMPS = ((-0.34, 1.01, -0.84), (-0.04, 1.07, -0.76), (0.04, 1.01, -0.84), (0.34, 1.07, -0.76))
+
+
+def fit_point(fit, p):
+    """Base-drawing point -> model point, the way D.vehicle_point does."""
+    return (p[0] * fit[0], p[1] * fit[1], p[2] * fit[2] + fit[3])
+
+
+class EngineDraw:
+    """Metre-based drawing helpers over a Builder for the two older engines (see the note above)."""
+
+    def __init__(self, b, length_m):
+        self.b = b
+        self.length = length_m
+
+    def z(self, a):
+        return -VEHICLE_NOSE + (self.length - a) * EN_U
+
+    def box(self, part, a0, a1, l0, l1, h0, h1, rx=0.0):
+        l0, l1 = sorted((l0, l1))
+        self.b.box(part, l0 * EN_U, l1 * EN_U, h0 * EN_U, h1 * EN_U, self.z(a1), self.z(a0), rx=rx)
+
+    def sides(self, part, a0, a1, l0, l1, h0, h1):
+        """The same box on both sides of the centre line (l0, l1 measured outwards)."""
+        for s in (-1, 1):
+            self.box(part, a0, a1, s * l0, s * l1, h0, h1)
+
+    def cyl(self, part, a, l, h, r_m, length_m, axis, segs=16, r2=None):
+        self.b.cyl(part, (l * EN_U, h * EN_U, self.z(a)), r_m * EN_U, length_m * EN_U, axis, segs,
+                   r2=None if r2 is None else r2 * EN_U)
+
+    def sphere(self, part, a, l, h, r_m, sy=1.0):
+        self.b.sphere(part, (l * EN_U, h * EN_U, self.z(a)), r_m * EN_U, sy, 14, 8)
+
+    def poly(self, part, pts_lh, a0, a1):
+        """Flat mark: polygon of (l, h) metres, from a0 to a1 along the vehicle."""
+        self.b.prism_z(part, [(l * EN_U, h * EN_U) for l, h in pts_lh], self.z(a1), self.z(a0))
+
+    def prism_x(self, part, pts_ah, l0, l1):
+        """Prism across the vehicle: the polygon of (a, h) metres seen from the side, from l0 to l1."""
+        b = self.b
+        rings = [[b.bm.verts.new(bl(b._xf((l * EN_U, h * EN_U, self.z(a))))) for a, h in pts_ah] for l in (l0, l1)]
+        n = len(pts_ah)
+        faces = [b.bm.faces.new(rings[0]), b.bm.faces.new(rings[1][::-1])]
+        for i in range(n):
+            faces.append(b.bm.faces.new((rings[0][i], rings[0][(i + 1) % n], rings[1][(i + 1) % n], rings[1][i])))
+        bmesh.ops.recalc_face_normals(b.bm, faces=faces)
+        b._tag(rings[0] + rings[1], part)
+
+    def lamps(self, fit, part="ems"):
+        """The beacon lamps, as the fit places them (model units, already real size)."""
+        for k in range(2):
+            lo = fit_point(fit, ENGINE_BASE_LAMPS[k * 2])
+            hi = fit_point(fit, ENGINE_BASE_LAMPS[k * 2 + 1])
+            self.b.box(part, lo[0], hi[0], lo[1], hi[1], lo[2], hi[2])
+
+    def wheel(self, a, l, r_m, rim=True):
+        """Tyre with dark disc, chrome rim and hub on the outside of side l (centre height r_m)."""
+        s = 1 if l > 0 else -1
+        self.cyl("tire", a, l, r_m, r_m, 0.28, "x", 20)
+        if rim:
+            x = abs(l) + 0.14
+            self.cyl("dark", a, s * (x + 0.005), r_m, r_m * 0.68, 0.02, "x", 16)
+            self.cyl("chrome", a, s * (x + 0.015), r_m, r_m * 0.46, 0.02, "x", 16)
+            self.cyl("metal", a, s * (x + 0.025), r_m, 0.09, 0.02, "x", 10)
+
+
+def engine_lf8(coll, name="engine_lf8"):
+    """1990s engine (LF 8/6, the secret 'Wilhelm') facing -Z, 7.5 x 2.5 x 3.0 m: flat-front crew cab with
+    two blue beacons, three roller shutters a side, orange roof box with a bay for the hose reel
+    (engine_lf8_reel), white bumper and sill, yellow chevrons. No deck gun. Same part names as engine()."""
+    global STRETCH
+    STRETCH = None  # drawn at real size
+    b = Builder(name)
+    g = EngineDraw(b, 7.5)
+    H = 1.15           # body half width: the mirrors reach 1.25, the 2.5 m of the sheet
+    F = 7.38           # cab front; the bumper ends the 7.5 m
+    # Chassis, axles (a 1.5 / 5.9 m) and wheels.
+    g.box("dark", 0.2, 7.2, -0.9, 0.9, 0.55, 0.85)
+    for a in (1.5, 5.9):
+        g.box("dark", a - 0.12, a + 0.12, -1.0, 1.0, 0.42, 0.62)
+        for s in (-1, 1):
+            g.wheel(a, s * 1.0, 0.5)
+            g.box("dark", a - 0.6, a + 0.6, s * H, s * (H + 0.012), 0.85, 1.0)  # wheel arch lip
+    g.sides("dark", 2.08, 2.14, 0.85, 1.15, 0.2, 0.85)  # mud flaps behind the rear wheels
+    # Rear body and cab (a 4.9..5.02 m is the dark seam between them), roof slab.
+    g.box("red", 0.04, 4.9, -H, H, 0.85, 2.75)
+    g.box("dark", 4.9, 5.02, -H + 0.05, H - 0.05, 0.85, 2.75)
+    g.box("red", 5.02, F, -H, H, 0.85, 2.75)
+    g.box("red", 0.04, F - 0.04, -H + 0.04, H - 0.04, 2.75, 2.82)    # roof, framed by a dark trim
+    g.sides("dark", 0.0, F, H - 0.04, H - 0.01, 2.75, 2.82)
+    g.box("dark", F - 0.04, F - 0.01, -H + 0.04, H - 0.04, 2.75, 2.82)
+    g.box("dark", 0.0, 0.04, -H + 0.04, H - 0.04, 2.75, 2.82)
+    # White sill and the yellow / black side stripe, both sides.
+    g.sides("white", 0.04, F, H, H + 0.012, 0.85, 0.95)
+    g.sides("hivis", 0.04, F, H, H + 0.014, 0.95, 1.11)
+    g.sides("dark", 0.04, F, H, H + 0.016, 1.03, 1.07)
+    # Front: windscreen, grille with the sign panel, headlamps, white bumper, yellow corner chevrons.
+    g.box("dark", F, F + 0.012, -1.1, 1.1, 1.67, 2.58)
+    g.box("glass", F + 0.012, F + 0.02, -1.05, 1.05, 1.7, 2.55)
+    g.box("dark", F + 0.012, F + 0.024, -0.02, 0.02, 1.7, 2.55)  # mullion
+    g.box("dark", F, F + 0.012, -0.8, 0.8, 1.05, 1.6)
+    for y in (1.1, 1.18, 1.26):
+        g.box("chrome", F + 0.012, F + 0.02, -0.75, 0.75, y, y + 0.03)
+    g.box("white", F + 0.012, F + 0.02, -0.8, 0.8, 1.35, 1.53)  # sign panel
+    g.sides("lamp", F, F + 0.03, 0.88, 1.12, 1.1, 1.35)
+    g.box("white", F - 0.04, 7.5, -1.2, 1.2, 0.55, 0.9)
+    for s in (-1, 1):
+        g.poly("hivis", [(s * H, 0.9), (s * 0.9, 0.9), (s * H, 1.4)], F, F + 0.012)  # front corner chevrons
+        g.prism_x("hivis", [(F - 0.2, 0.9), (F, 0.9), (F, 1.5), (F - 0.2, 1.1)], s * H, s * (H + 0.016))  # side chevrons
+    # Three roller shutters a side: ribbed, with a yellow band and a handle.
+    for a0, w in ((0.3, 1.4), (1.85, 1.5), (3.5, 1.3)):
+        for s in (-1, 1):
+            g.box("chrome", a0, a0 + w, s * H, s * (H + 0.02), 1.3, 2.5)
+            g.box("hivis", a0, a0 + w, s * H, s * (H + 0.024), 1.3, 1.38)
+            for i in range(11):
+                y = 1.4 + 0.1 * i
+                g.box("dark", a0 + 0.02, a0 + w - 0.02, s * (H + 0.02), s * (H + 0.028), y, y + 0.012)
+            g.box("metal", a0 + w - 0.3, a0 + w - 0.12, s * (H + 0.02), s * (H + 0.04), 1.45, 1.52)
+    # Cab side windows, door gaps, handles, entry step, mirror on an arm and a round spotlight.
+    for s in (-1, 1):
+        def sd(part, a0, a1, h0, h1, l0=H, l1=H + 0.012):
+            g.box(part, a0, a1, s * l0, s * l1, h0, h1)
+        for a0, a1 in ((5.2, 6.15), (6.25, 7.2)):
+            sd("dark", a0 - 0.03, a1 + 0.03, 1.67, 2.58, H - 0.004, H + 0.012)
+            sd("glass", a0, a1, 1.7, 2.55, H, H + 0.02)
+        for a in (5.08, 6.2):
+            sd("dark", a, a + 0.04, 0.97, 2.75, H, H + 0.015)  # door gaps
+        for a0, a1 in ((5.95, 6.12), (7.0, 7.17)):
+            sd("metal", a0, a1, 1.5, 1.55, H, H + 0.025)
+        sd("dark", 5.1, 7.0, 0.85, 0.97, H - 0.02, H + 0.1)  # entry step
+        sd("dark", 7.24, 7.3, 2.1, 2.17, H, 1.2)             # mirror arm
+        sd("chrome", 7.2, 7.36, 1.95, 2.4, 1.17, 1.25)       # mirror, turned to look back along the side
+        g.cyl("lamp", 7.28, s * H, 2.5, 0.09, 0.14, "z", 12)  # spotlight
+    # Roof: orange box on a dark rack, bay for the hose reel, two blue beacons on the cab.
+    g.box("dark", 0.1, 4.9, -1.05, 1.05, 2.82, 2.88)
+    g.box("board", 0.2, 3.15, -1.0, 1.0, 2.82, 2.99)
+    g.box("dark", 3.25, 4.8, -0.78, 0.78, 2.82, 2.86)          # reel bay plate
+    for a in (3.3, 4.75):
+        for l in (-0.74, 0.74):
+            g.box("metal", a - 0.04, a + 0.04, l - 0.04, l + 0.04, 2.86, 2.99)  # corner posts
+    g.lamps(LF8_FIT)
+    la = fit_point(LF8_FIT, ENGINE_BASE_LAMPS[0])[2]
+    lb = fit_point(LF8_FIT, ENGINE_BASE_LAMPS[1])[2]
+    a_hi = 7.5 - (la + VEHICLE_NOSE) / EN_U
+    a_lo = 7.5 - (lb + VEHICLE_NOSE) / EN_U
+    g.box("dark", a_lo - 0.1, a_hi + 0.1, -0.8, 0.8, 2.82, 2.86)  # beacon bar under the lamps
+    g.box("dark", a_lo, a_hi, -0.09, 0.09, 2.82, 2.94)            # bridge between them
+    # Rear: roller shutter, yellow stripe, white bumper, tail lights, plate.
+    g.box("chrome", 0.0, 0.04, -1.0, 1.0, 1.3, 2.5)
+    for i in range(11):
+        y = 1.4 + 0.1 * i
+        g.box("dark", 0.0, 0.045, -0.98, 0.98, y, y + 0.012)
+    g.box("hivis", 0.0, 0.05, -1.0, 1.0, 1.3, 1.38)
+    g.box("hivis", 0.0, 0.04, -H, H, 0.95, 1.11)
+    g.box("dark", 0.0, 0.045, -H, H, 1.03, 1.07)
+    g.box("white", 0.0, 0.14, -1.2, 1.2, 0.55, 0.85)
+    g.sides("light", 0.0, 0.05, 0.92, 1.12, 2.3, 2.58)
+    g.box("white", 0.0, 0.15, -0.3, 0.3, 0.6, 0.78)
+    return b.finish(coll)
+
+
+def engine_lf8_reel(coll, name="engine_lf8_reel"):
+    """The LF 8/6's hose reel in engine space: a flat drum of hose lying in the roof bay at a 3.25..4.8 m
+    (the bay's plate and posts belong to engine_lf8). Shown while the hose crew is aboard."""
+    global STRETCH
+    STRETCH = None
+    b = Builder(name)
+    g = EngineDraw(b, 7.5)
+    a, r = 4.02, 0.7
+    g.cyl("accent", a, 0.0, 2.925, r, 0.09, "y", 28)          # hose wound on the drum (gear colour)
+    g.cyl("chrome", a, 0.0, 2.975, r + 0.03, 0.03, "y", 28)   # top flange
+    g.cyl("chrome", a, 0.0, 2.875, r + 0.03, 0.03, "y", 28)   # bottom flange
+    g.cyl("metal", a, 0.0, 2.98, 0.18, 0.02, "y", 14)         # hub boss
+    return b.finish(coll)
+
+
+def engine_lf16(coll, name="engine_lf16"):
+    """Oldtimer engine (LF 16-TS) facing -Z, 7.0 x 2.4 x 2.8 m: round bonnet nose with round headlamps and
+    big wings, hinged locker flaps instead of roller shutters, wooden ladder on the roof, one blue dome.
+    Same part names as engine(); the hose reel is engine_lf16_reel."""
+    global STRETCH
+    STRETCH = None  # drawn at real size
+    b = Builder(name)
+    g = EngineDraw(b, 7.0)
+    HB, HC, HN = 1.1, 1.02, 0.9   # half widths: rear body, cab, bonnet (the wings reach 1.2)
+    NOSE = 6.95                    # bonnet end; lamps and grille reach the 7.0 m
+    # Chassis, axles (a 1.4 / 5.8 m) and wheels.
+    g.box("dark", 0.2, 6.6, -0.85, 0.85, 0.55, 0.85)
+    for a in (1.4, 5.8):
+        g.box("dark", a - 0.12, a + 0.12, -0.95, 0.95, 0.4, 0.58)
+        for s in (-1, 1):
+            g.wheel(a, s * 0.96, 0.47)
+    # Rear body, seam, cab and the round bonnet nose.
+    g.box("red", 0.04, 4.3, -HB, HB, 0.85, 2.7)
+    g.box("dark", 4.3, 4.4, -1.0, 1.0, 0.85, 2.7)
+    g.box("red", 4.4, 5.9, -HC, HC, 0.85, 2.7)
+    g.prism_x("red", [(5.9, 0.85), (5.9, 1.8), (6.4, 1.75), (NOSE, 1.32), (NOSE, 0.85)], -HN, HN)
+    # White sill along the whole side, thin stripe along the body.
+    g.sides("white", 0.04, 4.3, HB, HB + 0.012, 0.85, 0.95)
+    g.sides("white", 4.4, 5.9, HC, HC + 0.012, 0.85, 0.95)
+    g.sides("white", 5.9, NOSE, HN, HN + 0.012, 0.85, 0.95)
+    g.sides("white", 0.04, 4.3, HB, HB + 0.012, 1.0, 1.06)
+    # Front of the cab: windscreen above the bonnet, wings with a headlamp fin, running boards.
+    g.box("dark", 5.9, 5.912, -0.95, 0.95, 1.8, 2.6)
+    g.box("glass", 5.912, 5.92, -0.9, 0.9, 1.85, 2.55)
+    g.box("dark", 5.912, 5.924, -0.02, 0.02, 1.85, 2.55)
+    for s in (-1, 1):
+        g.box("red", 5.3, 6.3, s * 0.95, s * 1.2, 1.0, 1.08)    # wing over the front wheel
+        g.box("red", 5.95, 6.25, s * 0.92, s * 1.2, 0.85, 1.65)  # wing front
+        g.box("dark", 1.95, 5.25, s * 1.1, s * 1.2, 0.7, 0.78)   # running board
+        g.box("red", 0.85, 1.95, s * 0.95, s * 1.2, 1.0, 1.08)   # wing over the rear wheel
+    # Radiator, headlamps, white bumper, bell.
+    g.box("dark", NOSE - 0.015, NOSE + 0.005, -0.4, 0.4, 0.92, 1.25)
+    for y in (1.0, 1.1, 1.18):
+        g.box("chrome", NOSE, NOSE + 0.008, -0.36, 0.36, y, y + 0.03)
+    for s in (-1, 1):
+        g.cyl("chrome", 6.94, s * 0.75, 1.1, 0.17, 0.12, "z", 16)
+        g.cyl("lamp", 6.96, s * 0.75, 1.1, 0.14, 0.08, "z", 16)
+    g.box("white", 6.86, 7.0, -1.1, 1.1, 0.5, 0.8)
+    g.cyl("dark", 6.55, 0.0, 1.68, 0.02, 0.1, "y", 6)
+    g.cyl("hivis", 6.55, 0.0, 1.78, 0.1, 0.14, "y", 12, r2=0.05)
+    # Cab side windows, door gaps, hinged locker flaps (outlined, with a handle).
+    for s in (-1, 1):
+        def sd(part, a0, a1, h0, h1, l0, l1):
+            g.box(part, a0, a1, s * l0, s * l1, h0, h1)
+        sd("dark", 4.47, 5.73, 1.62, 2.43, HC - 0.004, HC + 0.012)
+        sd("glass", 4.5, 5.7, 1.65, 2.4, HC, HC + 0.02)
+        sd("dark", 5.78, 5.82, 0.85, 1.85, HC, HC + 0.015)
+        sd("dark", 4.4, 4.44, 0.85, 2.7, HC, HC + 0.015)
+        sd("chrome", 5.45, 5.62, 1.45, 1.5, HC, HC + 0.025)  # door handle
+        for a0, w in ((0.25, 1.3), (1.7, 1.3), (3.15, 1.0)):
+            sd("chrome", a0, a0 + w, 1.2, 2.35, HB, HB + 0.02)
+            for ha, hb, ya, yb in ((a0, a0 + w, 1.2, 1.235), (a0, a0 + w, 2.315, 2.35), (a0, a0 + 0.035, 1.2, 2.35),
+                                   (a0 + w - 0.035, a0 + w, 1.2, 2.35)):
+                sd("dark", ha, hb, ya, yb, HB, HB + 0.026)
+            sd("dark", a0 + w - 0.2, a0 + w - 0.1, 1.7, 1.82, HB, HB + 0.04)
+    # Roof: wooden ladder on brackets, equipment tray, hose-reel mount, one blue dome on the cab.
+    for a in (0.5, 2.6, 4.7):
+        g.box("dark", a - 0.05, a + 0.05, -0.37, 0.37, 2.7, 2.74)
+    for s in (-1, 1):
+        g.box("wood", 0.4, 4.8, s * 0.3, s * 0.36, 2.74, 2.82)
+    for i in range(16):
+        a = 0.4 + 0.28 * i
+        g.box("wood", a, a + 0.04, -0.36, 0.36, 2.74, 2.78)
+    g.box("metal", 1.2, 2.2, -0.9, -0.4, 2.7, 2.76)             # equipment tray
+    g.box("dark", 1.2, 2.2, 0.4, 0.95, 2.7, 2.73)               # reel mount plate
+    g.box("dark", 4.9, 5.24, -0.14, 0.14, 2.7, 2.72)
+    g.sphere("ems", 5.07, 0.0, 2.72, 0.14, 0.8)                  # blue dome
+    # Rear: hinged flap, white bumper, tail lights.
+    g.box("chrome", 0.0, 0.04, -0.9, 0.9, 1.2, 2.2)
+    g.box("dark", 0.0, 0.045, -0.9, 0.9, 1.2, 1.235)
+    g.box("dark", 0.0, 0.045, -0.9, 0.9, 2.165, 2.2)
+    g.box("dark", 0.0, 0.045, -0.02, 0.02, 1.2, 2.2)
+    g.box("white", 0.0, 0.14, -1.2, 1.2, 0.5, 0.8)
+    g.sides("light", 0.0, 0.05, 0.9, 1.1, 2.25, 2.5)
+    return b.finish(coll)
+
+
+def engine_lf16_reel(coll, name="engine_lf16_reel"):
+    """The LF 16-TS's hose reel in engine space: a small flat drum on its mount plate on the roof,
+    beside the ladder at a 1.2..2.2 m (the plate belongs to engine_lf16). Shown while the hose crew is aboard."""
+    global STRETCH
+    STRETCH = None
+    b = Builder(name)
+    g = EngineDraw(b, 7.0)
+    a, l, r = 1.7, 0.68, 0.25
+    g.cyl("accent", a, l, 2.77, r, 0.05, "y", 22)           # hose wound on the drum (gear colour)
+    g.cyl("chrome", a, l, 2.81, r + 0.02, 0.02, "y", 22)    # top flange
+    g.cyl("chrome", a, l, 2.735, r + 0.02, 0.02, "y", 22)   # bottom flange
+    g.cyl("metal", a, l, 2.82, 0.07, 0.02, "y", 10)         # hub boss
+    return b.finish(coll)
+
+
 # ---------------------------------------------------------------- preview
 
 def render_preview(objs, path):
@@ -2132,6 +2428,11 @@ def vehicles(coll):
         if t == "engine_gtlf":  # drawn at real size, not stretched
             print("VEHICLE_STRETCH %s [%.4f, %.4f, %.4f, %.4f] (fit, see GT_FIT)" % ((t,) + GT_FIT))
             out += [engine_gtlf(coll), engine_gtlf_reel(coll)]
+            continue
+        if t in ("engine_lf8", "engine_lf16"):  # drawn at real size, not stretched
+            fit, make, reel = (LF8_FIT, engine_lf8, engine_lf8_reel) if t == "engine_lf8" else (LF16_FIT, engine_lf16, engine_lf16_reel)
+            print("VEHICLE_STRETCH %s [%.4f, %.4f, %.4f, %.4f] (fit, see LF8_FIT / LF16_FIT)" % ((t,) + fit))
+            out += [make(coll), reel(coll)]
             continue
         sized(t, lambda c, t=t: engine(c, t))
         out += [engine(coll, t), engine_reel(coll, t + "_reel")]

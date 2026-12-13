@@ -45,6 +45,8 @@ var light_bar: Node3D
 var beacons: Array = []        # [MeshInstance3D red, MeshInstance3D blue]
 var beacon_lights: Array = []  # [OmniLight3D red, OmniLight3D blue]
 var spray_fx: Node3D
+## Small name tag over the icon of a vehicle that has a nickname (D.VEHICLE_NICKNAME); null for the others.
+var nickname_tag: Label3D = null
 ## Hose reel on the back: shown while the hose crews are aboard, gone while they are out with it.
 var reel: MeshInstance3D
 ## Crew member on foot laying the supply line while the engine sprays from its tank.
@@ -107,6 +109,18 @@ func _setup_extra() -> void:
 	var hl := HeadlightsScript.new()
 	model.add_child(hl)  # turns with the body
 	hl.setup(model as MeshInstance3D, game.daylight)
+	if D.VEHICLE_NICKNAME.has(vtype):
+		nickname_tag = Label3D.new()
+		nickname_tag.text = D.VEHICLE_NICKNAME[vtype]
+		nickname_tag.layers = D.LABEL_LAYER  # hidden in the menu city
+		nickname_tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		nickname_tag.no_depth_test = true
+		nickname_tag.pixel_size = 0.008
+		nickname_tag.font_size = 30
+		nickname_tag.outline_size = 8
+		nickname_tag.modulate = Color(1, 1, 1, 0.85)
+		nickname_tag.position.y = label.position.y + 1.45  # above the agent icon
+		add_child(nickname_tag)
 	reel = UnitKit.make(size_id() + "_reel", game.make_mat(D.GEAR_COLOR))  # drawn for this engine's size
 	reel.name = "Reel"
 	model.add_child(reel)  # engine space, turns with the body
@@ -324,6 +338,8 @@ func _update_label() -> void:
 		txt += "\nfilling tank %d%%" % roundi(tank_frac() * 100.0)  # hooked up: the tank climbs back up
 	label.text = txt
 	label.visible = not at_home  # parked in its bay: the bay card says it all
+	if nickname_tag:
+		nickname_tag.visible = not at_home
 	label.modulate = Color(1, 1, 1) if (wet or tank > 0.0 or not path.is_empty()) else Color(1, 0.4, 0.3)
 
 
