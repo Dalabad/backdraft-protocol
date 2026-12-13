@@ -1643,8 +1643,20 @@ func _ladder_truck_tests() -> void:
 	check("ladder: go_ground puts the basket floor on the ground behind the truck", rig.go_ground() and _fin(rig)
 		and absf(rig.basket_point().y) < 0.15 and rig.basket_point().z > 0.0 and cl.call(fposmod(rig.turn, 360.0), 180.0) and cl.call(rig.ext, g.ext),
 		"%s" % rig.basket_point())
+	var crew_ok: bool = rig.crew_in_basket == LT.CREW and rig.crew_out and not van.helmets.visible
+	for fig in rig._crew_nodes:
+		crew_ok = crew_ok and fig.get_parent() == rig.basket
+	check("ladder: boarding, the cab crew walks into the basket (helmets gone from the cab)", crew_ok, "%d" % rig.crew_in_basket)
 	check("ladder: leave_ground lifts it back to the ready angle", rig.leave_ground() and _fin(rig) and rig.is_deployed()
 		and cl.call(rig.flap, 0.0))
+	rig.go_ground()
+	_fin(rig)
+	check("ladder: a second boarding finds the crew already aboard", rig.crew_in_basket == LT.CREW and rig._crew_nodes.size() == LT.CREW)
+	check("ladder: moving the ladder straight from the ground shuts the flap first", rig.move_to(90.0, 30.0, 0.3) and _fin(rig)
+		and cl.call(rig.flap, 0.0) and rig.crew_in_basket == LT.CREW)
+	var ram_flat := Vector2(rig.ram_body.position.x, rig.ram_body.position.z)
+	check("ladder: the lifting ram is pinned on the turntable's ring plate", ram_flat.length() < 1.0 * LT.U
+		and rig.ram_body.position.y > 0.0 and rig.ram_body.position.y < 0.3 * LT.U, "%s" % rig.ram_body.position)
 	check("ladder: stow folds back to the exact travelling pose", rig.stow() and _fin(rig) and rig.is_stowed()
 		and cl.call(rig.turn, 0.0) and cl.call(rig.elev, 0.0) and cl.call(rig.ext, 0.0) and cl.call(rig.beam_e, 0.0) and cl.call(rig.leg_d, 0.0)
 		and not rig.blocks_driving() and van._move_speed() > 0.0)
@@ -1671,6 +1683,20 @@ func _ladder_truck_tests() -> void:
 	_fin(rig)
 	check("ladder: stow folds the gun first, then everything else", rig.stow() and _fin(rig) and rig.is_stowed() and cl.call(rig.gun, 0.0)
 		and not rig.blocks_driving())
+	check("ladder: stowing, the basket crew walked back into the cab", rig.crew_in_basket == 0 and not rig.crew_out
+		and rig._crew_nodes.is_empty() and not rig.crew_walking())
+	van.sync_helmets()
+	check("ladder: ... and their helmets show in the cab again", van.helmets.visible)
+	check("ladder: rear roof beacons on the ladder truck, flashing with the bar", van.light_bar.rear.size() == 2)
+	for vt in ["engine", "engine_gtlf"]:
+		var bar = load("res://scripts/fx/beacons.gd").new()
+		var host := Node3D.new()
+		root.add_child(host)
+		bar.setup(host, "engine", vt)
+		bar.flash(0.0)
+		var same: bool = bar.rear.size() == 2 and bar.rear[0].material_override == bar.beacons[0].material_override
+		check("ladder: %s has rear roof beacons in step with its bar" % vt, same)
+		host.free()
 	game.career.lifetime = stars
 	game.station_mgr.reset_station()
 

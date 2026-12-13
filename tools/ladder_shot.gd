@@ -7,6 +7,7 @@ extends SceneTree
 const UnitKitScript = preload("res://scripts/world/unit_kit.gd")
 const LadderTruck = preload("res://scripts/units/ladder_truck.gd")
 const D = preload("res://scripts/core/game_data.gd")
+const Beacons = preload("res://scripts/fx/beacons.gd")
 
 const U := 0.6
 # [file name, pose, camera position, look-at target, field of view]
@@ -29,6 +30,10 @@ const VIEWS := [
 	["attack_side", "attack", Vector3(-22.0, 6.0, 2.5), Vector3(0, 4.0, 1.0), 45.0],
 	["attack_aimed", "attack_aimed", Vector3(-3.5, 9.5, -8.5), Vector3(0, 7.5, -2.5), 40.0],
 	["attack_top", "attack", Vector3(0.01, 11.5, -2.5), Vector3(0, 7.6, -2.5), 30.0],
+	["crew_ground", "ground_crew", Vector3(-6.0, 3.0, 16.0), Vector3(0, 0.6, 11.0), 50.0],
+	["crew_up", "crew_up", Vector3(-4.6, 8.8, -7.6), Vector3(0, 7.5, -2.5), 40.0],
+	["ram", "deployed", Vector3(-3.5, 2.6, 0.5), Vector3(0, 1.5, 2.6), 40.0],
+	["rear_beacons", "folded", Vector3(4.0, 3.2, 12.0), Vector3(-1.0, 1.2, 4.0), 45.0],
 	["intake", "folded", Vector3(-4.5, 1.2, 6.5), Vector3(0, 0.7, 3.6), 40.0],
 ]
 
@@ -73,6 +78,10 @@ func _initialize() -> void:
 	hlf = UnitKitScript.make("engine", gear)
 	hlf.position = Vector3(-2.6, 0, 0)
 	root.add_child(hlf)
+	for pair in [[truck, "ladder"], [hlf, "engine"]]:  # rear roof beacons, the left lamp lit
+		var bar := Beacons.new()
+		bar.setup(pair[0], "engine", pair[1])
+		bar.flash(0.0 - bar.flash_offset + 0.01)
 	cam = Camera3D.new()
 	root.add_child(cam)
 
@@ -82,6 +91,13 @@ func _pose(p: String) -> void:
 	rig.aim_gun(-35.0, -12.0) if p == "attack_aimed" else rig.aim_gun(0.0, LadderTruck.GUN_PITCH_READY)
 	rig.set_pose_folded()
 	match p:
+		"ground_crew", "crew_up":  # the crew walks from the cab into the basket on the ground
+			rig.set_pose_deployed()
+			rig.go_ground()
+			rig.finish_now()
+			if p == "crew_up":
+				rig.move_to(0.0, 43.0, 1.0)
+				rig.finish_now()
 		"attack", "attack_aimed":  # working pose, gun up (and swung to the left, tilted down)
 			rig.set_pose_deployed()
 			rig.set_elevation(43.0)
@@ -116,7 +132,7 @@ func _process(_d: float) -> bool:
 	var v: Array = VIEWS[i]
 	if (n - 1) % 6 == 0:
 		_pose(v[1])
-		hlf.visible = v[0] in ["front34", "top"]  # today's engine beside it for scale
+		hlf.visible = v[0] in ["front34", "top", "rear_beacons"]  # today's engine beside it for scale
 	cam.fov = v[4]
 	cam.position = v[2]
 	var flat: bool = str(v[0]).ends_with("top")

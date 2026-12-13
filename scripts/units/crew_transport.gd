@@ -110,6 +110,7 @@ func _setup_extra() -> void:
 	if is_ladder():
 		ladder = LadderTruckScript.new()
 		ladder.setup(model, game.make_mat(D.GEAR_COLOR))
+		ladder.helmets = helmets
 	if st != St.HOME:
 		_plan()
 
@@ -125,7 +126,8 @@ func advance(delta: float) -> void:
 func sync_helmets() -> void:
 	if helmets:
 		var c = dropped
-		helmets.visible = loaded or (c != null and is_instance_valid(c) and c.alive and c.riding == self)
+		helmets.visible = (loaded or (c != null and is_instance_valid(c) and c.alive and c.riding == self)) \
+			and not (ladder != null and ladder.crew_out)  # a ladder truck's basket crew is out of the cab
 
 
 func _frame() -> void:

@@ -19,8 +19,11 @@ extends Node3D
 ##              heading -> ladder down on its cradle, basket folds -> legs up -> beams in
 ##   move_to(turn, elevation, extension)   raise, then turn, then reach (only while deployed)
 ##   go_ground()      the crew's boarding pose: turn to the rear, ladder down to the ground behind
-##                    the truck, flap open (signal ground_ready)
+##                    the truck, flap open; the two crew climb out of the cab, walk round the outrigger
+##                    pads and step into the basket (signal ground_ready once they stand in it)
 ##   leave_ground()   flap shut, ladder back up (signal pose_reached)
+## The basket crew stays in the basket for every move; stow() brings the basket down, lets them walk
+## back into the cab and only then folds the truck.
 ##   spin(dir)        a full 360 degree turn (demo)
 ##   set_mode(m)      rescue or attack (refused while someone stands in the basket); aim_gun(yaw, pitch)
 ## advance(delta) drives it (the truck calls it from its own advance); signals tell the end of
@@ -38,6 +41,7 @@ signal stowed
 signal pose_reached   ## a timed move (move_to, spin, leave_ground) arrived
 signal ground_ready   ## go_ground() finished: ladder on the ground, flap open
 signal mode_changed(mode: int)
+signal crew_changed   ## the basket crew boarded, or is back in the cab
 
 enum St { STOWED, DEPLOYING, DEPLOYED, STOWING }
 enum Mode { RESCUE, ATTACK }
@@ -68,8 +72,8 @@ const RAILS_MID := 0.8          # ... and its distance behind the front edge, al
 const BASKET_MID := 0.8         # the basket's middle, along it from the ladder tip
 const FLAP_A := 1.35            # the flap's hinge, along the basket
 const FOLD := 0.15              # the rails' height scale when folded flat
-const RAM_BASE_A := AXIS_A + 1.3   # lifting ram: anchor on the turntable
-const RAM_BASE_H := 2.52
+const RAM_BASE_A := AXIS_A + 0.85  # lifting ram: pin of its anchor on the turntable's ring plate
+const RAM_BASE_H := 2.62
 const RAM_TOP_U := 2.6          # ... and on the ladder: along it and below its axis
 const RAM_TOP_BELOW := 0.3
 const RAM_BODY_LEN := 0.9       # ram cylinder / rod models' lengths (see the kit)
@@ -83,6 +87,11 @@ const GUN_YAW_MAX := 50.0       # swivel head: degrees each way (positive = cloc
 const GUN_PITCH_MIN := -35.0    # barrel tilt: down to the street, up over a roof edge
 const GUN_PITCH_MAX := 45.0
 const GUN_PITCH_READY := 12.0   # tilt when raised: nozzle tip 1.5 m above the floor
+const CREW := 2                 # firefighters who work from the basket (the two in the crew cab)
+const CREW_WALK := 1.4          # their walking speed, m/s
+const CREW_DOOR_A := 8.3        # where they climb out: the crew door, from the tail
+const CREW_PATH_L := 2.9        # they walk round the outside of the outrigger pads
+const CREW_SLOTS := [Vector2(0.95, -0.3), Vector2(0.55, 0.0)]  # standing spots: along the basket from the tip, across
 
 const ELEV_MAX := 75.0
 const ELEV_GROUND_MIN := -30.0  # lowest the ladder goes, and only behind the truck
@@ -111,7 +120,13 @@ var gun_yaw := 0.0
 var gun_pitch := 0.0
 var aim_yaw := 0.0    # where aim_gun() wants the head (it gets there once the riser is up)
 var aim_pitch := GUN_PITCH_READY
-var persons_aboard := 0  ## people standing in the basket: the mode is locked while there are any
+var persons_aboard := 0  ## rescued people standing in the basket: the mode is locked while there are any
+var crew_in_basket := 0  ## of the CREW firefighters, how many stand in the basket
+var crew_out := false    ## someone of the crew is out of the cab (walking or in the basket)
+var helmets: Node3D = null  ## the crew's helmets in the cab windows (hidden while they are out)
+var _walkers: Array = []    # {node, path: Array[Vector3] (rig space), i, slot, home: bool}
+var _crew_nodes: Array = [] # the figures standing in the basket
+var _accent: Material
 
 var beams: Array[Node3D] = []   # [front right, front left, rear right, rear left] (beam_slot)
 var legs: Array[Node3D] = []    # the same order
@@ -204,6 +219,7 @@ static func elev_min(t: float) -> float:
 
 func setup(model: Node3D, accent: Material) -> void:
 	model.add_child(self)
+	_accent = accent
 	var piv := pivots()
 	for i in 2:
 		for side in [1, -1]:
@@ -308,6 +324,7 @@ func set_pose_folded() -> void:
 	gun = 0.0
 	gun_yaw = 0.0
 	gun_pitch = 0.0
+	_clear_crew()
 	_set_state(St.STOWED)
 	_apply()
 
@@ -378,7 +395,7 @@ func basket_point() -> Vector3:
 ## Whether the truck must stand still: anything but the folded travelling pose.
 func blocks_driving() -> bool:
 	return state != St.STOWED or beam_e > 0.0 or leg_d > 0.0 or absf(elev) > 0.01 or ext > 0.0 or absf(turn) > 0.01 \
-		or unfold > 0.0 or flap > 0.0 or gun > 0.0
+		or unfold > 0.0 or flap > 0.0 or gun > 0.0 or crew_out
 
 
 func is_stowed() -> bool:
@@ -500,11 +517,14 @@ func stow() -> bool:
 		return false
 	_set_state(St.STOWING)
 	_steps = []
+	if crew_in_basket > 0:  # basket down, the crew walks back into the cab, then fold
+		_steps.append_array(_ground_steps())
+		_steps.append({"then": _crew_leave})
+		_steps.append({"until": func() -> bool: return not crew_out})
 	if gun > 0.0:
 		_steps.append({"until": func() -> bool: return gun <= 0.0})  # the gun folds first (it follows the state)
-	if flap > 0.0:
-		_steps.append({"flap": 0.0})
-	_steps.append({"ext": 0.0, "elev": maxf(elev, READY_ELEV)})
+	_steps.append({"flap": 0.0})  # always: the crew's ground steps above may have opened it
+	_steps.append({"ext": 0.0, "elev": READY_ELEV if crew_in_basket > 0 else maxf(elev, READY_ELEV)})
 	_steps.append({"turn": 0.0})
 	_steps.append({"elev": 0.0, "unfold": 0.0})
 	_steps.append({"leg": 0.0})
@@ -516,10 +536,12 @@ func stow() -> bool:
 ## Raise clear if needed, turn to `turn_deg` (shortest way, or dir = 1 clockwise / -1 anticlockwise),
 ## then reach out to the extension and elevation. Only while deployed.
 func move_to(turn_deg: float, elev_deg: float, ext_v: float, dir := 0) -> bool:
-	if state != St.DEPLOYED:
+	if state != St.DEPLOYED or crew_walking():
 		return false
 	_steps.clear()
 	_cur = {}
+	if flap > 0.0:
+		_steps.append({"flap": 0.0})  # shut before the basket leaves the ground
 	_queue_move(turn_deg, elev_deg, ext_v, dir)
 	_steps.append({"then": _reached})
 	return true
@@ -537,24 +559,34 @@ func _queue_move(turn_deg: float, elev_deg: float, ext_v: float, dir: int) -> vo
 ## Boarding pose: turn to the rear, ladder down to the ground behind the truck, flap open. Only while
 ## deployed. ground_ready follows.
 func go_ground() -> bool:
-	if state != St.DEPLOYED:
+	if state != St.DEPLOYED or crew_walking():
 		return false
-	var g := ground_pose()
 	_steps.clear()
 	_cur = {}
-	if elev < READY_ELEV:
-		_steps.append({"elev": READY_ELEV})
-	_steps.append({"turn": g.turn, "turn_dir": 0, "ext": g.ext})
-	_steps.append({"elev": g.elev})
-	if mode == Mode.RESCUE:
-		_steps.append({"flap": 1.0})  # latched shut in attack mode: the crew uses the side gate
+	_steps.append_array(_ground_steps())
+	if crew_in_basket < CREW:
+		_steps.append({"then": _crew_board})
+		_steps.append({"until": func() -> bool: return crew_in_basket >= CREW})
 	_steps.append({"then": _ground_done})
 	return true
 
 
+## Steps that bring the basket down onto the ground behind the truck, flap open in rescue mode.
+func _ground_steps() -> Array:
+	var g := ground_pose()
+	var out: Array = []
+	if elev < READY_ELEV and not is_equal_approx(fposmod(turn, 360.0), g.turn):
+		out.append({"elev": READY_ELEV})
+	out.append({"turn": g.turn, "turn_dir": 0, "ext": g.ext})
+	out.append({"elev": g.elev})
+	if mode == Mode.RESCUE:
+		out.append({"flap": 1.0})  # latched shut in attack mode: the crew uses the side gate
+	return out
+
+
 ## Crew aboard: flap shut, the ladder rises clear of the ground; the next move_to turns it.
 func leave_ground() -> bool:
-	if state != St.DEPLOYED:
+	if state != St.DEPLOYED or crew_walking():
 		return false
 	_steps.clear()
 	_cur = {}
@@ -566,10 +598,12 @@ func leave_ground() -> bool:
 
 ## One full turn (360 degrees) clockwise (dir 1) or anticlockwise (-1) at the current ladder pose.
 func spin(dir := 1) -> bool:
-	if state != St.DEPLOYED:
+	if state != St.DEPLOYED or crew_walking():
 		return false
 	_steps.clear()
 	_cur = {}
+	if flap > 0.0:
+		_steps.append({"flap": 0.0})
 	if elev < READY_ELEV:
 		_steps.append({"elev": READY_ELEV})
 	_steps.append({"turn": turn + 360.0 * dir, "turn_abs": true})
@@ -595,6 +629,7 @@ func advance(delta: float) -> void:
 		return
 	var budget := delta * speed_scale
 	_move_gun(budget)
+	_move_walkers(budget)
 	while budget > 0.0:
 		if _cur.is_empty():
 			if _steps.is_empty():
@@ -708,6 +743,122 @@ func _store(ch: String, v: float) -> void:
 ## Run the running sequence to its end at once (tests, demos that skip ahead).
 func finish_now() -> void:
 	var guard := 0
-	while (busy() or not gun_settled()) and guard < 20000:
+	while (busy() or not gun_settled() or crew_walking()) and guard < 20000:
 		advance(0.2)
 		guard += 1
+
+
+# ---------------------------------------------------------------- basket crew
+
+## Someone of the crew is on foot between the cab and the basket.
+func crew_walking() -> bool:
+	return not _walkers.is_empty()
+
+
+## The crew in the cab climbs out and walks to the basket (which stands on the ground).
+func _crew_board() -> void:
+	crew_out = true
+	_sync_helmets()
+	for i in range(crew_in_basket, CREW):
+		var side := 1.0 if i % 2 == 0 else -1.0
+		var fig := UnitKit.make_rigged("ladder_hand", _accent)
+		fig.name = "BasketCrew%d" % i
+		add_child(fig)
+		var path: Array = [pt(CREW_DOOR_A, side * (HALF_W + 0.35), 0.0), pt(CREW_DOOR_A - 1.2, side * CREW_PATH_L, 0.0),
+			pt(-0.6, side * CREW_PATH_L, 0.0)]
+		path.append_array(_basket_way_in(i))
+		fig.position = path[0]
+		_walkers.append({"node": fig, "path": path, "i": 1, "slot": i, "home": false})
+
+
+## The crew in the basket steps out over the flap and walks back to the cab doors.
+func _crew_leave() -> void:
+	for fig in _crew_nodes:
+		var i := int(fig.get_meta("slot"))
+		var side := 1.0 if i % 2 == 0 else -1.0
+		var from: Vector3 = to_local(fig.global_position)
+		basket.remove_child(fig)
+		add_child(fig)
+		fig.position = from
+		var path: Array = _basket_way_in(i)
+		path.reverse()
+		path.append_array([pt(-0.6, side * CREW_PATH_L, 0.0), pt(CREW_DOOR_A - 1.2, side * CREW_PATH_L, 0.0),
+			pt(CREW_DOOR_A, side * (HALF_W + 0.35), 0.0)])
+		_walkers.append({"node": fig, "path": path, "i": 1, "slot": i, "home": true})
+	_crew_nodes.clear()
+	crew_in_basket = 0
+
+
+## In front of the basket's flap on the ground, then the standing spot inside (rig space).
+func _basket_way_in(slot: int) -> Array:
+	var sp: Vector2 = CREW_SLOTS[slot]
+	var in_front := to_local(basket.global_transform * Vector3(sp.y * U, 0.0, -(FLAP_A + 0.7) * U))
+	in_front.y = 0.0
+	return [in_front, _slot_point(slot)]
+
+
+func _slot_point(slot: int) -> Vector3:
+	var sp: Vector2 = CREW_SLOTS[slot]
+	return to_local(basket.global_transform * Vector3(sp.y * U, GUN_FLOOR * U, -sp.x * U))
+
+
+func _move_walkers(delta: float) -> void:
+	for w in _walkers.duplicate():
+		var fig: Node3D = w.node
+		var step := CREW_WALK * U * delta
+		while step > 0.0 and w.i < w.path.size():
+			var to: Vector3 = w.path[w.i]
+			var d := fig.position.distance_to(to)
+			var flat := Vector3(to.x - fig.position.x, 0.0, to.z - fig.position.z)
+			if flat.length() > 0.01:
+				fig.basis = Basis.looking_at(flat, Vector3.UP)
+			if d <= step:
+				fig.position = to
+				step -= d
+				w.i += 1
+			else:
+				fig.position += (to - fig.position) / d * step
+				step = 0.0
+		UnitKit.move_anim(fig, "walk", CREW_WALK)
+		if w.i >= w.path.size():
+			_walkers.erase(w)
+			_arrive(w)
+
+
+func _arrive(w: Dictionary) -> void:
+	var fig: Node3D = w.node
+	if w.home:
+		fig.queue_free()
+		if _walkers.is_empty():
+			crew_out = false
+			_sync_helmets()
+			crew_changed.emit()
+		return
+	remove_child(fig)
+	basket.add_child(fig)
+	var sp: Vector2 = CREW_SLOTS[w.slot]
+	fig.position = Vector3(sp.y * U, GUN_FLOOR * U, -sp.x * U)
+	fig.basis = Basis.IDENTITY  # facing the front of the basket
+	fig.set_meta("slot", w.slot)
+	UnitKit.play(fig, "idle")
+	_crew_nodes.append(fig)
+	crew_in_basket += 1
+	if crew_in_basket >= CREW:
+		crew_changed.emit()
+
+
+func _clear_crew() -> void:
+	for w in _walkers:
+		(w.node as Node).queue_free()
+	for fig in _crew_nodes:
+		(fig as Node).queue_free()
+	_walkers.clear()
+	_crew_nodes.clear()
+	crew_in_basket = 0
+	crew_out = false
+	_sync_helmets()
+
+
+func _sync_helmets() -> void:
+	if helmets != null and is_instance_valid(helmets):
+		helmets.visible = not crew_out

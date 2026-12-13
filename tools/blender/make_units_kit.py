@@ -2399,10 +2399,11 @@ def engine_gtlf(coll, name="engine_gtlf"):
         clipped = _clip_l(quad, -H, H)
         if len(clipped) >= 3:
             g.poly("red", clipped, 0.0, 0.015)
-    g.sides("light", 0.0, 0.05, 0.85, 1.05, 2.65, 2.93)   # tail lights
+    # Tail lights low beside the plate, standing proud of the bumper (the rear beacons are Beacons.gd's).
+    g.sides("light", -0.03, 0.01, 0.85, 1.1, 0.66, 0.89)
     g.box("chrome", 0.0, 0.14, -1.2, 1.2, 0.6, 0.95)      # rear bumper
     g.box("white", 0.0, 0.01, -0.3, 0.3, 0.68, 0.86)      # plate
-    g.sides("amber", 0.0, 0.05, 0.6, 0.85, 2.65, 2.93)
+    g.sides("amber", -0.03, 0.01, 0.6, 0.85, 0.66, 0.89)
     return b.finish(coll)
 
 
@@ -2879,8 +2880,9 @@ def ladder_truck(coll, name="ladder"):
     for i in range(1, 7):
         y = 1.55 + 0.1 * i
         m.box("dark", 0.0, 0.045, -0.98, 0.98, y, y + 0.012)
-    m.sides("light", 0.0, 0.05, 0.85, 1.05, 2.0, 2.28)           # tail lights
-    m.sides("amber", 0.0, 0.05, 0.6, 0.85, 2.0, 2.28)
+    # Tail lights low beside the plate, standing proud of the bumper (the rear beacons are Beacons.gd's).
+    m.sides("light", -0.03, 0.01, 0.85, 1.1, 0.66, 0.89)
+    m.sides("amber", -0.03, 0.01, 0.6, 0.85, 0.66, 0.89)
     # Water intakes (both sides, between the first two shutters): blue coupling, chrome ring, blue cap.
     for s in (-1, 1):
         m.cyl("dark", LD_INTAKE_A, s * (H + 0.02), LD_INTAKE_H, 0.13, 0.04, "x", 14)
@@ -2947,8 +2949,12 @@ def ladder_turntable(coll):
         m.box("dark", LD_PX - 0.25, LD_PX + 0.25, *sorted((s * 0.36, s * 0.44)), 2.5, 3.3)
     m.box("dark", LD_PX - 0.2, LD_PX + 0.2, -0.36, 0.36, 2.5, 2.8)
     m.cyl("chrome", LD_PX, 0.0, LD_PY, 0.09, 1.0, "x", 14)
-    # Anchor of the lifting ram on the stand's rear, 1.3 m in front of the axis.
-    m.box("metal", LD_PX + 1.2, LD_PX + 1.4, -0.12, 0.12, 2.5, 2.6)
+    # Anchor of the lifting ram on the ring plate, 0.85 m in front of the axis: base plate and two cheeks
+    # around the cylinder's pin.
+    m.box("dark", LD_PX + 0.65, LD_PX + 1.05, -0.2, 0.2, 2.5, 2.54)
+    for s in (-1, 1):
+        m.box("metal", LD_PX + 0.72, LD_PX + 0.98, *sorted((s * 0.09, s * 0.15)), 2.54, 2.7)
+    m.cyl("chrome", LD_PX + 0.85, 0.0, 2.62, 0.04, 0.32, "x", 10)
     return _ld_finish(b, coll, piv)
 
 
