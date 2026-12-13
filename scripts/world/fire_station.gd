@@ -29,8 +29,9 @@ var grid  # FireGrid
 var bays: Array = []
 var annex: Node3D = null  # second office storey over bays 3 and 4
 ## Bay side lines (the line between two bay plots, or a plot's outer side): a side wall
-## where a built bay has no built neighbour, one column where two built bays meet.
-var dividers := {}  # side line position (Vector3i, cm) -> {"kind": "wall"/"column", "node": Node3D}
+## where a built or rising bay has no such neighbour, one column where two meet.
+## A line touched only by rising bays grows with them (see _pose_dividers).
+var dividers := {}  # side line position (Vector3i, cm) -> {"kind": "wall"/"column", "node": Node3D, "rising": Array[int]}
 var label: Label3D
 var deco: Node3D = null  # station_deco.gd: flower boxes and the dog
 var style := "today"
@@ -111,23 +112,37 @@ func is_building(k: int) -> bool:
 	return k >= 0 and k < bays.size() and float(bays[k].build_left) > 0.0
 
 
-## Put a side wall on every bay side line with a built bay on only one side, a column on
-## every line with built bays on both (bay models have no side walls of their own). Bay
-## plots sit side by side along Z, but their numbers do not run in order along the row.
+## Put a side wall on every bay side line with a built (or rising) bay on only one side, a
+## column on every line with such bays on both (bay models have no side walls of their
+## own). A bay counts from the start of its construction, so its outside wall is never
+## missing while it is built. Bay plots sit side by side along Z, but their numbers do not
+## run in order along the row.
 func _update_dividers() -> void:
-	var count := {}  # line position (cm) -> built bays touching it
-	var at := {}     # line position (cm) -> world position
+	var count := {}   # line position (cm) -> built or rising bays touching it
+	var rising := {}  # line position (cm) -> rising bays touching it
+	var at := {}      # line position (cm) -> world position
 	for k in bays.size():
 		for sgn in [-1.0, 1.0]:
 			var p: Vector3 = bay_center(k) + Vector3(0, 0, sgn * game.TILE * 0.5)
 			var key := Vector3i(roundi(p.x * 100.0), 0, roundi(p.z * 100.0))
 			at[key] = p
-			count[key] = int(count.get(key, 0)) + (1 if bays[k].built else 0)
+			var standing: bool = bays[k].built or is_building(k)
+			count[key] = int(count.get(key, 0)) + (1 if standing else 0)
+			if not rising.has(key):
+				rising[key] = [] as Array[int]
+			if is_building(k):
+				rising[key].append(k)
 	for key in at:
 		var c: int = count[key]
 		var want := "wall" if c == 1 else ("column" if c == 2 else "")
+		# Only rising bays on this line: the piece grows with them.
+		var grows: Array[int] = []
+		if c == (rising[key] as Array).size():
+			grows.assign(rising[key])
 		var have: Dictionary = dividers.get(key, {})
 		if str(have.get("kind", "")) == want:
+			if have.has("node"):
+				have.rising = grows  # which bays still rise may have changed
 			continue
 		if have.has("node"):
 			(have.node as Node3D).queue_free()
@@ -137,7 +152,30 @@ func _update_dividers() -> void:
 		var node := UnitKit.make(str(look[want]), game.make_mat(Color(0.8, 0.08, 0.06)))
 		node.position = at[key]
 		add_child(node)
-		dividers[key] = {"kind": want, "node": node}
+		dividers[key] = {"kind": want, "node": node, "rising": grows}
+	_pose_dividers()
+
+
+## A wall or column touched only by rising bays grows with the tallest of them; once a
+## built bay touches it, it stands full height.
+func _pose_dividers() -> void:
+	for key in dividers:
+		var d: Dictionary = dividers[key]
+		var rise := 1.0
+		var grows: Array = d.rising
+		if not grows.is_empty():
+			rise = 0.0
+			for k in grows:
+				rise = maxf(rise, _rise(k))
+		(d.node as Node3D).scale = Vector3(1, maxf(0.05, rise), 1)
+
+
+## How far bay k's construction has come, 0..1 (1 once built).
+func _rise(k: int) -> float:
+	var b: Dictionary = bays[k]
+	if b.built:
+		return 1.0
+	return clampf(1.0 - float(b.build_left) / D.BAY_BUILD_TIME, 0.0, 1.0)
 
 
 ## Bay whose lot holds tile c, or -1.
@@ -158,6 +196,7 @@ func start_construction(k: int) -> void:
 	b.module.position = bay_center(k)
 	b.module.scale = Vector3(1, 0.05, 1)
 	add_child(b.module)
+	_update_dividers()
 
 
 ## Bay k is finished: the bay module, its roller door (shut), a light inside; the lot opens.
@@ -317,7 +356,8 @@ func advance(dt: float) -> Array[int]:
 		if float(b.build_left) > 0.0:
 			b.build_left = maxf(0.0, float(b.build_left) - dt)
 			if b.module:
-				b.module.scale = Vector3(1, maxf(0.05, 1.0 - float(b.build_left) / D.BAY_BUILD_TIME), 1)
+				b.module.scale = Vector3(1, maxf(0.05, _rise(k)), 1)
+				_pose_dividers()
 			if float(b.build_left) <= 0.0:
 				_finish(k)
 				done.append(k)
