@@ -862,3 +862,59 @@ func _clear_crew() -> void:
 func _sync_helmets() -> void:
 	if helmets != null and is_instance_valid(helmets):
 		helmets.visible = not crew_out
+
+
+# ---------------------------------------------------------------- reaching a point
+
+## Turntable heading, elevation and extension that put the middle of the basket floor (its
+## underside, as basket_point() gives it) at point p of the truck model's space. ok is false when
+## the ladder can't get there (too far, too high, or below what that heading allows); the pose is
+## then the nearest one along that heading.
+static func pose_for(p: Vector3) -> Dictionary:
+	var axis := pt(AXIS_A, 0.0, TT_H)
+	var hinge_y := HINGE_H * U
+	var dx := p.x - axis.x
+	var dz := p.z - axis.z
+	var t := rad_to_deg(atan2(dx, -dz))
+	var th := sqrt(dx * dx + dz * dz) - BASKET_MID * U  # horizontal hinge-to-tip
+	var vy := p.y + FLOOR * U - hinge_y               # vertical hinge-to-tip
+	var l := sqrt(th * th + vy * vy) / U
+	var ok := true
+	var e := (l - PACK) / (2.0 * OFF)
+	var el := rad_to_deg(atan2(vy, th))
+	if e < 0.0:
+		e = 0.0  # shorter than the folded ladder: keep the height, the basket ends further out
+		el = rad_to_deg(asin(clampf(vy / (PACK * U), -1.0, 1.0)))
+		ok = absf(PACK * cos(deg_to_rad(el)) * U - th) < 1.5 * U
+	elif e > 1.0:
+		e = 1.0
+		ok = false
+	if el > ELEV_MAX or el < elev_min(t):
+		ok = false
+	return {"turn": fposmod(t, 360.0), "elev": clampf(el, elev_min(t), ELEV_MAX), "ext": e, "ok": ok}
+
+
+## Move so the basket floor stands at point p (truck model space); false if out of reach.
+func reach_point(p: Vector3) -> bool:
+	var g := pose_for(p)
+	if not g.ok:
+		return false
+	return move_to(g.turn, g.elev, g.ext)
+
+
+## Where a rescued person stands in the basket: beside the crew, away from the gun.
+func person_spot() -> Vector3:
+	return basket.global_transform * Vector3(0.25 * U, GUN_FLOOR * U, -1.0 * U)
+
+
+## In front of the open flap, at floor height: where people step between a window and the basket.
+func flap_spot() -> Vector3:
+	return basket.global_transform * Vector3(0.0, GUN_FLOOR * U, -(FLAP_A + 0.35) * U)
+
+
+## Open or shut the front flap as a step of its own (queued after anything running).
+func set_flap_open(open: bool) -> void:
+	if state != St.DEPLOYED:
+		return
+	_steps.append({"flap": 1.0 if open and mode == Mode.RESCUE else 0.0})
+	_steps.append({"then": _reached})

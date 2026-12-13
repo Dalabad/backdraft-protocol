@@ -36,6 +36,12 @@ var scorched := false      # shirt shows the red heat warning right now
 ## Trapped in a crashed car: hidden inside it; a rescue crew has to cut them free for
 ## this many seconds before they can be lifted out.
 var pinned := 0.0
+## Waiting at a window this many storeys up (0: on the ground floor). From D.LADDER_STOREYS up only
+## the ladder truck reaches them (PLAN.md P12 c): rescue crews leave them to it.
+var storey := 0
+var window := Vector3.ZERO  # world point on the window sill where they wait
+var window_face := Vector3.ZERO  # outward facade direction at that window
+var held := false           # stepping into or riding the ladder truck's basket: it moves them
 const RESCUED_SHIRT := Color(0.36, 0.5, 0.72)  # plain (not glowing) once a crew has them
 ## Everyday clothes for civilians walking out on their own (not glowing).
 const CIVILIAN_SHIRTS := [Color(0.36, 0.5, 0.72), Color(0.55, 0.35, 0.3), Color(0.3, 0.45, 0.32),
@@ -115,6 +121,8 @@ func _set_rescued_look() -> void:
 
 ## Pick the animation for the current state (mps: walking speed in metres per second).
 func _animate(mps := 0.0) -> void:
+	if held:
+		return  # the ladder truck plays their walk and stand (ladder_job.gd)
 	var anim := "idle"
 	if st == St.CARRIED or st == St.WAITING or st == St.LOADING:
 		anim = "down"
@@ -159,6 +167,24 @@ func _building_burning() -> bool:
 func pin_in_wreck(t: float) -> void:
 	pinned = t
 	body.visible = false
+	_update_label()
+
+
+## Only the ladder truck can reach them.
+func needs_ladder() -> bool:
+	return storey > 0 and st == St.ALIVE
+
+
+## Put this trapped person at a window `s` storeys up: they stand on the sill of tile `cell`'s
+## outside wall facing `face` (a unit vector), waving.
+func set_high(s: int, face: Vector3) -> void:
+	storey = s
+	hurt = false
+	window_face = face
+	window = game.cell_to_world(cell) + face * (game.TILE * 0.5 - 0.12) + Vector3(0.0, (s - 1) * game.FLOOR_HEIGHT, 0.0)
+	position = window
+	body.rotation.y = atan2(-face.x, -face.z)  # models face -Z
+	_animate()
 	_update_label()
 
 
@@ -237,6 +263,8 @@ func _update_label() -> void:
 		label.modulate = Color(1, 1, 1, 0.85)
 	elif st != St.ALIVE:
 		label.text = ""
+	elif storey > 0:
+		label.text = "HELP!\nfloor %d" % storey  # up high: the ladder truck's job
 	elif kind == Kind.TRAPPED:
 		label.text = "" if pinned > 0.0 else "HELP!"  # in a wreck: its CRASH label says it
 	elif cut_off:
@@ -290,6 +318,8 @@ func _process(delta: float) -> void:
 
 ## One simulation step. Called per frame, or directly by the test runner.
 func advance(delta: float) -> void:
+	if held:
+		return  # the ladder truck moves them (ladder_job.gd)
 	if st == St.CARRIED and is_instance_valid(carried_by):
 		position = carried_by.position + Vector3(0, STRETCHER_HEIGHT, 0)
 		rotation.y = carried_by.rotation.y

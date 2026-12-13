@@ -379,6 +379,11 @@ func selection_actions() -> Dictionary:
 		out.kind = "engine"
 		out.agent = s.agent
 		return out
+	if s.get("ladder") != null:  # rescue or attack mode, and whether water reaches the gun
+		out.kind = "ladder"
+		out.role = "attack" if s.ladder.mode == s.ladder.Mode.ATTACK else "rescue"
+		out["water"] = s.job.water_state()
+		return out
 	var crew := _carrier_crew(s)
 	if crew != null:
 		out.kind = "carrier"
@@ -419,6 +424,9 @@ func set_selected_agent(a: int) -> void:
 func set_selected_role(role: String) -> void:
 	if game.selected == null or not is_instance_valid(game.selected):
 		return
+	if game.selected.get("ladder") != null:
+		_set_ladder_mode(game.selected, role)
+		return
 	var crew := _carrier_crew(game.selected)
 	if crew != null:
 		set_carrier_role(crew.van, role)
@@ -437,6 +445,10 @@ func _carrier_crew(s: Node3D) -> Node3D:
 ## T: the selected carrier's crew switches between rescue and attack (hand line).
 func toggle_role() -> void:
 	if game.selected == null or not is_instance_valid(game.selected):
+		return
+	var lt = game.selected.get("ladder")
+	if lt != null:
+		_set_ladder_mode(game.selected, "rescue" if lt.mode == lt.Mode.ATTACK else "attack")
 		return
 	var crew := _carrier_crew(game.selected)
 	if crew == null:
@@ -513,3 +525,12 @@ func tick(dt: float) -> void:
 		_on_bay_built(k)
 	if game.practice_yard:
 		game.practice_yard.advance(dt)
+
+## The ladder truck's mode (board Ladder 4): "rescue" folds the deck gun, "attack" raises it once
+## the legs are down. Locked while someone rides in the basket.
+func _set_ladder_mode(van: Node3D, role: String) -> void:
+	var rig = van.ladder
+	if not rig.set_mode(rig.Mode.ATTACK if role == "attack" else rig.Mode.RESCUE):
+		game.callout("Ladder truck: someone is in the basket. Mode stays until they are down.")
+		return
+	game.callout("Ladder truck: %s." % ("attack, deck gun up" if role == "attack" else "rescue, gun folded"))

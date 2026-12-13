@@ -148,7 +148,7 @@ func outbreak(mobile: int, trapped: int) -> void:
 			if Vector2(c - origin).length() > Vector2(far - origin).length():
 				far = c
 		for k in trapped:
-			game.spawn_victim(VictimScript.Kind.TRAPPED, far)
+			_place_high(game.spawn_victim(VictimScript.Kind.TRAPPED, far))
 		extra = " %d trapped inside. Send a rescue crew." % trapped
 	game.callout("Dispatch: New outbreak at Building %s.%s" % [grid.building_names[b], extra])
 	game.visuals_dirty = true
@@ -308,3 +308,44 @@ func extend_endless() -> void:
 			ev.mobile = mini(D.ENDLESS_MAX_MOBILE, game.rng.randi_range(0, 1) + game.endless_wave / 6)
 			ev.trapped = mini(D.ENDLESS_MAX_TRAPPED, (game.endless_wave % 2) + game.endless_wave / 10)
 		game.schedule.append(ev)
+
+## High rescue (PLAN.md P12 c): in a building of D.LADDER_STOREYS storeys or more, a trapped person
+## waits at a window on an upper floor (HIGH_SHARE of them) when the station has a ladder truck;
+## without one they stay inside, within reach of the rescue crews.
+const HIGH_SHARE := 0.7
+
+
+func _place_high(v: Node3D) -> void:
+	if v == null or not _has_ladder_truck() or game.rng.randf() >= HIGH_SHARE:
+		return
+	var i: int = game.grid.idx(v.cell)
+	var storeys: int = game.tile_storeys[i] if i < game.tile_storeys.size() else 1
+	if storeys < D.LADDER_STOREYS:
+		return
+	var face := _outside_face(v.cell)
+	if face == Vector3.ZERO:
+		return
+	v.set_high(game.rng.randi_range(D.LADDER_STOREYS, storeys), face)
+
+
+func _has_ladder_truck() -> bool:
+	for t in game.station_vehicles:
+		if D.vehicle_kind(t) == "ladder":
+			return true
+	return false
+
+
+## Outward direction of one of tile c's outside walls (a road side first), or ZERO if it has none.
+func _outside_face(c: Vector2i) -> Vector3:
+	var g = game.grid
+	var b: int = g.bld[g.idx(c)]
+	var other := Vector3.ZERO
+	for d in g.DIRS:
+		var n: Vector2i = c + d
+		if not g.in_bounds(n) or g.bld[g.idx(n)] == b:
+			continue
+		if g.mat[g.idx(n)] == D.Mat.ROAD:
+			return Vector3(d.x, 0, d.y)
+		if other == Vector3.ZERO:
+			other = Vector3(d.x, 0, d.y)
+	return other

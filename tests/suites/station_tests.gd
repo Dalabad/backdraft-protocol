@@ -170,6 +170,7 @@ func _station_tests() -> void:
 	_carrier_type_tests()
 	_bay_fit_tests()
 	_ladder_truck_tests()
+	_ladder_job_tests()
 
 
 ## Kit-mesh vertices of the lamp parts within 3 cm of box [lo, hi]: their AABB.
@@ -1705,3 +1706,138 @@ func _ladder_truck_tests() -> void:
 func _fin(rig: Node3D) -> bool:
 	rig.finish_now()
 	return true
+
+
+## Ladder truck at work (PLAN.md P12 b, c): hydrant hook-up, the gun on a fire, an engine feeding it,
+## a rescue from a high window, packing up to drive.
+func _ladder_job_tests() -> void:
+	var LT = load("res://scripts/units/ladder_truck.gd")
+	var LJ = load("res://scripts/units/ladder_job.gd")
+	var WPS = load("res://scripts/world/water_point.gd")
+	var stars: int = game.career.lifetime
+	game.career.lifetime = 16
+	# A town with a tall building that has a road-side wall.
+	var spot := {}
+	for sd in [5, 3, 7, 11, 13, 17, 19, 23]:
+		_quiet_start(sd)
+		spot = _tall_window()
+		if not spot.is_empty():
+			break
+	check("ladder job: a town with a tall building on a road", not spot.is_empty())
+	if spot.is_empty():
+		game.career.lifetime = stars
+		return
+	game.station_vehicles.append("ladder")  # high rescues only come with a ladder truck in the station
+	var g = game.grid
+	game.bank = 5000
+	var van: Node3D = game.station_mgr.spawn_vehicle("ladder")
+	var job: Node3D = van.job
+	var rig: Node3D = van.ladder
+	# High victim: rescue crews leave them to the ladder truck.
+	var v: Node3D = game.spawn_victim(VictimScript.Kind.TRAPPED, spot.cell)
+	v.set_high(D.LADDER_STOREYS, spot.face)
+	check("ladder job: someone waits at a 4th floor window", v.needs_ladder() and v.position.y > 3.0 * game.FLOOR_HEIGHT - 0.01)
+	var crew_van: Node3D = game.station_mgr.spawn_vehicle("carrier")
+	check("ladder job: a rescue crew won't go for them", not crew_van.dropped.order_rescue(v))
+	# Sent to the person: drives, parks, sets up, the crew boards, the basket goes up to the window,
+	# they step in, ride down and walk to the kerb.
+	check("ladder job: tapping the person sends the truck", van.order_move(v.cell, v))
+	var ok := run_until(func(): return job.job == LJ.Job.UP or job.job == LJ.Job.STEP_IN, 300.0)
+	check("ladder job: parked, deployed, crew aboard, the basket goes up for them", ok and rig.is_deployed()
+		and rig.crew_in_basket == LT.CREW, "job %d st %d" % [job.job, van.st])
+	ok = run_until(func(): return rig.persons_aboard > 0, 120.0)
+	check("ladder job: the person stepped into the basket (mode locked)", ok and not rig.can_switch_mode())
+	ok = run_until(func(): return v.st == VictimScript.St.WAITING, 240.0)
+	check("ladder job: brought down, they wait at the kerb for the ambulance", ok and not v.held and rig.persons_aboard == 0,
+		"st %d" % v.st)
+	# Water: a hydrant within reach hooks up by itself, else none.
+	var in_reach: Array = job.sources_in_reach()
+	var hyd = null
+	for s in in_reach:
+		if s.src.get_script() == WPS:
+			hyd = s.src
+	check("ladder job: a hydrant in reach is hooked up by itself", hyd == null or (job.source == hyd and job.hose_st != LJ.Hose.NONE))
+	if hyd == null:
+		# None close by: bring one along the kerb next to the truck for the water tests.
+		var wp = WPS.new()
+		game.world.add_child(wp)
+		wp.setup(game, van.cell, D.Src.HYDRANT)
+		game.water_points.append(wp)
+		hyd = wp
+		job.pick_source(wp)
+	run_until(func(): return job.hose_st == LJ.Hose.ON, 5.0)
+	check("ladder job: the hose snakes out and the pipe shows water", job.water_state() == "wet"
+		and game.outlets_used(hyd) >= 1)
+	# Attack: a fire in the gun's reach gets the jet.
+	check("ladder job: attack mode raises the gun", rig.set_mode(LT.Mode.ATTACK) and run_until(func(): return rig.gun_ready(), 20.0))
+	var fire := _fire_near(rig.basket.global_position, 4)
+	check("ladder job: a burning tile near the basket", fire.x >= 0)
+	if fire.x >= 0:
+		g.ignite(fire, -1, 0.6, false, false, true)
+		ok = run_until(func(): return job.spraying, 60.0)
+		var before: float = g.intensity[g.idx(fire)]
+		run_until(func(): return false, 3.0)
+		check("ladder job: the gun sprays it and knocks it down", ok and g.intensity[g.idx(fire)] < before + 0.001,
+			"%f -> %f job %d mode %d gun %s wet %s tgt %s find %s basket %.2f flame %.2f turn %.0f elev %.0f busy %s" % [before,
+			g.intensity[g.idx(fire)], job.job, rig.mode, rig.gun_ready(), job.wet(), job.target, job.find_gun_target(),
+			job.basket_floor_y(), job.flame_y(fire), rig.turn, rig.elev, rig.busy()])
+	# An engine parked nearby feeds the gun from its tank; it can't spray meanwhile.
+	var eng: Node3D = _engine_to(van.cell)
+	run_until(func(): return eng != null and eng.path.is_empty() and eng.backing == 0, 120.0)
+	var fed: bool = eng != null and job.in_reach(eng) and job.pick_source(eng)
+	run_until(func(): return job.hose_st == LJ.Hose.ON and job.source == eng, 10.0)
+	check("ladder job: an engine in reach feeds it (its own gun held)", fed and job.source == eng and eng.feeding == van
+		and not eng._fire(0.1), "reach %s" % (job.in_reach(eng) if eng else false))
+	if fed and fire.x >= 0:
+		eng.wet = false
+		eng.tank = eng.tank_max()
+		g.ignite(fire, -1, 0.6, false, false, true)
+		var t0: float = eng.tank
+		run_until(func(): return eng.tank < t0 - 0.5, 20.0)
+		check("ladder job: the engine's tank drains while the gun sprays", eng.tank < t0)
+		var sent: bool = eng.order_return()
+		ok = run_until(func(): return job.source != eng, 60.0)
+		check("ladder job: the engine drives off, the hose rolls back (the hydrant hooks up again)", ok and eng.feeding == null
+			and van.supply != eng,
+			"sent %s hose %d path %d packing %s feeding %s" % [sent, job.hose_st, eng.path.size(), eng.is_packing(), eng.feeding])
+	# Sent elsewhere: crew off the basket, ladder in, hose back, then it drives.
+	job.pick_source(hyd)
+	run_until(func(): return job.hose_st == LJ.Hose.ON, 5.0)
+	check("ladder job: driving off waits for the pack-up", van.order_move(game.grid.station_bays[0] + Vector2i(6, 2)) and not job.ready_to_drive())
+	ok = run_until(func(): return not van.path.is_empty() or van.st == van.St.RETURNING, 240.0)
+	check("ladder job: packed up (stowed, crew in the cab, hose in) and on its way", ok and rig.is_stowed() and not rig.crew_out
+		and job.hose_st == LJ.Hose.NONE and game.outlets_used(hyd) == 0)
+	game.station_vehicles.erase("ladder")
+	game.career.lifetime = stars
+
+
+## A building tile of D.LADDER_STOREYS or more with a wall on a road: {cell, face} or {}.
+func _tall_window() -> Dictionary:
+	var g = game.grid
+	for i in g.mat.size():
+		if g.bld[i] < 0 or game.tile_storeys[i] < D.LADDER_STOREYS:
+			continue
+		var c: Vector2i = g.cell_of(i)
+		for d in g.DIRS:
+			var n: Vector2i = c + d
+			if g.in_bounds(n) and g.mat[g.idx(n)] == D.Mat.ROAD and not g.station_set.has(n):
+				return {"cell": c, "face": Vector3(d.x, 0, d.y)}
+	return {}
+
+
+## A building tile (water helps its fire) within r tiles of world point p, nearest first; (-1, -1) if none.
+func _fire_near(p: Vector3, r: int) -> Vector2i:
+	var g = game.grid
+	var c: Vector2i = game.world_to_cell(p)
+	var best := Vector2i(-1, -1)
+	var bd := INF
+	for y in range(c.y - r, c.y + r + 1):
+		for x in range(c.x - r, c.x + r + 1):
+			var n := Vector2i(x, y)
+			if not g.in_bounds(n) or g.bld[g.idx(n)] < 0 or game.tile_storeys[g.idx(n)] > 2 or g.ftype[g.idx(n)] != D.Fire.NORMAL:
+				continue
+			var d := Vector2(n - c).length()
+			if d < bd:
+				bd = d
+				best = n
+	return best

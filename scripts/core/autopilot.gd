@@ -72,6 +72,7 @@ static func think(game: Node, grow := true) -> void:
 	for v in game.victims:
 		if v.kind != VictimScript.Kind.TRAPPED or not v.is_active():
 			continue
+		var high: bool = v.needs_ladder()  # up at a window: only a ladder truck goes for them
 		var taken := false
 		for u in game.units:
 			if u.kind == MobileUnitScript.Kind.CREW and (u.target_victim == v or u.carrying == v):
@@ -81,11 +82,13 @@ static func think(game: Node, grow := true) -> void:
 		for u in game.units:
 			if u.kind != MobileUnitScript.Kind.CREW or u.target_victim != null or u.carrying != null:
 				continue
+			if u.riding != null and (u.riding.ladder != null) != high:
+				continue
 			if u.riding != null and u.riding.st == u.riding.St.HOME:
-				if u.riding.order_move(v.cell):
+				if u.riding.order_move(v.cell, v):
 					u.target_victim = v
 					break
-			elif u.riding == null and u.boarding == null and u.order_rescue(v):
+			elif u.riding == null and u.boarding == null and not high and u.order_rescue(v):
 				break
 	# Grow the station: a bay when it can be afforded, then an engine for it.
 	if not grow:

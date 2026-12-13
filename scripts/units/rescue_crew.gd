@@ -99,6 +99,9 @@ func order_move(c: Vector2i) -> bool:
 func order_rescue(v: Node3D) -> bool:
 	if carrying:
 		return false
+	if v.needs_ladder():
+		game.callout("Floor %d is too high for a rescue crew: send the ladder truck." % v.storey)
+		return false
 	returning = false
 	if cutting != v:
 		cutting = null

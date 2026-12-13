@@ -551,6 +551,8 @@ func _city_card(parent: Control, kind: String) -> void:
 
 ## Badge for a bay card: the engine's agent, or the carrier crew's role (attack: its agent).
 func _badge_of(v: Node3D) -> String:
+	if v.get("ladder") != null:
+		return "mode_attack" if v.ladder.mode == v.ladder.Mode.ATTACK else "mode_rescue"
 	if not ("dropped" in v):
 		return Icons.agent(v.agent)  # engine
 	var c = v.dropped

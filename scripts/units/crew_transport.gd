@@ -17,6 +17,7 @@ extends "res://scripts/units/mobile_unit.gd"
 const BeaconsScript = preload("res://scripts/fx/beacons.gd")
 const HeadlightsScript = preload("res://scripts/fx/headlights.gd")
 const LadderTruckScript = preload("res://scripts/units/ladder_truck.gd")
+const LadderJobScript = preload("res://scripts/units/ladder_job.gd")
 
 enum St { TO_DROP, UNLOADING, PARKED, RETURNING, PICKUP, HOME }
 
@@ -35,6 +36,8 @@ var light_bar: Node3D
 var loaded := false          # a crew is on board
 var helmets: MeshInstance3D  # the crew's helmets in the windows (kit <model>_crew)
 var ladder: Node3D = null    # a ladder truck's moving parts (ladder_truck.gd), null on every other carrier
+var job: Node3D = null       # ... and its work: water, gun, rescues (ladder_job.gd)
+var supply = null            # a ladder truck's water source (hydrant or engine): counted as a used outlet
 var home_after_board := false  # the crew boarding now is going back to the station
 var pending_dest := Vector2i(-1, -1)  # player move waiting for the crew to get back in
 var pending_victim: Node3D = null      # ... and the victim that move is for (the crew goes for them)
@@ -91,8 +94,8 @@ func size_id() -> String:
 
 
 func _move_speed() -> float:
-	if ladder != null and ladder.blocks_driving():
-		return 0.0  # legs out or ladder up: the truck stands still
+	if ladder != null and (ladder.blocks_driving() or job.hose_st != job.Hose.NONE):
+		return 0.0  # legs out, ladder up or hose on: the truck stands still
 	return speed * float(D.vstat(vtype, "speed", 1.0)) * game.career.mult("driving")
 
 
@@ -111,6 +114,8 @@ func _setup_extra() -> void:
 		ladder = LadderTruckScript.new()
 		ladder.setup(model, game.make_mat(D.GEAR_COLOR))
 		ladder.helmets = helmets
+		job = LadderJobScript.new()
+		job.setup(self)
 	if st != St.HOME:
 		_plan()
 
@@ -120,6 +125,7 @@ func advance(delta: float) -> void:
 	super(delta)
 	if ladder != null and game.is_playing():
 		ladder.advance(delta)
+		job.advance(delta)
 
 
 ## The crew's helmets show in the windows while a crew is aboard.
@@ -140,6 +146,9 @@ func _frame() -> void:
 
 
 func display_name() -> String:
+	if ladder != null:
+		var what: String = ["en route", "parking", "at work", "returning", "parking", "in its bay"][st]
+		return "Ladder truck (%s)" % what
 	var txt: String = ["Crew transport (en route)", "Crew transport (unloading)", "Crew transport (parked)",
 		"Crew transport (returning)", "Crew transport (picking up its crew)", "Troop carrier (in its bay)"][st]
 	if bay >= 0 and st != St.HOME:
@@ -150,6 +159,8 @@ func display_name() -> String:
 
 
 func order_hint() -> String:
+	if ladder != null:
+		return "Tap a building or a person at a high window: it parks, sets up and reaches out (rescue or attack mode, T). Tap a hydrant or an engine in reach for water. R: back to the station."
 	return "Tap (right-click) a tile to drive there and park at the nearest kerb (a crew on board gets out there); tap a victim to send the crew in. Move a crew onto the van to load it. R: back to the station."
 
 
@@ -381,9 +392,19 @@ func call_to_board(c: Node3D, going_home := false) -> bool:
 ## Player order: drive to the kerb nearest tile c and park (unloading a crew on board).
 ## victim: the person at c the crew goes for once out (kept if the crew has to get back in first).
 func order_move(c: Vector2i, victim: Node3D = null) -> bool:
-	if ladder != null and ladder.blocks_driving():
-		game.callout("Ladder truck: fold the ladder and the legs before it drives.")
-		return false
+	if ladder != null:
+		if game.grid.station_set.has(c):
+			return order_return()
+		return job.order(c, victim, _drive_to)
+	return _drive_to(c, victim)
+
+
+## Parked at the kerb (pulled over, or pulling over).
+func is_parked() -> bool:
+	return st == St.PARKED
+
+
+func _drive_to(c: Vector2i, victim: Node3D = null) -> bool:
 	if game.grid.station_set.has(c):
 		return order_return()  # back into its bay
 	# On its way home it takes a new job (also still turning on the apron); not once it
@@ -426,9 +447,19 @@ func order_move(c: Vector2i, victim: Node3D = null) -> bool:
 
 ## Player order (R): drive back to the station, with the crew if they are on board.
 func order_return() -> bool:
-	if ladder != null and ladder.blocks_driving():
-		game.callout("Ladder truck: fold the ladder and the legs before it drives.")
-		return false
+	if ladder != null and not job.ready_to_drive():
+		if st == St.RETURNING or st == St.HOME:
+			return false
+		if job.busy_rescuing():
+			game.callout("Ladder truck: someone is in the basket. Wait until they are down.")
+			return false
+		job.leave(func() -> void: _return_now())
+		game.callout("Ladder truck: packing up, then back to the station.")
+		return true
+	return _return_now()
+
+
+func _return_now() -> bool:
 	if st == St.RETURNING or st == St.HOME:
 		return false
 	pending_dest = Vector2i(-1, -1)
@@ -519,6 +550,10 @@ func _arrived() -> void:
 			game.on_transport_home(self)
 		return
 	if st == St.TO_DROP:
+		if ladder != null:  # its crew works from the basket: it parks and sets up
+			_park()
+			job.on_parked()
+			return
 		st = St.UNLOADING
 		timer = D.TRANSPORT_UNLOAD_TIME
 
@@ -543,6 +578,10 @@ func _idle(delta: float) -> void:
 
 ## The crew gets out on the kerb side and goes about its job; the van pulls over.
 func _unload() -> void:
+	if ladder != null:  # no road near the job: it sets up where it stands
+		_park()
+		job.on_parked()
+		return
 	if not loaded:
 		_park()  # moved empty by the player
 		return

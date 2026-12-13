@@ -24,6 +24,8 @@ var ff_button: Button
 var action_title: Label
 var agent_buttons: Array[Button] = []
 var role_buttons: Array[Button] = []   # [rescue, attack]
+var mode_buttons: Array[Button] = []   # the ladder truck's [rescue, attack] mode (board Ladder 4: 60 px)
+var water_icon: TextureRect             # ... and its water: pipe lit, or grey and dripping
 var action_sig := ""              # selection as last drawn: restyle only when it changes
 
 
@@ -267,6 +269,19 @@ func build_action_panel() -> void:
 	for r in ["rescue", "attack"]:
 		var b := round_button(roles, r, 64, Color(1.0, 0.93, 0.8), Callable(game.station_mgr, "set_selected_role").bind(r), r.capitalize() + " [T]")
 		role_buttons.append(b)
+	var modes := HBoxContainer.new()
+	modes.add_theme_constant_override("separation", 10)
+	h.add_child(modes)
+	for r in ["rescue", "attack"]:
+		var mb := round_button(modes, "mode_" + r, 60, Color(1.0, 0.93, 0.8), Callable(game.station_mgr, "set_selected_role").bind(r), r.capitalize() + " [T]")
+		mode_buttons.append(mb)
+	water_icon = TextureRect.new()
+	water_icon.custom_minimum_size = Vector2(52, 52)
+	water_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	water_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	water_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	water_icon.tooltip_text = "Water at the gun: park within 3 tiles of a hydrant, or tap an engine"
+	modes.add_child(water_icon)
 	var line := ColorRect.new()
 	line.color = Color(hud.HUD_GOLD.r, hud.HUD_GOLD.g, hud.HUD_GOLD.b, 0.4)
 	line.custom_minimum_size = Vector2(2, 0)
@@ -280,7 +295,8 @@ func build_action_panel() -> void:
 func refresh_actions() -> void:
 	var act: Dictionary = game.station_mgr.selection_actions()
 	var sel = game.selected if game.selected and is_instance_valid(game.selected) else null
-	var sig := "%s|%d|%s|%d|%s" % [act.kind, act.agent, act.role, sel.get_instance_id() if sel else 0, hud.shop_panel.visible]
+	var sig := "%s|%d|%s|%d|%s|%s" % [act.kind, act.agent, act.role, sel.get_instance_id() if sel else 0, hud.shop_panel.visible,
+		act.get("water", "")]
 	if sig == action_sig:
 		return
 	action_sig = sig
@@ -296,5 +312,9 @@ func refresh_actions() -> void:
 		agent_buttons[a].tooltip_text = D.AGENT_NAMES[a] + (" [C]" if a == game.next_agent(int(act.agent)) and int(act.agent) >= 0 else "")
 	agent_buttons[D.Agent.CO2].visible = game.incident_on("electric")  # CO2 comes with electrical fires
 	role_buttons[0].get_parent().visible = act.kind == "carrier"
+	mode_buttons[0].get_parent().visible = act.kind == "ladder"
+	ring(mode_buttons[0], act.role == "rescue")
+	ring(mode_buttons[1], act.role == "attack")
+	water_icon.texture = Icons.tex("pipe" if act.get("water", "") == "wet" else "pipe_dry", 52)
 	ring(role_buttons[0], act.role == "rescue")
 	ring(role_buttons[1], act.role == "attack")

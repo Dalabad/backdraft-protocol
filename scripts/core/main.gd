@@ -1015,7 +1015,7 @@ func next_victim_at(scene: Dictionary, who: Node3D) -> Node3D:
 	var best: Node3D = null
 	var best_d := INF
 	for v in cands:
-		if not is_instance_valid(v) or not v.needs_rescue() or _rescue_taken(v, who):
+		if not is_instance_valid(v) or not v.needs_rescue() or v.needs_ladder() or _rescue_taken(v, who):
 			continue
 		var d := Vector2(v.cell - who.cell).length()
 		if d < best_d:
@@ -1192,7 +1192,7 @@ func vehicle_parked_at(c: Vector2i, own: Node = null, body := false) -> bool:
 
 func outlets_used(src) -> int:
 	var n := 0
-	for x in crews + units:  # rescue crews have no supply line
+	for x in crews + units + transports:  # rescue crews have no supply line; a ladder truck's hose counts
 		if is_instance_valid(x) and x.get("supply") == src:
 			n += 1
 	return n

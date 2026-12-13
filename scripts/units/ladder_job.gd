@@ -1,0 +1,695 @@
+extends Node3D
+## The ladder truck at work (PLAN.md P12 b and c; canvas Round 23, boards Ladder 4-6). A child of the
+## truck (crew_transport.gd with a ladder rig, ladder_truck.gd); the truck calls advance() every frame.
+##
+## Water: the truck has no tank. Parked, it hooks up by itself to the nearest hydrant within
+## HYDRANT_REACH tiles of one of its two intakes (the nearer side). The player can pick a source
+## instead: tap the truck, then a hydrant or a parked engine (sources in reach glow, the one in use
+## brightest). An engine feeds it from its own tank, which drains in about ENGINE_FEED_SECS while the
+## gun sprays; it can't spray itself meanwhile. A tank run dry leaves the gun dry; an engine driving
+## off takes the hose with it (it rolls back). The yellow hose snakes out in HOOK_TIME and rolls back
+## in ROLL_TIME.
+## Gun: in attack mode, gun up and water on, it sprays the hottest fire within JET_REACH tiles of the
+## basket whose flames are at most a storey above the basket floor; the turntable follows a fire the
+## swivel head can't turn to.
+## Jobs: driven to a building, the truck parks, deploys, takes its crew aboard and reaches out: in
+## attack mode toward the fire, in rescue mode to each window where someone waits high up (up, flap
+## down, they step in, down to the ground, they walk to the kerb for the ambulance).
+## Sent elsewhere it finishes nothing half way: the crew leaves the basket, the truck stows, the hose
+## rolls back, then it drives (refused while someone rides the basket down).
+
+const D = preload("res://scripts/core/game_data.gd")
+const UnitKit = preload("res://scripts/world/unit_kit.gd")
+const HoseLineScript = preload("res://scripts/fx/hose_line.gd")
+const WaterPointScript = preload("res://scripts/world/water_point.gd")
+const LT = preload("res://scripts/units/ladder_truck.gd")
+const MobileUnit = preload("res://scripts/units/mobile_unit.gd")
+const VictimScript = preload("res://scripts/units/victim.gd")
+
+const HYDRANT_REACH := 3.0      # tiles from an intake (board Ladder 5, rule 2)
+const ENGINE_REACH := 5.0       # tiles from an intake to the engine (board Ladder 6, rule 2)
+const HOOK_TIME := 0.8
+const ROLL_TIME := 1.0
+const JET_REACH := 6.0          # tiles around the basket (board Ladder 5, rule 4)
+const ENGINE_FEED_SECS := 40.0  # a full engine tank lasts this long feeding the gun
+const RETARGET := 0.6
+const STEP_TIME := 1.4          # a person stepping between a window and the basket
+const PERSON_WALK := 1.3        # m/s, a rescued person walking to the kerb
+const REPOSITION := 3.0         # attack: seconds between looks for a better basket spot
+const INTAKE_A := 1.6           # intakes from the tail, both sides (kit: LD_INTAKE_A)
+const INTAKE_H := 1.13
+
+enum Hose { NONE, OUT, ON, BACK }
+enum Job { IDLE, SETUP, BOARD, WORK, UP, STEP_IN, DOWN, STEP_OUT, LEAVING }
+
+var van: Node3D
+var game: Node
+var rig: Node3D
+
+var source = null            # WaterPoint or fire engine feeding the gun (untyped: may be freed)
+var side := 1.0              # intake used: 1 right, -1 left
+var hose_st: int = Hose.NONE
+var hose_t := 0.0            # 0..1 of the hose laid out
+var hose: MeshInstance3D
+var spray_fx: Node3D = null
+var target := Vector2i(-1, -1)
+var _retarget := 0.0
+var spraying := false        # the gun sprayed this frame
+var _brought_for := Vector2i(-1, -1)  # fire the basket was last moved round for
+
+var job: int = Job.IDLE
+var work_bld := -1           # building the truck was sent to (-1: none)
+var work_victim: Node3D = null
+var person: Node3D = null    # the person being brought down
+var _walk: Array = []        # their path (world points) while stepping or walking
+var _walk_t := 0.0
+var _then: Callable          # after LEAVING: the drive the player ordered
+var _skip := {}              # victims the ladder can't reach from here
+var _repos := 0.0
+var _glows: Array = []       # rings over the sources in reach while the truck is selected
+
+
+func setup(v: Node3D) -> void:
+	van = v
+	game = v.game
+	rig = v.ladder
+	v.add_child(self)
+	hose = HoseLineScript.new()
+	add_child(hose)
+
+
+# ---------------------------------------------------------------- state for the UI
+
+## "wet" (water at the gun), "dry" (hooked up, no water) or "none" (no hose).
+func water_state() -> String:
+	if hose_st == Hose.NONE or hose_st == Hose.BACK:
+		return "none"
+	return "wet" if wet() else "dry"
+
+
+func wet() -> bool:
+	if hose_st != Hose.ON or not _source_ok(source):
+		return false
+	if source is WaterPointScript:
+		return source.wet
+	return source.tank > 0.0 or source.wet
+
+
+## The truck may drive: folded, the crew in the cab, the hose rolled in.
+func ready_to_drive() -> bool:
+	return rig.is_stowed() and not rig.blocks_driving() and hose_st == Hose.NONE and person == null
+
+
+func busy_rescuing() -> bool:
+	return person != null
+
+
+# ---------------------------------------------------------------- orders
+
+## Player order (or the autopilot): go to tile c / victim v. A hydrant or parked engine in reach is
+## picked as the water source instead. Returns true when the order was taken.
+func order(c: Vector2i, v: Node3D, drive: Callable) -> bool:
+	if not van.at_home and van.path.is_empty():
+		var src = _source_at(c)
+		if src != null:
+			return pick_source(src)
+	if person != null:
+		game.callout("Ladder truck: someone is in the basket. Wait until they are down.")
+		return false
+	var b: int = game.grid.bld[game.grid.idx(v.cell if v != null else c)]
+	if ready_to_drive():
+		_set_work(b, v)
+		return drive.call(c, v)
+	leave(func() -> void:
+		_set_work(b, v)
+		drive.call(c, v))
+	game.callout("Ladder truck: packing up (crew off the basket, ladder in, hose back), then it drives.")
+	return true
+
+
+func _set_work(b: int, v: Node3D) -> void:
+	work_bld = b
+	work_victim = v
+	_skip.clear()
+	job = Job.IDLE
+
+
+## Pack up, then call `then`: crew out of the basket, ladder stowed, hose rolled back.
+func leave(then: Callable) -> void:
+	_then = then
+	job = Job.LEAVING
+	work_bld = -1
+	work_victim = null
+
+
+## The truck stopped at its job (crew_transport._arrived): set up there.
+func on_parked() -> void:
+	_skip.clear()
+	if work_bld >= 0 or work_victim != null:
+		job = Job.SETUP
+
+
+## Hook the hose to `src` (a WaterPoint or a parked engine) if it is in reach of an intake.
+func pick_source(src) -> bool:
+	if src == source and hose_st != Hose.NONE:
+		return true
+	var reach := _reach_of(src)
+	if reach.dist > reach.max:
+		game.callout("Ladder truck: that %s is too far for the hose (%d tiles at most)." % [_src_name(src), int(reach.max)])
+		return false
+	if src is WaterPointScript and game.outlets_used(src) >= src.max_outlets():
+		game.callout("Ladder truck: every outlet of that hydrant is in use.")
+		return false
+	if not (src is WaterPointScript) and not _engine_can_feed(src):
+		game.callout("Ladder truck: that engine can't feed it now.")
+		return false
+	_drop_source()
+	_hook(src, reach.side)
+	game.callout("Ladder truck: hose to the %s." % _src_name(src))
+	return true
+
+
+## Source src (a hydrant or an engine) could feed the truck now: parked out, within the hose's reach.
+func in_reach(src) -> bool:
+	if van.at_home or not van.path.is_empty() or src == null:
+		return false
+	if not (src is WaterPointScript) and not _engine_can_feed(src):
+		return false
+	var r := _reach_of(src)
+	return r.dist <= r.max
+
+
+func _src_name(src) -> String:
+	return src.display_name().to_lower() if src is WaterPointScript else "fire engine"
+
+
+# ---------------------------------------------------------------- every frame
+
+func advance(delta: float) -> void:
+	if van.at_home:
+		_show_glows(false)
+		return
+	_hose_step(delta)
+	_auto_hook()
+	_job_step(delta)
+	_spray(delta)
+	_show_glows(game.selected == van and van.path.is_empty())
+
+
+# ---------------------------------------------------------------- water
+
+## World point of the intake on side s (1 right, -1 left).
+func intake(s: float) -> Vector3:
+	return rig.to_global(LT.pt(INTAKE_A, s * (LT.HALF_W + 0.1), INTAKE_H))
+
+
+## Where the hose couples at the source: the hydrant's anchor, or the engine's side facing the truck.
+func _anchor(src) -> Vector3:
+	if src is WaterPointScript:
+		return src.hose_anchor()
+	var p: Vector3 = src.global_position
+	var to: Vector3 = van.global_position - p
+	to.y = 0.0
+	return p + to.normalized() * 0.55 + Vector3(0.0, 0.35, 0.0) if to.length() > 0.01 else p
+
+
+## {dist, max, side}: tiles from the nearer intake to source src, the hose's reach for that kind.
+func _reach_of(src) -> Dictionary:
+	var a: Vector3 = _anchor(src)
+	var best := INF
+	var s := 1.0
+	for k in [1.0, -1.0]:
+		var d: float = Vector2(intake(k).x - a.x, intake(k).z - a.z).length() / game.TILE
+		if d < best:
+			best = d
+			s = k
+	return {"dist": best, "max": HYDRANT_REACH if src is WaterPointScript else ENGINE_REACH, "side": s}
+
+
+func _engine_can_feed(e) -> bool:
+	return e != null and is_instance_valid(e) and e.alive and e.kind == MobileUnit.Kind.ENGINE and not e.at_home \
+		and e.path.is_empty() and e.backing == 0 and e.tank_max() > 0.0 \
+		and (e.feeding == null or e.feeding == van or not is_instance_valid(e.feeding))
+
+
+func _source_ok(src) -> bool:
+	if src == null or not is_instance_valid(src) or src.is_queued_for_deletion():
+		return false
+	if src is WaterPointScript:
+		return true
+	return src.alive and src.path.is_empty() and not src.at_home and not src.is_packing()  # packing: about to drive off
+
+
+## A hydrant on tile c, or a parked engine standing there (null otherwise).
+func _source_at(c: Vector2i):
+	for wp in game.water_points:
+		if wp.cell == c and wp.kind == D.Src.HYDRANT:
+			return wp
+	for u in game.units:
+		if is_instance_valid(u) and u.kind == MobileUnit.Kind.ENGINE and u.alive and (u.cell == c or u.covers(c)) and u.path.is_empty():
+			return u
+	return null
+
+
+## Sources in reach of an intake: [{src, dist}], nearest first.
+func sources_in_reach() -> Array:
+	var out: Array = []
+	for wp in game.water_points:
+		if wp.kind != D.Src.HYDRANT:
+			continue
+		var r := _reach_of(wp)
+		if r.dist <= r.max and (wp == source or game.outlets_used(wp) < wp.max_outlets()):
+			out.append({"src": wp, "dist": r.dist})
+	for u in game.units:
+		if is_instance_valid(u) and _engine_can_feed(u):
+			var r := _reach_of(u)
+			if r.dist <= r.max:
+				out.append({"src": u, "dist": r.dist})
+	out.sort_custom(func(x, y): return x.dist < y.dist)
+	return out
+
+
+## Parked with no hose: the nearest hydrant in reach hooks up by itself.
+func _auto_hook() -> void:
+	if hose_st != Hose.NONE or not van.path.is_empty() or van.backing > 0 or job == Job.LEAVING:
+		return
+	if not van.is_parked():
+		return
+	for s in sources_in_reach():
+		if s.src is WaterPointScript:
+			_hook(s.src, _reach_of(s.src).side)
+			return
+
+
+func _hook(src, s: float) -> void:
+	source = src
+	side = s
+	hose_st = Hose.OUT
+	hose_t = 0.0
+	van.supply = src
+	if not (src is WaterPointScript):
+		src.feeding = van
+
+
+## Let go of the current source (the hose rolls back).
+func _drop_source() -> void:
+	if hose_st == Hose.NONE:
+		return
+	hose_st = Hose.BACK
+
+
+func _hose_step(delta: float) -> void:
+	if hose_st != Hose.NONE and hose_st != Hose.BACK and not _source_ok(source):
+		hose_st = Hose.BACK  # the engine drove off (or is gone): the hose rolls back
+	match hose_st:
+		Hose.OUT:
+			hose_t = minf(1.0, hose_t + delta / HOOK_TIME)
+			if hose_t >= 1.0:
+				hose_st = Hose.ON
+		Hose.BACK:
+			hose_t = maxf(0.0, hose_t - delta / ROLL_TIME)
+			if hose_t <= 0.0:
+				_release()
+	_draw_hose()
+
+
+func _release() -> void:
+	if source != null and is_instance_valid(source) and not (source is WaterPointScript) and source.feeding == van:
+		source.feeding = null
+	source = null
+	van.supply = null
+	hose_st = Hose.NONE
+	hose.clear_line()
+
+
+func _draw_hose() -> void:
+	if hose_st == Hose.NONE or source == null or not is_instance_valid(source):
+		hose.clear_line()
+		return
+	var a := intake(side)
+	var b: Vector3 = _anchor(source)
+	var out := a + rig.global_basis.x * side * 0.35
+	out.y = 0.05
+	var pts := PackedVector3Array([a, out, b])
+	if hose_st == Hose.BACK:
+		pts = PackedVector3Array([a, out, out.lerp(b, hose_t)])
+	hose.set_line(pts, hose_t if hose_st == Hose.OUT else 1.0, wet())
+
+
+# ---------------------------------------------------------------- gun
+
+## Height (world) of the flames on tile c: the top storey's windows of a building, else low.
+func flame_y(c: Vector2i) -> float:
+	var i: int = game.grid.idx(c)
+	if game.grid.bld[i] < 0:
+		return 0.3
+	var top: float = game._tile_top(i)
+	var storeys: int = maxi(1, game.tile_storeys[i]) if i < game.tile_storeys.size() else 1
+	return minf(top, (storeys - 1) * game.FLOOR_HEIGHT + game.FLOOR_HEIGHT * 0.55)
+
+
+func basket_floor_y() -> float:
+	return rig.basket.global_position.y + LT.GUN_FLOOR * LT.U
+
+
+## The hottest fire water helps within JET_REACH tiles of the basket, no more than a storey above it.
+func find_gun_target() -> Vector2i:
+	var g = game.grid
+	var center: Vector2i = game.world_to_cell(rig.basket.global_position)
+	var top: float = basket_floor_y() + game.FLOOR_HEIGHT
+	var best := Vector2i(-1, -1)
+	var best_score := -INF
+	var r := int(ceil(JET_REACH))
+	for y in range(center.y - r, center.y + r + 1):
+		for x in range(center.x - r, center.x + r + 1):
+			var n := Vector2i(x, y)
+			if not g.in_bounds(n) or not g.is_burning(n) or not g.agent_helps(n, D.Agent.WATER):
+				continue
+			var dist := Vector2(n - center).length()
+			if dist > JET_REACH or flame_y(n) > top:
+				continue
+			var score: float = g.intensity[g.idx(n)] * 10.0 - dist
+			if score > best_score:
+				best_score = score
+				best = n
+	return best
+
+
+## Swivel head angles toward world point p: {yaw (clockwise, as the rig counts it), pitch}. Measured
+## from where the barrel points now, so the result holds whatever the basket's own frame.
+func _aim_angles(p: Vector3) -> Dictionary:
+	var noz: Dictionary = rig.nozzle()
+	var f: Vector3 = noz.dir
+	f.y = 0.0
+	var d: Vector3 = p - noz.pos
+	var flat := Vector3(d.x, 0.0, d.z)
+	if f.length() < 0.001 or flat.length() < 0.001:
+		return {"yaw": rig.gun_yaw, "pitch": 0.0}
+	var ccw := atan2(f.normalized().cross(flat.normalized()).y, f.normalized().dot(flat.normalized()))
+	return {"yaw": rig.gun_yaw - rad_to_deg(ccw), "pitch": rad_to_deg(atan2(d.y, flat.length()))}
+
+
+func _impact(c: Vector2i) -> Vector3:
+	var p: Vector3 = game.cell_to_world(c)
+	p.y = flame_y(c)
+	return p
+
+
+func _spray(delta: float) -> void:
+	spraying = false
+	if not rig.gun_ready() or not wet():
+		target = Vector2i(-1, -1)
+		return
+	_retarget -= delta
+	var g = game.grid
+	if target.x < 0 or not g.is_burning(target) or _retarget <= 0.0:
+		_retarget = RETARGET
+		target = find_gun_target()
+	if target.x < 0:
+		return
+	var p := _impact(target)
+	var a := _aim_angles(p)
+	if absf(a.yaw) > LT.GUN_YAW_MAX:
+		# Out of the swivel head's swing: bring the basket round to face the fire from the turntable.
+		if not rig.busy() and job != Job.LEAVING and person == null and not rig.crew_walking():
+			if _brought_for == target:
+				target = Vector2i(-1, -1)  # moved round once already and still out of the swing: look again later
+				_brought_for = Vector2i(-1, -1)
+				return
+			_brought_for = target
+			_reach_toward(target)
+		return
+	rig.aim_gun(a.yaw, a.pitch)
+	if absf(rig.gun_yaw - a.yaw) > 6.0:
+		return  # still swinging round
+	var noz: Dictionary = rig.nozzle()
+	if spray_fx == null:
+		spray_fx = game.make_spray_fx(self, D.Agent.WATER)
+	if spray_fx:
+		spray_fx.aim(noz.pos, p)
+	game.spray(noz.pos, target, D.Agent.WATER, D.ENGINE_FLOW * game.career.mult("pump") * delta)
+	spraying = true
+	if not (source is WaterPointScript) and not source.wet:
+		source.tank = maxf(0.0, source.tank - delta * source.tank_max() / ENGINE_FEED_SECS)
+
+
+# ---------------------------------------------------------------- the job
+
+func _job_step(delta: float) -> void:
+	match job:
+		Job.LEAVING:
+			_leaving()
+		Job.SETUP:
+			if not van.is_parked() or van.position.distance_to(van.park_pos) > 0.05:
+				return  # still pulling over to the kerb
+			if rig.is_stowed() and not rig.busy():
+				rig.deploy()
+			elif rig.is_deployed() and not rig.busy():
+				job = Job.BOARD
+				if rig.crew_in_basket < LT.CREW:
+					rig.go_ground()
+		Job.BOARD:
+			if not rig.busy() and not rig.crew_walking() and rig.crew_in_basket >= LT.CREW:
+				job = Job.WORK
+				_repos = 0.0
+		Job.WORK:
+			_work(delta)
+		Job.UP:
+			if not rig.busy():
+				rig.set_flap_open(true)
+				_start_step_in()
+		Job.STEP_IN:
+			if rig.busy():
+				return
+			if _walk_person(delta):
+				_board_person()
+		Job.DOWN:
+			if not rig.busy() and not rig.crew_walking():
+				_start_step_out()
+		Job.STEP_OUT:
+			if _walk_person(delta):
+				_person_out()
+
+
+func _work(delta: float) -> void:
+	if not rig.is_deployed() or rig.busy() or rig.crew_walking() or rig.crew_in_basket < LT.CREW:
+		return
+	if rig.mode == LT.Mode.RESCUE:
+		var v := _next_high_victim()
+		if v != null:
+			var p: Vector3 = v.window + v.window_face * 0.6 * LT.U - Vector3(0.0, LT.GUN_FLOOR * LT.U, 0.0)
+			var g: Dictionary = LT.pose_for(rig.to_local(p))
+			if not g.ok:
+				_skip[v] = true
+				game.callout("Ladder truck: floor %d is out of reach from here. Park closer." % v.storey)
+				return
+			person = v
+			rig.move_to(g.turn, g.elev, g.ext)
+			job = Job.UP
+			return
+		return
+	# Attack: no fire in the gun's reach, move the basket toward the nearest one (now and then).
+	_repos -= delta
+	if _repos > 0.0 or not rig.gun_ready() or find_gun_target().x >= 0:
+		return
+	_repos = REPOSITION
+	var fire := _fire_to_reach()
+	if fire.x < 0:
+		return
+	_reach_toward(fire)
+
+
+## Move the basket onto the line from the turntable to fire c, a little short of it and about level
+## with its flames, so the gun faces it.
+func _reach_toward(c: Vector2i) -> void:
+	var fp := _impact(c)
+	var axis := rig.to_global(LT.pt(LT.AXIS_A, 0.0, LT.TT_H))
+	var dir := Vector3(fp.x - axis.x, 0.0, fp.z - axis.z)
+	var dist := dir.length()
+	if dist < 0.01:
+		return
+	var p := fp - dir / dist * minf(2.5 * game.TILE, dist * 0.5)
+	p.y = maxf(fp.y - game.FLOOR_HEIGHT * 0.5, LT.HINGE_H * LT.U * 0.6)
+	var g: Dictionary = LT.pose_for(rig.to_local(p))
+	rig.move_to(g.turn, g.elev, g.ext)
+
+
+## The nearest fire (water helps) the basket could get near: the job's building first.
+func _fire_to_reach() -> Vector2i:
+	var g = game.grid
+	var best := Vector2i(-1, -1)
+	var best_d := INF
+	var r := int(ceil(JET_REACH + 5.0))
+	for y in range(van.cell.y - r, van.cell.y + r + 1):
+		for x in range(van.cell.x - r, van.cell.x + r + 1):
+			var n := Vector2i(x, y)
+			if not g.in_bounds(n) or not g.is_burning(n) or not g.agent_helps(n, D.Agent.WATER):
+				continue
+			var d := Vector2(n - van.cell).length() - (5.0 if g.bld[g.idx(n)] == work_bld and work_bld >= 0 else 0.0)
+			if d < best_d:
+				best_d = d
+				best = n
+	return best
+
+
+## Someone waiting high up that the ladder can try for: the job's victim first, then the
+## job's building, then anyone near the truck.
+func _next_high_victim() -> Node3D:
+	if work_victim != null and is_instance_valid(work_victim) and work_victim.needs_ladder() and not _skip.has(work_victim):
+		return work_victim
+	var best: Node3D = null
+	var best_d := INF
+	for v in game.victims:
+		if not is_instance_valid(v) or not v.needs_ladder() or _skip.has(v) or _taken(v):
+			continue
+		var d := Vector2(v.cell - van.cell).length()
+		if work_bld >= 0 and game.grid.bld[game.grid.idx(v.cell)] == work_bld:
+			d -= 100.0
+		if d < best_d and d < 12.0:
+			best_d = d
+			best = v
+	return best
+
+
+## Another ladder truck is already bringing them down.
+func _taken(v: Node3D) -> bool:
+	for t in game.transports:
+		if t != van and is_instance_valid(t) and t.get("job") != null and t.job.person == v:
+			return true
+	return false
+
+
+func _start_step_in() -> void:
+	job = Job.STEP_IN
+	_walk = [person.position, rig.flap_spot(), rig.person_spot()]
+	_walk_t = 0.0
+	person.held = true
+	person.st = VictimScript.St.CARRIED
+	person.carried_by = van
+	person._update_label()
+
+
+## Move the person along _walk (spread over STEP_TIME, or at walking pace on the ground); true at the end.
+func _walk_person(delta: float) -> bool:
+	if person == null or not is_instance_valid(person):
+		person = null
+		job = Job.WORK
+		return false
+	var step := PERSON_WALK * LT.U * delta if job == Job.STEP_OUT else 0.0
+	var seg_time := STEP_TIME / maxf(1.0, float(_walk.size() - 1))
+	while _walk.size() >= 2:
+		var a: Vector3 = person.position
+		var b: Vector3 = _walk[1]
+		var d := a.distance_to(b)
+		var move := step if job == Job.STEP_OUT else d * minf(1.0, delta / maxf(seg_time - _walk_t, 0.001))
+		var flat := Vector3(b.x - a.x, 0.0, b.z - a.z)
+		if flat.length() > 0.01:
+			person.body.rotation.y = atan2(-flat.x, -flat.z)
+		UnitKit.move_anim(person.body, "walk", PERSON_WALK)
+		if job == Job.STEP_IN:
+			_walk_t += delta
+		if d <= move + 0.001:
+			person.position = b
+			_walk.remove_at(0)
+			_walk_t = 0.0
+			if job == Job.STEP_OUT:
+				step -= d
+				if step <= 0.0:
+					break
+			else:
+				break
+		else:
+			person.position = a + (b - a) / d * move
+			break
+	if _walk.size() < 2:
+		UnitKit.play(person.body, "idle")
+		return true
+	return false
+
+
+## In the basket: flap shut, down to the ground behind the truck (the crew stays aboard).
+func _board_person() -> void:
+	rig.persons_aboard = 1
+	job = Job.DOWN
+	rig.go_ground()
+
+
+func _start_step_out() -> void:
+	job = Job.STEP_OUT
+	var kerb: Vector3 = game.sidewalk_spot(van.cell)
+	var out: Vector3 = rig.flap_spot()
+	out.y = 0.0
+	_walk = [person.position, rig.flap_spot(), out, kerb]
+	rig.persons_aboard = 0
+
+
+func _process(_delta: float) -> void:
+	if person != null and is_instance_valid(person) and job == Job.DOWN:
+		person.position = rig.person_spot()  # riding the basket down
+
+
+## On the kerb: the ambulance comes for them; back up for the next one.
+func _person_out() -> void:
+	var v := person
+	person = null
+	v.held = false
+	if work_victim == v:
+		work_victim = null
+	game.on_victim_out(v)
+	job = Job.WORK
+
+
+func _leaving() -> void:
+	if person != null:
+		return  # bring them down first (order() refuses while someone is aboard)
+	if rig.busy() or rig.crew_walking():
+		return
+	if rig.is_deployed():
+		rig.stow()
+		return
+	if not rig.is_stowed() or rig.blocks_driving():
+		return
+	if hose_st == Hose.ON or hose_st == Hose.OUT:
+		_drop_source()
+		return
+	if hose_st != Hose.NONE:
+		return
+	job = Job.IDLE
+	var then := _then
+	_then = Callable()
+	if then.is_valid():
+		then.call()
+
+
+# ---------------------------------------------------------------- source glows
+
+func _show_glows(on: bool) -> void:
+	var list: Array = sources_in_reach() if on else []
+	while _glows.size() < list.size():
+		var ring := MeshInstance3D.new()
+		var tm := TorusMesh.new()
+		tm.inner_radius = 0.42
+		tm.outer_radius = 0.55
+		ring.mesh = tm
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.albedo_color = Color(1.0, 0.82, 0.2)
+		m.no_depth_test = true
+		ring.material_override = m
+		ring.top_level = true
+		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(ring)
+		_glows.append(ring)
+	var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 1000.0 * 5.0)
+	for i in _glows.size():
+		var ring: MeshInstance3D = _glows[i]
+		ring.visible = i < list.size()
+		if not ring.visible:
+			continue
+		var src = list[i].src
+		var chosen: bool = src == source and hose_st != Hose.NONE
+		var p: Vector3 = src.global_position
+		ring.global_position = Vector3(p.x, 0.08, p.z)
+		var k := (1.25 if chosen else 1.0) * (0.92 + 0.12 * pulse)
+		ring.scale = Vector3(k, 1.0, k) * (1.6 if not (src is WaterPointScript) else 1.0)
+		(ring.material_override as StandardMaterial3D).albedo_color = Color(0.25, 0.7, 1.0) if chosen else Color(1.0, 0.82, 0.2)

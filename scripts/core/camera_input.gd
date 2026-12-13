@@ -233,6 +233,8 @@ func tap(screen: Vector2) -> void:
 		var crew_on_foot: bool = sel is HoseCrewScript or sel.kind == MobileUnitScript.Kind.CREW
 		if crew_on_foot and pick.kind == MobileUnitScript.Kind.TRANSPORT and pick.st == CrewTransportScript.St.PARKED:
 			right_click(screen)  # get in
+		elif sel.get("ladder") != null and sel.job.in_reach(pick):
+			sel.job.pick_source(pick)  # ladder truck, then an engine in reach: it feeds the gun
 		else:
 			game._set_selected(pick)
 		return
@@ -340,7 +342,7 @@ func send_to_wreck(sel: Node3D, screen: Vector2) -> bool:
 	if sel == null:
 		return false
 	var crew_sel: bool = sel.kind == MobileUnitScript.Kind.CREW
-	var van_sel: bool = sel.kind == MobileUnitScript.Kind.TRANSPORT and van_rescue_crew(sel) != null
+	var van_sel: bool = sel.kind == MobileUnitScript.Kind.TRANSPORT and van_rescue_crew(sel) != null and sel.get("ladder") == null
 	if not crew_sel and not van_sel:
 		return false
 	var w := wreck_under(screen)

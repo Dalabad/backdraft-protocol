@@ -45,6 +45,7 @@ var light_bar: Node3D
 var beacons: Array = []        # [MeshInstance3D red, MeshInstance3D blue]
 var beacon_lights: Array = []  # [OmniLight3D red, OmniLight3D blue]
 var spray_fx: Node3D
+var feeding: Node3D = null  # a ladder truck drawing on this engine's tank (ladder_job.gd): no own spraying meanwhile
 ## Small name tag over the icon of a vehicle that has a nickname (D.VEHICLE_NICKNAME); null for the others.
 var nickname_tag: Label3D = null
 ## Hose reel on the back: shown while the hose crews are aboard, gone while they are out with it.
@@ -729,6 +730,8 @@ func _draw_line() -> void:
 func _fire(delta: float) -> bool:
 	if not has_deck_gun():
 		return false  # only its hand lines spray
+	if feeding != null and is_instance_valid(feeding):
+		return false  # its tank feeds a ladder truck's gun (shared tank)
 	retarget -= delta
 	var locked: bool = target.x >= 0 and game.grid.is_target(target) \
 		and Vector2(target - cell).length() <= gun_range() and game.grid.agent_helps(target, agent)
