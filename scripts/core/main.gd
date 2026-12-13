@@ -231,7 +231,7 @@ func _setup_input() -> void:
 		"cam_left": [KEY_A, KEY_LEFT], "cam_right": [KEY_D, KEY_RIGHT],
 		"cam_up": [KEY_W, KEY_UP], "cam_down": [KEY_S, KEY_DOWN],
 		"zoom_in": [KEY_EQUAL, KEY_KP_ADD], "zoom_out": [KEY_MINUS, KEY_KP_SUBTRACT],
-		"bay_1": [KEY_1], "bay_2": [KEY_2], "bay_3": [KEY_3], "bay_4": [KEY_4], "bay_5": [KEY_5],
+		"bay_1": [KEY_1, KEY_KP_1], "bay_2": [KEY_2, KEY_KP_2], "bay_3": [KEY_3, KEY_KP_3], "bay_4": [KEY_4, KEY_KP_4], "bay_5": [KEY_5, KEY_KP_5],
 		"slowmo": [KEY_SPACE], "fast_forward": [KEY_F], "pause": [KEY_P], "cancel": [KEY_ESCAPE],
 		"help": [KEY_F1], "info": [KEY_I], "agent": [KEY_C], "role": [KEY_T], "log": [KEY_L], "return_unit": [KEY_R],
 		"mute": [KEY_M], "debug": [KEY_F12],

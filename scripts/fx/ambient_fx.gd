@@ -212,13 +212,13 @@ func _build_flag() -> void:
 	if game.station == null or not game.deco_on("flag"):  # Decoration tree, node 1
 		return
 	var st: Node3D = game.station
-	var tower_at: Vector3 = st.bay_center(0) + st.TOWER_AT
+	var tower_at: Vector3 = st._north_of_first_two() + st.TOWER_AT
 	var top := 0.0
 	var pole_h := 1.4
 	if st.look.has("flag_at") and st.bays.size() >= 2:
 		# Its own tall pole standing in the yard (styles without a hose tower).
 		var off: Vector3 = st.look.flag_at
-		var side := signf(st.bay_center(1).z - st.bay_center(0).z)
+		var side := signf(st.bay_center(0).z - st.bay_center(1).z)  # towards the southern one of the pair
 		tower_at = (st.bay_center(0) + st.bay_center(1)) * 0.5 + Vector3(off.x, off.y, off.z * side)
 		pole_h = 6.0  # well over the bay roofs (3.1), near the office roof
 		top = pole_h - 1.4

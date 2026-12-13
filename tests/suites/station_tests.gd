@@ -374,6 +374,8 @@ func _crew_tests() -> void:
 	check("C: carrier attack crew changes agent", hc.agent == D.Agent.FOAM)
 	hc.set_agent(D.Agent.WATER)
 	var fire2: Vector2i = g.building_tiles[g.bld[g.idx(Vector2i(11, 4))]][0]
+	var spread0: float = g.spread_mult
+	g.spread_mult = 0.0  # the fire stays put: whether it reaches the crew's tile first depends on timing, not on the van
 	g.ignite(fire2, D.Fire.NORMAL, 0.6, false, true, true)
 	check("carrier drives its attack crew out; they set up with water", car.order_move(Vector2i(11, 5))
 		and run_until(func(): return hc.riding == null and hc.wet, 120.0), "st %d wet %s" % [hc.st, hc.wet])
@@ -392,6 +394,7 @@ func _crew_tests() -> void:
 		return game.station_mgr.carrier_role(car) == "rescue" and car.dropped.kind == MobileUnitScript.Kind.CREW and car.dropped.visible).call())
 	check("R: crew gets in, carrier backs into its bay", car.order_return()
 		and run_until(func(): return car.at_home and car.loaded, 150.0))
+	g.spread_mult = spread0
 
 
 ## Fire engine types (P11): shop locks, buy and swap, saves, and how each one works.
@@ -1347,6 +1350,17 @@ func _test_map_tests() -> void:
 	for b: int in types:
 		back = back and g.intensity[g.idx(g.building_tiles[b][0])] > 0.5
 	check("... and it grows back", back and g.burning_count() == burning)
+	# Bays are numbered left to right on screen, and the keys 1-5 pick them in that order.
+	check("bays run left to right on screen", _bays_left_to_right(), "")
+	var keys_ok := true
+	for k in kinds.size():
+		game._set_selected(null)
+		var ev := InputEventKey.new()
+		ev.physical_keycode = KEY_1 + k
+		ev.pressed = true
+		game.view.handle(ev)
+		keys_ok = keys_ok and game.selected != null and game.selected == game.station_mgr.bay_vehicle(k)
+	check("keys 1-%d each select their bay's vehicle" % kinds.size(), keys_ok)
 	# Nothing of it reaches the save.
 	game.money += 900
 	game.bank = int(game.money)
@@ -1362,9 +1376,33 @@ func _test_map_tests() -> void:
 	game.end_shift()
 	check("End shift leaves the test map for the menu", not game.test_map and not game.practice and game.state == game.State.MENU
 		and game.bank == 777 and game.station_vehicles.size() == 2)
+	game.station_vehicles.assign(["engine", "carrier", "engine_gtlf", "engine_lf8", "engine_lf16"])
 	game.start_mission(1, 5)
+	var real_keys := true
+	for k in 5:
+		game._set_selected(null)
+		var rk := InputEventKey.new()
+		rk.physical_keycode = KEY_1 + k
+		rk.pressed = true
+		game.view.handle(rk)
+		real_keys = real_keys and game.selected != null and game.selected == game.station_mgr.bay_vehicle(k)
+	check("real town with five bays: keys 1-5 pick bays 1-5", real_keys)
+	check("in the real town too, bays run left to right", _bays_left_to_right() and game.grid.station_bays.size() == D.MAX_BAYS)
 	check("a normal shift afterwards has the town back", not game.test_map and game.grid.map == Districts.layout("elm")
 		and game.traffic != null)
 	game.set_menu_state()
 	sv.dir = old_dir
+	game.station_mgr.reset_station()  # (never saved in a test run) back to the starting station
 	_open_all_marks()  # (the slot loaded above reset the career the other suites rely on)
+
+
+## Bay k stands further right on screen than bay k-1 (default view), for every bay.
+func _bays_left_to_right() -> bool:
+	var g: FireGrid = game.grid
+	var last := -INF
+	for c in g.station_bays:
+		var x: float = game.camera.unproject_position(game.cell_to_world(c)).x
+		if x <= last:
+			return false
+		last = x
+	return true

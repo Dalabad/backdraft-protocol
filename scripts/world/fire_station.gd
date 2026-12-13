@@ -62,7 +62,7 @@ func setup(g: Node, built: int) -> void:
 			_add_sign(office)
 		if str(look.tower) != "":
 			var tower := UnitKit.make(str(look.tower), red)
-			tower.position = bay_center(0) + TOWER_AT
+			tower.position = _north_of_first_two() + TOWER_AT
 			add_child(tower)
 		var flood := SpotLight3D.new()
 		flood.light_color = Color(1.0, 0.92, 0.75)
@@ -84,6 +84,13 @@ func setup(g: Node, built: int) -> void:
 		label.position = office.position + Vector3(game.TILE, OFFICE_ROOF + 3.0, 0)
 		add_child(label)
 	_update_annex()
+
+
+## Centre of the more northern of the first two bays (the hose tower stands on it).
+func _north_of_first_two() -> Vector3:
+	var a := bay_center(0)
+	var b := bay_center(1)
+	return a if a.z < b.z else b
 
 
 ## Centre of bay k's lot (all its tiles), on the ground.
