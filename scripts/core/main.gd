@@ -34,6 +34,7 @@ const CameraInput = preload("res://scripts/core/camera_input.gd")
 const StationManager = preload("res://scripts/core/station_manager.gd")
 const IncidentDirector = preload("res://scripts/core/incident_director.gd")
 const PracticeCoach = preload("res://scripts/core/practice_coach.gd")
+const TestMap = preload("res://scripts/core/test_map.gd")
 
 const TILE := D.TILE_M
 const SIM_TICK := 0.5
@@ -100,6 +101,9 @@ const PRACTICE_STEPS := ["", "Tap the fire engine.", "Now tap the fire.",
 	"The crew gets water. Wait a moment...", "Spraying! Keep going until the fire is out.",
 	"Well done! You put out the fire."]
 var practice_step := 0
+## The debug test map (test_map.gd, opened from the debug modal) is a practice shift in a
+## fixed town: every vehicle in its bay, houses burning for good, no alarms, no traffic.
+var test_map := false
 var practice_fire: Array = []      # the tiles of the guided fire
 var practice_engine: Node3D = null
 var district := "elm"
@@ -118,6 +122,7 @@ var fire_vis := FireVisuals.new(self)  # fire_visuals.gd: flames, glow, char, ru
 var view := CameraInput.new(self)  # camera_input.gd: camera, keys, mouse, touch, picking, orders
 var station_mgr := StationManager.new(self)  # station_manager.gd: bank, bays, fleet, bay status, selection actions
 var incident_dir := IncidentDirector.new(self)  # incident_director.gd: alarm schedule, outbreaks, crashes, car fires, flare-ups, caps
+var tmap := TestMap.new(self)  # test_map.gd: the debug test map
 var coach := PracticeCoach.new(self)  # practice_coach.gd: the guided practice shift
 var street_lamps: Array = []  # OmniLight3D per lamp post
 var lamp_roads := {}          # Vector2i road tile -> true: a street lamp stands at its kerb
@@ -441,7 +446,7 @@ func start_mission(diff: int, seed_value := -1, demo_run := false) -> void:
 		seed_value = randi()
 	rng.seed = seed_value
 	grid = FireGrid.new()
-	grid.map = Districts.layout(district, city_seed)
+	grid.map = TestMap.layout() if test_map else Districts.layout(district, city_seed)
 	grid.electric = incident_on("electric")
 	grid.setup(seed_value, cfg.spread)
 	grid.max_burning = int(cfg.max_tiles)  # raised by built bays in incident_director.gd refresh_fire_cap()
@@ -529,7 +534,7 @@ func load_endless() -> bool:
 ## Incidents tree: kind id ("electric", "car_fire", "fuel_leak") happens in this save.
 ## The menu's demo city shows everything.
 func incident_on(id: String) -> bool:
-	return demo or career.has(id)
+	return demo or test_map or career.has(id)
 
 
 ## The station style this save builds (today's until Station styles is bought).
@@ -559,6 +564,9 @@ func next_agent(a: int) -> int:
 
 ## Endless mode: the player calls it a day; scored like a finished shift.
 func end_shift() -> void:
+	if state == State.PLAYING and test_map:
+		hud.show_menu()  # the test map has no result card: straight back to the menu
+		return
 	if state == State.PLAYING and endless:
 		_end_mission(true, "Shift ended. %d alarms answered." % alarms_run)
 
@@ -1709,7 +1717,7 @@ func _tick_mission(delta: float) -> void:
 
 
 func _check_end() -> void:
-	if demo:
+	if demo or test_map:  # neither has a result or fail limits
 		return
 	var cfg: Dictionary = D.DIFFICULTY[difficulty]
 	if victims_lost >= int(cfg.max_victims_lost):

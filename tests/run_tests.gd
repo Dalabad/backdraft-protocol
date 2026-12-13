@@ -61,6 +61,7 @@ func _run_all() -> void:
 		_suite("practice yard", st._drill_tests)
 		_suite("save slots", st._save_tests)
 		_suite("career stars and debug", st._career_tests)
+		_suite("debug test map", st._test_map_tests)
 	if "touch" in suites:
 		_suite("touch and on-screen buttons", TouchTests.new(self)._touch_tests)
 	if "city" in suites:

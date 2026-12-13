@@ -125,5 +125,6 @@ func end_practice() -> void:
 	if not game.practice:
 		return
 	game.practice = false
+	game.test_map = false  # (the debug test map runs as a practice shift)
 	game.station_mgr.load_station()
 	game.restore_picks()

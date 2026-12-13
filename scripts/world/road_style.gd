@@ -36,8 +36,9 @@ static func plan(game: Node) -> Dictionary:
 	rng.seed = hash(int(game.city_seed)) ^ 0x5eed  # the same random city always gets the same look
 	if game.district == "random":
 		look.core = rng.randf_range(7.0, 14.0)
-	var corner := _old_corner(grid, look.old, rng, game.district == "random")
-	var box := _quarter_box(grid, corner, look.old)
+	# No old-town quarter on the debug test map: it has too few streets to hold one.
+	var corner := Vector2i(-1, -1) if game.test_map else _old_corner(grid, look.old, rng, game.district == "random")
+	var box := Rect2i() if corner.x < 0 and corner.y < 0 else _quarter_box(grid, corner, look.old)
 	var mid := Vector2(grid.w - 1, grid.h - 1) * 0.5
 	var style := PackedByteArray()
 	style.resize(grid.w * grid.h)
