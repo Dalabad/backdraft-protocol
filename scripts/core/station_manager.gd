@@ -185,7 +185,8 @@ func load_station() -> void:
 	game.station_vehicles.clear()
 	for x in v:
 		var t := str(x)
-		game.station_vehicles.append(t if t == "" or D.VEHICLE_INFO.has(t) else "engine")  # (a type this build doesn't know)
+		# A type this build doesn't know comes back as today's vehicle of that kind.
+		game.station_vehicles.append(t if t == "" or D.VEHICLE_INFO.has(t) else ("carrier" if t.begins_with("carrier") else "engine"))
 	while game.station_vehicles.size() < D.STATION_START_BAYS:
 		game.station_vehicles.append("")
 
@@ -266,7 +267,7 @@ func spawn_vehicle(kind: String, k := -1) -> Node3D:
 	var crew: Node3D = RescueCrewScript.new()
 	crew.bay = k
 	game.world.add_child(crew)
-	var van: Node3D = game.make_transport()
+	var van: Node3D = game.make_transport(kind)
 	crew.riding = van
 	crew.visible = false
 	crew.setup(game, tile)

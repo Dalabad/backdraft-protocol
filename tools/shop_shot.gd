@@ -1,6 +1,7 @@
 extends SceneTree
 ## Shop check (P11): the vehicle picker for buying (picker_buy.png, new engines still
-## locked) and swapping (picker_swap.png, unlocked, one card picked), saved to the folder
+## locked) and swapping (picker_swap.png, unlocked, one card picked), and with every model
+## unlocked (picker_carriers.png: the troop carrier row), saved to the folder
 ## given after "--". Uses a scratch save folder (user://_shop_shot), never the player's saves.
 ##   Godot --audio-driver Dummy --path . -s res://tools/shop_shot.gd -- <out dir>
 
@@ -45,5 +46,10 @@ func _process(_d: float) -> bool:
 		game.hud._open_station()
 	if n == 50:
 		_shot("station_card")
+		game.hud.close_cards()
+		game.career.lifetime = 40
+		game.hud.picker.open_buy(2)
+	if n == 70:
+		_shot("picker_carriers")
 		return true
 	return false

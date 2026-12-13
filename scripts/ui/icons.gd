@@ -13,6 +13,8 @@ const FIRES := ["fire_normal", "fire_oil", "fire_electric"]
 const VEHICLES := ["engine", "carrier", "ambulance", "tow_truck"]
 ## The other fire engines (D.VEHICLE_INFO types), drawn like "engine".
 const ENGINE_TYPES := ["engine_gtlf", "engine_lf8", "engine_lf16"]
+## The other troop carriers (D.VEHICLE_INFO types), drawn like "carrier".
+const CARRIER_TYPES := ["carrier_4x4", "carrier_mzf", "carrier_mtf"]
 ## Shop card stats: deck gun on / off, huge tank, two hand-line crews.
 const SHOP := ["deck_gun", "no_deck_gun", "big_tank", "two_crews"]
 ## The engine with its hose crew off the truck: reel gone, empty bracket.
@@ -34,7 +36,7 @@ const MENU_ORANGE := Color(1.0, 0.54, 0.12)
 const SLOT_COLORS := [Color(0.85, 0.15, 0.1), Color(0.18, 0.49, 0.88), Color(0.2, 0.65, 0.3)]
 ## Job bar status badges: ready, no crew aboard, driving, coming back, spraying, at the rescue.
 const STATUS := ["st_ready", "st_nocrew", "st_drive", "st_back", "st_spray", "st_rescue"]
-const NAMES := AGENTS + FIRES + VEHICLES + ENGINE_TYPES + SHOP + VEHICLE_STATES + STATUS + ROLES + ACTIONS + MENU
+const NAMES := AGENTS + FIRES + VEHICLES + ENGINE_TYPES + CARRIER_TYPES + SHOP + VEHICLE_STATES + STATUS + ROLES + ACTIONS + MENU
 
 const OUTLINE := Color(0.06, 0.06, 0.08)
 const OUTLINE_W := 0.035  # outline width, icon units
@@ -457,6 +459,61 @@ static func _vehicle(name: String) -> Array:
 			out.append(_gseg(5, 29, 70, 29, 0.8, Color(1, 1, 1)))
 			out += [_gseg(6, 13, 9, 10, 0.9, yellow), _gseg(6, 18, 9, 15, 0.9, yellow)]
 			out += _gwheels([17, 63])
+		"carrier_4x4":
+			# Off-road: raised body on big tyres, roof rack with the board, snorkel, winch bumper.
+			var red := Color(0.88, 0.15, 0.11)
+			var yellow := Color(1.0, 0.81, 0.23)
+			out += _rect(10, 1, 40, 3, Color(1.0, 0.69, 0.0))
+			out += _rect(8, 4, 44, 2, Color(0.4, 0.42, 0.48))
+			out += _gpoly([5, 6, 52, 6, 52, 8, 56, 8, 58, 9, 61, 13, 74, 23, 74, 31, 5, 31], red)
+			out += _gpoly([60, 11, 62, 12, 71, 22, 60, 22], glass, true)
+			for x in [8, 20, 32]:
+				out += _rect(x, 11, 10, 9, glass)
+			out += _rect(44, 11, 7, 9, glass)
+			for x in [47.5]:
+				out.append(["circle", _g(x, 17), 3.0 / _K, _INK])
+				out.append(["circle", _g(x, 17), 2.5 / _K, yellow])
+			out += _rect(54, 3, 4, 4, beacon_r) + _rect(58, 3, 4, 4, beacon_b)
+			out.append(_gseg(5, 25, 74, 25, 1.2, yellow))
+			out += _rect(72, 27, 8, 4, Color(0.25, 0.27, 0.32))
+			out.append(_gseg(76, 3, 76, 24, 1.1, Color(0.25, 0.27, 0.32)))
+			for x in [18, 62]:  # big tyres
+				out.append(["circle", _g(x, 33), 7.2 / _K, Color(0.16, 0.16, 0.19)])
+				out.append(["circle", _g(x, 33), 2.6 / _K, Color(0.6, 0.63, 0.67)])
+		"carrier_mzf":
+			# Pickup: double cab and a covered back with two shutter lockers, blue lights on the cab roof.
+			var red := Color(0.88, 0.15, 0.11)
+			var yellow := Color(1.0, 0.81, 0.23)
+			out += _gpoly([5, 10, 44, 10, 56, 10, 62, 20, 78, 21, 78, 34, 5, 34], red)
+			out += _rect(5, 8, 36, 3, Color(1, 1, 1))
+			for x in [8, 25]:
+				out += _rect(x, 13, 15, 14, Color(0.8, 0.83, 0.88))
+				for y in [17, 21, 25]:
+					out.append(_gseg(x + 1, y, x + 14, y, 0.4, Color(0.55, 0.58, 0.65)))
+			out += _gpoly([46, 12, 52, 12, 58, 19, 46, 19], glass, true)
+			out.append(["circle", _g(48.5, 16.5), 2.7 / _K, _INK])
+			out.append(["circle", _g(48.5, 16.5), 2.3 / _K, yellow])
+			out += _rect(45, 5, 5, 4.5, beacon_r) + _rect(50, 5, 5, 4.5, beacon_b)
+			out.append(_gseg(5, 29, 78, 29, 1.2, yellow))
+			out += _rect(74, 28, 5, 4, cream)
+			out += _gwheels([17, 63])
+		"carrier_mtf":
+			# Oldtimer bus: white top over a red body, rounded roof, round headlamp, one blue dome.
+			var red := Color(0.88, 0.15, 0.11)
+			var yellow := Color(1.0, 0.81, 0.23)
+			out += _gpoly([5, 21, 5, 10, 8, 7, 58, 7, 63, 10, 66, 14, 66, 21], Color(1.0, 0.97, 0.93))
+			out += _gpoly([5, 21, 66, 21, 66, 18, 74, 22, 77, 26, 77, 34, 5, 34], red)
+			out.append(_gseg(5, 21, 66, 21, _LINE, _INK))
+			for x in [8, 18, 28, 38, 48]:
+				out += _rect(x, 11, 8, 7, glass)
+			out += _rect(57, 10.5, 6, 7.5, glass)
+			out.append(["circle", _g(47, 14.5), 2.6 / _K, _INK])
+			out.append(["circle", _g(47, 14.5), 2.2 / _K, yellow])
+			out.append(["circle", _g(60.5, 4.5), 3.2 / _K, beacon_b])
+			out.append(_gseg(5, 27, 77, 27, 0.9, Color(1, 1, 1)))
+			out.append(["circle", _g(72, 26), 3.0 / _K, Color(1.0, 0.95, 0.7)])
+			out += _rect(70, 30, 9, 3.5, cream)
+			out += _gwheels([18, 58])
 		"ambulance":
 			# The city's: white box with a red band and cross, beacons on top.
 			var red := Color(0.88, 0.15, 0.11)
@@ -549,7 +606,8 @@ static func _shapes(name: String) -> Array:
 				["circle", _v(0.2, 0.28), 0.05, spark], ["circle", _v(0.84, 0.7), 0.05, spark],
 				["circle", _v(0.86, 0.16), 0.035, spark], ["circle", _v(0.18, 0.78), 0.035, spark],
 			]
-		"engine", "engine_out", "carrier", "ambulance", "tow_truck", "engine_gtlf", "engine_lf8", "engine_lf16":
+		"engine", "engine_out", "carrier", "ambulance", "tow_truck", "engine_gtlf", "engine_lf8", "engine_lf16", \
+		"carrier_4x4", "carrier_mzf", "carrier_mtf":
 			return _vehicle(name)
 		"deck_gun", "no_deck_gun":  # a deck gun on its base, spraying (off: grey, crossed out)
 			var on := name == "deck_gun"
