@@ -120,8 +120,20 @@ func _station_tests() -> void:
 	check("only one bay goes up at a time", game.station_mgr.next_bay_cost() < 0 and not game.station_mgr.build_bay())
 	run_until(func(): return false, D.BAY_BUILD_TIME * 0.5)
 	check("bay is half built", game.station_mgr.bay_building(2) and absf(game.station.bays[2].module.scale.y - 0.5) < 0.1)
+	var rising_walls := 0
+	var rising_ok := true
+	for key in game.station.dividers:
+		var dv: Dictionary = game.station.dividers[key]
+		if (dv.rising as Array).has(2):
+			rising_walls += 1
+			rising_ok = rising_ok and dv.kind == "wall" and absf((dv.node as Node3D).scale.y - 0.5) < 0.1
+	check("the bay under construction has its outside wall, rising with it", rising_walls >= 1 and rising_ok, "%d walls" % rising_walls)
 	check("bay 3 done after the build time", run_until(func(): return game.station_mgr.bays_built() == 3, D.BAY_BUILD_TIME)
 		and not g.closed_set.has(g.station_bays[2]) and game.station.bays[2].site == null and game.station.bays[2].door != null)
+	var all_full := true
+	for key in game.station.dividers:
+		all_full = all_full and (game.station.dividers[key].node as Node3D).scale.is_equal_approx(Vector3.ONE)
+	check("every side wall and column stands full height once built", all_full)
 	check("new bay is empty until a vehicle is bought", game.station_vehicles[2] == "" and game.station_mgr.bay_vehicle(2) == null)
 	check("buy an engine for bay 3: delivered into the bay", game.station_mgr.buy_vehicle(2, "engine") and game.station_mgr.bay_vehicle(2) != null
 		and game.station_mgr.bay_vehicle(2).cell == g.station_bays[2] and game.station_mgr.bay_vehicle(2).at_home)
@@ -1046,6 +1058,13 @@ func _career_tests() -> void:
 		d1._wag_left = 0.0
 		d1._door_moved(99)  # no truck in that bay: one coming back
 		check("a truck coming back: the dog wags its tail", d1._wag_left > 0.0 and d1._lap_left == 0.0)
+		d1._lap_left = d1.LAP_TIME * 0.5
+		d1._process(0.1)
+		check("a lap: the dog stands and its legs step", d1._dog_stand.visible and not d1._dog_sit.visible
+			and absf(d1._legs[0].rotation.x) + absf(d1._legs[1].rotation.x) > 0.0 and d1.dog.position.y == d1.dog_home.y)
+		d1._lap_left = 0.01
+		d1._process(0.1)
+		check("... and sits again at its spot", d1._dog_sit.visible and not d1._dog_stand.visible and d1.dog.position.is_equal_approx(d1.dog_home))
 		d1.queue_free()
 		c.nodes.clear()
 	# Crew training: every Crew node changes its number.

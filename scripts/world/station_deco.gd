@@ -3,7 +3,8 @@ extends Node3D
 ## - Flower boxes (node "flowers"): a box of pink, yellow and purple flowers under every
 ##   office window facing the apron (the first office and, once built, the annex).
 ## - Station dog (node "dog"): a black and white border collie sitting on the apron just past
-##   the first bay, never in a truck's way. When a truck leaves it runs a lap; when one
+##   the first bay, never in a truck's way. When a truck leaves it walks a lap (standing, legs
+##   stepping, body level); when one
 ##   comes back it wags its tail.
 ## The flag (node "flag") is the waving one on the hose tower (ambient_fx.gd).
 ## Built at the start of a shift: nodes bought during a shift show from the next one.
@@ -58,6 +59,9 @@ const STYLE_SPOTS := {
 const PETALS := [Color(1.0, 0.35, 0.62), Color(1.0, 0.81, 0.23), Color(0.69, 0.48, 1.0)]
 const LAP_TIME := 2.2
 const WAG_TIME := 2.5
+const LEG_SWING := 0.6  # radians each leg swings forward and back while walking
+const STRIDE := 0.16    # distance walked per radian of leg phase
+const LAP_RADIUS := 0.45
 
 var game: Node
 var station: Node3D
@@ -66,8 +70,12 @@ var flowers: Array[Node3D] = []  # one box per window
 var _office_boxes := 0  # offices that have boxes (the annex comes later)
 var dog: Node3D = null
 var tail: Node3D = null
+var _dog_sit: Node3D = null    # the sitting pose
+var _dog_stand: Node3D = null  # the standing pose, shown while walking
+var _legs: Array[Node3D] = []  # hip pivots of the standing pose
 var dog_home := Vector3.ZERO
 var _lap_left := 0.0
+var _walk_phase := 0.0
 var _wag_left := 0.0
 var _doors: Array[float] = []
 var _t := 0.0
@@ -325,27 +333,72 @@ func _build_dog() -> void:
 	var coat: Material = game.make_mat(Color(0.07, 0.07, 0.09))
 	var tan: Material = game.make_mat(Color(0.55, 0.27, 0.1))
 	var pink: Material = game.make_mat(Color(0.93, 0.52, 0.62))
-	_ball(dog, Vector3(0, 0.16, 0.06), Vector3(0.13, 0.16, 0.16), coat)       # body, sitting up
-	_ball(dog, Vector3(0, 0.29, -0.03), Vector3(0.115, 0.06, 0.11), white)    # white ruff round the neck
-	_ball(dog, Vector3(0, 0.19, -0.07), Vector3(0.09, 0.12, 0.07), white)     # white chest
-	_ball(dog, Vector3(0, 0.39, -0.06), Vector3(0.105, 0.095, 0.105), coat)   # head
-	_ball(dog, Vector3(0.012, 0.42, -0.155), Vector3(0.011, 0.065, 0.02), white)  # thin blaze
-	_ball(dog, Vector3(0, 0.36, -0.16), Vector3(0.048, 0.04, 0.06), coat)     # black muzzle
-	_ball(dog, Vector3(0, 0.335, -0.155), Vector3(0.04, 0.02, 0.05), white)   # white chin
-	_ball(dog, Vector3(0, 0.37, -0.215), Vector3(0.022, 0.019, 0.02), coat)   # nose
-	_ball(dog, Vector3(0, 0.315, -0.19), Vector3(0.018, 0.01, 0.03), pink)    # tongue out
-	_ball(dog, Vector3(0.04, 0.27, -0.12), Vector3(0.012, 0.016, 0.006), game.make_mat(Color(0.3, 0.55, 0.35)))  # green tag
+	_dog_sit = Node3D.new()
+	dog.add_child(_dog_sit)
+	var sit := _dog_sit
+	_ball(sit, Vector3(0, 0.16, 0.06), Vector3(0.13, 0.16, 0.16), coat)       # body, sitting up
+	_ball(sit, Vector3(0, 0.29, -0.03), Vector3(0.115, 0.06, 0.11), white)    # white ruff round the neck
+	_ball(sit, Vector3(0, 0.19, -0.07), Vector3(0.09, 0.12, 0.07), white)     # white chest
+	_ball(sit, Vector3(0, 0.39, -0.06), Vector3(0.105, 0.095, 0.105), coat)   # head
+	_ball(sit, Vector3(0.012, 0.42, -0.155), Vector3(0.011, 0.065, 0.02), white)  # thin blaze
+	_ball(sit, Vector3(0, 0.36, -0.16), Vector3(0.048, 0.04, 0.06), coat)     # black muzzle
+	_ball(sit, Vector3(0, 0.335, -0.155), Vector3(0.04, 0.02, 0.05), white)   # white chin
+	_ball(sit, Vector3(0, 0.37, -0.215), Vector3(0.022, 0.019, 0.02), coat)   # nose
+	_ball(sit, Vector3(0, 0.315, -0.19), Vector3(0.018, 0.01, 0.03), pink)    # tongue out
+	_ball(sit, Vector3(0.04, 0.27, -0.12), Vector3(0.012, 0.016, 0.006), game.make_mat(Color(0.3, 0.55, 0.35)))  # green tag
 	for x in [-0.07, 0.07]:
-		_ball(dog, Vector3(x, 0.47, -0.04), Vector3(0.032, 0.05, 0.02), coat)   # ears, half up
-		_ball(dog, Vector3(x * 1.15, 0.5, -0.075), Vector3(0.025, 0.018, 0.02), coat)  # tips folding over
-		_ball(dog, Vector3(x * 0.6, 0.415, -0.145), Vector3(0.016, 0.016, 0.016), tan)  # brown eyes
-		_ball(dog, Vector3(x * 0.8, 0.09, -0.08), Vector3(0.035, 0.09, 0.035), white)  # white front legs
-		_ball(dog, Vector3(x * 0.8, 0.02, -0.11), Vector3(0.04, 0.025, 0.05), white)   # paws
+		_ball(sit, Vector3(x, 0.47, -0.04), Vector3(0.032, 0.05, 0.02), coat)   # ears, half up
+		_ball(sit, Vector3(x * 1.15, 0.5, -0.075), Vector3(0.025, 0.018, 0.02), coat)  # tips folding over
+		_ball(sit, Vector3(x * 0.6, 0.415, -0.145), Vector3(0.016, 0.016, 0.016), tan)  # brown eyes
+		_ball(sit, Vector3(x * 0.8, 0.09, -0.08), Vector3(0.035, 0.09, 0.035), white)  # white front legs
+		_ball(sit, Vector3(x * 0.8, 0.02, -0.11), Vector3(0.04, 0.025, 0.05), white)   # paws
+	_build_dog_standing(coat, white, tan, pink)
 	tail = Node3D.new()
-	tail.position = Vector3(0, 0.06, 0.18)
 	dog.add_child(tail)
 	_ball(tail, Vector3(0, 0.0, 0.08), Vector3(0.03, 0.03, 0.1), coat)     # bushy tail
 	_ball(tail, Vector3(0, 0.0, 0.17), Vector3(0.028, 0.028, 0.03), white)  # white tip
+	_pose_dog(0.0)
+
+
+## The standing pose, shown while the dog walks: level body on four legs (a hip pivot each,
+## so they can swing), head up in front, tail carried out behind.
+func _build_dog_standing(coat: Material, white: Material, tan: Material, pink: Material) -> void:
+	_dog_stand = Node3D.new()
+	dog.add_child(_dog_stand)
+	var st := _dog_stand
+	_ball(st, Vector3(0, 0.27, 0.06), Vector3(0.095, 0.1, 0.23), coat)        # body, level
+	_ball(st, Vector3(0, 0.3, -0.13), Vector3(0.1, 0.09, 0.09), white)        # white chest and ruff
+	_ball(st, Vector3(0, 0.4, -0.2), Vector3(0.1, 0.095, 0.1), coat)          # head, carried up
+	_ball(st, Vector3(0.012, 0.43, -0.29), Vector3(0.011, 0.065, 0.02), white)  # thin blaze
+	_ball(st, Vector3(0, 0.37, -0.3), Vector3(0.048, 0.04, 0.06), coat)       # black muzzle
+	_ball(st, Vector3(0, 0.345, -0.295), Vector3(0.04, 0.02, 0.05), white)    # white chin
+	_ball(st, Vector3(0, 0.38, -0.355), Vector3(0.022, 0.019, 0.02), coat)    # nose
+	_ball(st, Vector3(0, 0.325, -0.33), Vector3(0.018, 0.01, 0.03), pink)     # tongue out
+	for x in [-0.07, 0.07]:
+		_ball(st, Vector3(x, 0.48, -0.18), Vector3(0.032, 0.05, 0.02), coat)  # ears
+		_ball(st, Vector3(x * 0.6, 0.425, -0.285), Vector3(0.016, 0.016, 0.016), tan)  # brown eyes
+	# Legs: front pair white, hind pair black. Each hangs from a hip pivot; diagonal legs
+	# swing together (see _pose_dog).
+	_legs.clear()
+	for front in [true, false]:
+		for x in [-0.065, 0.065]:
+			var hip := Node3D.new()
+			hip.position = Vector3(x, 0.24, -0.09 if front else 0.2)
+			st.add_child(hip)
+			_ball(hip, Vector3(0, -0.11, 0), Vector3(0.032, 0.12, 0.034), white if front else coat)
+			_ball(hip, Vector3(0, -0.225, -0.015), Vector3(0.038, 0.022, 0.05), white if front else coat)  # paw
+			hip.set_meta("phase", 0.0 if (front == (x < 0.0)) else PI)
+			_legs.append(hip)
+
+
+## Pose the dog: sitting (walk_phase < 0) or standing with legs at the given stride phase.
+func _pose_dog(walk_phase: float, walking := false) -> void:
+	_dog_sit.visible = not walking
+	_dog_stand.visible = walking
+	tail.position = Vector3(0, 0.3, 0.27) if walking else Vector3(0, 0.06, 0.18)
+	tail.scale = Vector3.ONE
+	for hip in _legs:
+		hip.rotation.x = sin(walk_phase + float(hip.get_meta("phase"))) * LEG_SWING if walking else 0.0
 
 
 func _ball(parent: Node3D, at: Vector3, radii: Vector3, mat: Material) -> void:
@@ -382,15 +435,20 @@ func _process(dt: float) -> void:
 		if _doors[k] == 0.0 and o > 0.0:
 			_door_moved(k)
 		_doors[k] = o
-	# A lap: a small circle on the apron next to its spot, then sit again.
+	# A lap: a small circle on the apron next to its spot, walked at an even pace with the
+	# body level and the legs stepping; the dog sits again when it is back.
 	if _lap_left > 0.0:
 		_lap_left = maxf(0.0, _lap_left - dt)
 		var a := (1.0 - _lap_left / LAP_TIME) * TAU
-		dog.position = dog_home + Vector3(sin(a) * 0.45, absf(sin(a * 6.0)) * 0.04, (1.0 - cos(a)) * 0.45 * signf(dog_home.z - station.bay_center(0).z))
-		dog.rotation.y = -PI * 0.5 - a
+		var side := signf(dog_home.z - station.bay_center(0).z)
+		dog.position = dog_home + Vector3(sin(a) * LAP_RADIUS, 0, (1.0 - cos(a)) * LAP_RADIUS * side)
+		dog.rotation.y = -PI * 0.5 - a * side  # nose along the path
+		_walk_phase += TAU * LAP_RADIUS / LAP_TIME / STRIDE * dt
+		_pose_dog(_walk_phase, true)
 		if _lap_left == 0.0:
 			dog.position = dog_home
 			dog.rotation.y = -PI * 0.5
+			_pose_dog(0.0)
 			_wag_left = WAG_TIME * 0.5
 	var wag := 0.15
 	if _wag_left > 0.0:
