@@ -57,6 +57,10 @@ var _drive_yaw := NAN
 var _steering := false
 var _walk_round := true  # walkers' passable() avoids parked vehicles (off for a boxed-in retry)
 var pass_side := 0.0
+var _front_off := Vector2.ZERO  # the body's front axle, from the node (rounded corners, see _front_target)
+var _turn_at := Vector2(NAN, NAN)  # last tile centre where the node turned, and the way it came in
+var _turn_in := Vector2.ZERO
+var _turn_r := 0.0  # how far before and after _turn_at the front axle curves
 var _pull := 0.0  # body eased forward in its bay (see _bay_pull)
 
 var model: Node3D  # Blender kit model (crews: rigged, see UnitKit.make_rigged)
@@ -529,18 +533,23 @@ func advance(delta: float) -> void:
 		_place_body(pass_side, _pull)
 
 
-## Point the body the way a real vehicle would. Driving forwards, the node is the front
-## axle and the rear axle runs along the way the node came (`_track`), so in a turn the
-## body pivots near its rear axle: the tail follows the path round the corner instead of
-## swinging out across the next lane. Reversing, turned on the spot or parked, the body
+## Point the body the way a real vehicle would. Driving forwards, the front axle follows
+## the node, rounding its corners (_front_target), and the rear axle runs along the way the
+## front axle came (`_track`), so in a turn the body pivots near its rear axle: the tail
+## follows the path round the corner instead of swinging out across the next lane. Reversing, turned on the spot or parked, the body
 ## eases round to the node's heading at no more than D.VEHICLE_TURN_RATE. Stopped in
 ## traffic part way round a corner, it stays as it is until it drives on.
 func _steer_model(delta: float) -> void:
 	var want := rotation.y
 	if is_nan(model_yaw):
 		model_yaw = want
-	var p := Vector2(position.x, position.z)
+	var node := Vector2(position.x, position.z)
 	var axle := D.rear_axle(size_id())
+	# The front axle rounds the node's corners; eased so a change of route never jumps it.
+	var moved_node := node - _track[0] + _front_off if not _track.is_empty() else Vector2.ZERO
+	var ease := moved_node.length() * 1.5 + delta * 1.0
+	_front_off = _front_off.move_toward(_front_target(node) if axle > 0.0 else Vector2.ZERO, ease)
+	var p := node + _front_off
 	var moved := p - _track[0] if not _track.is_empty() else Vector2.ZERO
 	var step := moved.length()
 	# Forwards: along the node's heading, or still along the way it came (the node has
@@ -564,6 +573,70 @@ func _steer_model(delta: float) -> void:
 		if diff != 0.0 or step > 0.0005 or _track.is_empty():
 			_reset_track(p, axle)
 	model.rotation.y = wrapf(model_yaw - want, -PI, PI)
+
+
+## Where the front axle should be, from the node at `node`. The node runs tile centre to
+## tile centre and turns sharply on a corner's centre; the front axle instead follows a
+## curve (a quadratic Bezier with the corner as its control point) from D.TURN_ROUND
+## tiles before the corner to as far after it, so it always moves roughly the way the
+## body points and never slides sideways. Driving forwards on a turn only (not reversing,
+## not a U-turn); otherwise it is on the node.
+func _front_target(node: Vector2) -> Vector2:
+	if backing > 0 or not drives() or not _on_grid_path():
+		return Vector2.ZERO
+	# Coming up to a corner: the tile ahead is a corner if the way turns there.
+	if path.size() >= 2 and _turns_at(0):
+		var k := _centre(path[0])
+		var e := node.distance_to(k)
+		var r := _corner_round(k, _turn_at, _centre(path[1]) if _turns_at(1) else Vector2(NAN, NAN))
+		if e < r and e > 0.001:
+			var d_in := (k - node) / e
+			return _round_corner(k, d_in, Vector2(path[1] - path[0]).normalized(), r, (r - e) / (2.0 * r)) - node
+	# Just past a corner: the node turned on _turn_at.
+	if not is_nan(_turn_at.x) and not path.is_empty():
+		var e := node.distance_to(_turn_at)
+		var d_out := (_centre(path[0]) - _turn_at).normalized()
+		if e < _turn_r and absf(_turn_in.dot(d_out)) < 0.5:
+			return _round_corner(_turn_at, _turn_in, d_out, _turn_r, (_turn_r + e) / (2.0 * _turn_r)) - node
+	return Vector2.ZERO
+
+
+## Moving tile to tile along `path` (not on a scripted move off the grid).
+func _on_grid_path() -> bool:
+	return true
+
+
+## The way turns (90 degrees, not back) on path[i]: coming from the tile before it.
+func _turns_at(i: int) -> bool:
+	if i + 1 >= path.size():
+		return false
+	var from: Vector2i = cell if i == 0 else path[i - 1]
+	return Vector2(path[i] - from).dot(Vector2(path[i + 1] - path[i])) == 0.0
+
+
+## Centre of tile c on the ground plane.
+func _centre(c: Vector2i) -> Vector2:
+	var p: Vector3 = _step_point(c)
+	return Vector2(p.x, p.z)
+
+
+## How far before and after corner k the front axle curves: D.TURN_ROUND, but no more than
+## half way to the corner before (`prev`) or after (`next`), so two curves never overlap.
+func _corner_round(k: Vector2, prev: Vector2, next: Vector2) -> float:
+	var r: float = D.TURN_ROUND * game.tile_size
+	if not is_nan(prev.x):
+		r = minf(r, k.distance_to(prev) * 0.5)
+	if not is_nan(next.x):
+		r = minf(r, k.distance_to(next) * 0.5)
+	return r
+
+
+## The point t (0..1) along the curve round corner k, from k - d_in r to k + d_out r.
+static func _round_corner(k: Vector2, d_in: Vector2, d_out: Vector2, r: float, t: float) -> Vector2:
+	var a := k - d_in * r
+	var b := k + d_out * r
+	var u := 1.0 - t
+	return a * u * u + k * 2.0 * u * t + b * t * t
 
 
 ## The node drove on to p: extend the track (one point per straight run) and drop the
@@ -615,7 +688,8 @@ func _bay_pull(delta: float) -> void:
 ## Shift the body `side` sideways and `along` backwards, in its own frame (it may still
 ## be turning to the node's heading).
 func _place_body(side: float, along: float) -> void:
-	model.position = Basis(Vector3.UP, model.rotation.y) * Vector3(side, 0.0, along)
+	var front := Basis(Vector3.UP, -rotation.y) * Vector3(_front_off.x, 0.0, _front_off.y)
+	model.position = front + Basis(Vector3.UP, model.rotation.y) * Vector3(side, 0.0, along)
 
 
 ## Snap the body to the node's heading (placed, not driven there).
@@ -623,6 +697,8 @@ func snap_model() -> void:
 	model_yaw = rotation.y
 	_drive_yaw = rotation.y
 	_steering = false
+	_front_off = Vector2.ZERO
+	_turn_at = Vector2(NAN, NAN)
 	_reset_track(Vector2(position.x, position.z), D.rear_axle(size_id()))
 	if model:
 		model.rotation.y = 0.0
@@ -674,6 +750,14 @@ func _move_along(delta: float) -> bool:
 		cell = next
 		_shift_trail(from)
 		path.remove_at(0)
+		if backing == 0 and not path.is_empty() and Vector2(next - from).dot(Vector2(path[0] - next)) == 0.0:
+			# Turning here: the front axle rounds it (as far as it did coming up to it).
+			var k := Vector2(target.x, target.z)
+			_turn_r = _corner_round(k, _turn_at, _centre(path[0]) if _turns_at(0) else Vector2(NAN, NAN))
+			_turn_at = k
+			_turn_in = Vector2(next - from).normalized()
+		else:
+			_turn_at = Vector2(NAN, NAN)
 		_entered_cell()
 		if drives() and not path.is_empty() and not may_go_wrong_way() \
 				and game.grid.against_one_way(cell, path[0]):

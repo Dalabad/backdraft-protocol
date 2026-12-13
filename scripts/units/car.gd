@@ -78,6 +78,10 @@ func can_squeeze() -> bool:
 	return false
 
 
+func _on_grid_path() -> bool:
+	return st == St.DRIVING
+
+
 ## Cars (tow trucks too) never drive the wrong way down a one-way street.
 func may_go_wrong_way() -> bool:
 	return false

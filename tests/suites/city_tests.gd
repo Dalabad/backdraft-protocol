@@ -77,6 +77,47 @@ func _vehicle_motion_tests() -> void:
 		"axle %.2f, %.2f off the path" % [axle, off_path])
 	check("and the body is in line with the new way once past it", absf(eng.model.rotation.y) < 0.02,
 		"%.2f" % eng.model.rotation.y)
+	# Driving a real path round a corner, the front axle curves through it: it always moves
+	# roughly the way the body points (a slip under 55 degrees, like steered wheels; it was 90), never
+	# sideways (a slide), and the body ends up in line with the new way.
+	var c0 := Vector2i(-1, -1)
+	for y in range(1, g.h - 5):
+		for x in range(1, g.w - 5):
+			var ok := true
+			for i in 4:
+				for t in [Vector2i(x + i, y), Vector2i(x + 3, y + i)]:
+					if g.is_street(t) or g.station_set.has(t) or game.tile_taken(t, eng):
+						ok = false
+			if ok:
+				c0 = Vector2i(x, y)
+				break
+		if c0.x >= 0:
+			break
+	eng.cell = c0
+	eng.position = game.cell_to_world(c0)
+	eng.path = [c0 + Vector2i(1, 0), c0 + Vector2i(2, 0), c0 + Vector2i(3, 0), c0 + Vector2i(3, 1),
+		c0 + Vector2i(3, 2), c0 + Vector2i(3, 3)] as Array[Vector2i]
+	eng._face(game.cell_to_world(eng.path[0]))
+	eng.snap_model()
+	var slip := 0.0
+	var front := Vector2(eng.position.x, eng.position.z)
+	var frames := 0
+	while not eng.path.is_empty() and frames < 600:
+		frames += 1
+		eng._move_along(DT)
+		eng._steer_model(DT)
+		var f: Vector2 = Vector2(eng.position.x, eng.position.z) + eng._front_off
+		var m := f - front
+		front = f
+		if m.length() > 0.001:
+			var fwd := Vector2(-sin(eng.model_yaw), -cos(eng.model_yaw))
+			slip = maxf(slip, rad_to_deg(absf(fwd.angle_to(m))))
+	for i in 30:
+		eng._steer_model(DT)
+	check("round a corner the front axle curves, the vehicle does not slide sideways", c0.x >= 0 and eng.path.is_empty() and slip < 55.0,
+		"at %s, %d frames, slip %.0f deg" % [c0, frames, slip])
+	check("and the body ends in line with the new way", absf(eng.model.rotation.y) < 0.02 and eng._front_off.length() < 0.01,
+		"%.2f, front %.2f" % [eng.model.rotation.y, eng._front_off.length()])
 	game.units.erase(eng)
 	eng.free()
 	# Garage: the door rolls up before the car drives in and down after.
