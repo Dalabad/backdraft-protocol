@@ -50,6 +50,14 @@ func setup(g: Node) -> void:
 		for d in grid.DIRS:
 			if grid.lot_set.has(c + d):
 				no_stop[c] = true
+	# Across the road from each bay: vehicles coming home turn into the opposite lane there
+	# before backing in (mobile_unit.home_route); a parked car stands half on the next tiles.
+	for k in grid.station_bays.size():
+		var t: Vector2i = grid.bay_turn(k)
+		if t.x >= 0:
+			var ld: Vector2i = grid.lane_dir(t)
+			for tt in [t, t - ld, t + ld]:
+				no_stop[tt] = true
 	var door_mat: Material = g.make_mat(Color(0.82, 0.84, 0.86))
 	var slat_mat: Material = g.make_mat(Color(0.6, 0.62, 0.66))
 	for gt in g.garage_doors:
