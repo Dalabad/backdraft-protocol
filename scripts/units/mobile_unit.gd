@@ -57,6 +57,10 @@ var _drive_yaw := NAN
 var _steering := false
 var _walk_round := true  # walkers' passable() avoids parked vehicles (off for a boxed-in retry)
 var pass_side := 0.0
+var _spin_off := Vector2.ZERO  # the body's offset from the node while it turns on the spot (XZ, see _spin_offset)
+var _spin_want := NAN  # the heading the body is turning to on the spot, where its middle and heading were when that turn began
+var _spin_yaw := 0.0
+var _spin_from := Vector2.ZERO
 var _front_off := Vector2.ZERO  # the body's front axle, from the node (rounded corners, see _front_target)
 var _turn_at := Vector2(NAN, NAN)  # last tile centre where the node turned, and the way it came in
 var _turn_in := Vector2.ZERO
@@ -652,9 +656,10 @@ func advance(delta: float) -> void:
 ## Point the body the way a real vehicle would. Driving forwards, the front axle follows
 ## the node, rounding its corners (_front_target), and the rear axle runs along the way the
 ## front axle came (`_track`), so in a turn the body pivots near its rear axle: the tail
-## follows the path round the corner instead of swinging out across the next lane. Reversing, turned on the spot or parked, the body
-## eases round to the node's heading at no more than D.VEHICLE_TURN_RATE. Stopped in
-## traffic part way round a corner, it stays as it is until it drives on.
+## follows the path round the corner instead of swinging out across the next lane. Reversing, turned on the spot or parked, the
+## body eases round to the node's heading at no more than D.VEHICLE_TURN_RATE; turning on the
+## spot it spins about its own middle, not about the node near its nose (_spin_target).
+## Stopped in traffic part way round a corner, it stays as it is until it drives on.
 func _steer_model(delta: float) -> void:
 	var want := rotation.y
 	if is_nan(model_yaw):
@@ -673,6 +678,7 @@ func _steer_model(delta: float) -> void:
 	var ahead := moved.dot(Vector2(-sin(want), -cos(want))) > step * 0.5
 	var on := _steering and moved.dot(Vector2(-sin(_drive_yaw), -cos(_drive_yaw))) > step * 0.5
 	var round_now := absf(wrapf(want - model_yaw, -PI, PI)) < D.STEER_MAX_LAG
+	var spin := false
 	if axle > 0.0 and step > 0.0005 and step < game.tile_size and (ahead or on) and round_now:
 		if ahead:
 			_drive_yaw = want
@@ -685,10 +691,47 @@ func _steer_model(delta: float) -> void:
 			or absf(wrapf(want - _drive_yaw, -PI, PI)) > 0.001:
 		_steering = false
 		var diff := wrapf(want - model_yaw, -PI, PI)
+		spin = step <= 0.0005 and backing == 0
+		if spin and (is_nan(_spin_want) or absf(wrapf(want - _spin_want, -PI, PI)) > 0.001):
+			_spin_start(node, want)
 		model_yaw = wrapf(model_yaw + clampf(diff, -D.VEHICLE_TURN_RATE * delta, D.VEHICLE_TURN_RATE * delta), -PI, PI)
 		if diff != 0.0 or step > 0.0005 or _track.is_empty():
 			_reset_track(p, axle)
+	if spin:
+		_spin_off = _spin_offset(node, want)
+	else:
+		_spin_want = NAN
+		_spin_off = _spin_off.move_toward(Vector2.ZERO, D.SPIN_SHIFT_SPEED * delta)
 	model.rotation.y = wrapf(model_yaw - want, -PI, PI)
+
+
+## A turn on the spot begins: remember where the body's middle and heading are.
+func _spin_start(node: Vector2, want: float) -> void:
+	_spin_want = want
+	_spin_yaw = model_yaw
+	_spin_from = node + _spin_off + _behind(model_yaw) * _middle()
+
+
+## Where the body sits, from the node, while it turns on the spot. The node (near the
+## nose) stays on its tile and turns at once, so the body would swing its whole length
+## round it. Instead the body spins about its own middle, which slides from where it was to
+## where it will end up (in line behind the node) in step with the turn; the tail then
+## sweeps a circle of about half the body's length.
+func _spin_offset(node: Vector2, want: float) -> Vector2:
+	var total := wrapf(want - _spin_yaw, -PI, PI)
+	var done := clampf(wrapf(model_yaw - _spin_yaw, -PI, PI) / total, 0.0, 1.0) if absf(total) > 0.001 else 1.0
+	var middle := _spin_from.lerp(node + _behind(want) * _middle(), done)
+	return middle - node - _behind(model_yaw) * _middle()
+
+
+## Unit vector on the ground plane from a vehicle heading `yaw` to the tail.
+static func _behind(yaw: float) -> Vector2:
+	return Vector2(sin(yaw), cos(yaw))
+
+
+## How far behind the node the body's middle is.
+func _middle() -> float:
+	return maxf(body_length() * 0.5 - D.VEHICLE_NOSE, 0.0)
 
 
 ## Where the front axle should be, from the node at `node`. The node runs tile centre to
@@ -825,7 +868,7 @@ func _bay_pull(delta: float) -> void:
 ## Shift the body `side` sideways and `along` backwards, in its own frame (it may still
 ## be turning to the node's heading).
 func _place_body(side: float, along: float) -> void:
-	var front := Basis(Vector3.UP, -rotation.y) * Vector3(_front_off.x, 0.0, _front_off.y)
+	var front := Basis(Vector3.UP, -rotation.y) * Vector3(_front_off.x + _spin_off.x, 0.0, _front_off.y + _spin_off.y)
 	model.position = front + Basis(Vector3.UP, model.rotation.y) * Vector3(side, 0.0, along)
 
 
@@ -835,6 +878,8 @@ func snap_model() -> void:
 	_drive_yaw = rotation.y
 	_steering = false
 	_front_off = Vector2.ZERO
+	_spin_off = Vector2.ZERO
+	_spin_want = NAN
 	_turn_at = Vector2(NAN, NAN)
 	_reset_track(Vector2(position.x, position.z), D.rear_axle(size_id()))
 	if model:
