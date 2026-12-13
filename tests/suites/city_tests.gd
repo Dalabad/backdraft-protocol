@@ -49,6 +49,30 @@ func _vehicle_motion_tests() -> void:
 	for i in 10:
 		eng._steer_model(DT)
 	check("body catches up with the heading", absf(eng.model.rotation.y) < 0.01, "%.2f" % eng.model.rotation.y)
+	# Turning on the spot, the body spins about its own middle, not about the node near its
+	# nose: the tail cuts inside the circle it would sweep about the node, the body
+	# never jumps, and it ends up exactly where a body in line with the node sits.
+	var len: float = D.vehicle_size(eng.size_id())[0]
+	var tail_at := func() -> Vector3:
+		return eng.model.global_transform * Vector3(0.0, 0.0, len - D.VEHICLE_NOSE)
+	eng._face(eng.position + Vector3(1, 0, 0))  # 90 degrees round, the body still in line with the old way
+	var tail_near := 99.0
+	var jump := 0.0
+	eng._place_body(0.0, 0.0)
+	var last: Vector3 = eng.model.global_position
+	for i in 100:
+		eng._steer_model(0.02)
+		eng._place_body(0.0, 0.0)
+		tail_near = minf(tail_near, (tail_at.call() - eng.position).length())
+		jump = maxf(jump, eng.model.global_position.distance_to(last))
+		last = eng.model.global_position
+	var mid: Vector3 = eng.model.global_transform * Vector3(0.0, 0.0, len * 0.5 - D.VEHICLE_NOSE)
+	var mid_want: Vector3 = eng.position + Vector3(-sin(eng.rotation.y), 0.0, -cos(eng.rotation.y)) * -(len * 0.5 - D.VEHICLE_NOSE)
+	check("turning on the spot, the tail comes in closer than it would turning about the node", tail_near < len - D.VEHICLE_NOSE - 0.3,
+		"tail down to %.2f u from the node (about the node: %.2f)" % [tail_near, len - D.VEHICLE_NOSE])
+	check("the body does not jump while it spins", jump < 0.3, "%.2f u in one step" % jump)
+	check("and ends with its middle in line behind the node", mid.distance_to(mid_want) < 0.02 and absf(eng.model.rotation.y) < 0.01,
+		"%.3f u off" % mid.distance_to(mid_want))
 	# Driving round a corner the body pivots about its rear axle, which keeps to the way the
 	# node drove (the tail never swings out across the next lane); an axle's length past
 	# the corner the body is in line with the new heading.
