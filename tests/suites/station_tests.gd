@@ -45,16 +45,25 @@ func _station_tests() -> void:
 	check("engine reaches the job", run_until(func(): return eng.cell == dest and eng.path.is_empty(), 60.0), "at %s" % eng.cell)
 	check("door rolls down again behind it", run_until(func(): return game.station.door_amount(0) == 0.0, 10.0))
 
-	# Home: to the apron of its own bay, swing round, back in, face out.
+	# Home: across the road from its bay it turns into the opposite lane, nose out, tail to
+	# the door, then backs straight in (no swinging round on the yard).
 	var reversed := [false]
+	var start := ["", Vector2i(-1, -1), 0.0]  # where backing started, and how it faced
 	check("R: engine heads back to its bay", eng.order_return())
 	var home := run_until(func():
+		if eng.backing > 0 and start[0] == "":
+			start[0] = "set"
+			start[1] = eng.cell
+			start[2] = _facing(eng).dot(Vector3(1, 0, 0))
 		if eng.backing == 2 and not eng.path.is_empty():
 			var mv: Vector3 = game.cell_to_world(eng.path[0]) - eng.position
 			reversed[0] = reversed[0] or (mv.length() > 0.1 and _facing(eng).dot(mv.normalized()) < -0.9)
 		return eng.at_home, 90.0)
 	check("engine backs into its own bay (nose out) and stays", home and reversed[0] and eng.cell == g.station_bays[0]
 		and game.units.has(eng) and _facing(eng).dot(Vector3(1, 0, 0)) > 0.99, "at %s" % eng.cell)
+	check("it turned through the opposite lane and faced out before backing (no swing on the yard)",
+		g.bay_turn(0).x >= 0 and start[1] == g.bay_turn(0) and start[2] > 0.99, "started at %s (turn %s), facing %.2f" % [start[1], g.bay_turn(0), start[2]])
+	check("no parking across the road from a bay", game.traffic.no_stop.has(g.bay_turn(0)))
 	check("door rolls down once it is parked", run_until(func(): return game.station.door_amount(0) == 0.0, 10.0))
 	check("engine leaves again forwards", eng.order_move(dest) and run_until(func(): return eng.cell != g.station_bays[0], 10.0)
 		and _facing(eng).dot(Vector3(1, 0, 0)) > 0.9)

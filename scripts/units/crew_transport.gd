@@ -131,7 +131,16 @@ func drives() -> bool:
 
 ## Driving units take part in traffic; once it has pulled over it is out of the way.
 func in_traffic() -> bool:
-	return (st == St.TO_DROP or st == St.RETURNING or st == St.UNLOADING or st == St.PICKUP) and backing == 0
+	return (st == St.TO_DROP or st == St.RETURNING or st == St.UNLOADING or st == St.PICKUP) \
+		and (backing == 0 or _body_on_road())
+
+
+## Some of the body is still on a road (turning across it or backing off it into the bay).
+func _body_on_road() -> bool:
+	for t in body_tiles():
+		if game.grid.is_street(t):
+			return true
+	return false
 
 
 func passable(c: Vector2i) -> bool:
@@ -278,7 +287,11 @@ func _cancel_pickup() -> void:
 func _plan() -> void:
 	var goals := {home: true}
 	if st == St.RETURNING and bay >= 0:
-		goals = {game.grid.bay_apron(bay): true}
+		path = home_route()  # round to its back-in spot (mobile_unit.home_route)
+		goal = path[path.size() - 1] if not path.is_empty() else cell
+		if path.is_empty() and at_back_in_spot():
+			_arrived()
+		return
 	if st == St.PICKUP:
 		var pp: Array[Vector2i] = _route({pick: true})
 		path.clear()
@@ -407,7 +420,7 @@ func on_sim_tick() -> void:
 		return
 	if st == St.RETURNING:
 		if bay >= 0:
-			if path.is_empty() and cell != game.grid.bay_apron(bay):
+			if path.is_empty() and not at_back_in_spot():
 				_plan()
 			elif _route_blocked():
 				_plan()

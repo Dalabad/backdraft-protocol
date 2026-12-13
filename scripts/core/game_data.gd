@@ -350,6 +350,7 @@ const CAR_KERB_SHIFT := 0.9     # metres onto the kerb when pulled over or parke
 const CAR_PARK_SHIFT := 0.7     # metres toward the kerb when parked (two wheels on the kerb)
 const VEHICLE_TURN_RATE := 5.0  # rad/s: how fast a vehicle's body swings round to its heading
 const TURN_ROUND := 1.0          # tiles: the front axle starts curving this far before a corner's tile centre and ends this far after (less between two close corners)
+const TURN_ROUND_JUNCTION := 0.5  # tiles: the same where the corner's inside is road too (turning inside a junction)
 const STEER_MAX_LAG := 2.0      # rad: the body further than this off the heading (a U-turn) swings round instead of steering
 const PASS_CLEARANCE := 0.4     # metres kept between a fire service vehicle and a car at the kerb
 const PASS_SHIFT_MAX := 1.0     # it swings out at most this far (toward the centre line; real scale: a 2.5 m engine straddles it)

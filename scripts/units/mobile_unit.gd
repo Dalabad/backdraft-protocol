@@ -311,19 +311,27 @@ func ride_to(_dest: Vector2i, _victim: Node3D = null) -> void:
 	pass
 
 
-## Walk or drive back to the station: vehicles to the apron in front of their bay
-## (then back in, see _start_back_in), walkers straight into it. game.on_unit_returned
+## Walk or drive back to the station: vehicles round to the tile they back in from
+## (home_route, then _start_back_in), walkers straight into it. game.on_unit_returned
 ## parks it there (or takes it off the map if it has no bay).
 func _go_to_station() -> bool:
-	var goals := {}
-	if bay >= 0:
-		goals[game.grid.bay_apron(bay) if drives() else game.grid.station_bays[bay]] = true
+	if bay >= 0 and drives():
+		path = home_route()
+		if path.is_empty() and not at_back_in_spot():
+			game.callout("%s: no safe route there." % display_name())
+			goal = Vector2i(-1, -1)
+			return false
+		goal = path[path.size() - 1] if not path.is_empty() else cell
 	else:
-		for b in game.grid.station_bays:
-			if not game.grid.closed_set.has(b):
-				goals[b] = true
-	if not _path_to(goals):
-		return false
+		var goals := {}
+		if bay >= 0:
+			goals[game.grid.station_bays[bay]] = true
+		else:
+			for b in game.grid.station_bays:
+				if not game.grid.closed_set.has(b):
+					goals[b] = true
+		if not _path_to(goals):
+			return false
 	returning = true
 	at_home = false
 	if path.is_empty():
@@ -331,11 +339,60 @@ func _go_to_station() -> bool:
 	return true
 
 
-## Reached the end of a path while returning: on the apron (back in now) or home?
+## A vehicle's way home to its bay (tiles after the current one; empty if there is none,
+## or if it is already there). Like a real crew: along the near lane to the road in front
+## of the bay's yard, then across into the opposite lane (grid.bay_turn), so it stands nose
+## away from the station with its tail to the door and backs straight in, never swinging
+## its tail round on the yard. Without an opposite lane there, or when the way only
+## reaches the mouth from that lane, it drives up to the apron and swings round there.
+func home_route() -> Array[Vector2i]:
+	var g = game.grid
+	var turn: Vector2i = g.bay_turn(bay)
+	if at_back_in_spot():
+		return [] as Array[Vector2i]
+	if turn.x >= 0:
+		# Up to a tile before the mouth on the near lane, arriving along it, then on to the
+		# mouth and across. The opposite-lane tiles alongside are kept out of that route, so
+		# a vehicle coming the other way round goes round the block instead of cutting over.
+		var mouth: Vector2i = g.bay_mouth(bay)
+		var ld: Vector2i = g.lane_dir(mouth)
+		var across: Vector2i = turn - mouth
+		var no := {}
+		for i in range(-1, 6):
+			no[turn - ld * i] = true
+		var ok := func(c: Vector2i) -> bool: return not no.has(c) and passable(c)
+		for k in range(1, 4):
+			var up: Vector2i = mouth - ld * k
+			if ld == Vector2i.ZERO or across == ld or not g.in_bounds(up) or not g.is_street(up):
+				break
+			if no.has(cell):
+				break  # standing in the opposite lane there already
+			var p: Array[Vector2i] = g.road_path(cell, {up: true}, ok, not may_go_wrong_way())
+			var n := p.size()
+			if n == 0 or (n >= 2 and p[n - 1] - p[n - 2] != ld) or (n == 1 and cell != up):
+				continue
+			for i in range(k - 1, -1, -1):
+				p.append(mouth - ld * i)
+			p.append(turn)
+			p.remove_at(0)
+			return p
+	var q := _route({g.bay_apron(bay): true})
+	if not q.is_empty():
+		q.remove_at(0)
+	return q
+
+
+## On a tile a vehicle backs into its bay from: across the road from it (see home_route)
+## or on its apron.
+func at_back_in_spot() -> bool:
+	return bay >= 0 and (cell == game.grid.bay_turn(bay) or cell == game.grid.bay_apron(bay))
+
+
+## Reached the end of a path while returning: at the back-in spot (back in now) or home?
 func _check_home() -> bool:
 	if not returning:
 		return false
-	if bay >= 0 and drives() and cell == game.grid.bay_apron(bay):
+	if bay >= 0 and drives() and at_back_in_spot():
 		_start_back_in()
 		return true
 	if game.grid.station_set.has(cell):
@@ -344,10 +401,12 @@ func _check_home() -> bool:
 	return false
 
 
-## On the apron in front of the bay: swing round to face out (+X), then reverse in.
+## In line with the bay, facing out (+X) already when it came round through the
+## opposite lane; else (on the apron) swing round first. Then reverse straight in.
 func _start_back_in() -> void:
 	backing = 1
-	_turn_left = D.BACK_IN_TURN_TIME
+	var out := Vector3(game.grid.STATION_DOOR.x, 0, game.grid.STATION_DOOR.y)
+	_turn_left = 0.0 if (-global_transform.basis.z).dot(out) > 0.99 else D.BACK_IN_TURN_TIME
 	path.clear()
 
 
@@ -358,26 +417,41 @@ func _leave_home() -> void:
 	returning = false
 
 
-## Swing round on the apron, wait for the door, then reverse into the bay.
+## Face out (swinging round if needed), wait for the door, then reverse into the bay.
 func _back_in(delta: float) -> void:
+	if game.station:
+		game.station.want_door(bay)  # up until the tail is through, while still on the road too
 	if backing == 1:
 		_turn_left -= delta
 		var want := basis.looking_at(Vector3(1, 0, 0), Vector3.UP)
 		basis = basis.slerp(want, clampf(delta / maxf(_turn_left + delta, 0.001), 0.0, 1.0)).orthonormalized()
-		if game.station:
-			game.station.want_door(bay)
 		if _turn_left <= 0.0 and (game.station == null or game.station.door_open(bay)):
 			basis = want
 			backing = 2
-			var tiles: Array[Vector2i] = game.grid.bay_tiles(bay)
-			path.clear()
-			for k in range(tiles.size() - 1, -1, -1):
-				path.append(tiles[k])
+			path = _back_in_path()
 		return
 	if path.is_empty() or _move_along(delta):
 		backing = 0
 		returning = true
 		game.on_unit_returned(self)
+
+
+## Straight back from here into bay `bay`, to its deepest tile.
+func _back_in_path() -> Array[Vector2i]:
+	var g = game.grid
+	var deep: Vector2i = g.station_bays[bay]
+	var out: Array[Vector2i] = []
+	var c: Vector2i = cell - g.STATION_DOOR
+	while g.in_bounds(c) and c.y == deep.y and c.x >= deep.x:
+		out.append(c)
+		if c == deep:
+			return out
+		c -= g.STATION_DOOR
+	out.clear()  # not in line with the bay (never expected): its bay tiles, door first
+	var tiles: Array[Vector2i] = g.bay_tiles(bay)
+	for k in range(tiles.size() - 1, -1, -1):
+		out.append(tiles[k])
+	return out
 
 
 ## Drivers keep to the roads (see _route); walkers take the shortest way.
@@ -588,10 +662,11 @@ func _front_target(node: Vector2) -> Vector2:
 	if path.size() >= 2 and _turns_at(0):
 		var k := _centre(path[0])
 		var e := node.distance_to(k)
-		var r := _corner_round(k, _turn_at, _centre(path[1]) if _turns_at(1) else Vector2(NAN, NAN))
+		var d_in := Vector2(path[0] - cell).normalized()
+		var d_out := Vector2(path[1] - path[0]).normalized()
+		var r := _corner_round(k, _turn_at, _centre(path[1]) if _turns_at(1) else Vector2(NAN, NAN), d_in, d_out)
 		if e < r and e > 0.001:
-			var d_in := (k - node) / e
-			return _round_corner(k, d_in, Vector2(path[1] - path[0]).normalized(), r, (r - e) / (2.0 * r)) - node
+			return _round_corner(k, (k - node) / e, d_out, r, (r - e) / (2.0 * r)) - node
 	# Just past a corner: the node turned on _turn_at.
 	if not is_nan(_turn_at.x) and not path.is_empty():
 		var e := node.distance_to(_turn_at)
@@ -622,8 +697,14 @@ func _centre(c: Vector2i) -> Vector2:
 
 ## How far before and after corner k the front axle curves: D.TURN_ROUND, but no more than
 ## half way to the corner before (`prev`) or after (`next`), so two curves never overlap.
-func _corner_round(k: Vector2, prev: Vector2, next: Vector2) -> float:
+## The curve cuts the corner on its inside: where that is road too (turning inside a
+## junction, e.g. left), only D.TURN_ROUND_JUNCTION, so it stays clear of a vehicle turning
+## the other way round the same junction.
+func _corner_round(k: Vector2, prev: Vector2, next: Vector2, d_in: Vector2, d_out: Vector2) -> float:
 	var r: float = D.TURN_ROUND * game.tile_size
+	var inside: Vector2i = game.world_to_cell(Vector3(k.x, 0.0, k.y) + Vector3(d_out.x - d_in.x, 0.0, d_out.y - d_in.y) * game.tile_size)
+	if game.grid.in_bounds(inside) and game.grid.is_street(inside):
+		r = D.TURN_ROUND_JUNCTION * game.tile_size
 	if not is_nan(prev.x):
 		r = minf(r, k.distance_to(prev) * 0.5)
 	if not is_nan(next.x):
@@ -753,7 +834,8 @@ func _move_along(delta: float) -> bool:
 		if backing == 0 and not path.is_empty() and Vector2(next - from).dot(Vector2(path[0] - next)) == 0.0:
 			# Turning here: the front axle rounds it (as far as it did coming up to it).
 			var k := Vector2(target.x, target.z)
-			_turn_r = _corner_round(k, _turn_at, _centre(path[0]) if _turns_at(0) else Vector2(NAN, NAN))
+			_turn_r = _corner_round(k, _turn_at, _centre(path[0]) if _turns_at(0) else Vector2(NAN, NAN),
+					Vector2(next - from).normalized(), Vector2(path[0] - next).normalized())
 			_turn_at = k
 			_turn_in = Vector2(next - from).normalized()
 		else:

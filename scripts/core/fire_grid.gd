@@ -883,6 +883,23 @@ func bay_apron(k: int) -> Vector2i:
 	return t[t.size() - 1] + STATION_DOOR
 
 
+## The road tile in front of bay k's yard (the apron itself where the station has no yard).
+func bay_mouth(k: int) -> Vector2i:
+	var c := bay_apron(k)
+	while yard_set.has(c):
+		c += STATION_DOOR
+	return c
+
+
+## The tile across the road from bay k's mouth (the opposite lane): a vehicle coming home
+## turns into it, so it stands nose away from the station with its tail to the door,
+## then backs straight in. (-1, -1) where there is no road there.
+func bay_turn(k: int) -> Vector2i:
+	var m := bay_mouth(k)
+	var t := m + STATION_DOOR
+	return t if in_bounds(t) and is_street(m) and is_street(t) else Vector2i(-1, -1)
+
+
 ## Practice-yard tiles in front of bay k, door to road (empty without a yard).
 func bay_yard(k: int) -> Array[Vector2i]:
 	var out: Array[Vector2i] = []

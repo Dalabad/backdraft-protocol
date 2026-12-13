@@ -108,7 +108,11 @@ func plan(g: Node) -> void:
 			on_row = on_row or absi(t.y - main_row) <= 1 and _row_lane[t.y] != 0 and _same_road_y(t.y, main_row)
 			on_col = on_col or absi(t.x - main_col) <= 1 and _col_lane[t.x] != 0 and _same_road_x(t.x, main_col)
 		var out_of_one_way := _one_way_arms(j)
-		if _touches_one_way(j):
+		if _by_station(j):
+			# In front of the fire station: no lights, zebras or signs. Vehicles cross the
+			# road there to turn and back into their bays (mobile_unit.home_route).
+			j.kind = Kind.QUIET
+		elif _touches_one_way(j):
 			# A one-way street's end: no signs on the crossing road. Traffic coming out of
 			# the one-way street gives way; where it starts, nothing (its blue sign says it).
 			if out_of_one_way.is_empty():
@@ -213,6 +217,24 @@ func _one_way_arms(j: Dictionary) -> Dictionary:
 			if grid.one_way.has(a) and grid.one_way[a] == d:
 				out[a] = true
 	return out
+
+
+## Junction j is next to the fire station: a tile of it within two tiles of the station,
+## its practice yard, or the road in front of a bay and across from it.
+func _by_station(j: Dictionary) -> bool:
+	var near := {}
+	for k in grid.station_bays.size():
+		near[grid.bay_mouth(k)] = true
+		var tt: Vector2i = grid.bay_turn(k)
+		if tt.x >= 0:
+			near[tt] = true
+	for t: Vector2i in j.tiles:
+		for dy in range(-2, 3):
+			for dx in range(-2, 3):
+				var c := t + Vector2i(dx, dy)
+				if near.has(c) or grid.station_set.has(c) or grid.yard_set.has(c):
+					return true
+	return false
 
 
 func _is_junction(c: Vector2i) -> bool:
