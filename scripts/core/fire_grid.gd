@@ -444,8 +444,9 @@ func setup(seed_value: int, spread_multiplier: float) -> void:
 		if building_is_house[k]:
 			house_no += 1
 			building_names[k] = str(house_no)
-	# Bays in build order: the station's own (S) from north to south, then the
-	# expansion rows (#) growing north from it.
+	# Bays in build order, numbered left to right in the default view (the camera looks
+	# north-east, so screen right is north): the station's own (S) from south to north,
+	# then the expansion rows (#) growing on north from there.
 	var own: Array[Vector2i] = []
 	var more: Array[Vector2i] = []
 	for c in station_tiles:
@@ -454,7 +455,7 @@ func setup(seed_value: int, spread_multiplier: float) -> void:
 				more.append(c)
 			else:
 				own.append(c)
-	own.sort_custom(func(a, b): return a.y < b.y)
+	own.sort_custom(func(a, b): return a.y > b.y)
 	more.sort_custom(func(a, b): return a.y > b.y)
 	bay_backs.assign(own + more)
 	for back in bay_backs:

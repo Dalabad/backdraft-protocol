@@ -114,7 +114,7 @@ func _add_tubs() -> void:
 	if station.bays.size() < 2:
 		return
 	var mid: Vector3 = (station.bay_center(0) + station.bay_center(1)) * 0.5
-	var side := signf(station.bay_center(1).z - station.bay_center(0).z)
+	var side := signf(station.bay_center(0).z - station.bay_center(1).z)  # towards the southern one of the pair
 	for off in _spots().get("planters", []):
 		flowers.append(_planter(mid + Vector3(off.x, off.y, off.z * side)))
 	for off in _spots().tubs:
