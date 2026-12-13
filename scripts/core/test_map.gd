@@ -2,8 +2,9 @@ extends RefCounted
 ## The debug test map (debug modal, "Test map"): a small fixed town for trying the
 ## vehicles and extinguishing agents without a shift going on around them.
 ##   - A fire station with one bay per player vehicle type (D.VEHICLE_INFO), each with
-##     its vehicle parked inside. The bays are the station's own rows, so the map needs
-##     no more than the usual bay limit while D.MAX_BAYS covers every vehicle type.
+##     its vehicle parked inside, up to D.BAY_KEYS (ten) bays, each selectable with its
+##     key (1-9, 0). The bays are the station's own rows, so the map is not bound by
+##     D.MAX_BAYS, which limits what a player can buy.
 ##   - A road past the station, branching east to a turning circle: the fewest roads
 ##     that lead to the houses.
 ##   - Three houses, each three yard tiles from the road, one per fire type. A house

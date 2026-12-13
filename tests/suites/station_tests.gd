@@ -1487,7 +1487,7 @@ func _test_map_tests() -> void:
 	for k in kinds.size():
 		game._set_selected(null)
 		var ev := InputEventKey.new()
-		ev.physical_keycode = KEY_1 + k
+		ev.physical_keycode = (KEY_1 + k if k < 9 else KEY_0)
 		ev.pressed = true
 		game.view.handle(ev)
 		keys_ok = keys_ok and game.selected != null and game.selected == game.station_mgr.bay_vehicle(k)

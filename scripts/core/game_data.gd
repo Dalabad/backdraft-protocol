@@ -84,6 +84,7 @@ const CREW_RIDE_MIN_TILES := 12    # crews walk shorter moves; longer ones they 
 ## on missions (the bank carries over between missions, in the save slot: saves.gd).
 ## Every vehicle lives in its own bay and backs in when it comes home.
 const MAX_BAYS := 5
+const BAY_KEYS := 10  # bays with a key: 1-9 and 0 (a normal station has MAX_BAYS, the test map up to ten)
 const STATION_START_BAYS := 2
 const START_BANK := 300
 ## Cost of building bay k (index into the list, 0-based); the first two come with the station.

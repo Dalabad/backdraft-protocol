@@ -155,7 +155,7 @@ func handle(event: InputEvent) -> void:
 			MOUSE_BUTTON_RIGHT:
 				right_click(mb.position)
 		return
-	for k in D.MAX_BAYS:
+	for k in D.BAY_KEYS:  # a bay with no vehicle (or no bay at all) ignores its key
 		if event.is_action_pressed("bay_%d" % (k + 1)):
 			game.station_mgr.select_bay(k)
 	if event.is_action_pressed("log"):
