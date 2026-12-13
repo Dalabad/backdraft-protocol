@@ -22,7 +22,8 @@ Models:
                   locker flaps, wooden roof ladder, one blue dome; engine_lf16_reel is its roof hose reel
   ladder          the ladder truck (DLK), real size 10.5 x 2.5 x 3.4 m, without its moving parts; they are the models
                   ladder_crew, ladder_beam, ladder_leg, ladder_turntable, ladder_sec1/2/3, ladder_ram_body,
-                  ladder_ram_rod, ladder_basket, ladder_rails and ladder_flap (see "Ladder truck (DLK)" below)
+                  ladder_ram_rod, ladder_basket, ladder_rails, ladder_flap, ladder_gun_riser and ladder_gun_head
+                  (see "Ladder truck (DLK)" below)
   engine_reel     the engine's hose reel, in engine space (add it to the engine; hidden while the crew is out)
   hose_crew       three firefighters and a hose-reel cart (cart at z = +0.45, like the old layout)  [rigged]
   hose_nozzle     hose line from the origin to z = -1 with a branch pipe (scaled to 0 when rolled up)
@@ -2736,6 +2737,12 @@ def engine_lf16_reel(coll, name="engine_lf16_reel"):
 #   ladder_basket       rescue basket floor, kick plate and its bracket on the ladder tip
 #   ladder_rails        the basket's three rail walls and posts (fold flat for travel)
 #   ladder_flap         the basket's one front flap (folds down to a bridge)
+#   ladder_gun_riser    the deck gun's riser pipe (Round 23, board Ladder 4): stands 1.2 m on the basket floor
+#                       at its back corner on the far (+l) side; the game shortens it into the floor for rescue
+#   ladder_gun_head     the gun's swivel head with barrel and nozzle on the riser top, drawn level along +a
+#                       (the game turns it 50 degrees each way and tilts it)
+# The water path is drawn into the fixed parts: an intake on each side of the body at a 1.6 (board Ladder 5),
+# a blue pipe inside the far rail of every ladder section, and the inlet pipe in the basket's far wall.
 # Every animated part is drawn around its pivot (the node origin in the kit: the glTF node translation),
 # in the folded pose.
 LD_LEN = 10.5
@@ -2754,6 +2761,12 @@ LD_BK_PIVOT_A = LD_PX + LD_PACK  # basket origin: ladder tip (folded)
 LD_BEAM_H = 0.82                 # beam and jack pivot height
 LD_LEG_TOP = 0.7                 # leg pivot (top of the leg) height
 LD_RAILS_Y = 0.4                 # rails stand on the kick plate: their pivot above the basket origin
+LD_GUN_A = LD_BK_PIVOT_A + LD_BK_X0 + 0.15   # deck gun riser foot: back corner of the basket ...
+LD_GUN_L = 0.42                  # ... on the far side (+l), where the water pipe runs
+LD_GUN_RISE = 1.2                # riser pipe length above the floor
+LD_GUN_BARREL = 0.85             # swivel head to nozzle tip, along +a
+LD_INTAKE_A = 1.6                # water intakes on both sides of the body, from the tail
+LD_INTAKE_H = 1.13
 # Beacon lamps: the engine's base lamp boxes through the ladder's own fit (D.VEHICLE_STRETCH["ladder"]),
 # lamps a 9.72..10.12 m, 0.1..0.85 m off centre, h 2.62.., rear axle (middle of the tandem) at a 2.9 m.
 LD_AXLE_A = 2.9
@@ -2868,6 +2881,11 @@ def ladder_truck(coll, name="ladder"):
         m.box("dark", 0.0, 0.045, -0.98, 0.98, y, y + 0.012)
     m.sides("light", 0.0, 0.05, 0.85, 1.05, 2.0, 2.28)           # tail lights
     m.sides("amber", 0.0, 0.05, 0.6, 0.85, 2.0, 2.28)
+    # Water intakes (both sides, between the first two shutters): blue coupling, chrome ring, blue cap.
+    for s in (-1, 1):
+        m.cyl("dark", LD_INTAKE_A, s * (H + 0.02), LD_INTAKE_H, 0.13, 0.04, "x", 14)
+        m.cyl("chrome", LD_INTAKE_A, s * (H + 0.055), LD_INTAKE_H, 0.1, 0.03, "x", 14)
+        m.cyl("ems", LD_INTAKE_A, s * (H + 0.085), LD_INTAKE_H, 0.085, 0.03, "x", 14)  # outer face at 1.25 m, the mirrors' reach
     # Roof: the ring the turntable turns on, the rests of the folded ladder and basket, the light bar.
     m.cyl("dark", LD_PX, 0.0, 2.375, 1.1, 0.05, "y", 28)
     m.cyl("metal", LD_PX, 0.0, 2.4, 0.95, 0.01, "y", 28)
@@ -2952,6 +2970,11 @@ def ladder_section(coll, k):
     for i in range(int((LD_PACK - 0.3) / 0.3)):  # rungs
         a = a0 + 0.25 + 0.3 * i
         m.box("metal", a - 0.02, a + 0.02, -(w / 2 - c), w / 2 - c, LD_PY - th / 2 + c + 0.02, LD_PY - th / 2 + c + 0.06)
+    # Water pipe inside the far (+l) rail, over the deck; each section's sits further in, so they nest.
+    pl = w / 2 - c - 0.05
+    ph = LD_PY - th / 2 + c + 0.1
+    m.box("ems", a0 + 0.05, a1 - 0.05, pl - 0.035, pl + 0.035, ph - 0.035, ph + 0.035)
+    m.box("chrome", a1 - 0.12, a1 - 0.05, pl - 0.045, pl + 0.045, ph - 0.045, ph + 0.045)  # coupling at the tip end
     return _ld_finish(b, coll, piv)
 
 
@@ -2989,6 +3012,13 @@ def ladder_basket(coll):
     m.box("red", x0, x1, -hw, hw, h0 + 0.1, h0 + 0.4)             # kick plate
     m.box("hivis", x0 - 0.01, x1 + 0.01, -hw - 0.01, hw + 0.01, h0 + 0.22, h0 + 0.3)
     m.box("dark", a0 - 0.12, a0 + 0.3, -0.2, 0.2, h0 + 0.05, h0 + 0.33)  # bracket on the ladder tip
+    # Deck gun: base plate in the floor channel (the riser's lid when it is down), the water inlet at the
+    # tip joint and the pipe in the far wall to the riser's foot.
+    m.box("hivis", LD_GUN_A - 0.17, LD_GUN_A + 0.17, LD_GUN_L - 0.17, LD_GUN_L + 0.15, h0 + 0.1, h0 + 0.11)
+    m.box("dark", LD_GUN_A - 0.14, LD_GUN_A + 0.14, LD_GUN_L - 0.14, LD_GUN_L + 0.12, h0 + 0.1, h0 + 0.115)
+    m.box("chrome", a0 - 0.1, a0 + 0.05, 0.2, 0.36, h0 + 0.08, h0 + 0.24)                  # inlet coupling
+    m.box("ems", a0 + 0.05, LD_GUN_A, 0.24, 0.32, h0 + 0.12, h0 + 0.2)
+    m.box("ems", LD_GUN_A - 0.04, LD_GUN_A + 0.04, 0.24, LD_GUN_L, h0 + 0.12, h0 + 0.2)
     return _ld_finish(b, coll, piv)
 
 
@@ -3039,10 +3069,37 @@ def ladder_flap(coll):
     return _ld_finish(b, coll, piv)
 
 
+def ladder_gun_riser(coll):
+    """Deck gun riser: a 1.2 m pipe standing on the basket floor, drawn around its foot on the floor top."""
+    h0 = LD_PY - LD_FLOOR + 0.1
+    b, m, piv = _ld_part("ladder_gun_riser", LD_GUN_A, LD_GUN_L, h0)
+    m.cyl("ems", LD_GUN_A, LD_GUN_L, h0 + LD_GUN_RISE / 2, 0.06, LD_GUN_RISE, "y", 12)
+    m.cyl("chrome", LD_GUN_A, LD_GUN_L, h0 + 0.03, 0.1, 0.06, "y", 12)            # foot flange
+    m.cyl("chrome", LD_GUN_A, LD_GUN_L, h0 + LD_GUN_RISE * 0.55, 0.075, 0.05, "y", 12)
+    m.cyl("chrome", LD_GUN_A, LD_GUN_L, h0 + LD_GUN_RISE - 0.03, 0.08, 0.06, "y", 12)
+    return _ld_finish(b, coll, piv)
+
+
+def ladder_gun_head(coll):
+    """Deck gun swivel head on the riser top: turning joint, elbow, barrel along +a with a hand wheel and
+    the yellow nozzle tip, drawn level around the joint (the game tilts it)."""
+    h = LD_PY - LD_FLOOR + 0.1 + LD_GUN_RISE
+    b, m, piv = _ld_part("ladder_gun_head", LD_GUN_A, LD_GUN_L, h)
+    m.cyl("dark", LD_GUN_A, LD_GUN_L, h + 0.05, 0.1, 0.1, "y", 14)                 # swivel joint
+    m.box("red", LD_GUN_A - 0.08, LD_GUN_A + 0.1, LD_GUN_L - 0.07, LD_GUN_L + 0.07, h + 0.08, h + 0.22)  # elbow body
+    a1 = LD_GUN_A + LD_GUN_BARREL
+    m.cyl("chrome", (LD_GUN_A + a1 - 0.18) / 2 + 0.05, LD_GUN_L, h + 0.15, 0.05, LD_GUN_BARREL - 0.28, "z", 12)
+    m.cyl("dark", LD_GUN_A + 0.32, LD_GUN_L, h + 0.15, 0.065, 0.06, "z", 12)        # grip ring
+    m.cyl("hivis", a1 - 0.09, LD_GUN_L, h + 0.15, 0.075, 0.18, "z", 12, r2=0.04)    # nozzle, yellow tip
+    m.cyl("dark", LD_GUN_A + 0.02, LD_GUN_L - 0.12, h + 0.15, 0.09, 0.02, "x", 14)  # hand wheel
+    return _ld_finish(b, coll, piv)
+
+
 def ladder_parts(coll):
     out = [ladder_truck(coll), ladder_crew(coll), ladder_beam(coll), ladder_leg(coll), ladder_turntable(coll)]
     out += [ladder_section(coll, k) for k in range(3)]
     out += [ladder_ram_body(coll), ladder_ram_rod(coll), ladder_basket(coll), ladder_rails(coll), ladder_flap(coll)]
+    out += [ladder_gun_riser(coll), ladder_gun_head(coll)]
     return out
 
 

@@ -8,6 +8,10 @@ extends Node3D
 ##   three telescoping ladder sections on the hinge (elevation), sliding out of each other
 ##   the rescue basket on the ladder tip: it stays level, its rails fold flat for travel, and its
 ##   one front flap folds down to a bridge
+##   the deck gun on the basket (Round 23, board Ladder 4): in attack mode its riser rises out of the
+##   floor once the legs are down and the swivel head turns up to 50 degrees each way and tilts; in
+##   rescue mode it lies folded on the floor and the flap is free. The gun is not a step of the
+##   sequences: it follows the mode on its own (set_mode, aim_gun), and stow() waits for it to fold.
 ## Poses are set directly (set_beams ... set_flap) or by timed moves, which play one step after
 ## the other, each channel at its own gentle speed:
 ##   deploy()   beams out -> legs down -> basket unfolds and the ladder lifts to READY_ELEV
@@ -18,6 +22,7 @@ extends Node3D
 ##                    the truck, flap open (signal ground_ready)
 ##   leave_ground()   flap shut, ladder back up (signal pose_reached)
 ##   spin(dir)        a full 360 degree turn (demo)
+##   set_mode(m)      rescue or attack (refused while someone stands in the basket); aim_gun(yaw, pitch)
 ## advance(delta) drives it (the truck calls it from its own advance); signals tell the end of
 ## a sequence. The truck must not drive unless blocks_driving() is false.
 ## Angles are degrees: turn 0 = the ladder points forward over the cab, positive = clockwise
@@ -32,8 +37,10 @@ signal deployed
 signal stowed
 signal pose_reached   ## a timed move (move_to, spin, leave_ground) arrived
 signal ground_ready   ## go_ground() finished: ladder on the ground, flap open
+signal mode_changed(mode: int)
 
 enum St { STOWED, DEPLOYING, DEPLOYED, STOWING }
+enum Mode { RESCUE, ATTACK }
 
 const U := 0.6                  # game units per metre
 const NOSE := 0.95
@@ -67,6 +74,15 @@ const RAM_TOP_U := 2.6          # ... and on the ladder: along it and below its 
 const RAM_TOP_BELOW := 0.3
 const RAM_BODY_LEN := 0.9       # ram cylinder / rod models' lengths (see the kit)
 const RAM_ROD_LEN := 1.0
+const GUN_A := 0.4              # deck gun riser foot: along the basket from the ladder tip ...
+const GUN_L := 0.42             # ... and across, on the far side (the water pipe's side)
+const GUN_FLOOR := 0.1          # basket floor thickness: the riser stands on top of it
+const GUN_RISE := 1.2           # riser length when up
+const GUN_DOWN := 0.03          # riser scale when folded into the floor
+const GUN_YAW_MAX := 50.0       # swivel head: degrees each way (positive = clockwise from above)
+const GUN_PITCH_MIN := -35.0    # barrel tilt: down to the street, up over a roof edge
+const GUN_PITCH_MAX := 45.0
+const GUN_PITCH_READY := 12.0   # tilt when raised: nozzle tip 1.5 m above the floor
 
 const ELEV_MAX := 75.0
 const ELEV_GROUND_MIN := -30.0  # lowest the ladder goes, and only behind the truck
@@ -76,6 +92,8 @@ const GROUND_CLEARANCE := 0.02  # the lowered ladder's underside stays this far 
 ## Seconds-free speeds: units per second of each channel (beams, legs, unfold, flap, extension
 ## are 0..1; elevation and turn degrees). Gentle, so each step reads at game zoom.
 const SPEEDS := {"beam": 0.5, "leg": 0.9, "unfold": 1.0, "flap": 1.2, "ext": 0.14, "elev": 10.0, "turn": 20.0}
+## The deck gun's channels (riser 0..1, head yaw and pitch in degrees), driven apart from the sequences.
+const GUN_SPEEDS := {"gun": 0.8, "gun_yaw": 45.0, "gun_pitch": 30.0}
 
 var speed_scale := 1.0   ## 1.0 = the speeds above
 
@@ -87,6 +105,13 @@ var flap := 0.0       # 0 shut, 1 folded down
 var elev := 0.0
 var ext := 0.0
 var turn := 0.0
+var mode: int = Mode.RESCUE
+var gun := 0.0        # riser: 0 folded into the floor, 1 up
+var gun_yaw := 0.0
+var gun_pitch := 0.0
+var aim_yaw := 0.0    # where aim_gun() wants the head (it gets there once the riser is up)
+var aim_pitch := GUN_PITCH_READY
+var persons_aboard := 0  ## people standing in the basket: the mode is locked while there are any
 
 var beams: Array[Node3D] = []   # [front right, front left, rear right, rear left] (beam_slot)
 var legs: Array[Node3D] = []    # the same order
@@ -98,6 +123,8 @@ var ram_rod: Node3D
 var basket: Node3D
 var rails: Node3D
 var flap_node: Node3D
+var gun_riser: Node3D
+var gun_head: Node3D
 
 var _steps: Array = []
 var _cur: Dictionary = {}
@@ -126,6 +153,8 @@ static func pivots() -> Dictionary:
 		"ladder_basket": Vector3(BASKET_A, 0.0, HINGE_H - FLOOR),
 		"ladder_rails": Vector3(BASKET_A + RAILS_MID, 0.0, HINGE_H - FLOOR + RAILS_UP),
 		"ladder_flap": Vector3(BASKET_A + FLAP_A, 0.0, HINGE_H - FLOOR + RAILS_UP),
+		"ladder_gun_riser": Vector3(BASKET_A + GUN_A, GUN_L, HINGE_H - FLOOR + GUN_FLOOR),
+		"ladder_gun_head": Vector3(BASKET_A + GUN_A, GUN_L, HINGE_H - FLOOR + GUN_FLOOR + GUN_RISE),
 	}
 
 
@@ -211,6 +240,11 @@ func setup(model: Node3D, accent: Material) -> void:
 	flap_node = _part("ladder_flap", accent)
 	rails.add_child(flap_node)
 	flap_node.position = rel(piv.ladder_flap, piv.ladder_rails)
+	gun_riser = _part("ladder_gun_riser", accent)
+	basket.add_child(gun_riser)  # not on the rails: they squash flat for travel
+	gun_riser.position = rel(piv.ladder_gun_riser, piv.ladder_basket)
+	gun_head = _part("ladder_gun_head", accent)
+	basket.add_child(gun_head)
 	_apply()
 
 
@@ -271,6 +305,9 @@ func set_pose_folded() -> void:
 	elev = 0.0
 	ext = 0.0
 	turn = 0.0
+	gun = 0.0
+	gun_yaw = 0.0
+	gun_pitch = 0.0
 	_set_state(St.STOWED)
 	_apply()
 
@@ -285,6 +322,9 @@ func set_pose_deployed() -> void:
 	ext = 0.0
 	turn = 0.0
 	_set_state(St.DEPLOYED)
+	gun = _gun_goal("gun")
+	gun_yaw = _gun_goal("gun_yaw")
+	gun_pitch = _gun_goal("gun_pitch")
 	_apply()
 
 
@@ -306,6 +346,11 @@ func _apply() -> void:
 	var l := ladder_length(ext)
 	var tip := hinge + Vector3(0.0, l * sin(deg_to_rad(elev)) * U, -l * cos(deg_to_rad(elev)) * U)
 	basket.position = tip + Vector3(0.0, -FLOOR * U, 0.0)  # level: no pitch, whatever the ladder does
+	var g := lerpf(GUN_DOWN, 1.0, gun)
+	gun_riser.scale.y = g
+	gun_riser.visible = gun > 0.0
+	gun_head.position = gun_riser.position + Vector3(0.0, GUN_RISE * g * U, 0.0)
+	gun_head.rotation = Vector3(deg_to_rad(gun_pitch), -deg_to_rad(gun_yaw), 0.0)
 	_aim_ram()
 
 
@@ -333,7 +378,7 @@ func basket_point() -> Vector3:
 ## Whether the truck must stand still: anything but the folded travelling pose.
 func blocks_driving() -> bool:
 	return state != St.STOWED or beam_e > 0.0 or leg_d > 0.0 or absf(elev) > 0.01 or ext > 0.0 or absf(turn) > 0.01 \
-		or unfold > 0.0 or flap > 0.0
+		or unfold > 0.0 or flap > 0.0 or gun > 0.0
 
 
 func is_stowed() -> bool:
@@ -347,6 +392,90 @@ func is_deployed() -> bool:
 ## A timed move or sequence is running.
 func busy() -> bool:
 	return not _cur.is_empty() or not _steps.is_empty()
+
+
+# ---------------------------------------------------------------- deck gun
+
+## Rescue or attack. Refused while someone stands in the basket. Attack raises the gun once the legs
+## are down and keeps the flap latched; rescue folds the gun onto the floor.
+func set_mode(m: int) -> bool:
+	if m == mode:
+		return true
+	if persons_aboard > 0:
+		return false
+	mode = m
+	if mode == Mode.ATTACK and flap > 0.0 and not busy():
+		_steps.append({"flap": 0.0})
+	mode_changed.emit(mode)
+	return true
+
+
+func can_switch_mode() -> bool:
+	return persons_aboard == 0
+
+
+## The gun is up and still: it may spray.
+func gun_ready() -> bool:
+	return mode == Mode.ATTACK and gun >= 0.999
+
+
+## Point the swivel head: yaw degrees from straight ahead along the basket (clamped to 50 each way),
+## pitch up from level. The head moves there once the riser is up.
+func aim_gun(yaw_deg: float, pitch_deg: float) -> void:
+	aim_yaw = clampf(yaw_deg, -GUN_YAW_MAX, GUN_YAW_MAX)
+	aim_pitch = clampf(pitch_deg, GUN_PITCH_MIN, GUN_PITCH_MAX)
+
+
+## World position of the nozzle tip and the barrel's direction (for the jet).
+func nozzle() -> Dictionary:
+	var xf := gun_head.global_transform
+	return {"pos": xf * Vector3(0.0, 0.15 * U, -0.85 * U), "dir": (-xf.basis.z).normalized()}
+
+
+## Where the gun's channels head now: up and aimed in attack mode with the legs down (not while
+## stowing), otherwise folded and level.
+func _gun_goal(ch: String) -> float:
+	var up := mode == Mode.ATTACK and leg_d >= 0.999 and state != St.STOWING and state != St.STOWED
+	match ch:
+		"gun":
+			return 1.0 if up else 0.0
+		"gun_yaw":
+			return aim_yaw if up and gun >= 0.999 else 0.0
+		_:
+			return aim_pitch if up and gun >= 0.999 else (GUN_PITCH_READY * gun if up else 0.0)
+
+
+func gun_settled() -> bool:
+	for ch in GUN_SPEEDS:
+		if not is_equal_approx(_gun_value(ch), _gun_goal(ch)):
+			return false
+	return true
+
+
+func _gun_value(ch: String) -> float:
+	match ch:
+		"gun": return gun
+		"gun_yaw": return gun_yaw
+		_: return gun_pitch
+
+
+## Moves the gun's channels toward their goals; the head straightens before the riser folds.
+func _move_gun(delta: float) -> void:
+	if gun_settled():
+		return
+	var folding := _gun_goal("gun") < gun
+	for ch in GUN_SPEEDS:
+		if ch == "gun" and folding and not (is_zero_approx(gun_yaw) and is_zero_approx(gun_pitch)):
+			continue  # straighten the head first
+		var goal := _gun_goal(ch)
+		var v := move_toward(_gun_value(ch), goal, float(GUN_SPEEDS[ch]) * delta)
+		if is_equal_approx(v, goal):
+			v = goal
+		match ch:
+			"gun": gun = v
+			"gun_yaw": gun_yaw = v
+			_: gun_pitch = v
+	_apply()
 
 
 # ---------------------------------------------------------------- timed moves
@@ -371,6 +500,8 @@ func stow() -> bool:
 		return false
 	_set_state(St.STOWING)
 	_steps = []
+	if gun > 0.0:
+		_steps.append({"until": func() -> bool: return gun <= 0.0})  # the gun folds first (it follows the state)
 	if flap > 0.0:
 		_steps.append({"flap": 0.0})
 	_steps.append({"ext": 0.0, "elev": maxf(elev, READY_ELEV)})
@@ -415,7 +546,8 @@ func go_ground() -> bool:
 		_steps.append({"elev": READY_ELEV})
 	_steps.append({"turn": g.turn, "turn_dir": 0, "ext": g.ext})
 	_steps.append({"elev": g.elev})
-	_steps.append({"flap": 1.0})
+	if mode == Mode.RESCUE:
+		_steps.append({"flap": 1.0})  # latched shut in attack mode: the crew uses the side gate
 	_steps.append({"then": _ground_done})
 	return true
 
@@ -462,11 +594,17 @@ func advance(delta: float) -> void:
 	if delta <= 0.0 or turntable == null:
 		return
 	var budget := delta * speed_scale
+	_move_gun(budget)
 	while budget > 0.0:
 		if _cur.is_empty():
 			if _steps.is_empty():
 				return
 			_begin(_steps.pop_front())
+		if _cur.has("until"):
+			if not _cur.until.call():
+				return  # waiting (for the gun to fold)
+			_end_step()
+			continue
 		budget = _move_channels(budget)
 		if _goal.is_empty():
 			_end_step()
@@ -513,6 +651,7 @@ func _move_channels(budget: float) -> float:
 		var nv := move_toward(cur, _goal[ch], float(SPEEDS[ch]) * used)
 		_store(ch, nv)
 		if is_equal_approx(nv, _goal[ch]):
+			_store(ch, _goal[ch])  # exactly on the goal: no float residue left to block driving
 			_goal.erase(ch)
 	_apply()
 	return budget - used
@@ -569,6 +708,6 @@ func _store(ch: String, v: float) -> void:
 ## Run the running sequence to its end at once (tests, demos that skip ahead).
 func finish_now() -> void:
 	var guard := 0
-	while busy() and guard < 20000:
+	while (busy() or not gun_settled()) and guard < 20000:
 		advance(0.2)
 		guard += 1

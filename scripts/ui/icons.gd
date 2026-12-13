@@ -28,7 +28,7 @@ const MENU := ["badge", "play", "new", "station", "help", "sound", "muted", "qui
 	"quality_0", "quality_1", "quality_2", "quality_3", "size_1", "size_2", "size_3", "picture", "knob", "hand", "hydrant", "person", "keys", "slot_1", "slot_2", "slot_3",
 	"pause", "slow", "fast", "coin", "radio", "info", "menu", "hospital", "wrench", "bay",
 	"retry", "lost", "saved", "house", "burnt", "fires_out", "star", "star_empty", "bug",
-	"heart", "clock", "next", "tree", "map", "ladder", "engine_gold", "check", "cross", "lock",
+	"heart", "clock", "next", "tree", "map", "ladder", "mode_rescue", "mode_attack", "engine_gold", "check", "cross", "lock",
 	"t_cat", "t_bin", "t_fallen", "t_grass", "t_gas", "t_chem", "t_storm", "t_hose", "t_pump", "t_flag", "t_paint", "t_flower", "t_dog", "t_uniform", "t_bbq", "t_sign", "t_lights", "t_fireworks", "back", "tree_incidents", "tree_crew", "tree_decoration",
 	"looks", "u_black", "u_beige", "u_red", "u_navy", "s_today", "s_old_brick", "s_village", "s_modern"]
 const MENU_ORANGE := Color(1.0, 0.54, 0.12)
@@ -668,6 +668,27 @@ static func _shapes(name: String) -> Array:
 				var hgt := 0.16 + 0.15 * k
 				var c := Color(1.0, 0.8, 0.14).lerp(Color(1.0, 0.45, 0.1), k / 4.0)
 				out.append(["box", _v(0.14 + 0.18 * k, 0.86 - hgt / 2.0), _v(0.065, hgt / 2.0), 0.02, c])
+			return out
+		"mode_rescue":  # ladder truck rescue mode: a firefighter in the red basket
+			var rail := Color(0.82, 0.84, 0.88)
+			var out: Array = [
+				["circle", _v(0.5, 0.2), 0.11, Color(1.0, 0.84, 0.66)],
+				["box", _v(0.5, 0.15), _v(0.13, 0.05), 0.04, Color(1.0, 0.8, 0.14)],  # helmet
+				["box", _v(0.5, 0.44), _v(0.14, 0.15), 0.06, Color(0.16, 0.2, 0.36)],
+			]
+			for x in [0.2, 0.35, 0.5, 0.65, 0.8]:
+				out.append(["seg", _v(x, 0.42), _v(x, 0.62), 0.025, rail])
+			out.append(["seg", _v(0.16, 0.42), _v(0.84, 0.42), 0.03, rail])
+			out.append(["box", _v(0.5, 0.72), _v(0.36, 0.11), 0.03, Color(0.85, 0.15, 0.1)])
+			out.append(["box", _v(0.5, 0.71), _v(0.36, 0.025), 0.0, Color(1.0, 0.8, 0.14)])
+			out.append(["box", _v(0.5, 0.86), _v(0.3, 0.04), 0.02, Color(0.15, 0.15, 0.18)])
+			return out
+		"mode_attack":  # ladder truck attack mode: a flame between two water drops
+			var blue: Color = D.AGENT_COLORS[0]
+			var out: Array = _flame(_v(0.5, 0.66), 0.2, Color(0.95, 0.35, 0.08), Color(1.0, 0.8, 0.2))
+			for x in [0.17, 0.83]:
+				out.append(["poly", _pts([x, 0.3, x - 0.1, 0.52, x + 0.1, 0.52]), blue])
+				out.append(["circle", _v(x, 0.56), 0.1, blue])
 			return out
 		"no_tank":  # no onboard water: a grey tank, crossed out
 			return [

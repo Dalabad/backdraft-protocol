@@ -1560,7 +1560,7 @@ func _ladder_truck_tests() -> void:
 	check("ladder: truck, reach and no-tank icons exist", icons_ok)
 	var parts_ok := true
 	for m in ["ladder", "ladder_crew", "ladder_beam", "ladder_leg", "ladder_turntable", "ladder_sec1", "ladder_sec2", "ladder_sec3",
-			"ladder_ram_body", "ladder_ram_rod", "ladder_basket", "ladder_rails", "ladder_flap"]:
+			"ladder_ram_body", "ladder_ram_rod", "ladder_basket", "ladder_rails", "ladder_flap", "ladder_gun_riser", "ladder_gun_head"]:
 		var mi = UK.make(m, StandardMaterial3D.new())
 		parts_ok = parts_ok and mi != null and mi.mesh != null
 		if mi:
@@ -1648,6 +1648,29 @@ func _ladder_truck_tests() -> void:
 	check("ladder: stow folds back to the exact travelling pose", rig.stow() and _fin(rig) and rig.is_stowed()
 		and cl.call(rig.turn, 0.0) and cl.call(rig.elev, 0.0) and cl.call(rig.ext, 0.0) and cl.call(rig.beam_e, 0.0) and cl.call(rig.leg_d, 0.0)
 		and not rig.blocks_driving() and van._move_speed() > 0.0)
+	# Deck gun (Round 23): attack mode raises it once the legs are down; it aims within its limits.
+	check("ladder: mode icons exist", IC.tex("mode_rescue") != null and IC.tex("mode_attack") != null)
+	check("ladder: attack mode while folded keeps the gun down", rig.set_mode(LT.Mode.ATTACK) and _fin(rig) and cl.call(rig.gun, 0.0)
+		and not rig.blocks_driving())
+	rig.deploy()
+	_fin(rig)
+	var floor_y: float = rig.basket.global_position.y + LT.GUN_FLOOR * LT.U
+	var tip_h: float = (rig.nozzle().pos.y - floor_y) / LT.U
+	check("ladder: deployed in attack mode the gun is up, nozzle about 1.5 m over the floor", rig.gun_ready() and absf(tip_h - 1.5) < 0.12,
+		"tip %.2f m" % tip_h)
+	rig.aim_gun(80.0, 90.0)
+	_fin(rig)
+	check("ladder: the swivel head stops at 50 degrees each way and its tilt limit", cl.call(rig.gun_yaw, LT.GUN_YAW_MAX)
+		and cl.call(rig.gun_pitch, LT.GUN_PITCH_MAX))
+	rig.persons_aboard = 1
+	check("ladder: the mode is locked while someone stands in the basket", not rig.set_mode(LT.Mode.RESCUE) and rig.mode == LT.Mode.ATTACK)
+	rig.persons_aboard = 0
+	check("ladder: rescue mode folds the gun onto the floor", rig.set_mode(LT.Mode.RESCUE) and _fin(rig) and cl.call(rig.gun, 0.0)
+		and cl.call(rig.gun_yaw, 0.0) and not rig.gun_ready())
+	rig.set_mode(LT.Mode.ATTACK)
+	_fin(rig)
+	check("ladder: stow folds the gun first, then everything else", rig.stow() and _fin(rig) and rig.is_stowed() and cl.call(rig.gun, 0.0)
+		and not rig.blocks_driving())
 	game.career.lifetime = stars
 	game.station_mgr.reset_station()
 

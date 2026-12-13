@@ -3,6 +3,7 @@ extends PanelContainer
 ## animations so they can be watched, and the same on keys. The truck has to stand outside its bay.
 ##   V  deploy / stow      B  boarding pose behind the truck / back up
 ##   N  reach out and turn 90 degrees, extended     J  one full 360 degree turn
+##   K  rescue / attack mode (deck gun)              G  sweep the gun: left, right, ahead
 ## Shown only while the test map runs and a ladder truck is selected.
 
 const D = preload("res://scripts/core/game_data.gd")
@@ -14,6 +15,9 @@ var deploy_button: Button
 var ground_button: Button
 var reach_button: Button
 var spin_button: Button
+var mode_button: Button
+var aim_button: Button
+var _aim_step := 0
 var status: Label
 
 
@@ -37,6 +41,8 @@ func setup(h: Node, g: Node) -> void:
 	ground_button = _button(v, "person", "Boarding (B)", _toggle_ground)
 	reach_button = _button(v, "reach", "Reach out (N)", _reach)
 	spin_button = _button(v, "retry", "Turn 360 (J)", _spin)
+	mode_button = _button(v, "mode_attack", "Attack (K)", _toggle_mode)
+	aim_button = _button(v, "water", "Aim gun (G)", _aim)
 	visible = false
 
 
@@ -77,10 +83,15 @@ func _process(_delta: float) -> void:
 	ground_button.text = "Ladder up (B)" if _on_ground(rig) else "Boarding (B)"
 	reach_button.disabled = not (out and idle and up)
 	spin_button.disabled = not (out and idle and up)
+	var attack: bool = rig.mode == rig.Mode.ATTACK
+	mode_button.text = "Rescue (K)" if attack else "Attack (K)"
+	mode_button.icon = Icons.tex("mode_rescue" if attack else "mode_attack", 32)
+	mode_button.disabled = not (out and rig.can_switch_mode())
+	aim_button.disabled = not (out and rig.gun_ready())
 
 
 func _on_ground(rig: Node3D) -> bool:
-	return rig.flap > 0.5
+	return rig.elev < 0.0
 
 
 func _toggle_deploy() -> void:
@@ -116,11 +127,29 @@ func _spin() -> void:
 		t.ladder.spin(1)
 
 
+func _toggle_mode() -> void:
+	var t := truck()
+	if t != null:
+		var rig: Node3D = t.ladder
+		rig.set_mode(rig.Mode.RESCUE if rig.mode == rig.Mode.ATTACK else rig.Mode.ATTACK)
+
+
+## Left and down, right and up, then straight ahead again.
+func _aim() -> void:
+	var t := truck()
+	if t != null:
+		var aims := [[-45.0, -15.0], [45.0, 30.0], [0.0, t.ladder.GUN_PITCH_READY]]
+		var a: Array = aims[_aim_step % aims.size()]
+		_aim_step += 1
+		t.ladder.aim_gun(a[0], a[1])
+
+
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not visible or not event.is_pressed() or event.is_echo():
 		return
 	var k := (event as InputEventKey).physical_keycode
-	var b: Button = {KEY_V: deploy_button, KEY_B: ground_button, KEY_N: reach_button, KEY_J: spin_button}.get(k)
+	var b: Button = {KEY_V: deploy_button, KEY_B: ground_button, KEY_N: reach_button, KEY_J: spin_button,
+		KEY_K: mode_button, KEY_G: aim_button}.get(k)
 	if b != null and not b.disabled:
 		b.pressed.emit()
 		get_viewport().set_input_as_handled()

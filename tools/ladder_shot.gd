@@ -25,6 +25,11 @@ const VIEWS := [
 	["ground_rear", "ground", Vector3(7.0, 4.0, 22.0), Vector3(0, 1.0, 7.0), 45.0],
 	["basket", "working", Vector3(-4.6, 8.8, -7.6), Vector3(0, 7.5, -2.5), 40.0],
 	["basket_ground", "ground_open", Vector3(-3.0, 1.5, 16.5), Vector3(0, 0.6, 14.0), 50.0],
+	["attack_basket", "attack", Vector3(-4.6, 8.8, -7.6), Vector3(0, 7.5, -2.5), 40.0],
+	["attack_side", "attack", Vector3(-22.0, 6.0, 2.5), Vector3(0, 4.0, 1.0), 45.0],
+	["attack_aimed", "attack_aimed", Vector3(-3.5, 9.5, -8.5), Vector3(0, 7.5, -2.5), 40.0],
+	["attack_top", "attack", Vector3(0.01, 11.5, -2.5), Vector3(0, 7.6, -2.5), 30.0],
+	["intake", "folded", Vector3(-4.5, 1.2, 6.5), Vector3(0, 0.7, 3.6), 40.0],
 ]
 
 var out := ""
@@ -73,8 +78,14 @@ func _initialize() -> void:
 
 
 func _pose(p: String) -> void:
+	rig.mode = LadderTruck.Mode.ATTACK if p.begins_with("attack") else LadderTruck.Mode.RESCUE
+	rig.aim_gun(-35.0, -12.0) if p == "attack_aimed" else rig.aim_gun(0.0, LadderTruck.GUN_PITCH_READY)
 	rig.set_pose_folded()
 	match p:
+		"attack", "attack_aimed":  # working pose, gun up (and swung to the left, tilted down)
+			rig.set_pose_deployed()
+			rig.set_elevation(43.0)
+			rig.set_extension(1.0)
 		"deployed":
 			rig.set_pose_deployed()
 		"working":  # up and out at the 5th storey angle (about 43 degrees)
