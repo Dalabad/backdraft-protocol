@@ -167,6 +167,7 @@ func _station_tests() -> void:
 
 	_crew_tests()
 	_engine_type_tests()
+	_carrier_type_tests()
 	_bay_fit_tests()
 
 
@@ -228,10 +229,12 @@ func _audio_tests() -> void:
 func _beacon_tests() -> void:
 	var Beacons = load("res://scripts/fx/beacons.gd")
 	for pair in [["engine", "engine"], ["engine", "engine_gtlf"], ["engine", "engine_lf16"], ["crew_van", "carrier"],
+			["crew_van", "carrier_4x4"], ["crew_van", "carrier_mzf"], ["crew_van", "carrier_mtf"],
 			["ambulance", "ambulance"], ["tow_truck", "tow_truck"]]:
-		var name: String = pair[0]
+		var name: String = pair[0]  # whose lamp boxes (Beacons.LAMPS key) the bar uses
 		var sid: String = pair[1]  # the real-scale model it sits on (D.VEHICLE_STRETCH key)
-		var model := UnitKitScript.make(sid if name == "engine" else name, StandardMaterial3D.new())
+		var mid: String = sid if name == "engine" else (str(D.VEHICLE_INFO[sid].model) if name == "crew_van" else name)
+		var model := UnitKitScript.make(mid, StandardMaterial3D.new())
 		var bar: Node3D = Beacons.new()
 		bar.setup(model, name, sid)
 		var worst := 0.0
@@ -484,6 +487,97 @@ func _engine_type_tests() -> void:
 	game.career.lifetime = stars
 
 
+## Troop carrier types (P11): shop locks, buy and swap, saves, kit models and how each drives.
+func _carrier_type_tests() -> void:
+	var UK = load("res://scripts/world/unit_kit.gd")
+	var Icons = load("res://scripts/ui/icons.gd")
+	var sm = game.station_mgr
+	var stars: int = game.career.lifetime
+	UK._load()
+	var carriers: Array = D.VEHICLE_INFO.keys().filter(func(t): return D.vehicle_kind(t) == "carrier")
+	var others: Array = ["carrier_4x4", "carrier_mzf", "carrier_mtf"]
+	check("four carrier types: today's and three more", carriers.size() == 4 and carriers[0] == "carrier" and others.all(func(t): return carriers.has(t)))
+	check("the oldtimer bus is the last carrier", carriers[carriers.size() - 1] == "carrier_mtf")
+	var incomplete := []
+	for t in carriers:
+		var info: Dictionary = D.VEHICLE_INFO[t]
+		var mesh_ok: bool = UK._meshes.has(str(info.get("model", ""))) and UK._meshes.has(str(info.get("model", "")) + "_crew")
+		if not (["name", "short", "tag", "cost", "speed"].all(func(k): return info.has(k)) and D.VEHICLE_SIZE.has(t)
+				and D.VEHICLE_STRETCH.has(t) and D.VEHICLE_REAR_AXLE.has(t) and mesh_ok and D.fits_bay(t)
+				and Icons.tex(t, 32) != null):
+			incomplete.append(t)
+	check("every carrier has stats, size, fit, rear axle, kit models (and crew helmets), an icon and fits a bay", incomplete.is_empty(), str(incomplete))
+	var off := []
+	for t in carriers:  # the kit meshes are drawn at the real size of D.VEHICLE_SIZE
+		var mi = UK.make(str(D.VEHICLE_INFO[t].model), StandardMaterial3D.new())
+		var bb: AABB = mi.mesh.get_aabb()
+		var want := D.vehicle_size(t)
+		if absf(bb.size.z - want[0]) > 0.03 or absf(bb.size.x - want[1]) > 0.03 or absf(bb.size.y - want[2]) > 0.03 \
+				or absf(bb.position.z + D.VEHICLE_NOSE) > 0.03 and t != "carrier":
+			off.append("%s %s" % [t, bb])
+		mi.free()
+	check("each carrier's model is as long, wide and high as its size, nose %.2f ahead" % D.VEHICLE_NOSE, off.is_empty(), str(off))
+	check("price and speed: off-road 350 normal, pickup 200 faster, oldtimer bus 150 slower",
+		D.VEHICLE_INFO.carrier_4x4.cost == 350 and is_equal_approx(float(D.VEHICLE_INFO.carrier_4x4.speed), 1.0)
+		and D.VEHICLE_INFO.carrier_mzf.cost == 200 and float(D.VEHICLE_INFO.carrier_mzf.speed) > 1.0
+		and D.VEHICLE_INFO.carrier_mtf.cost == 150 and float(D.VEHICLE_INFO.carrier_mtf.speed) < 1.0 and D.VEHICLE_INFO.carrier.cost == 250)
+	# Locks: the big bar's "Carrier models" mark (35 stars) opens all three at once.
+	game.set_menu_state()
+	sm.reset_station()
+	game.bank = 5000
+	game.career.lifetime = 0
+	check("carrier models are locked until the 'Carrier models' mark (35 stars)",
+		others.all(func(t): return sm.vehicle_lock(t) == 35) and sm.vehicle_lock("carrier") == 0 and not D.bar_mark("carrier_models").has("soon"))
+	check("a locked carrier can't be swapped in", not sm.swap_vehicle(1, "carrier_mzf") and game.station_vehicles[1] == "carrier")
+	game.career.lifetime = 35
+	check("35 stars: all three carriers in the shop", others.all(func(t): return sm.vehicle_lock(t) == 0))
+	check("swap costs the new price less half the old one's", sm.swap_cost(1, "carrier_4x4") == 350 - 125 and sm.swap_cost(1, "carrier_mtf") == 150 - 125)
+	var bank0: int = game.bank
+	check("swap today's carrier for the pickup", sm.swap_vehicle(1, "carrier_mzf") and game.station_vehicles[1] == "carrier_mzf"
+		and game.bank == bank0 - (200 - 125))
+	check("can't swap for what is already in the bay", not sm.swap_vehicle(1, "carrier_mzf"))
+	check("a filled bay can't buy another vehicle", not sm.buy_vehicle(1, "carrier_mtf"))
+	game.station_vehicles[1] = ""
+	bank0 = game.bank
+	check("buy the oldtimer bus for the empty bay", sm.buy_vehicle(1, "carrier_mtf") and game.station_vehicles[1] == "carrier_mtf" and game.bank == bank0 - 150)
+	check("sell it for half", sm.sell_vehicle(1) and game.bank == bank0 - 150 + 75)
+	# Each carrier: its own model, size and speed; the crew's helmets match it; the light bar sits on it.
+	var speeds := {}
+	for t in carriers:
+		game.station_vehicles[0] = "engine"
+		game.station_vehicles[1] = t
+		sm.save_station()
+		_quiet_start()
+		var van: Node3D = sm.bay_vehicle(1)
+		var ok: bool = van != null and van.vtype == t and van.size_id() == t and van.at_home and van.loaded \
+			and van.helmets != null and van.helmets.mesh == UK._meshes[str(D.VEHICLE_INFO[t].model) + "_crew"] \
+			and van.light_bar.get_parent() == van.model
+		check("%s: stands in its bay with its own model, crew helmets and light bar" % t, ok)
+		speeds[t] = van._move_speed()
+	check("the pickup drives faster, the oldtimer bus slower than today's carrier",
+		speeds.carrier_mzf > speeds.carrier and speeds.carrier_mtf < speeds.carrier and is_equal_approx(speeds.carrier_4x4, speeds.carrier))
+	# The picker: a locked carrier card says so, an unlocked one buys on the second tap.
+	game.set_menu_state()
+	sm.reset_station()
+	game.bank = 5000
+	game.career.lifetime = 0
+	game.station_vehicles[1] = ""
+	var pk: Control = game.hud.picker
+	pk.open_buy(1)
+	check("picker: all four carriers on the carrier row, the new ones locked",
+		carriers.all(func(t): return pk.cards.has(t)) and others.all(func(t): return pk.cards[t].get_meta("state") == "locked")
+		and pk.cards["carrier"].get_meta("state") == "ok")
+	game.career.lifetime = 35
+	pk.open_buy(1)
+	pk._tap("carrier_4x4")
+	check("first tap only picks the card", game.station_vehicles[1] == "" and pk.armed == "carrier_4x4")
+	pk._tap("carrier_4x4")
+	check("second tap buys the off-road carrier, and the picker closes", game.station_vehicles[1] == "carrier_4x4" and game.bank == 5000 - 350 and not pk.visible)
+	pk.close()
+	sm.reset_station()
+	game.career.lifetime = stars
+
+
 ## Real scale: the kit's bays and doors have the sizes of the bay rule (D.BAY_*) in every
 ## station style, and every vehicle stands wholly inside its bay with the door shut.
 func _bay_fit_tests() -> void:
@@ -597,6 +691,19 @@ func _save_tests() -> void:
 	game.use_slot(2)
 	game.use_slot(1)
 	check("a type this build doesn't know loads as today's engine", game.station_vehicles[0] == "engine")
+	# Carrier types (P11): the id is kept, an old "carrier" is today's, an unknown carrier id is too.
+	game.station_vehicles[1] = "carrier_4x4"
+	game.station_mgr.save_station()
+	game.use_slot(2)
+	game.use_slot(1)
+	check("a bay's carrier type is kept in the save", game.station_vehicles[1] == "carrier_4x4")
+	s1cfg.load(sv.slot_path(1))
+	s1cfg.set_value("station", "bays", ["carrier", "carrier_future", "engine_future"])
+	s1cfg.save(sv.slot_path(1))
+	game.use_slot(2)
+	game.use_slot(1)
+	check("an old 'carrier' stays today's; an unknown carrier id loads as today's carrier, an unknown engine as today's engine",
+		game.station_vehicles.slice(0, 3) == ["carrier", "carrier", "engine"], str(game.station_vehicles))
 	# The Saves card: one card per slot, Play on used ones, New on the empty one.
 	game.hud.saves_card.open()
 	var cards: Array = game.hud.saves_card.row.get_children().filter(func(c): return not c.is_queued_for_deletion())

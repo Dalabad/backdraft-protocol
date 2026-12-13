@@ -32,7 +32,7 @@ var park_pos := Vector3.ZERO
 var park_dir := Vector3.ZERO
 var light_bar: Node3D
 var loaded := false          # a crew is on board
-var helmets: MeshInstance3D  # the crew's helmets in the windows (kit crew_van_crew)
+var helmets: MeshInstance3D  # the crew's helmets in the windows (kit <model>_crew)
 var home_after_board := false  # the crew boarding now is going back to the station
 var pending_dest := Vector2i(-1, -1)  # player move waiting for the crew to get back in
 var pending_victim: Node3D = null      # ... and the victim that move is for (the crew goes for them)
@@ -40,6 +40,7 @@ var pending_victim: Node3D = null      # ... and the victim that move is for (th
 
 func _init() -> void:
 	kind = Kind.TRANSPORT
+	vtype = "carrier"  # the player's carriers set their own type (D.VEHICLE_INFO) before setup
 	speed = D.TRANSPORT_SPEED
 
 
@@ -70,24 +71,29 @@ func park_home(g: Node, k: int, c: Node3D) -> void:
 
 
 func _make_model() -> Node3D:
-	return UnitKit.make("crew_van", game.make_mat(Color(0.95, 0.95, 0.95)))
+	return UnitKit.make(model_name(), game.make_mat(Color(0.95, 0.95, 0.95)))
+
+
+## Kit model of this carrier's type (crew_van for today's).
+func model_name() -> String:
+	return str(D.vstat(vtype, "model"))
 
 
 func size_id() -> String:
-	return "carrier"
+	return vtype if D.VEHICLE_SIZE.has(vtype) else "carrier"
 
 
 func _move_speed() -> float:
-	return speed * game.career.mult("driving")
+	return speed * float(D.vstat(vtype, "speed", 1.0)) * game.career.mult("driving")
 
 
 func _setup_extra() -> void:
 	light_bar = BeaconsScript.new()
-	light_bar.setup(model, "crew_van", "carrier")  # on the model: turns with it
+	light_bar.setup(model, "crew_van", size_id())  # on the model: turns with it (lamp boxes of the base drawing)
 	var hl := HeadlightsScript.new()
 	model.add_child(hl)  # turns with the body
 	hl.setup(model as MeshInstance3D, game.daylight)
-	helmets = UnitKit.make("crew_van_crew", game.make_mat(Color(0.95, 0.95, 0.95)))
+	helmets = UnitKit.make(model_name() + "_crew", game.make_mat(Color(0.95, 0.95, 0.95)))
 	helmets.name = "Helmets"
 	model.add_child(helmets)  # carrier space, turns with the body
 	label.visible = false

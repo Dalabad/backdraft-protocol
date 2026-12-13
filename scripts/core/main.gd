@@ -847,8 +847,11 @@ func on_transport_home(t: Node3D) -> void:
 
 ## Hose and rescue crews ride out in a transport van; `crew.riding` must be set
 ## before the crew's own setup (see make_transport), then this sends the van off.
-func make_transport() -> Node3D:
+## `vtype`: the carrier type (D.VEHICLE_INFO) a bay's own carrier is; crews sent out
+## without one ride today's.
+func make_transport(vtype := "carrier") -> Node3D:
 	var van := CrewTransportScript.new()
+	van.vtype = vtype
 	world.add_child(van)
 	transports.append(van)
 	return van

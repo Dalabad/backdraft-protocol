@@ -97,6 +97,8 @@ const BAY_BUILD_TIME := 45.0
 ## up); deck_gun; gun_flow / gun_range: deck gun strength and extra reach in tiles;
 ## speed: driving speed multiplier; crews: attack crews aboard (hand lines); hose:
 ## extra supply-line tiles. card: what the shop card shows (name, type tag, special icon).
+## Carriers: speed multiplies TRANSPORT_SPEED; the crew is the same aboard every one (no
+## special: the other carriers differ in price, speed and looks only).
 const VEHICLE_INFO := {
 	"engine": {"name": "Fire Engine", "short": "Today's", "tag": "HLF 20", "kind": "engine", "model": "engine", "cost": 400,
 		"tank": 20.0, "deck_gun": true, "gun_flow": 1.0, "gun_range": 0.0, "speed": 1.0, "crews": 1, "hose": 0, "special": ""},
@@ -109,7 +111,14 @@ const VEHICLE_INFO := {
 	"engine_lf16": {"name": "Oldtimer Engine", "short": "Oldtimer", "tag": "LF 16-TS", "kind": "engine", "model": "engine_lf16", "cost": 200,
 		"lock": "engine_models", "tank": 0.0, "deck_gun": false, "gun_flow": 1.0, "gun_range": 0.0, "speed": 0.85, "crews": 2, "hose": 2,
 		"special": "two_crews"},
-	"carrier": {"name": "Troop Carrier", "short": "Today's", "tag": "MTW", "kind": "carrier", "model": "crew_van", "cost": 250},
+	"carrier": {"name": "Troop Carrier", "short": "Today's", "tag": "MTW", "kind": "carrier", "model": "crew_van", "cost": 250,
+		"speed": 1.0},
+	"carrier_4x4": {"name": "Off-road Carrier", "short": "Off-road", "tag": "MTW 4x4", "kind": "carrier", "model": "carrier_4x4", "cost": 350,
+		"lock": "carrier_models", "speed": 1.0},
+	"carrier_mzf": {"name": "Pickup Carrier", "short": "Pickup", "tag": "MZF", "kind": "carrier", "model": "carrier_mzf", "cost": 200,
+		"lock": "carrier_models", "speed": 1.15},
+	"carrier_mtf": {"name": "Oldtimer Bus", "short": "Oldtimer", "tag": "MTF", "kind": "carrier", "model": "carrier_mtf", "cost": 150,
+		"lock": "carrier_models", "speed": 0.85},
 }
 
 
@@ -132,6 +141,9 @@ const VEHICLE_SIZE := {
 	"engine_lf8": [4.5, 1.5, 1.8],   # LF 8/6: 7.5 x 2.5 x 3.0 m
 	"engine_lf16": [4.2, 1.45, 1.7], # LF 16-TS: 7.0 x 2.4 x 2.8 m
 	"carrier": [3.3, 1.2, 1.6],      # MTW: 5.5 x 2.0 x 2.6 m
+	"carrier_4x4": [3.3, 1.26, 1.68],  # MTW 4x4: 5.5 x 2.1 x 2.8 m
+	"carrier_mzf": [3.12, 1.2, 1.38],  # MZF: 5.2 x 2.0 x 2.3 m
+	"carrier_mtf": [3.48, 1.26, 1.56], # MTF: 5.8 x 2.1 x 2.6 m
 	"ambulance": [4.0, 1.4, 1.7],
 	"tow_truck": [4.0, 1.4, 1.7],
 	"car_sedan": [2.8, 1.1, 0.9],
@@ -148,6 +160,11 @@ const VEHICLE_STRETCH := {
 	"engine_lf8": [1.3200, 1.6750, 1.8282, 1.5805],  # a fit, not a stretch: see LF8_FIT in the script
 	"engine_lf16": [0.2500, 1.5850, 1.5899, 1.4799],  # a fit, not a stretch: see LF16_FIT in the script
 	"carrier": [1.0345, 1.2719, 1.5493, 0.6768],
+	# The other carriers are drawn at real size: fits onto their own light bar and rear axle
+	# (carrier_fit in the script), like engine_gtlf.
+	"carrier_4x4": [0.9706, 1.2724, 1.8661, 0.5930],
+	"carrier_mzf": [0.7941, 1.1328, 1.1575, 0.8524],
+	"carrier_mtf": [0.3529, 1.2414, 1.9606, 0.6544],
 	"ambulance": [1.2500, 1.3281, 1.8779, 1.0218],
 	"tow_truck": [1.3208, 1.4407, 1.8605, 1.0035],
 	"car_sedan": [1.2222, 1.2676, 1.5054, 0.4500],
@@ -173,7 +190,8 @@ const TAIL_SLACK := 0.4
 ## rear_axle() and mobile_unit.gd _steer_model.
 const VEHICLE_REAR_AXLE := {
 	"engine": 0.585, "engine_gtlf": 0.585, "engine_lf8": 0.585, "engine_lf16": 0.585,
-	"carrier": 0.62, "ambulance": 0.62, "tow_truck": 0.585,
+	"carrier": 0.62, "carrier_4x4": 0.62, "carrier_mzf": 0.62, "carrier_mtf": 0.62,
+	"ambulance": 0.62, "tow_truck": 0.585,
 	"car_sedan": 0.63, "car_hatch": 0.48,
 }
 ## Station bays (rebuilt at real scale): inside depth and the clear height under the
@@ -501,8 +519,8 @@ const BAR_MARKS := [
 		"for": "Room for one more truck.", "where": "bay", "bay": 3},
 	{"stars": 28, "id": "maple", "icon": "map", "name": "Maple Hill", "use": "new",
 		"for": "A new town to play in. Pick it on New game.", "where": "district"},
-	{"stars": 35, "id": "carrier_models", "icon": "carrier", "name": "Carrier models", "use": "picture",
-		"for": "Pick how your troop carrier looks.", "soon": true},
+	{"stars": 35, "id": "carrier_models", "icon": "carrier", "name": "Carrier models", "use": "carrier_4x4",
+		"for": "Three more troop carriers to buy: an off-road one, a pickup and an oldtimer bus.", "where": "vehicles"},
 	{"stars": 42, "id": "bay_5", "icon": "bay", "name": "Bay 5", "use": "engine",
 		"for": "Room for one more truck.", "where": "bay", "bay": 4},
 	{"stars": 55, "id": "random", "icon": "dice", "name": "Random city", "use": "new",

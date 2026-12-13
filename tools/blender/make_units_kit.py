@@ -51,6 +51,10 @@ rigidly on one bone): "<name>.root", and per figure k "<name>.f<k>.body" / ".leg
                   stripe, sliding side door on the right (+X), orange rescue board on the roof rack,
                   light bar over the cab, the driver's helmet in the first window on the left
   crew_van_crew   the carrier's two crew helmets (one each side) in its windows, in crew_van space (hidden while they are out)
+  carrier_4x4 / carrier_mzf / carrier_mtf
+                  the other troop carriers, drawn at real size (3.3 x 1.26 x 1.68, 3.12 x 1.2 x 1.38 and
+                  3.48 x 1.26 x 1.56 u): MTW 4x4 off-road, MZF pickup, MTF 1960s bus. Same parts and
+                  colours as crew_van; <model>_crew holds the crew helmets in the second window
   street_lamp     lamp post, ~2.3 m, arm reaching toward -Z; the bulb is the accent part (lit at night)
   station_bay_old / station_office_old / station_tower_old
                   the "Old brick" station style (1905): dark brick, stone trim, a segmental
@@ -820,6 +824,328 @@ def crew_van(coll):
     b.box("light", -0.34, -0.03, 1.16, 1.22, -0.65, -0.55)
     b.box("light", 0.03, 0.34, 1.16, 1.22, -0.65, -0.55)
     return b.finish(coll)
+
+
+# ---------------------------------------------------------------- troop carriers 2-4 (real size)
+
+# The three further carriers are drawn directly at real size from the approved model sheet
+# (metres: a = along the vehicle from the tail, l = across from the centre line, h = height),
+# not stretched from crew_van: 0.6 u per metre in every direction (VEHICLE_SIZE = metres * 0.6).
+# Each keeps today's part names (red, white, hivis, glass, ...) so unit_kit.gd paints it alike,
+# the driver's helmet in its first window and the crew's helmets (<model>_crew) in its second.
+CR_U = 0.6
+CR_BUMPER = 0.2   # front bumper depth: the body ends this far short of the overall length
+CR_HELMET_OUT = 0.05  # a helmet stands this far (u) out of the window
+# Game code puts the light bar on a model with D.vehicle_point() of crew_van's lamp boxes
+# (Beacons.LAMPS["crew_van"]); drawn at real size, each carrier maps them through a fit
+# [sx, sy, sz, dz] instead (D.VEHICLE_STRETCH): lamps on its own light bar, z of the rear axle.
+CR_BASE_LAMPS = ((-0.34, 1.16, -0.65), (-0.03, 1.22, -0.55), (0.03, 1.16, -0.65), (0.34, 1.22, -0.55))
+CR_BASE_AXLE = 0.62  # D.VEHICLE_REAR_AXLE of the carriers: the base drawing's rear axle z
+CARRIER_FIT = {}     # model -> fit, printed as VEHICLE_STRETCH lines
+
+
+class MetreDraw:
+    """Metre-based drawing helpers over a Builder for a vehicle `length` m long (nose at
+    -VEHICLE_NOSE, as in sized())."""
+
+    def __init__(self, b, length):
+        self.b = b
+        self.length = length
+
+    def z(self, a):
+        return -VEHICLE_NOSE + (self.length - a) * CR_U
+
+    def box(self, part, a0, a1, l0, l1, h0, h1, rx=0.0):
+        l0, l1 = sorted((l0, l1))
+        self.b.box(part, l0 * CR_U, l1 * CR_U, h0 * CR_U, h1 * CR_U, self.z(a1), self.z(a0), rx=rx)
+
+    def sides(self, part, a0, a1, l0, l1, h0, h1):
+        """The same box on both sides of the centre line (l0, l1 measured outwards)."""
+        for s in (-1, 1):
+            self.box(part, a0, a1, s * l0, s * l1, h0, h1)
+
+    def cyl(self, part, a, l, h, r, length, axis, segs=16, r2=None):
+        ln = length * CR_U
+        self.b.cyl(part, (l * CR_U, h * CR_U, self.z(a)), r * CR_U, ln, axis, segs,
+                   r2=None if r2 is None else r2 * CR_U)
+
+    def tilt(self, part, a, h, l, length, thick, rx):
+        """Flat slab across the vehicle (half width l), `length` m tall, tilted by rx degrees."""
+        self.b.box(part, -l * CR_U, l * CR_U, (h - length / 2) * CR_U, (h + length / 2) * CR_U,
+                   self.z(a) - thick * CR_U / 2, self.z(a) + thick * CR_U / 2, rx=rx)
+
+    def prism_x(self, part, pts_ah, l0, l1):
+        """Side profile (a, h) metres extruded across the vehicle from l0 to l1 (convex)."""
+        b = self.b
+        ring = [[b.bm.verts.new(bl((l * CR_U, h * CR_U, self.z(a)))) for a, h in pts_ah] for l in (l0, l1)]
+        n = len(pts_ah)
+        faces = [b.bm.faces.new(ring[0]), b.bm.faces.new(ring[1][::-1])]
+        for i in range(n):
+            faces.append(b.bm.faces.new((ring[0][i], ring[0][(i + 1) % n], ring[1][(i + 1) % n], ring[1][i])))
+        bmesh.ops.recalc_face_normals(b.bm, faces=faces)
+        b._tag(ring[0] + ring[1], part)
+
+    def prism_y(self, part, pts_la, h0, h1):
+        """Plan outline (l, a) metres extruded upward from h0 to h1 (convex)."""
+        b = self.b
+        ring = [[b.bm.verts.new(bl((l * CR_U, h * CR_U, self.z(a)))) for l, a in pts_la] for h in (h0, h1)]
+        n = len(pts_la)
+        faces = [b.bm.faces.new(ring[0]), b.bm.faces.new(ring[1][::-1])]
+        for i in range(n):
+            faces.append(b.bm.faces.new((ring[0][i], ring[0][(i + 1) % n], ring[1][(i + 1) % n], ring[1][i])))
+        bmesh.ops.recalc_face_normals(b.bm, faces=faces)
+        b._tag(ring[0] + ring[1], part)
+
+    def prism_z(self, part, pts_lh, a0, a1):
+        """Cross section (l, h) metres extruded along the vehicle from a0 to a1 (convex)."""
+        self.b.prism_z(part, [(l * CR_U, h * CR_U) for l, h in pts_lh], self.z(a1), self.z(a0))
+
+    def wheels(self, a, l, r, w):
+        """A wheel on each side: tyre of radius r, width w (centre l from the centre line), with a
+        dark rim, a chrome cap and a metal hub on the outer face."""
+        for s in (-1, 1):
+            self.cyl("tire", a, s * l, r, r, w, "x", 20)
+            x = l + w / 2
+            for k, (part, f) in enumerate((("dark", 0.74), ("chrome", 0.5), ("metal", 0.18))):
+                self.b.cyl(part, (s * (x * CR_U + 0.004 * (k + 1)), r * CR_U, self.z(a)), r * f * CR_U, 0.008, "x", 14)
+
+    def shutter(self, s, a0, a1, h0, h1, l=0.95):
+        """Roller-shutter locker door on side s: grey panel, dark ribs, white top rail, handle."""
+        self.box("door", a0, a1, s * l, s * (l + 0.02), h0, h1)
+        self.box("white", a0 + 0.06, a1 - 0.06, s * (l + 0.02), s * (l + 0.03), h1 - 0.12, h1 - 0.05)
+        n = int((h1 - h0 - 0.2) / 0.1)
+        for i in range(n):
+            y = h0 + 0.1 + 0.1 * i
+            self.box("dark", a0 + 0.02, a1 - 0.02, s * (l + 0.02), s * (l + 0.028), y, y + 0.012)
+        self.box("dark", a1 - 0.22, a1 - 0.1, s * (l + 0.02), s * (l + 0.04), h0 + 0.12, h0 + 0.18)
+
+    def window(self, s, a0, a1, h0, h1, l):
+        """Glass in a dark frame, flush with the body side at l, on side s."""
+        self.box("dark", a0 - 0.04, a1 + 0.04, s * (l - 0.004), s * (l + 0.012), h0 - 0.04, h1 + 0.04)
+        self.box("glass", a0, a1, s * l, s * (l + 0.02), h0, h1)
+
+    def helmet(self, s, a, h, l, part="helmet"):
+        """A firefighter's helmet seen in a window on side s (centre inset from the body side l)."""
+        self.b.sphere(part, (s * (l * CR_U - CR_HELMET_OUT), h * CR_U, self.z(a)), 0.1, sy=0.8)
+
+
+def carrier_fit(length, axle, lamp_a, lamp_h, lamp_l):
+    """Fit [sx, sy, sz, dz] of CR_BASE_LAMPS onto a light bar whose front edge is at `lamp_a` m
+    from the tail, lamps start `lamp_h` m high and reach `lamp_l` m out, rear axle at `axle` m."""
+    md = MetreDraw(None, length)
+    z_front, z_axle = md.z(lamp_a), md.z(axle)
+    sz = (z_axle - z_front) / (CR_BASE_AXLE - CR_BASE_LAMPS[0][2])
+    return (lamp_l * CR_U / CR_BASE_LAMPS[3][0], lamp_h * CR_U / CR_BASE_LAMPS[0][1], sz, z_axle - CR_BASE_AXLE * sz)
+
+
+def carrier_lamps(b, fit, part="ems"):
+    """The two baked lamps of a carrier's light bar: crew_van's lamp boxes through its fit."""
+    for k in range(2):
+        lo, hi = CR_BASE_LAMPS[k * 2], CR_BASE_LAMPS[k * 2 + 1]
+        sx, sy, sz, dz = fit
+        b.box(part, lo[0] * sx, hi[0] * sx, lo[1] * sy, hi[1] * sy, lo[2] * sz + dz, hi[2] * sz + dz)
+
+
+def _carrier_crew(coll, name, length, windows_a, h, half):
+    """Helmets of the crew (one each side) in the window centred at `windows_a`, height h m;
+    half is the body's half width in metres."""
+    global STRETCH
+    STRETCH = None
+    b = Builder(name)
+    m = MetreDraw(b, length)
+    for s in (-1, 1):
+        m.helmet(s, windows_a, h, half)
+    return b.finish(coll)
+
+
+def _carrier_driver(m, a, h, half):
+    """The driver's helmet in the first window on the left (driver's side)."""
+    m.helmet(-1, a, h, half)
+
+
+def carrier_4x4(coll, name="carrier_4x4"):
+    """Troop carrier MTW 4x4 (off-road) facing -Z, 5.5 x 2.1 x 2.8 m: big tyres under a raised
+    red body, five windows a side, winch bumper, snorkel, roof rack with the rescue board, blue
+    light bar over the cab. Same part names as crew_van."""
+    global STRETCH
+    STRETCH = None
+    b = Builder(name)
+    m = MetreDraw(b, 5.5)
+    H = 0.95
+    ab, af = 0.12, 5.5 - CR_BUMPER   # body from the rear bumper to the front bumper
+    # Chassis, axles (rear 1.0 m, front 4.4 m from the tail) and big tyres with flares over them.
+    m.box("dark", 0.3, 5.0, -0.8, 0.8, 0.7, 1.05)
+    for a in (1.0, 4.4):
+        m.box("dark", a - 0.1, a + 0.1, -0.95, 0.95, 0.55, 0.7)
+        m.wheels(a, 0.86, 0.62, 0.34)
+        m.sides("dark", a - 0.7, a + 0.7, 0.93, 1.05, 1.18, 1.26)
+    # Body: tall box behind the cab, cab in front; yellow stripe over a white sill.
+    m.box("red", ab, 4.2, -H, H, 1.0, 2.55)
+    m.box("red", 4.2, af, -H, H, 1.0, 2.4)
+    m.sides("hivis", ab, af, H, H + 0.015, 1.15, 1.29)
+    m.sides("white", ab, af, H, H + 0.012, 1.0, 1.08)
+    for s in (-1, 1):
+        for a0, a1 in ((0.3, 1.2), (1.35, 2.25), (2.4, 3.3), (3.45, 4.1), (4.3, 5.2)):
+            m.window(s, a0, a1, 1.75, 2.35 if a0 < 4.0 else 2.38, H)
+        m.box("dark", 4.2, 4.25, s * H, s * (H + 0.014), 1.05, 2.4)   # cab / body seam
+        m.box("dark", 3.33, 3.37, s * H, s * (H + 0.014), 1.05, 2.4)  # door edge
+        m.box("chrome", 4.0, 4.14, s * H, s * (H + 0.03), 1.45, 1.5)  # door handle
+        m.box("light", ab - 0.02, ab, s * 0.78, s * 0.93, 1.75, 2.0)  # tail lights
+        m.box("lamp", af, af + 0.02, s * 0.72, s * 0.93, 1.1, 1.32)   # headlamps
+        # Mirror on a short arm: the outer edge is the 2.1 m overall width.
+        m.box("dark", 4.88, 4.98, s * H, s * 1.0, 2.0, 2.05)
+        m.box("chrome", 4.85, 5.05, s * 1.0, s * 1.05, 1.85, 2.2)
+    # Front: windscreen, grille, bumper with the winch, snorkel up the right pillar.
+    m.box("dark", af, af + 0.012, -H + 0.02, H - 0.02, 1.7, 2.37)
+    m.box("glass", af + 0.012, af + 0.02, -H + 0.06, H - 0.06, 1.73, 2.33)
+    m.box("dark", af + 0.02, af + 0.03, -0.02, 0.02, 1.73, 2.33)
+    m.box("dark", af, af + 0.02, -0.6, 0.6, 1.1, 1.55)
+    for y in (1.2, 1.32, 1.44):
+        m.box("metal", af + 0.02, af + 0.03, -0.55, 0.55, y, y + 0.05)
+    m.box("dark", af, 5.45, -1.0, 1.0, 0.8, 1.05)
+    m.box("hivis", 5.45, 5.5, -0.2, 0.2, 0.85, 1.0)
+    m.cyl("dark", 5.215, 0.985, 1.975, 0.055, 1.55, "y", 10)
+    m.box("dark", 5.12, 5.3, 0.93, 1.04, 2.7, 2.8)
+    # Rear: dark door gap, yellow band, plate, step bumper.
+    m.box("dark", ab - 0.012, ab, -0.02, 0.02, 1.1, 2.45)
+    m.box("hivis", ab - 0.012, ab, -H, H, 1.0, 1.15)
+    m.box("white", ab - 0.016, ab - 0.012, -0.2, 0.2, 0.92, 1.12)
+    m.box("dark", 0.0, ab, -1.0, 1.0, 0.75, 1.0)
+    m.box("metal", 0.0, 0.12, -0.05, 0.05, 0.6, 0.75)
+    # Roof: rack with cross bars and the orange rescue board strapped to it, light bar on the cab.
+    m.sides("metal", 0.45, 3.95, 0.75, 0.8, 2.55, 2.66)
+    for k in range(11):
+        a = 0.5 + 0.33 * k
+        m.box("metal", a - 0.02, a + 0.02, -0.8, 0.8, 2.6, 2.66)
+    m.box("board", 0.7, 3.7, -0.35, 0.35, 2.66, 2.71)
+    for a in (1.0, 2.2, 3.4):
+        m.box("dark", a - 0.04, a + 0.04, -0.37, 0.37, 2.66, 2.725)
+    fit = carrier_fit(5.5, 1.0, 4.95, 2.46, 0.55)
+    CARRIER_FIT[name] = fit
+    m.box("dark", 4.5, 5.0, -0.6, 0.6, 2.4, 2.46)
+    carrier_lamps(b, fit)
+    _carrier_driver(m, 4.75, 2.05, H)
+    return b.finish(coll)
+
+
+def carrier_4x4_crew(coll):
+    """The off-road carrier's crew: a helmet each side in its second window."""
+    return _carrier_crew(coll, "carrier_4x4_crew", 5.5, 3.775, 2.05, 0.95)
+
+
+def carrier_mzf(coll, name="carrier_mzf"):
+    """Troop carrier MZF (pickup) facing -Z, 5.2 x 2.0 x 2.3 m: double cab, covered back with
+    roller-shutter lockers each side, blue light bar on the cab roof. Same part names as crew_van."""
+    global STRETCH
+    STRETCH = None
+    b = Builder(name)
+    m = MetreDraw(b, 5.2)
+    H = 0.95
+    ab, af = 0.12, 5.2 - CR_BUMPER
+    m.box("dark", 0.3, 4.8, -0.8, 0.8, 0.55, 0.85)
+    for a in (1.0, 4.0):
+        m.box("dark", a - 0.1, a + 0.1, -0.9, 0.9, 0.42, 0.55)
+        m.wheels(a, 0.83, 0.5, 0.3)
+    # Body: canopy and double cab with the sloped windscreen, then the bonnet.
+    m.prism_x("red", [(ab, 0.85), (ab, 2.1), (3.7, 2.1), (4.25, 1.45), (4.25, 0.85)], -H, H)
+    m.box("red", 4.25, af, -H, H, 0.85, 1.45)
+    m.box("white", ab, 2.5, -H + 0.03, H - 0.03, 2.1, 2.2)   # hard top over the back
+    m.sides("hivis", ab, af, H, H + 0.015, 1.0, 1.1)
+    for s in (-1, 1):
+        m.shutter(s, 0.2, 1.25, 1.2, 1.95, H)
+        m.shutter(s, 1.35, 2.4, 1.2, 1.95, H)
+        m.window(s, 2.6, 3.4, 1.5, 2.0, H)                                           # rear door
+        m.prism_x("glass", [(3.55, 2.0), (3.55, 1.5), (4.1, 1.5), (3.85, 2.0)], s * H, s * (H + 0.02))
+        m.box("dark", 2.48, 2.52, s * H, s * (H + 0.014), 0.9, 2.1)                  # door edges
+        m.box("dark", 3.45, 3.49, s * H, s * (H + 0.014), 0.9, 2.1)
+        m.box("metal", 2.95, 3.25, s * H, s * (H + 0.03), 1.3, 1.35)                 # handle
+        m.box("light", ab - 0.02, ab, s * 0.75, s * 0.9, 1.7, 1.92)                  # tail lights
+        m.box("lamp", af, af + 0.02, s * 0.7, s * 0.9, 1.05, 1.25)                   # headlamps
+        m.box("dark", 3.9, 4.0, s * H, s * 0.98, 1.8, 1.85)                          # mirror: 2.0 m overall
+        m.box("chrome", 3.85, 4.05, s * 0.97, s * 1.0, 1.65, 1.95)
+    # Windscreen on the slope, grille, front bumper with number plate.
+    m.tilt("dark", 3.975, 1.775, H - 0.02, 0.85, 0.05, 40.2)   # leaning back: its top toward the tail
+    m.tilt("glass", 3.985, 1.78, H - 0.07, 0.76, 0.06, 40.2)
+    m.box("dark", af, af + 0.015, -0.55, 0.55, 0.95, 1.3)
+    m.box("white", af, af + CR_BUMPER, -1.0, 1.0, 0.6, 0.85)
+    m.box("dark", af + 0.05, af + CR_BUMPER, -0.3, 0.3, 0.65, 0.8)
+    # Rear: shutter panel, yellow band, bumper.
+    m.box("door", ab - 0.012, ab, -0.85, 0.85, 1.05, 2.0)
+    for i in range(1, 9):
+        m.box("dark", ab - 0.016, ab - 0.012, -0.83, 0.83, 1.05 + 0.1 * i, 1.062 + 0.1 * i)
+    m.box("hivis", ab - 0.016, ab, -H, H, 0.9, 1.04)
+    m.box("white", 0.0, ab, -1.0, 1.0, 0.55, 0.83)
+    m.box("white", ab - 0.02, ab, -0.25, 0.25, 0.6, 0.78)
+    # Light bar on the cab roof.
+    fit = carrier_fit(5.2, 1.0, 3.45, 2.19, 0.45)
+    CARRIER_FIT[name] = fit
+    m.box("dark", 2.95, 3.5, -0.5, 0.5, 2.1, 2.19)
+    carrier_lamps(b, fit)
+    _carrier_driver(m, 3.8, 1.78, H)
+    return b.finish(coll)
+
+
+def carrier_mzf_crew(coll):
+    """The pickup's crew: a helmet each side in its rear door window."""
+    return _carrier_crew(coll, "carrier_mzf_crew", 5.2, 3.0, 1.78, 0.95)
+
+
+def carrier_mtf(coll, name="carrier_mtf"):
+    """Troop carrier MTF (1960s oldtimer bus) facing -Z, 5.8 x 2.1 x 2.6 m: red lower body, white
+    upper with a row of windows, rounded roof, round headlamps, chrome bumpers and one blue dome.
+    Same part names as crew_van."""
+    global STRETCH
+    STRETCH = None
+    b = Builder(name)
+    m = MetreDraw(b, 5.8)
+    H = 0.97
+    ab, af = 0.12, 5.8 - CR_BUMPER
+    m.box("dark", 0.3, 5.4, -0.85, 0.85, 0.55, 0.85)
+    for a in (1.1, 4.4):
+        m.box("dark", a - 0.1, a + 0.1, -0.95, 0.95, 0.4, 0.55)
+        m.wheels(a, 0.88, 0.45, 0.3)
+    # Lower body (red) and upper body (white), both with chamfered front corners.
+    m.prism_y("red", [(-H, ab), (H, ab), (H, 5.0), (0.75, af), (-0.75, af), (-H, 5.0)], 0.85, 1.7)
+    m.prism_y("white", [(-H, ab), (H, ab), (H, 4.9), (0.8, 5.4), (-0.8, 5.4), (-H, 4.9)], 1.7, 2.2)
+    m.prism_z("white", [(-H, 2.2), (H, 2.2), (0.86, 2.32), (0.5, 2.4), (-0.5, 2.4), (-0.86, 2.32)], ab, 5.3)
+    m.box("door", 0.3, 4.8, -0.2, 0.2, 2.4, 2.45)        # roof vent
+    m.sides("white", ab, 5.0, H, H + 0.015, 1.05, 1.15)  # white waist band
+    for s in (-1, 1):
+        for i in range(5):
+            m.window(s, 0.25 + 0.95 * i, 1.0 + 0.95 * i, 1.8, 2.15, H)
+        m.box("door", 0.2, 1.4, s * H, s * (H + 0.02), 1.1, 1.6)    # luggage hatch
+        m.box("dark", 4.86, 4.9, s * H, s * (H + 0.014), 0.9, 2.15)  # door edge
+        m.box("light", ab - 0.02, ab, s * 0.78, s * 0.93, 1.1, 1.38)
+        m.box("dark", 1.0, 2.2, s * H, s * (H + 0.012), 0.75, 0.85)  # red/dark trim under the sill
+        m.box("dark", 3.5, 4.7, s * H, s * (H + 0.012), 0.75, 0.85)
+        m.box("chrome", 5.0, 5.15, s * H, s * (H + 0.05), 1.0, 1.05)  # side flash
+    # Front: split windscreen, round headlamps in chrome rings, radiator grille, chrome bumper.
+    m.box("dark", 5.4, 5.412, -0.78, 0.78, 1.74, 2.16)
+    for s in (-1, 1):
+        m.box("glass", 5.412, 5.425, s * 0.04, s * 0.76, 1.78, 2.12)
+        m.cyl("chrome", af, s * 0.6, 1.2, 0.2, 0.02, "z", 16)
+        m.cyl("lamp", af + 0.012, s * 0.6, 1.2, 0.16, 0.02, "z", 16)
+    m.box("dark", af, af + 0.02, -0.3, 0.3, 1.0, 1.4)
+    for y in (1.08, 1.2, 1.32):
+        m.box("chrome", af + 0.02, af + 0.03, -0.27, 0.27, y, y + 0.03)
+    m.box("chrome", af, 5.8, -0.98, 0.98, 0.5, 0.85)
+    # Rear window and rear bumper.
+    m.box("dark", ab - 0.012, ab, -0.75, 0.75, 1.74, 2.2)
+    m.box("glass", ab - 0.02, ab - 0.012, -0.7, 0.7, 1.78, 2.15)
+    m.box("chrome", 0.0, ab, -0.98, 0.98, 0.5, 0.85)
+    # One blue dome on the roof over the cab: lamp pair on a dark base, a dome over them.
+    fit = carrier_fit(5.8, 1.1, 5.25, 2.4, 0.2)
+    CARRIER_FIT[name] = fit
+    m.cyl("dark", 5.085, 0.0, 2.4, 0.2, 0.02, "y", 14)
+    carrier_lamps(b, fit)
+    m.cyl("ems", 5.085, 0.0, 2.52, 0.12, 0.16, "y", 14, r2=0.07)
+    _carrier_driver(m, 4.425, 1.98, H)
+    return b.finish(coll)
+
+
+def carrier_mtf_crew(coll):
+    """The bus's crew: a helmet each side in its second window from the front."""
+    return _carrier_crew(coll, "carrier_mtf_crew", 5.8, 3.475, 1.98, 0.97)
 
 
 # Station bays at real scale (1 u = 1.67 m; the same numbers as D.BAY_* in game_data.gd):
@@ -2438,6 +2764,11 @@ def vehicles(coll):
         out += [engine(coll, t), engine_reel(coll, t + "_reel")]
     sized("carrier", crew_van)
     out += [crew_van(coll), crew_van_crew(coll)]
+    for make, crew_make in ((carrier_4x4, carrier_4x4_crew), (carrier_mzf, carrier_mzf_crew), (carrier_mtf, carrier_mtf_crew)):
+        ob = make(coll)
+        out += [ob, crew_make(coll)]
+        print("VEHICLE_STRETCH %s [%.4f, %.4f, %.4f, %.4f] (fit, see carrier_fit)" % ((ob.name,) + CARRIER_FIT[ob.name]))
+        print("CARRIER_SIZE %s %s (m*0.6, x y z)" % (ob.name, tuple(round(d, 3) for d in ob.dimensions)))
     for size_id, make in (("ambulance", ambulance), ("tow_truck", tow_truck),
                           ("car_sedan", lambda c: car(c, "car_sedan", False)),
                           ("car_hatch", lambda c: car(c, "car_hatch", True))):
