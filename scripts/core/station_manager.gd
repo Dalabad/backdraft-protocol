@@ -186,9 +186,17 @@ func load_station() -> void:
 	for x in v:
 		var t := str(x)
 		# A type this build doesn't know comes back as today's vehicle of that kind.
-		game.station_vehicles.append(t if t == "" or D.VEHICLE_INFO.has(t) else ("carrier" if t.begins_with("carrier") else "engine"))
+		game.station_vehicles.append(t if t == "" or D.VEHICLE_INFO.has(t) else _fallback_vehicle(t))
 	while game.station_vehicles.size() < D.STATION_START_BAYS:
 		game.station_vehicles.append("")
+
+
+## Today's vehicle of the kind a saved type id belongs to (by its prefix), for a type this build doesn't know.
+func _fallback_vehicle(t: String) -> String:
+	for kind in ["carrier", "ladder"]:
+		if t.begins_with(kind):
+			return kind
+	return "engine"
 
 
 func save_station() -> void:

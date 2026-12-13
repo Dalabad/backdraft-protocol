@@ -34,6 +34,7 @@ const EMISSIVE := ["light", "lamp", "reflect", "amber", "suit_stripe"]
 const METALLIC := ["chrome", "metal"]
 
 static var _meshes := {}  # name -> Mesh
+static var _origins := {} # name -> where the kit placed the model (its pivot, for parts drawn around one)
 static var _mats := {}    # part -> Material
 static var _rigs := {}    # rigged model name -> PackedScene of its "<name>_rig" node (Skeleton3D + skinned mesh)
 static var _anims := {}   # rigged model name -> AnimationLibrary ("idle", "walk")
@@ -50,6 +51,8 @@ static func _load() -> void:
 	var root := (load(KIT_PATH) as PackedScene).instantiate()
 	for mi in root.find_children("*", "MeshInstance3D", true, false):
 		_meshes[String(mi.name)] = (mi as MeshInstance3D).mesh
+		if mi.get_parent() == root:
+			_origins[String(mi.name)] = mi.position
 	for c in root.get_children():
 		var cn := String(c.name)
 		if cn.ends_with("_rig"):
@@ -221,6 +224,13 @@ static func make(model: String, accent: Material) -> MeshInstance3D:
 		var part := _part_of(mi.mesh, s)
 		mi.set_surface_override_material(s, accent if part == "accent" else _part_mat(part))
 	return mi
+
+
+## Where the kit placed model `model`: the pivot of a part that was drawn around one (the ladder
+## truck's moving parts); Vector3.ZERO for every model drawn around its own origin.
+static func origin(model: String) -> Vector3:
+	_load()
+	return _origins.get(model, Vector3.ZERO)
 
 
 ## A rigged crew model: Node3D holding "<name>_rig" (Skeleton3D + skinned mesh) and an

@@ -20,6 +20,9 @@ Models:
                   three roller shutters a side, orange roof box; engine_lf8_reel is its roof hose reel
   engine_lf16     the oldtimer engine (LF 16-TS), drawn at real size 7.0 x 2.4 x 2.8 m: round bonnet nose, wings, hinged
                   locker flaps, wooden roof ladder, one blue dome; engine_lf16_reel is its roof hose reel
+  ladder          the ladder truck (DLK), real size 10.5 x 2.5 x 3.4 m, without its moving parts; they are the models
+                  ladder_crew, ladder_beam, ladder_leg, ladder_turntable, ladder_sec1/2/3, ladder_ram_body,
+                  ladder_ram_rod, ladder_basket, ladder_rails and ladder_flap (see "Ladder truck (DLK)" below)
   engine_reel     the engine's hose reel, in engine space (add it to the engine; hidden while the crew is out)
   hose_crew       three firefighters and a hose-reel cart (cart at z = +0.45, like the old layout)  [rigged]
   hose_nozzle     hose line from the origin to z = -1 with a branch pipe (scaled to 0 when rolled up)
@@ -164,6 +167,7 @@ VEHICLE_SIZE = {
     "engine": (5.1, 1.5, 1.9), "engine_gtlf": (6.3, 1.5, 2.0), "engine_lf8": (4.5, 1.5, 1.8),
     "engine_lf16": (4.2, 1.45, 1.7), "carrier": (3.3, 1.2, 1.6), "ambulance": (4.0, 1.4, 1.7),
     "tow_truck": (4.0, 1.4, 1.7), "car_sedan": (2.8, 1.1, 0.9), "car_hatch": (2.4, 1.05, 0.9),
+    "ladder": (6.3, 1.5, 2.04),
 }
 VEHICLE_NOSE = 0.95
 STRETCH = None  # (sx, sy, sz, dz) picked up by every Builder made while it is set
@@ -2710,6 +2714,338 @@ def engine_lf16_reel(coll, name="engine_lf16_reel"):
     return b.finish(coll)
 
 
+# ---------------------------------------------------------------- Ladder truck (DLK)
+
+# The ladder truck is drawn directly at real size from the approved model sheets (Round 22,
+# boards Ladder 1-3; metres: a = along the vehicle from the tail, l = across from the centre
+# line (+ = Godot +X), h = height), 0.6 u per metre in every direction like the GTLF
+# (10.5 x 2.5 x 3.4 m = VEHICLE_SIZE["ladder"] 6.3 x 1.5 x 2.04 u).
+#
+# It is a set of rigid models so the game can move the animated parts (scripts/units/ladder_truck.gd
+# holds the matching pivot table, tests/suites/station_tests.gd checks both against each other):
+#   ladder              the truck: chassis, wheels, body, cab, five roller shutters a side, light bar,
+#                       the cradle and block the folded ladder and basket rest on, the fixed turntable ring
+#   ladder_crew         the crew's helmets in the cab windows (hidden while they are out)
+#   ladder_beam         one outrigger beam: end plate, beam, jack housing (drawn at a 0.9, right side; the
+#                       other three are this turned and moved; slides sideways)
+#   ladder_leg          the jack leg with its pad (drops out of the housing)
+#   ladder_turntable    the turning ring with the control stand, the hinge pedestal and pin (at the axis, a 2.0)
+#   ladder_sec1/2/3     the three telescoping ladder sections, each 6.4 m, folded along +a from the hinge
+#   ladder_ram_body     the lifting ram's cylinder, drawn from its turntable end towards -Z (0.9 m)
+#   ladder_ram_rod      the ram's rod, 1 m long from the ladder end towards -Z (the game stretches it)
+#   ladder_basket       rescue basket floor, kick plate and its bracket on the ladder tip
+#   ladder_rails        the basket's three rail walls and posts (fold flat for travel)
+#   ladder_flap         the basket's one front flap (folds down to a bridge)
+# Every animated part is drawn around its pivot (the node origin in the kit: the glTF node translation),
+# in the folded pose.
+LD_LEN = 10.5
+LD_H = 1.15                      # body half width in metres (mirrors reach 1.25)
+LD_PX, LD_PY = 2.0, 3.1          # turntable axis a, ladder hinge height
+LD_TT_H = 2.4                    # top of the fixed ring = pivot height of the turntable
+LD_PACK, LD_OFF = 6.4, 3.8       # section length, slide per section
+LD_SECT = ((0.70, 0.60), (0.58, 0.50), (0.46, 0.40))  # (width, thickness) of sections 1-3
+LD_RX = (0.9, 6.1)               # outrigger beams, a
+LD_OUT_L = 2.2                   # leg centre from the centre line when out
+LD_LEG_IN = 0.25                 # the leg stands this far inside the beam's end plate
+LD_BEAM_HIDE = 1.4               # beam length behind the plate
+LD_FLOOR = 0.35                  # ladder axis above the basket floor underside
+LD_BK_X0, LD_BK_X1, LD_BK_W, LD_BK_H = 0.25, 1.35, 1.2, 1.1
+LD_BK_PIVOT_A = LD_PX + LD_PACK  # basket origin: ladder tip (folded)
+LD_BEAM_H = 0.82                 # beam and jack pivot height
+LD_LEG_TOP = 0.7                 # leg pivot (top of the leg) height
+LD_RAILS_Y = 0.4                 # rails stand on the kick plate: their pivot above the basket origin
+# Beacon lamps: the engine's base lamp boxes through the ladder's own fit (D.VEHICLE_STRETCH["ladder"]),
+# lamps a 9.72..10.12 m, 0.1..0.85 m off centre, h 2.62.., rear axle (middle of the tandem) at a 2.9 m.
+LD_AXLE_A = 2.9
+LD_LAMP_FRONT_A = 10.12
+LD_LAMP_H = 2.62
+
+
+def _ld_fit():
+    """Fit [sx, sy, sz, dz] mapping ENGINE_BASE_LAMPS onto the light bar, rear axle at LD_AXLE_A."""
+    md = MetreDraw(None, LD_LEN)
+    z_axle, z_front = md.z(LD_AXLE_A), md.z(LD_LAMP_FRONT_A)
+    lo, hi = ENGINE_BASE_LAMPS[0], ENGINE_BASE_LAMPS[3]
+    sz = (z_axle - z_front) / (0.585 - lo[2])
+    return (0.85 * CR_U / hi[0], LD_LAMP_H * CR_U / lo[1], sz, z_axle - 0.585 * sz)
+
+
+LD_FIT = _ld_fit()
+
+
+def _ld_part(name, a, l, h):
+    """Builder + MetreDraw for a part drawn around its pivot (a, l, h metres): everything is
+    given in truck coordinates, the mesh ends up relative to the pivot (Builder.offset)."""
+    global STRETCH
+    STRETCH = None
+    b = Builder(name)
+    m = MetreDraw(b, LD_LEN)
+    piv = Vector((l * CR_U, h * CR_U, m.z(a)))
+    b.offset = -piv
+    return b, m, piv
+
+
+def _ld_finish(b, coll, piv):
+    ob = b.finish(coll)
+    ob.location = bl(piv)
+    return ob
+
+
+def _ld_lamps(b):
+    """The baked blue lamps and the centre lamp of the light bar, from the beacon fit."""
+    sx, sy, sz, dz = LD_FIT
+    for k in range(2):
+        lo, hi = ENGINE_BASE_LAMPS[k * 2], ENGINE_BASE_LAMPS[k * 2 + 1]
+        b.box("ems", lo[0] * sx, hi[0] * sx, lo[1] * sy, hi[1] * sy, lo[2] * sz + dz, hi[2] * sz + dz)
+    lo, hi = ENGINE_BASE_LAMPS[0], ENGINE_BASE_LAMPS[3]
+    b.box("accent", -0.04 * sx, 0.04 * sx, lo[1] * sy, (lo[1] + 0.05) * sy, lo[2] * sz + dz, (lo[2] + 0.08) * sz + dz)
+
+
+def ladder_truck(coll, name="ladder"):
+    """Ladder truck (DLK) travelling, facing -Z, 10.5 x 2.5 x 3.4 m, without the ladder and the other
+    animated parts (see the note above). Same part names as engine(), so unit_kit.gd paints it alike."""
+    global STRETCH
+    STRETCH = None
+    b = Builder(name)
+    m = MetreDraw(b, LD_LEN)
+    H = LD_H
+    # Chassis, axles and wheels: tandem rear axle at 2.2 / 3.6 m, front axle at 8.9 m.
+    m.box("dark", 0.2, 10.2, -0.9, 0.9, 0.6, 0.95)
+    for a in (2.2, 3.6, 8.9):
+        m.box("dark", a - 0.12, a + 0.12, -1.0, 1.0, 0.42, 0.62)
+        m.wheels(a, 1.0, 0.52, 0.3)
+    for a in (2.2, 3.6):
+        m.sides("dark", a + 0.58, a + 0.64, 0.85, 1.15, 0.2, 0.95)  # mudguards behind the tandem
+    # Body (0.04..7.0), dark seam, cab (7.15..10.5, front sloped): the cab outline is one prism.
+    m.box("red", 0.04, 7.0, -H, H, 0.95, 2.35)
+    m.box("dark", 7.0, 7.15, -H + 0.05, H - 0.05, 0.95, 2.6)
+    m.prism_x("red", [(7.15, 0.95), (10.5, 0.95), (10.5, 1.6), (10.3, 2.45), (10.15, 2.6), (7.15, 2.6)], -H, H)
+    m.sides("hivis", 0.04, 10.35, H, H + 0.015, 1.05, 1.21)  # stripe along both sides
+    m.box("hivis", 10.5, 10.51, -H, H, 1.0, 1.12)
+    # Front: slanted windscreen, grille, headlamps, bumper and winch.
+    m.tilt("dark", 10.4, 2.03, 1.1, 0.88, 0.03, 13.2)
+    m.tilt("glass", 10.405, 2.03, 1.05, 0.78, 0.03, 13.2)
+    m.box("dark", 10.5, 10.52, -0.8, 0.8, 1.15, 1.7)
+    for y in (1.3, 1.45, 1.6):
+        m.box("metal", 10.52, 10.53, -0.75, 0.75, y, y + 0.05)
+    m.sides("lamp", 10.5, 10.53, 0.8, 1.1, 1.2, 1.45)
+    m.box("chrome", 10.3, 10.44, -1.2, 1.2, 0.6, 0.98)
+    m.box("hivis", 10.44, 10.5, -0.2, 0.2, 0.7, 0.85)
+    m.sides("amber", 10.3, 10.46, 1.0, 1.2, 0.8, 0.9)
+    m.box("white", 10.44, 10.45, -0.3, 0.3, 0.68, 0.86)
+    # Doors, windows, handles, steps and mirrors (both sides).
+    for s in (-1, 1):
+        def sd(part, a0, a1, h0, h1, l0=H, l1=H + 0.012):
+            m.box(part, a0, a1, s * l0, s * l1, h0, h1)
+        sd("dark", 8.93, 9.97, 1.85, 2.5, H - 0.004, H + 0.012)
+        sd("glass", 8.95, 9.95, 1.88, 2.47, H, H + 0.02)          # door window
+        sd("dark", 7.67, 8.83, 1.85, 2.5, H - 0.004, H + 0.012)
+        sd("glass", 7.7, 8.8, 1.88, 2.47, H, H + 0.02)            # crew window
+        sd("dark", 8.88, 8.92, 1.0, 2.55, H, H + 0.015)           # door gaps
+        sd("dark", 7.58, 7.62, 1.0, 2.55, H, H + 0.015)
+        sd("metal", 8.15, 8.65, 1.5, 1.56, H, H + 0.02)           # handle strip
+        sd("dark", 8.1, 10.0, 0.95, 1.07, H - 0.02, H + 0.1)      # entry step
+        sd("dark", 10.03, 10.1, 1.75, 1.8, H, H + 0.05)           # mirror arm: outer edge 2.5 m overall
+        sd("chrome", 9.95, 10.25, 1.55, 1.95, H + 0.05, 1.25)
+        for a in (0.6, 4.9, 7.3, 10.2):
+            sd("amber", a - 0.08, a + 0.08, 1.24, 1.3, H, H + 0.02)  # side marker lights
+    m.helmet(-1, 9.45, 2.17, H)  # the driver's helmet in the door window, on the left
+    # Five roller shutters a side (the sheet's lockers), then the rear.
+    for a0, a1 in ((0.35, 1.5), (1.75, 2.9), (3.15, 4.3), (4.55, 5.7), (5.95, 6.9)):
+        for s in (-1, 1):
+            m.shutter(s, a0, a1, 1.4, 2.25, l=H)
+    m.box("chrome", 0.0, 0.14, -1.2, 1.2, 0.6, 0.95)            # rear bumper
+    m.box("white", 0.0, 0.01, -0.3, 0.3, 0.68, 0.86)             # plate
+    m.box("hivis", 0.01, 0.04, -H, H, 1.05, 1.45)
+    for k in range(7):                                           # red chevrons on it, none past the edges
+        x = -H + 0.38 * k
+        clipped = _clip_l([(x, 1.05), (x + 0.19, 1.05), (x + 0.38, 1.45), (x + 0.19, 1.45)], -H, H)
+        if len(clipped) >= 3:
+            m.prism_z("red", clipped, 0.0, 0.015)
+    m.box("door", 0.0, 0.04, -1.0, 1.0, 1.55, 2.25)              # rear locker shutter
+    for i in range(1, 7):
+        y = 1.55 + 0.1 * i
+        m.box("dark", 0.0, 0.045, -0.98, 0.98, y, y + 0.012)
+    m.sides("light", 0.0, 0.05, 0.85, 1.05, 2.0, 2.28)           # tail lights
+    m.sides("amber", 0.0, 0.05, 0.6, 0.85, 2.0, 2.28)
+    # Roof: the ring the turntable turns on, the rests of the folded ladder and basket, the light bar.
+    m.cyl("dark", LD_PX, 0.0, 2.375, 1.1, 0.05, "y", 28)
+    m.cyl("metal", LD_PX, 0.0, 2.4, 0.95, 0.01, "y", 28)
+    m.box("dark", 7.9, 8.5, -0.3, 0.3, 2.6, 2.8)                 # cradle for the folded ladder
+    m.box("dark", 8.65, 9.75, -0.55, 0.55, 2.6, 2.75)            # block under the folded basket
+    m.box("dark", LD_LAMP_FRONT_A - 0.4, LD_LAMP_FRONT_A, -0.95, 0.95, 2.6, 2.62)
+    _ld_lamps(b)
+    return b.finish(coll)
+
+
+def ladder_crew(coll):
+    """The crew's helmets (one each side) in the crew window; the driver's is baked into the truck."""
+    return _carrier_crew(coll, "ladder_crew", LD_LEN, 8.25, 2.17, LD_H)
+
+
+def ladder_beam(coll):
+    """One outrigger beam, drawn around the right-hand front one's plate centre (a 0.9, l 1.15, h 0.82):
+    yellow end plate with two dark bars, the beam behind it and the jack housing inside the plate."""
+    a0 = LD_RX[0]
+    b, m, piv = _ld_part("ladder_beam", a0, LD_H, LD_BEAM_H)
+    W = LD_H
+    m.box("hivis", a0 - 0.3, a0 + 0.3, W, W + 0.08, 0.62, 1.02)
+    for da in (-0.22, 0.14):
+        m.box("dark", a0 + da, a0 + da + 0.08, W + 0.0, W + 0.085, 0.62, 1.02)
+    m.box("metal", a0 - 0.17, a0 + 0.17, W - LD_BEAM_HIDE, W, 0.66, 0.98)
+    lx = W - LD_LEG_IN
+    m.box("dark", a0 - 0.25, a0 + 0.25, lx - 0.25, lx + 0.25, 0.55, 1.25)    # jack housing
+    m.box("chrome", a0 - 0.25, a0 + 0.25, lx - 0.25, lx + 0.25, 1.25, 1.28)
+    return _ld_finish(b, coll, piv)
+
+
+def ladder_leg(coll):
+    """The outrigger's jack leg with its pad, drawn around the leg's top (the leg standing 0.7 m high)."""
+    a0 = LD_RX[0]
+    b, m, piv = _ld_part("ladder_leg", a0, LD_H - LD_LEG_IN, LD_LEG_TOP)
+    lx = LD_H - LD_LEG_IN
+    m.cyl("metal", a0, lx, 0.6, 0.12, 0.2, "y", 12)
+    m.cyl("chrome", a0, lx, 0.3, 0.08, 0.4, "y", 12)
+    m.box("dark", a0 - 0.3, a0 + 0.3, lx - 0.3, lx + 0.3, 0.0, 0.1)
+    m.cyl("chrome", a0, lx, 0.11, 0.14, 0.02, "y", 12)
+    return _ld_finish(b, coll, piv)
+
+
+def ladder_turntable(coll):
+    """The turning part: ring plate, the control stand (on the left, -X) and the hinge pedestal with its pin."""
+    b, m, piv = _ld_part("ladder_turntable", LD_PX, 0.0, LD_TT_H)
+    m.cyl("dark", LD_PX, 0.0, 2.45, 1.05, 0.1, "y", 28)
+    m.cyl("metal", LD_PX, 0.0, 2.505, 0.9, 0.01, "y", 28)
+    # Control stand: a = PX -0.7..-0.2 (behind the hinge), on the left; glass on three sides.
+    a0, a1, l0, l1 = LD_PX - 0.7, LD_PX - 0.2, -0.8, -0.35
+    m.box("red", a0, a1, l0, l1, 2.5, 3.05)
+    m.box("white", a0 - 0.02, a1 + 0.02, l0 - 0.02, l1 + 0.02, 3.05, 3.1)
+    m.box("glass", a0 + 0.05, a1 - 0.05, l0 - 0.015, l0, 2.78, 2.98)
+    m.box("glass", a0 + 0.05, a1 - 0.05, l1, l1 + 0.015, 2.78, 2.98)
+    m.box("glass", a1, a1 + 0.015, l0 + 0.05, l1 - 0.05, 2.78, 2.98)
+    m.box("hivis", a0, a1, l0 - 0.005, l1 + 0.005, 2.55, 2.62)
+    # Hinge pedestal: two cheeks either side of the ladder, the pin through them.
+    for s in (-1, 1):
+        m.box("dark", LD_PX - 0.25, LD_PX + 0.25, *sorted((s * 0.36, s * 0.44)), 2.5, 3.3)
+    m.box("dark", LD_PX - 0.2, LD_PX + 0.2, -0.36, 0.36, 2.5, 2.8)
+    m.cyl("chrome", LD_PX, 0.0, LD_PY, 0.09, 1.0, "x", 14)
+    # Anchor of the lifting ram on the stand's rear, 1.3 m in front of the axis.
+    m.box("metal", LD_PX + 1.2, LD_PX + 1.4, -0.12, 0.12, 2.5, 2.6)
+    return _ld_finish(b, coll, piv)
+
+
+def ladder_section(coll, k):
+    """Telescoping section k (0 = outer): two rails on top and bottom, rungs and struts, drawn along +a from
+    the hinge at the folded pose (u = 0..6.4 m). Sections nest: each is narrower and thinner than the last."""
+    w, th = LD_SECT[k]
+    b, m, piv = _ld_part("ladder_sec%d" % (k + 1), LD_PX, 0.0, LD_PY)
+    c = 0.08                                    # chord size
+    a0, a1 = LD_PX, LD_PX + LD_PACK
+    for sl in (-1, 1):
+        for sh in (-1, 1):
+            hy = (LD_PY + th / 2 - c, LD_PY + th / 2) if sh > 0 else (LD_PY - th / 2, LD_PY - th / 2 + c)
+            m.box("red", a0, a1, *sorted((sl * (w / 2 - c), sl * w / 2)), *hy)
+        for i in range(int(LD_PACK / 0.6)):      # struts between the chords, every 0.6 m
+            a = a0 + 0.3 + 0.6 * i
+            m.box("door", a - 0.02, a + 0.02, *sorted((sl * (w / 2 - c * 0.75), sl * (w / 2 - c * 0.25))), LD_PY - th / 2 + c, LD_PY + th / 2 - c)
+    m.box("door", a0, a1, -(w / 2 - c), w / 2 - c, LD_PY - th / 2 + c, LD_PY - th / 2 + c + 0.02)   # deck
+    for i in range(int((LD_PACK - 0.3) / 0.3)):  # rungs
+        a = a0 + 0.25 + 0.3 * i
+        m.box("metal", a - 0.02, a + 0.02, -(w / 2 - c), w / 2 - c, LD_PY - th / 2 + c + 0.02, LD_PY - th / 2 + c + 0.06)
+    return _ld_finish(b, coll, piv)
+
+
+# Lifting ram: the cylinder is anchored on the turntable stand, the rod on the ladder; the game aims both
+# at each other and stretches the rod over the gap.
+LD_RAM_BODY, LD_RAM_ROD = 0.9, 1.0
+
+
+def ladder_ram_body(coll):
+    global STRETCH
+    STRETCH = None
+    b = Builder("ladder_ram_body")
+    b.cyl("dark", (0, 0, -LD_RAM_BODY * CR_U / 2), 0.07, LD_RAM_BODY * CR_U, "z", 10)
+    b.cyl("chrome", (0, 0, -LD_RAM_BODY * CR_U), 0.075, 0.03, "z", 10)
+    return b.finish(coll)
+
+
+def ladder_ram_rod(coll):
+    global STRETCH
+    STRETCH = None
+    b = Builder("ladder_ram_rod")
+    b.cyl("chrome", (0, 0, -LD_RAM_ROD * CR_U / 2), 0.045, LD_RAM_ROD * CR_U, "z", 8)
+    return b.finish(coll)
+
+
+def ladder_basket(coll):
+    """Rescue basket: floor, kick plate with a yellow band and the bracket on the ladder tip, drawn around the
+    point under the tip where the floor's underside is (folded: on the block on the cab roof)."""
+    a0 = LD_BK_PIVOT_A
+    b, m, piv = _ld_part("ladder_basket", a0, 0.0, LD_PY - LD_FLOOR)
+    hw = LD_BK_W / 2
+    x0, x1 = a0 + LD_BK_X0, a0 + LD_BK_X1
+    h0 = LD_PY - LD_FLOOR
+    m.box("dark", x0, x1, -hw, hw, h0, h0 + 0.1)                  # floor
+    m.box("red", x0, x1, -hw, hw, h0 + 0.1, h0 + 0.4)             # kick plate
+    m.box("hivis", x0 - 0.01, x1 + 0.01, -hw - 0.01, hw + 0.01, h0 + 0.22, h0 + 0.3)
+    m.box("dark", a0 - 0.12, a0 + 0.3, -0.2, 0.2, h0 + 0.05, h0 + 0.33)  # bracket on the ladder tip
+    return _ld_finish(b, coll, piv)
+
+
+def ladder_rails(coll):
+    """The basket's rail walls on the sides and back, and the four posts; the front is the flap."""
+    a0 = LD_BK_PIVOT_A
+    cx = a0 + (LD_BK_X0 + LD_BK_X1) / 2
+    h0 = LD_PY - LD_FLOOR + LD_RAILS_Y
+    b, m, piv = _ld_part("ladder_rails", cx, 0.0, h0)
+    hw = LD_BK_W / 2
+    x0, x1 = a0 + LD_BK_X0, a0 + LD_BK_X1
+    top = h0 + LD_BK_H - 0.3                                       # rails stand 1.1 m over the floor
+    for s in (-1, 1):                                              # side walls
+        m.box("chrome", x0, x1, s * hw - 0.025, s * hw + 0.025, top - 0.05, top)
+        m.box("chrome", x0, x1, s * hw - 0.02, s * hw + 0.02, h0 + 0.32, h0 + 0.36)
+        for k in range(1, 6):
+            xx = x0 + (x1 - x0) * k / 6
+            m.box("chrome", xx - 0.015, xx + 0.015, s * hw - 0.015, s * hw + 0.015, h0, top)
+    m.box("chrome", x0 - 0.025, x0 + 0.025, -hw, hw, top - 0.05, top)      # back wall
+    m.box("chrome", x0 - 0.02, x0 + 0.02, -hw, hw, h0 + 0.32, h0 + 0.36)
+    for k in range(1, 6):
+        yy = -hw + LD_BK_W * k / 6
+        m.box("chrome", x0 - 0.015, x0 + 0.015, yy - 0.015, yy + 0.015, h0, top)
+    for xx in (x0, x1):                                            # corner posts
+        for s in (-1, 1):
+            m.box("chrome", xx - 0.025, xx + 0.025, s * hw - 0.025, s * hw + 0.025, h0 - 0.1, top)
+    return _ld_finish(b, coll, piv)
+
+
+def ladder_flap(coll):
+    """The basket's one front flap, drawn closed (standing up) around its hinge on the front edge of the
+    floor at the top of the kick plate; it folds forward and down to a bridge."""
+    a0 = LD_BK_PIVOT_A
+    x1 = a0 + LD_BK_X1
+    h0 = LD_PY - LD_FLOOR + LD_RAILS_Y
+    hw = LD_BK_W / 2 - 0.05
+    b, m, piv = _ld_part("ladder_flap", x1, 0.0, h0)
+    top = h0 + LD_BK_H - 0.3
+    m.box("hivis", x1 - 0.02, x1 + 0.02, -hw, hw, top - 0.06, top)         # yellow top bar
+    m.box("hivis", x1 - 0.02, x1 + 0.02, -hw, hw, h0, h0 + 0.05)
+    for s in (-1, 1):
+        m.box("chrome", x1 - 0.02, x1 + 0.02, s * hw - 0.03, s * hw + 0.03, h0, top)
+    for k in range(1, 6):
+        yy = -hw + 2 * hw * k / 6
+        m.box("chrome", x1 - 0.015, x1 + 0.015, yy - 0.015, yy + 0.015, h0, top)
+    m.box("dark", x1 - 0.04, x1 - 0.02, -hw, hw, h0, h0 + 0.35)            # tread plate (the walking face once down)
+    m.box("hivis", x1 - 0.03, x1 + 0.03, -0.06, 0.06, top - 0.3, top - 0.2)  # latch
+    return _ld_finish(b, coll, piv)
+
+
+def ladder_parts(coll):
+    out = [ladder_truck(coll), ladder_crew(coll), ladder_beam(coll), ladder_leg(coll), ladder_turntable(coll)]
+    out += [ladder_section(coll, k) for k in range(3)]
+    out += [ladder_ram_body(coll), ladder_ram_rod(coll), ladder_basket(coll), ladder_rails(coll), ladder_flap(coll)]
+    return out
+
+
 # ---------------------------------------------------------------- preview
 
 def render_preview(objs, path):
@@ -2769,6 +3105,8 @@ def vehicles(coll):
         out += [ob, crew_make(coll)]
         print("VEHICLE_STRETCH %s [%.4f, %.4f, %.4f, %.4f] (fit, see carrier_fit)" % ((ob.name,) + CARRIER_FIT[ob.name]))
         print("CARRIER_SIZE %s %s (m*0.6, x y z)" % (ob.name, tuple(round(d, 3) for d in ob.dimensions)))
+    out += ladder_parts(coll)
+    print("VEHICLE_STRETCH ladder [%.4f, %.4f, %.4f, %.4f] (fit, see LD_FIT)" % LD_FIT)
     for size_id, make in (("ambulance", ambulance), ("tow_truck", tow_truck),
                           ("car_sedan", lambda c: car(c, "car_sedan", False)),
                           ("car_hatch", lambda c: car(c, "car_hatch", True))):

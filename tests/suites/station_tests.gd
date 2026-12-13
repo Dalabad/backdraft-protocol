@@ -169,6 +169,7 @@ func _station_tests() -> void:
 	_engine_type_tests()
 	_carrier_type_tests()
 	_bay_fit_tests()
+	_ladder_truck_tests()
 
 
 ## Kit-mesh vertices of the lamp parts within 3 cm of box [lo, hi]: their AABB.
@@ -474,7 +475,7 @@ func _engine_type_tests() -> void:
 	game.bank = 5000
 	var pk: Control = game.hud.picker
 	pk.open_swap(0)
-	check("picker: a card per vehicle type, today's engine marked In bay", pk.visible and pk.cards.size() == D.VEHICLE_INFO.size()
+	check("picker: a card per vehicle type, today's engine marked In bay", pk.visible and pk.cards.size() == D.VEHICLE_INFO.size() - (1 if sm.vehicle_lock("ladder") > 0 else 0)
 		and pk.cards["engine"].get_meta("state") == "in_bay")
 	pk._tap("engine_lf8")
 	check("first tap only picks the card", game.station_vehicles[0] == "engine" and pk.armed == "engine_lf8")
@@ -1536,4 +1537,122 @@ func _bays_left_to_right() -> bool:
 		if x <= last:
 			return false
 		last = x
+	return true
+
+
+## Ladder truck (DLK): data, the star lock, buy and swap, the kit model, and the rig's states and poses.
+func _ladder_truck_tests() -> void:
+	var LT = load("res://scripts/units/ladder_truck.gd")
+	var UK = load("res://scripts/world/unit_kit.gd")
+	var IC = load("res://scripts/ui/icons.gd")
+	var sm = game.station_mgr
+	var stars: int = game.career.lifetime
+	var info: Dictionary = D.VEHICLE_INFO.get("ladder", {})
+	check("ladder: stats, size, beacon fit and rear axle are all there", not info.is_empty() and D.vehicle_kind("ladder") == "ladder"
+		and info.cost == 900 and is_equal_approx(float(info.speed), 0.8) and not info.deck_gun and info.tank == 0.0
+		and D.VEHICLE_SIZE.has("ladder") and D.VEHICLE_STRETCH.has("ladder") and D.VEHICLE_REAR_AXLE.has("ladder")
+		and D.fits_bay("ladder"))
+	check("ladder: outrigger width is data for placing it", is_equal_approx(D.LADDER_OUTRIGGER_WIDTH, 3.0) and is_equal_approx(LT.outrigger_width(), 3.0)
+		and D.LADDER_OUTRIGGER_LENGTH > 0.0)
+	var mark: Dictionary = D.bar_mark("ladder")
+	check("ladder: the 16 star bar mark is a real unlock", int(mark.get("stars", 0)) == 16 and not mark.has("soon") and mark.where == "vehicles")
+	var icons_ok: bool = IC.tex("ladder") != null and IC.tex("reach") != null and IC.tex("no_tank") != null
+	check("ladder: truck, reach and no-tank icons exist", icons_ok)
+	var parts_ok := true
+	for m in ["ladder", "ladder_crew", "ladder_beam", "ladder_leg", "ladder_turntable", "ladder_sec1", "ladder_sec2", "ladder_sec3",
+			"ladder_ram_body", "ladder_ram_rod", "ladder_basket", "ladder_rails", "ladder_flap"]:
+		var mi = UK.make(m, StandardMaterial3D.new())
+		parts_ok = parts_ok and mi != null and mi.mesh != null
+		if mi:
+			mi.free()
+	check("ladder: every kit part exists", parts_ok)
+	# The pivot table of the rig matches the kit's node origins.
+	var piv: Dictionary = LT.pivots()
+	var piv_ok := not piv.is_empty()
+	for m in piv:
+		piv_ok = piv_ok and UK.origin(m).distance_to(LT.pt(piv[m].x, piv[m].y, piv[m].z)) < 0.02
+	check("ladder: the rig's pivot table matches the kit", piv_ok)
+	# Folded, the whole model fits the stated size.
+	var holder := Node3D.new()
+	root.add_child(holder)
+	var body = UK.make("ladder", StandardMaterial3D.new())
+	holder.add_child(body)
+	var rig0 = LT.new()
+	rig0.setup(body, StandardMaterial3D.new())
+	rig0.set_pose_folded()
+	var box := AABB()
+	var first := true
+	var stack: Array = [body]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		stack.append_array(n.get_children())
+		if n is MeshInstance3D and n.visible and n.mesh != null:
+			var bb: AABB = (n as MeshInstance3D).global_transform * n.mesh.get_aabb()
+			box = bb if first else box.merge(bb)
+			first = false
+	var sz: Array = D.VEHICLE_SIZE["ladder"]
+	check("ladder: folded, the model stays inside its stated size", box.size.x <= sz[1] + 0.05 and box.size.z <= sz[0] + 0.05
+		and box.end.y <= D.BAY_MAX_VEHICLE_HEIGHT + 0.02, "%s" % box.size)
+	holder.free()
+	# Star lock, buy and swap.
+	game.set_menu_state()
+	sm.reset_station()
+	game.bank = 5000
+	game.career.lifetime = 0
+	check("ladder: locked below 16 stars, not for sale or swap", sm.vehicle_lock("ladder") == 16 and not sm.buy_vehicle(2, "ladder")
+		and not sm.swap_vehicle(0, "ladder"))
+	var pk: Control = game.hud.picker
+	pk.open_swap(0)
+	check("ladder: the picker hides it while locked", not pk.cards.has("ladder"))
+	pk.close()
+	game.career.lifetime = 16
+	check("ladder: at 16 stars it is in the shop", sm.vehicle_lock("ladder") == 0)
+	pk.open_swap(0)
+	check("ladder: its card shows", pk.cards.has("ladder"))
+	pk._tap("ladder")
+	pk._tap("ladder")
+	check("ladder: two taps swap it into the bay", game.station_vehicles[0] == "ladder")
+	var save_ok: bool = sm._fallback_vehicle("ladder_future") == "ladder" and sm._fallback_vehicle("zzz") == "engine"
+	check("ladder: unknown ids from a newer save fall back sensibly", save_ok)
+	sm.reset_station()
+	game.career.lifetime = stars
+	# The vehicle in a bay and the rig states.
+	game.career.lifetime = 16
+	_quiet_start()
+	game.bank = 5000
+	var van: Node3D = sm.spawn_vehicle("ladder")
+	check("ladder: spawns as a van with a rig, folded", van != null and van.ladder != null and van.ladder.is_stowed() and van.vtype == "ladder")
+	var rig = van.ladder
+	check("ladder: its crew sit aboard as helmets of the ladder model", van.helmets != null)
+	var cl: Callable = func(a: float, b: float) -> bool: return absf(a - b) < 0.01
+	check("ladder: deploy starts a move, the truck can't drive", rig.deploy() and rig.blocks_driving() and van._move_speed() == 0.0)
+	var got := run_until(func(): return rig.is_deployed(), 120.0)
+	check("ladder: deploy ends deployed, legs down, ladder at the ready angle", got and cl.call(rig.beam_e, 1.0) and cl.call(rig.leg_d, 1.0)
+		and cl.call(rig.elev, LT.READY_ELEV) and rig.blocks_driving(), "elev %f" % rig.elev)
+	var level := true
+	for pose in [[0.0, 30.0, 0.5], [90.0, 50.0, 1.0], [-170.0, 10.0, 0.7], [200.0, 70.0, 0.2]]:
+		rig.move_to(pose[0], pose[1], pose[2])
+		rig.finish_now()
+		level = level and rig.basket.global_basis.y.dot(Vector3.UP) > 0.999 and cl.call(rig.elev, pose[1]) and cl.call(rig.ext, pose[2])
+	check("ladder: move_to reaches poses (full 360 turn range), the basket stays level", level)
+	rig.move_to(0.0, LT.READY_ELEV, 0.0)
+	_fin(rig)
+	check("ladder: spin(360) returns to the heading and frees the legs for stowing", rig.spin(1) and _fin(rig) and cl.call(fposmod(rig.turn, 360.0), 0.0)
+		and not rig.busy())
+	var g: Dictionary = LT.ground_pose()
+	check("ladder: go_ground puts the basket floor on the ground behind the truck", rig.go_ground() and _fin(rig)
+		and absf(rig.basket_point().y) < 0.15 and rig.basket_point().z > 0.0 and cl.call(fposmod(rig.turn, 360.0), 180.0) and cl.call(rig.ext, g.ext),
+		"%s" % rig.basket_point())
+	check("ladder: leave_ground lifts it back to the ready angle", rig.leave_ground() and _fin(rig) and rig.is_deployed()
+		and cl.call(rig.flap, 0.0))
+	check("ladder: stow folds back to the exact travelling pose", rig.stow() and _fin(rig) and rig.is_stowed()
+		and cl.call(rig.turn, 0.0) and cl.call(rig.elev, 0.0) and cl.call(rig.ext, 0.0) and cl.call(rig.beam_e, 0.0) and cl.call(rig.leg_d, 0.0)
+		and not rig.blocks_driving() and van._move_speed() > 0.0)
+	game.career.lifetime = stars
+	game.station_mgr.reset_station()
+
+
+## Runs a rig's queued moves to their end; true so it can sit inside a check.
+func _fin(rig: Node3D) -> bool:
+	rig.finish_now()
 	return true

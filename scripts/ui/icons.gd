@@ -16,7 +16,7 @@ const ENGINE_TYPES := ["engine_gtlf", "engine_lf8", "engine_lf16"]
 ## The other troop carriers (D.VEHICLE_INFO types), drawn like "carrier".
 const CARRIER_TYPES := ["carrier_4x4", "carrier_mzf", "carrier_mtf"]
 ## Shop card stats: deck gun on / off, huge tank, two hand-line crews.
-const SHOP := ["deck_gun", "no_deck_gun", "big_tank", "two_crews"]
+const SHOP := ["deck_gun", "no_deck_gun", "big_tank", "two_crews", "reach", "no_tank"]
 ## The engine with its hose crew off the truck: reel gone, empty bracket.
 const VEHICLE_STATES := ["engine_out"]
 const ROLES := ["rescue", "attack"]
@@ -439,6 +439,31 @@ static func _vehicle(name: String) -> Array:
 			out.append(_gseg(4, 22, 77, 22, 0.8, Color(0.91, 0.78, 0.44)))
 			out.append(["circle", _g(76, 27), 1.6 / _K, Color(1.0, 0.95, 0.7)])
 			out += _gwheels([16, 66])
+		"ladder":
+			# Ladder truck (DLK): long red body with grey lockers, crew cab, tandem axle, the ladder raised
+			# from the turntable at the back with the basket on its tip, blue light bar over the cab.
+			var red := Color(0.88, 0.15, 0.11)
+			var yellow := Color(1.0, 0.81, 0.23)
+			var rail := Color(0.91, 0.88, 0.82)
+			for lw in [[2.6, _INK], [1.5, rail]]:
+				out += [_gseg(17, 9, 61, -11, lw[0], lw[1])]
+			for k in 6:
+				var rx := 23.0 + k * 6.6
+				var ry := 6.0 - k * 3.0
+				out.append(_gseg(rx - 1.5, ry - 0.5, rx + 1.5, ry + 2.5, 0.55, _INK))
+			out += _rect(60, -17, 9, 7, red)
+			out += _rect(60, -13, 9, 2, yellow)
+			out += [_gseg(61, -17, 61, -21, 0.6, _INK), _gseg(68, -17, 68, -21, 0.6, _INK), _gseg(61, -20.5, 68, -20.5, 0.7, rail)]
+			out += _gpoly([4, 14, 56, 14, 56, 34, 4, 34], red)
+			out += _gpoly([56, 11, 66, 11, 69, 12, 72, 15, 77, 25, 78, 34, 56, 34], Color(0.77, 0.12, 0.09))
+			out.append(_gseg(56, 11, 56, 34, _LINE, _INK))
+			out += _gpoly([59, 14, 66, 14, 68, 15, 72, 22, 59, 22], glass, true)
+			for x in [7, 19, 31, 43]:
+				out += _rect(x, 18, 10, 11, Color(0.8, 0.83, 0.88))
+			out += _rect(9, 10, 14, 4, Color(0.2, 0.2, 0.25))
+			out += _rect(60, 8, 11, 3, beacon_b)
+			out.append(_gseg(4, 31, 78, 31, 0.9, yellow))
+			out += _gwheels([14, 26, 68])
 		"carrier":
 			# Tall red crew truck: rescue board on the roof, yellow helmets of the driver and crew.
 			var yellow := Color(1.0, 0.81, 0.23)
@@ -607,7 +632,7 @@ static func _shapes(name: String) -> Array:
 				["circle", _v(0.86, 0.16), 0.035, spark], ["circle", _v(0.18, 0.78), 0.035, spark],
 			]
 		"engine", "engine_out", "carrier", "ambulance", "tow_truck", "engine_gtlf", "engine_lf8", "engine_lf16", \
-		"carrier_4x4", "carrier_mzf", "carrier_mtf":
+		"carrier_4x4", "carrier_mzf", "carrier_mtf", "ladder":
 			return _vehicle(name)
 		"deck_gun", "no_deck_gun":  # a deck gun on its base, spraying (off: grey, crossed out)
 			var on := name == "deck_gun"
@@ -637,16 +662,19 @@ static func _shapes(name: String) -> Array:
 				_shrink(a, Vector2(0.62, 0.62), Vector2(0.19, 0.12))
 				out.append(a)
 			return out
-		"ladder":  # big bar: the ladder truck, its long ladder raised
-			var rail := Color(0.91, 0.88, 0.82)
-			var lad := _vehicle("engine")
-			for lw in [[1.9, _INK], [1.0, rail]]:
-				lad += [_gseg(16, 8, 66, -15, lw[0], lw[1]), _gseg(20, 12, 70, -11, lw[0], lw[1])]
-			for k in 7:
-				var rx := 22.0 + k * 7.0
-				var ry := 6.0 - k * 3.2
-				lad.append(_gseg(rx - 2, ry - 1, rx + 2, ry + 3, 0.6, _INK))
-			return lad
+		"reach":  # the ladder truck's reach: five rising bars, one per storey
+			var out := []
+			for k in 5:
+				var hgt := 0.16 + 0.15 * k
+				var c := Color(1.0, 0.8, 0.14).lerp(Color(1.0, 0.45, 0.1), k / 4.0)
+				out.append(["box", _v(0.14 + 0.18 * k, 0.86 - hgt / 2.0), _v(0.065, hgt / 2.0), 0.02, c])
+			return out
+		"no_tank":  # no onboard water: a grey tank, crossed out
+			return [
+				["box", _v(0.5, 0.58), _v(0.4, 0.26), 0.1, Color(0.55, 0.57, 0.62)],
+				["box", _v(0.5, 0.4), _v(0.32, 0.03), 0.0, Color(0.78, 0.8, 0.84)],
+				["seg", _v(0.14, 0.14), _v(0.86, 0.86), 0.05, Color(0.85, 0.15, 0.1)],
+			]
 		"engine_gold":  # big bar: the golden engine (red parts turned gold)
 			var gold_eng := _vehicle("engine")
 			for sh in gold_eng:

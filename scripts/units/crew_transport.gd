@@ -16,6 +16,7 @@ extends "res://scripts/units/mobile_unit.gd"
 
 const BeaconsScript = preload("res://scripts/fx/beacons.gd")
 const HeadlightsScript = preload("res://scripts/fx/headlights.gd")
+const LadderTruckScript = preload("res://scripts/units/ladder_truck.gd")
 
 enum St { TO_DROP, UNLOADING, PARKED, RETURNING, PICKUP, HOME }
 
@@ -33,6 +34,7 @@ var park_dir := Vector3.ZERO
 var light_bar: Node3D
 var loaded := false          # a crew is on board
 var helmets: MeshInstance3D  # the crew's helmets in the windows (kit <model>_crew)
+var ladder: Node3D = null    # a ladder truck's moving parts (ladder_truck.gd), null on every other carrier
 var home_after_board := false  # the crew boarding now is going back to the station
 var pending_dest := Vector2i(-1, -1)  # player move waiting for the crew to get back in
 var pending_victim: Node3D = null      # ... and the victim that move is for (the crew goes for them)
@@ -71,7 +73,12 @@ func park_home(g: Node, k: int, c: Node3D) -> void:
 
 
 func _make_model() -> Node3D:
-	return UnitKit.make(model_name(), game.make_mat(Color(0.95, 0.95, 0.95)))
+	return UnitKit.make(model_name(), game.make_mat(D.GEAR_COLOR if is_ladder() else Color(0.95, 0.95, 0.95)))
+
+
+## A ladder truck (kind "ladder"): a carrier-style vehicle with its own crew, plus the ladder rig.
+func is_ladder() -> bool:
+	return D.vehicle_kind(vtype) == "ladder"
 
 
 ## Kit model of this carrier's type (crew_van for today's).
@@ -84,12 +91,15 @@ func size_id() -> String:
 
 
 func _move_speed() -> float:
+	if ladder != null and ladder.blocks_driving():
+		return 0.0  # legs out or ladder up: the truck stands still
 	return speed * float(D.vstat(vtype, "speed", 1.0)) * game.career.mult("driving")
 
 
 func _setup_extra() -> void:
 	light_bar = BeaconsScript.new()
-	light_bar.setup(model, "crew_van", size_id())  # on the model: turns with it (lamp boxes of the base drawing)
+	# On the model: turns with it. The lamp boxes of the base drawing; the ladder truck's bar is the engine's.
+	light_bar.setup(model, "engine" if is_ladder() else "crew_van", size_id())
 	var hl := HeadlightsScript.new()
 	model.add_child(hl)  # turns with the body
 	hl.setup(model as MeshInstance3D, game.daylight)
@@ -97,8 +107,18 @@ func _setup_extra() -> void:
 	helmets.name = "Helmets"
 	model.add_child(helmets)  # carrier space, turns with the body
 	label.visible = false
+	if is_ladder():
+		ladder = LadderTruckScript.new()
+		ladder.setup(model, game.make_mat(D.GEAR_COLOR))
 	if st != St.HOME:
 		_plan()
+
+
+## The ladder rig moves with the truck's own step (and so stands still while the game is paused).
+func advance(delta: float) -> void:
+	super(delta)
+	if ladder != null and game.is_playing():
+		ladder.advance(delta)
 
 
 ## The crew's helmets show in the windows while a crew is aboard.
@@ -359,6 +379,9 @@ func call_to_board(c: Node3D, going_home := false) -> bool:
 ## Player order: drive to the kerb nearest tile c and park (unloading a crew on board).
 ## victim: the person at c the crew goes for once out (kept if the crew has to get back in first).
 func order_move(c: Vector2i, victim: Node3D = null) -> bool:
+	if ladder != null and ladder.blocks_driving():
+		game.callout("Ladder truck: fold the ladder and the legs before it drives.")
+		return false
 	if game.grid.station_set.has(c):
 		return order_return()  # back into its bay
 	# On its way home it takes a new job (also still turning on the apron); not once it
@@ -401,6 +424,9 @@ func order_move(c: Vector2i, victim: Node3D = null) -> bool:
 
 ## Player order (R): drive back to the station, with the crew if they are on board.
 func order_return() -> bool:
+	if ladder != null and ladder.blocks_driving():
+		game.callout("Ladder truck: fold the ladder and the legs before it drives.")
+		return false
 	if st == St.RETURNING or st == St.HOME:
 		return false
 	pending_dest = Vector2i(-1, -1)

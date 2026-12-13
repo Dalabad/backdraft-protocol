@@ -120,6 +120,10 @@ const VEHICLE_INFO := {
 		"lock": "carrier_models", "speed": 1.15},
 	"carrier_mtf": {"name": "Oldtimer Bus", "short": "Oldtimer", "tag": "MTF", "kind": "carrier", "model": "carrier_mtf", "cost": 150,
 		"lock": "carrier_models", "speed": 0.85},
+	# Ladder truck (PLAN.md P12): no deck gun, no tank; its crew is the vehicle's own (handled like a
+	# carrier's). reach: storeys its basket gets to (the five rising bars on its card).
+	"ladder": {"name": "Ladder Truck", "short": "Ladder", "tag": "DLK", "kind": "ladder", "model": "ladder", "cost": 900,
+		"lock": "ladder", "speed": 0.8, "tank": 0.0, "deck_gun": false, "reach": 5},
 }
 
 
@@ -133,6 +137,11 @@ const TALL_STOREYS := [4, 5]
 const TALL_SHARE := 0.08
 const TALL_MIN_TILES := 6
 const TALL_MIN_GAP := 12.0
+## Ladder truck at a job (scripts/units/ladder_truck.gd has the full geometry): its four outrigger
+## pads reach this far across, centred on the truck (5.0 m between the outer pad edges), so a
+## parking place needs this much free width; the legs stand 5.2 m apart along the truck.
+const LADDER_OUTRIGGER_WIDTH := 3.0
+const LADDER_OUTRIGGER_LENGTH := 3.5
 ## Real-scale size of every vehicle, [length, width, height] in game units
 ## (1 u = 1.67 real m; people and lanes already match this scale). Keyed by the player's
 ## vehicle type (VEHICLE_INFO id) or, for the others, by their model name.
@@ -145,6 +154,7 @@ const VEHICLE_SIZE := {
 	"carrier_4x4": [3.3, 1.26, 1.68],  # MTW 4x4: 5.5 x 2.1 x 2.8 m
 	"carrier_mzf": [3.12, 1.2, 1.38],  # MZF: 5.2 x 2.0 x 2.3 m
 	"carrier_mtf": [3.48, 1.26, 1.56], # MTF: 5.8 x 2.1 x 2.6 m
+	"ladder": [6.3, 1.5, 2.04],      # DLK: 10.5 x 2.5 x 3.4 m, ladder folded
 	"ambulance": [4.0, 1.4, 1.7],
 	"tow_truck": [4.0, 1.4, 1.7],
 	"car_sedan": [2.8, 1.1, 0.9],
@@ -166,6 +176,7 @@ const VEHICLE_STRETCH := {
 	"carrier_4x4": [0.9706, 1.2724, 1.8661, 0.5930],
 	"carrier_mzf": [0.7941, 1.1328, 1.1575, 0.8524],
 	"carrier_mtf": [0.3529, 1.2414, 1.9606, 0.6544],
+	"ladder": [1.5000, 1.5564, 3.0400, 1.8316],  # fit onto its blue light bar (engine lamp boxes) and the middle of its tandem axle
 	"ambulance": [1.2500, 1.3281, 1.8779, 1.0218],
 	"tow_truck": [1.3208, 1.4407, 1.8605, 1.0035],
 	"car_sedan": [1.2222, 1.2676, 1.5054, 0.4500],
@@ -191,7 +202,7 @@ const TAIL_SLACK := 0.4
 ## rear_axle() and mobile_unit.gd _steer_model.
 const VEHICLE_REAR_AXLE := {
 	"engine": 0.585, "engine_gtlf": 0.585, "engine_lf8": 0.585, "engine_lf16": 0.585,
-	"carrier": 0.62, "carrier_4x4": 0.62, "carrier_mzf": 0.62, "carrier_mtf": 0.62,
+	"carrier": 0.62, "carrier_4x4": 0.62, "carrier_mzf": 0.62, "carrier_mtf": 0.62, "ladder": 0.585,
 	"ambulance": 0.62, "tow_truck": 0.585,
 	"car_sedan": 0.63, "car_hatch": 0.48,
 }
@@ -259,7 +270,7 @@ static func fits_bay(id: String) -> bool:
 		and BAY_MAX_VEHICLE_HEIGHT < BAY_CLEAR_HEIGHT
 
 
-## "engine" or "carrier" for vehicle type t ("" for none or unknown).
+## "engine", "carrier" or "ladder" for vehicle type t ("" for none or unknown).
 static func vehicle_kind(t: String) -> String:
 	return str(VEHICLE_INFO[t].kind) if VEHICLE_INFO.has(t) else ""
 
@@ -514,8 +525,8 @@ const BAR_MARKS := [
 		"for": "Room for one more truck.", "where": "bay", "bay": 2},
 	{"stars": 10, "id": "engine_models", "icon": "engine", "name": "New fire engines", "use": "engine_gtlf",
 		"for": "Three more fire engines to buy: a big city engine, a 1990s one and an oldtimer.", "where": "vehicles"},
-	{"stars": 16, "id": "ladder", "icon": "ladder", "name": "Ladder truck", "use": "rescue",
-		"for": "Its ladder reaches people high up in tall buildings.", "soon": true},
+	{"stars": 16, "id": "ladder", "icon": "ladder", "name": "Ladder truck", "use": "reach",
+		"for": "Its basket reaches people high up in tall buildings.", "where": "vehicles"},
 	{"stars": 22, "id": "bay_4", "icon": "bay", "name": "Bay 4", "use": "engine",
 		"for": "Room for one more truck.", "where": "bay", "bay": 3},
 	{"stars": 28, "id": "maple", "icon": "map", "name": "Maple Hill", "use": "new",

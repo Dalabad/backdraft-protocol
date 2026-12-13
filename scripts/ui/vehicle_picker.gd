@@ -1,6 +1,8 @@
 extends Control
 ## Vehicle picker (canvas boards Shop 1 / Shop 2): every vehicle type as a picture card
-## (D.VEHICLE_INFO), fire engines in one row and troop carriers in the next. A card shows
+## (D.VEHICLE_INFO), fire engines in one row and troop carriers in the next (the ladder truck
+## gets a third row once the big bar's "Ladder truck" mark is reached; before, the row is not
+## there at all). A card shows
 ## the vehicle, its name and type tag, icons for what it has (tank pips, deck gun, speed,
 ## its special) and its price. Locked types (big bar) show a padlock and the stars still
 ## needed. Tap a card once to pick it (its price turns "Tap again"), again to buy it.
@@ -12,6 +14,9 @@ const D = preload("res://scripts/core/game_data.gd")
 const Icons = preload("res://scripts/ui/icons.gd")
 
 const CARD := Vector2(206, 300)
+## With the third row the cards are lower and the whole card shrinks to fit the screen.
+const CARD_LOW := Vector2(206, 262)
+const SHRINK_3_ROWS := 0.8
 const CREAM := Color(1.0, 0.97, 0.93)
 const PICKED := Color(1.0, 0.92, 0.6)
 const LOCKED := Color(0.23, 0.27, 0.4)
@@ -25,7 +30,10 @@ var mode := "buy"  # "buy" or "swap"
 var armed := ""    # the type tapped once (a second tap buys it)
 var title: Label
 var sub: Label
-var rows := {}     # "engine" / "carrier" -> HBoxContainer of cards
+var rows := {}     # "engine" / "carrier" / "ladder" -> HBoxContainer of cards
+var heads := {}    # the same -> the row's heading (icon and name)
+var panel: PanelContainer
+var card_size := CARD
 var cards := {}    # type id -> Button
 var _was_paused := false
 
@@ -52,6 +60,8 @@ func setup(h: Node, g: Node) -> void:
 	hud.place(card, 0.5, 0.5, 0.5, 0.5, -470, -420, 470, 420)
 	card.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	card.grow_vertical = Control.GROW_DIRECTION_BOTH
+	panel = card
+	card.resized.connect(func(): card.pivot_offset = card.size * 0.5)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 10)
 	card.add_child(v)
@@ -75,13 +85,14 @@ func setup(h: Node, g: Node) -> void:
 		close.add_theme_stylebox_override(st, hud.menu_box(CREAM if st != "hover" else CREAM.darkened(0.05), 30, hud.HUD_INK, 3, hud.HUD_DEEP, 2 if st == "pressed" else 5))
 	close.pressed.connect(self.close)
 	head.add_child(close)
-	for kind in ["engine", "carrier"]:
+	for kind in ["engine", "carrier", "ladder"]:
 		var rh := HBoxContainer.new()
 		rh.add_theme_constant_override("separation", 10)
 		v.add_child(rh)
+		heads[kind] = rh
 		hud.icon_rect(rh, kind, 38)
 		var rl: Label = hud.hud_label(rh, 24, CREAM)
-		rl.text = "Fire engines" if kind == "engine" else "Troop carriers"
+		rl.text = {"engine": "Fire engines", "carrier": "Troop carriers", "ladder": "Ladder trucks"}[kind]
 		rl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		var row := HBoxContainer.new()
 		row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -137,11 +148,18 @@ func refresh() -> void:
 		title.text = "Bay %d: pick a vehicle" % (bay + 1)
 		sub.text = "You have $%s." % D.num(_cash())
 	cards.clear()
+	var three: bool = game.station_mgr.vehicle_lock("ladder") == 0  # the ladder row only exists once unlocked
+	card_size = CARD_LOW if three else CARD
+	panel.scale = Vector2.ONE * (SHRINK_3_ROWS if three else 1.0)
+	heads["ladder"].visible = three
+	rows["ladder"].visible = three
 	for kind in rows:
 		var row: HBoxContainer = rows[kind]
 		for ch in row.get_children():
 			row.remove_child(ch)
 			ch.queue_free()
+		if kind == "ladder" and not three:
+			continue
 		for t in D.VEHICLE_INFO:
 			if D.vehicle_kind(t) == kind:
 				_card(row, t, t == cur and mode == "swap")
@@ -153,7 +171,7 @@ func _card(row: HBoxContainer, t: String, in_bay: bool) -> void:
 	var cost := price(t)
 	var can: bool = lock == 0 and not in_bay and cost <= _cash()
 	var b := Button.new()
-	b.custom_minimum_size = CARD
+	b.custom_minimum_size = card_size
 	b.focus_mode = Control.FOCUS_NONE
 	b.tooltip_text = "%s (%s)" % [info.name, info.tag]
 	b.set_meta("state", "in_bay" if in_bay else ("locked" if lock > 0 else ("ok" if can else "money")))
@@ -215,7 +233,12 @@ func _stats(parent: Control, t: String) -> void:
 	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(h)
 	var info: Dictionary = D.VEHICLE_INFO[t]
-	if D.vehicle_kind(t) == "engine":
+	var kind := D.vehicle_kind(t)
+	if kind == "ladder":  # reach in storeys, no deck gun, no tank
+		_stat_box(h, "reach", 34)
+		_stat_box(h, "no_deck_gun", 30)
+		_stat_box(h, "no_tank", 30)
+	elif kind == "engine":
 		var tank := float(info.tank)
 		var tv := _stat_box(h, "water", 30)
 		var pips := HBoxContainer.new()

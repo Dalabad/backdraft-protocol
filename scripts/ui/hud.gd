@@ -69,6 +69,7 @@ const UnlockCardScript = preload("res://scripts/ui/unlock_card.gd")
 const SkillTreesScript = preload("res://scripts/ui/skill_trees.gd")
 const LooksScript = preload("res://scripts/ui/looks.gd")
 const VehiclePickerScript = preload("res://scripts/ui/vehicle_picker.gd")
+const LadderDemoScript = preload("res://scripts/ui/ladder_demo.gd")
 const SetupCardScript = preload("res://scripts/ui/setup_card.gd")
 const SavesCardScript = preload("res://scripts/ui/saves_card.gd")
 const SettingsCardScript = preload("res://scripts/ui/settings_card.gd")
@@ -147,6 +148,7 @@ var skill_trees: Control
 var looks: Control
 ## Vehicle picker (vehicle_picker.gd): buy for an empty bay, swap between shifts.
 var picker: Control
+var ladder_demo: Control  # test map: plays the selected ladder truck's animations (ladder_demo.gd)
 var station_trees_button: Button
 ## Mission failed card: dim screen, helmet badge, the two limits (fail_card.gd fills it).
 var fail_panel: Control
@@ -297,6 +299,9 @@ func setup(g: Node) -> void:
 	picker = VehiclePickerScript.new()
 	root.add_child(picker)
 	picker.setup(self, game)
+	ladder_demo = LadderDemoScript.new()
+	root.add_child(ladder_demo)
+	ladder_demo.setup(self, game)
 	unlock_card = UnlockCardScript.new()
 	root.add_child(unlock_card)
 	unlock_card.setup(self, game)
