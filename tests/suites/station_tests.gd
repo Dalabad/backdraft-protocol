@@ -418,6 +418,11 @@ func _engine_type_tests() -> void:
 		and sm.vehicle_lock("engine") == 0 and sm.vehicle_lock("carrier") == 0)
 	check("a locked engine can't be swapped in", not sm.swap_vehicle(0, "engine_gtlf") and game.station_vehicles[0] == "engine")
 	game.career.lifetime = 10
+	var gunless_ok := true
+	for t in D.VEHICLE_INFO:
+		if D.VEHICLE_INFO[t].kind == "engine" and not D.VEHICLE_INFO[t].deck_gun:
+			gunless_ok = gunless_ok and int(D.VEHICLE_INFO[t].crews) >= 2  # no deck gun: one additional attack crew
+	check("every engine without a deck gun carries a second attack crew", gunless_ok)
 	check("10 stars: all three new engines in the shop", ["engine_gtlf", "engine_lf8", "engine_lf16"].all(func(t): return sm.vehicle_lock(t) == 0))
 	check("swap costs the new price less half the old one's", sm.swap_cost(0, "engine_gtlf") == 650 - 200 and sm.swap_cost(0, "engine_lf16") == 0)
 	check("swap the engine in bay 1 for the big city one", sm.swap_vehicle(0, "engine_gtlf")
