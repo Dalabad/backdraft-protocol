@@ -183,6 +183,8 @@ var road_style := {}  # road_style.gd: look per road tile (city, suburb, old tow
 var helicopter: Node3D = null  # helicopter.gd: the EMS helicopter while one is about
 var heli_left := 0.0           # game seconds until the next one comes
 var hospital_center := Vector3.ZERO
+var bare_tiles := {}  # tiles kept free of grass tufts too (in front of the hospital's entrance)
+var hospital_parked := {}  # hospital bay tile -> the ambulance model standing in it while none is out
 var doors := {}  # building id -> [tile, face]
 var hover_mesh: MeshInstance3D
 var range_mesh: MeshInstance3D
@@ -504,6 +506,7 @@ func _clear_mission() -> void:
 	accidents.clear()  # their nodes go with the world
 	car_fires.clear()
 	ambulances.clear()
+	hospital_parked.clear()  # their nodes go with the world
 	next_ambulance_bay = 0
 	station = null
 	water_points.clear()
@@ -620,6 +623,7 @@ func on_victim_out(v: Node3D) -> void:
 	world.add_child(a)
 	a.dispatch(self, hospital_bay(), v)
 	ambulances.append(a)
+	refresh_hospital_parking()
 	callout("Crew: victim is out. Ambulance dispatched from the hospital.")
 
 
@@ -659,16 +663,63 @@ func traffic_gate(who: Node, next: Vector2i, delta: float) -> bool:
 			who.blocked_for = 0.0
 			who.repick_stop()
 		return false
-	if (not tile_taken(next, who) and not _tail_blocked(who, next)) \
-			or (who.blocked_for >= D.BLOCK_SQUEEZE_TIME and may_squeeze(who, next)):
+	# Beacons on: the empty road is theirs. Whoever else is in the way gets LIT_PASS_TIME to clear
+	# it, then is passed; whoever has no beacons does not step into a tile a vehicle with beacons
+	# is about to enter. Two vehicles with beacons (from different sides) keep to the usual rules.
+	var lit := is_lit(who)
+	var clears := lit and not grid.blocked_set.has(next) and _only_dark_service_holds(next, who)
+	var squeeze_after: float = D.LIT_PASS_TIME if clears else D.BLOCK_SQUEEZE_TIME
+	var claimed := not lit and _lit_claims(next, who)
+	if (not tile_taken(next, who) and not _tail_blocked(who, next) and not claimed) \
+			or (who.blocked_for >= squeeze_after and not claimed and may_squeeze(who, next)):
 		who.stepping_to = next
 		_hold_tail(who, next)
 		who.blocked_for = 0.0
 		return true
 	var before: float = who.blocked_for
 	who.blocked_for += delta
-	if before < D.BLOCK_REPLAN_TIME and who.blocked_for >= D.BLOCK_REPLAN_TIME:
+	# (A vehicle on its way home keeps its route: it ends across the road from its bay to back in, which a
+	# plain detour would lose; it waits and squeezes past instead.)
+	var homing: bool = who.get("returning") == true and who.get("bay") != null and who.bay >= 0
+	if not clears and not homing and before < D.BLOCK_REPLAN_TIME and who.blocked_for >= D.BLOCK_REPLAN_TIME:
 		_route_around(who)
+	return false
+
+
+## A fire service vehicle (or tow truck) with its beacons on.
+func is_lit(n: Node) -> bool:
+	var lb = n.get("light_bar")
+	return lb != null and lb.active
+
+
+## Road tile c is held (stood on, stepped into, or under a tail) by at least one fire service
+## vehicle without beacons and by nothing else: no car, no vehicle with beacons.
+func _only_dark_service_holds(c: Vector2i, who: Node) -> bool:
+	var any := false
+	for n in units + ambulances + transports:
+		if n != who and is_instance_valid(n) and n.alive and n.drives() and n.in_traffic() \
+				and (n.covers(c) or (n.stepping_to == c and not n.path.is_empty())):
+			if is_lit(n):
+				return false
+			any = true
+	if traffic:
+		for n in traffic.cars:
+			if n != who and is_instance_valid(n) and n.in_traffic() and (n.covers(c) or n.stepping_to == c):
+				return false
+	return any
+
+
+## A vehicle with beacons on, other than `who`, drives onto road tile c within its next
+## D.LIT_CLAIM_STEPS steps (or already stands on it).
+func _lit_claims(c: Vector2i, who: Node) -> bool:
+	for n in units + ambulances + transports + (traffic.cars if traffic else []):
+		if n == who or not is_instance_valid(n) or not n.alive or not n.drives() or not n.in_traffic() or not is_lit(n):
+			continue
+		if n.cell == c:
+			return true
+		for k in mini(D.LIT_CLAIM_STEPS, n.path.size()):
+			if n.path[k] == c:
+				return true
 	return false
 
 
@@ -806,6 +857,17 @@ func make_transport() -> Node3D:
 func on_ambulance_home(a: Node3D) -> void:
 	ambulances.erase(a)
 	a.queue_free()
+	refresh_hospital_parking()
+
+
+## A parked ambulance model stands in every hospital bay whose ambulance is not out.
+func refresh_hospital_parking() -> void:
+	for bay: Vector2i in hospital_parked:
+		var out := false
+		for a in ambulances:
+			if a.home == bay:
+				out = true
+		hospital_parked[bay].visible = not out
 
 
 func on_victim_lost(v: Node3D, why: String) -> void:
@@ -1871,7 +1933,7 @@ func demo_think(dt: float) -> void:
 
 ## Middle of the H on the hospital's roof pad.
 func helipad() -> Vector3:
-	return hospital_center + Vector3(-0.4, 3.52, 0)
+	return hospital_center + Vector3(D.HOSPITAL_PAD.x, D.HOSPITAL_TOP + 0.12, D.HOSPITAL_PAD.y)
 
 
 ## Send the EMS helicopter in now (none if one is about already). Purely ambient.

@@ -16,7 +16,9 @@ const D = preload("res://scripts/core/game_data.gd")
 ## '=' the station's practice yard: concrete in front of the bays (between their doors
 ##     and the road). Vehicles cross it straight in and out and wait there to back in;
 ##     idle crews drill and wash vehicles on it. Never burns.
-## '+' hospital (2 x 2, ambulance bays open east onto the road; never burns).
+## '+' hospital: one ambulance bay per row, 3 tiles deep along X (an ambulance is 4.0 u
+##     long and parks pulled forward like the station's vehicles), four rows: the bays
+##     are on the long side, open east onto the road; never burns.
 ## Buildings: an uppercase letter (not G/H/S/W) is an apartment block; a lowercase
 ## letter or a digit is a single house. 'G' is a garage: one storey, part of the
 ## house it touches (burns and collapses with it).
@@ -52,11 +54,11 @@ const MAP := [
 	"..,,,,,,..,,,,,,..,,,,,,..,RRR,,,,,,,,,,,Hvv,;xx..",
 	"....H.............................................",
 	"............................H.....................",
-	"..,,,;rr..,,,,++..;;,,;;..44,55,..,MMMM,..99,;;,..",
-	"..,,,;rr..,,,,++..;;,,;;..44,55,..,MMMM,..99G;;,..",
-	"..,,,,,,H.;;,,;;..yy,,zz..;;;;;;..,%%%%,..,,,,,,..",
-	"..aa,;;,..bb,,cc..yy,Gzz..66,,77..,%%%%,..,;;,,,..",
-	"..aaG;;,..bbG,cc..,,,,,,..66,G77.H;%%%%W..,;;,,,..",
+	"..,,,;rr..,,,+++..;;,,;;..44,55,..,MMMM,..99,;;,..",
+	"..,,,;rr..,,,+++..;;,,;;..44,55,..,MMMM,..99G;;,..",
+	"..,,,,,,H.;;,+++..yy,,zz..;;;;;;..,%%%%,..,,,,,,..",
+	"..aa,;;,..bb,+++..yy,Gzz..66,,77..,%%%%,..,;;,,,..",
+	"..aaG;;,..bbG,,,..,,,,,,..66,G77.H;%%%%W..,;;,,,..",
 	"....................H.............................",
 	"..................................................",
 	"..,,,,,,..ccG,dd..####==..,;;,,;..,QQQQ,,,,,,,,,..",
@@ -132,7 +134,7 @@ var yard_set := {}  # '=' tiles: the station's practice yard in front of the bay
 var closed_set := {}     # lot tiles of bays not built yet: nobody goes in
 var hospital_tiles: Array[Vector2i] = []
 var hospital_set := {}
-var hospital_bays: Array[Vector2i] = []  # ambulance bays (west end), where ambulances park
+var hospital_bays: Array[Vector2i] = []  # where each ambulance parks: second tile from the door (see _bay_park_tile)
 var lot_set := {}  # station + yard + hospital tiles: never burn, entered only through the doors
 ## Parking lots at the shops ('%'): every lot tile, and each lot as {tiles, spots, aisle:
 ## Array[Vector2i], mouth: Vector2i, road: Vector2i (the lane tile in front of the mouth),
@@ -456,7 +458,7 @@ func setup(seed_value: int, spread_multiplier: float) -> void:
 		close_bay(k)
 	for c in hospital_tiles:
 		if not hospital_set.has(c - Vector2i(1, 0)):
-			hospital_bays.append(c)
+			hospital_bays.append(_bay_park_tile(c, hospital_set))
 	_setup_lanes()
 	_setup_park_lots()
 	# Hazards: shuffled every mission so they can't be memorised.
@@ -848,9 +850,9 @@ func step_ok(c: Vector2i, n: Vector2i) -> bool:
 ## Where a vehicle parks in the bay whose lot starts at back tile `back`: the second
 ## tile from the door (the back tile on a lot only 1-2 tiles deep). Its body sits
 ## D.BAY_PULL_FORWARD ahead of that tile's centre, nose just behind the door.
-func _bay_park_tile(back: Vector2i) -> Vector2i:
+func _bay_park_tile(back: Vector2i, lot: Dictionary = station_set) -> Vector2i:
 	var c := back
-	while station_set.has(c + STATION_DOOR * 2):
+	while lot.has(c + STATION_DOOR * 2):
 		c += STATION_DOOR
 	return c
 

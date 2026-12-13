@@ -56,7 +56,13 @@ func _grid_tests() -> void:
 	var st0: Vector2i = g.station_tiles[0]
 	check("fire station lot never burns", not g.ignite(st0, D.Fire.OIL, 0.5, false, true, true))
 	check("fire station lot is not an exit", not g.exit_set.has(g.station_tiles[g.station_tiles.size() - 1]))
-	check("map has a two-bay hospital", g.hospital_tiles.size() == 4 and g.hospital_bays.size() == 2)
+	check("map has a four-bay hospital, 3 tiles deep", g.hospital_tiles.size() == 12 and g.hospital_bays.size() == 4)
+	var h_deep := true
+	for k in g.hospital_bays.size():
+		var c: Vector2i = g.hospital_bays[k]
+		h_deep = h_deep and g.hospital_set.has(c - g.STATION_DOOR) and g.hospital_set.has(c + g.STATION_DOOR) and not g.hospital_set.has(c + g.STATION_DOOR * 2) \
+			and not g.hospital_set.has(c - g.STATION_DOOR * 2) and g.hospital_set.has(c - g.STATION_DOOR)
+	check("hospital bays are 3 tiles deep; ambulances park on the middle tile", h_deep)
 	check("hospital lot never burns", not g.ignite(g.hospital_tiles[0], D.Fire.OIL, 0.5, false, true, true))
 	check("hospital is not a building", g.bld[g.idx(g.hospital_tiles[0])] < 0)
 	# Vehicles use the garage doors (east), never the station walls.
@@ -75,7 +81,7 @@ func _grid_tests() -> void:
 						through_walls += 1  # in or out through the back (west) wall
 	check("units enter and leave the station only through the garage doors", through_walls == 0, "%d wall crossings" % through_walls)
 	var h_walls := 0
-	var h0: Vector2i = g.hospital_bays[0]  # NW tile of the 2x2 hospital
+	var h0: Vector2i = g.hospital_tiles[0]  # NW tile of the 4 x 2 hospital
 	for bay in g.hospital_bays:
 		for target in [h0 + Vector2i(0, -1), h0 + Vector2i(-1, 0), h0 + Vector2i(-1, 1), h0 + Vector2i(1, -1)]:
 			for p in [g.road_path(bay, {target: true}, any_tile), g.road_path(target, {bay: true}, any_tile), g.bfs_path(bay, {target: true}, any_tile)]:

@@ -354,11 +354,30 @@ func _mission_tests() -> void:
 		crew.van.cell = van_at
 	check("crew puts the stretcher away", crew.model_name == "rescue_crew" and crew.carrying == null)
 	check("ambulance leaves the hospital", game.ambulances.size() == 1 and game.grid.hospital_set.has(game.ambulances[0].cell))
+	var parked: Node3D = game.hospital_parked.get(game.ambulances[0].home) if game.ambulances.size() > 0 else null
+	check("the parked ambulance model in its bay is gone while it is out; the other bay keeps its one",
+		parked != null and not parked.visible and game.hospital_parked.values().any(func(n): return n.visible))
 	var amb: Node3D = game.ambulances[0] if game.ambulances.size() > 0 else null
 	check("ambulance picks up the victim: rescued", run_until(func(): return trapped.st == VictimScript.St.SAVED, 60.0))
 	check("ambulance parked next to the victim", amb != null and Vector2(amb.cell - drop).length() <= 1.0)
-	check("ambulance drives back into the hospital", amb != null and run_until(func(): return not game.ambulances.has(amb), 60.0)
-		and amb.cell == amb.home)
+	var backed := [false]
+	check("ambulance drives back into the hospital", amb != null and run_until(func():
+		backed[0] = backed[0] or amb.backing == 2
+		return not game.ambulances.has(amb), 90.0) and amb.cell == amb.home)
+	check("... backing in, nose out, like the fire engines", backed[0])
+	var bay0: Vector2i = game.grid.hospital_bays[0]
+	var from: Vector2i = bay0 + Vector2i(3, 6)  # a few tiles down the road in front of the hospital
+	if game.grid.is_street(from):
+		var far: Node3D = load("res://scripts/units/ambulance.gd").new()
+		game.world.add_child(far)
+		far.setup(game, from)
+		far.home = bay0
+		far.st = far.St.RETURNING
+		far._plan()
+		check("an ambulance a few tiles from its hospital takes the short way, not once round the block",
+			not far.path.is_empty() and far.path.size() <= 10 + D.HOME_DETOUR_MAX, "%d tiles" % far.path.size())
+		far.queue_free()
+	check("... and parks in its bay again", parked != null and parked.visible)
 	check("mobile victim reached an exit", run_until(func(): return mobile.st == VictimScript.St.SAVED, 60.0))
 	check("... and the second trapped person is carried out too", run_until(func(): return trapped2.is_out() or trapped2.st == VictimScript.St.SAVED, 120.0), "st %d crew at %s" % [trapped2.st, crew.cell])
 

@@ -352,12 +352,12 @@ func home_route() -> Array[Vector2i]:
 	var g = game.grid
 	if at_back_in_spot():
 		return [] as Array[Vector2i]
-	var turn: Vector2i = g.bay_turn(bay)
+	var turn: Vector2i = home_turn()
 	if turn.x >= 0:
 		var p := _route_via_turn(turn)
 		if not p.is_empty():
 			return p
-	var q := _route({g.bay_apron(bay): true})
+	var q := _route({home_apron(): true})
 	if not q.is_empty():
 		q.remove_at(0)
 	return q
@@ -366,7 +366,7 @@ func home_route() -> Array[Vector2i]:
 ## home_route across the road: [] where that is not possible from here.
 func _route_via_turn(turn: Vector2i) -> Array[Vector2i]:
 	var g = game.grid
-	var mouth: Vector2i = g.bay_mouth(bay)
+	var mouth: Vector2i = home_mouth()
 	var ld: Vector2i = g.lane_dir(mouth)
 	var none: Array[Vector2i] = []
 	var across: Vector2i = turn - mouth
@@ -426,14 +426,33 @@ func _route_via_turn(turn: Vector2i) -> Array[Vector2i]:
 ## On a tile a vehicle backs into its bay from: across the road from it (see home_route)
 ## or on its apron.
 func at_back_in_spot() -> bool:
-	return bay >= 0 and (cell == game.grid.bay_turn(bay) or cell == game.grid.bay_apron(bay))
+	return has_bay() and (cell == home_turn() or cell == home_apron())
+
+
+## The bay this vehicle backs into, and the road tiles round it (the ambulance overrides
+## these for its hospital bay): the road in front of the bay's yard, the tile across the road
+## from it, and the tile in front of the bay's door.
+func has_bay() -> bool:
+	return bay >= 0
+
+
+func home_mouth() -> Vector2i:
+	return game.grid.bay_mouth(bay)
+
+
+func home_turn() -> Vector2i:
+	return game.grid.bay_turn(bay)
+
+
+func home_apron() -> Vector2i:
+	return game.grid.bay_apron(bay)
 
 
 ## Reached the end of a path while returning: at the back-in spot (back in now) or home?
 func _check_home() -> bool:
 	if not returning:
 		return false
-	if bay >= 0 and drives() and at_back_in_spot():
+	if has_bay() and drives() and at_back_in_spot():
 		_start_back_in()
 		return true
 	if game.grid.station_set.has(cell):
@@ -818,7 +837,8 @@ func _bay_pull(delta: float) -> void:
 		var done: float = (position - park).dot(Vector3(door.x, 0.0, door.y)) - 0.05
 		_pull = -D.BAY_PULL_FORWARD * (1.0 - clampf(done / maxf(span - 0.05, 0.01), 0.0, 1.0))
 		return
-	var want := -D.BAY_PULL_FORWARD if bay >= 0 and game.grid.station_set.has(cell) else 0.0
+	var in_garage: bool = (bay >= 0 and game.grid.station_set.has(cell)) or game.grid.hospital_set.has(cell)
+	var want := -D.BAY_PULL_FORWARD if in_garage else 0.0
 	_pull = move_toward(_pull, want, delta * 1.2)
 
 

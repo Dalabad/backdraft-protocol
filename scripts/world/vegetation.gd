@@ -104,6 +104,8 @@ func setup(g: Node, avoid: Dictionary) -> void:
 			var s := rng.randf_range(0.75, 1.45)
 			var basis := Basis.from_euler(Vector3(rng.randf_range(-0.15, 0.15), rng.randf() * TAU, rng.randf_range(-0.15, 0.15)))
 			var xf := Transform3D(basis.scaled(Vector3(s, s * rng.randf_range(0.8, 1.2), s)), pos)
+			if g.bare_tiles.has(c):
+				xf = Transform3D(Basis.IDENTITY.scaled(Vector3.ZERO), pos)  # paved in front of a door: no tufts
 			tuft_xforms.append(xf)
 			tuft_mm.set_instance_transform(k, xf)
 			tuft_mm.set_instance_color(k, Color(0.25, 0.48, 0.17).lerp(Color(0.45, 0.6, 0.2), rng.randf()))

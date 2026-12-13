@@ -563,6 +563,29 @@ func _city_tests() -> void:
 		eng3.light_bar.active = true
 		check("... with beacons on it may push past", game.may_squeeze(eng3, qc.cell))
 		eng3.light_bar.active = false
+	# Beacons own the empty road: a vehicle without them keeps out of a tile one with them drives onto.
+	var lit_v: Node3D = game.station_mgr.bay_vehicle(0)
+	var dark_v: Node3D = eng2
+	if lit_v != null and dark_v != null and lit_v != dark_v and lit_v.light_bar != null:
+		var road: Vector2i = apron + Vector2i(0, 1)
+		var keep_cell: Vector2i = lit_v.cell
+		var keep_path: Array[Vector2i] = lit_v.path.duplicate()
+		var keep_lit: bool = lit_v.light_bar.active
+		var keep_dark: bool = dark_v.light_bar.active
+		lit_v.cell = road + Vector2i(0, 2)
+		lit_v.path.assign([road + Vector2i(0, 1), road])
+		lit_v.light_bar.active = true
+		dark_v.light_bar.active = false
+		dark_v.stepping_to = Vector2i(-1, -1)
+		check("a vehicle without beacons does not enter a tile one with beacons is about to drive onto",
+			game.is_lit(lit_v) and not game.is_lit(dark_v) and game._lit_claims(road, dark_v) and not game.traffic_gate(dark_v, road, 0.0))
+		dark_v.light_bar.active = true
+		check("... two vehicles with beacons are left to the usual rules", not game._lit_claims(road, lit_v))
+		lit_v.cell = keep_cell
+		lit_v.path.assign(keep_path)
+		lit_v.light_bar.active = keep_lit
+		dark_v.light_bar.active = keep_dark
+		dark_v.blocked_for = 0.0
 	# Headlight beams: only at night, only on cars in view, capped.
 	tr.update_lights()
 	var beams_day: int = tr.cars.filter(func(c): return c.headlights.visible).size()
@@ -1338,6 +1361,20 @@ func _vehicle_length_tests() -> void:
 		if not D.fits_bay(id):
 			no_fit.append(id)
 	check("every vehicle fits a bay (7.5 deep) and under its door (3.5 m vehicle = 2.1 u)", no_fit.is_empty(), str(no_fit))
+	var wide := []
+	for id in D.VEHICLE_SIZE:
+		if D.VEHICLE_SIZE[id][1] + 0.2 > D.BAY_DOOR_WIDTH and D.fits_bay(id):
+			wide.append(id)
+	check("every vehicle that fits a bay leaves 0.1 u at each side in the 1.8 u door", wide.is_empty(), str(wide))
+	var amb_size := D.vehicle_size("ambulance")
+	check("the ambulance fits a hospital bay: 3 tiles deep, under the door (2.55 u)",
+		amb_size[0] + 2.0 * D.BAY_MARGIN <= 3.0 * game.TILE - 0.4 and amb_size[2] <= D.BAY_MAX_VEHICLE_HEIGHT)
+	var hosp: Node3D = UnitKitScript.make("hospital", game.make_mat(Color.WHITE))
+	var hbb: AABB = UnitKitScript.mesh_of(hosp).mesh.get_aabb()
+	check("the hospital model is 6 x 8 u (3 x 4 tiles) and reaches its roof height, the lift house above it",
+		hbb.size.x >= 6.0 and hbb.size.x < 7.2 and hbb.size.z >= 8.0 and hbb.size.z < 9.6 and hbb.end.y >= D.HOSPITAL_TOP + 1.8 and hbb.end.y < D.HOSPITAL_TOP + 3.2,
+		"%s" % hbb)
+	hosp.free()
 	var tails := {}
 	for id in ["engine", "engine_gtlf", "engine_lf8", "engine_lf16", "carrier", "ambulance", "car_sedan", "car_hatch"]:
 		tails[id] = D.trail_tiles(D.vehicle_size(id)[0])

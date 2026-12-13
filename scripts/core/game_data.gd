@@ -59,6 +59,12 @@ const ONE_WAY_RUSH_COST := 1
 ## BLOCK_REPLAN_TIME seconds; after BLOCK_SQUEEZE_TIME it squeezes past (no gridlock).
 const BLOCK_REPLAN_TIME := 0.5
 const BLOCK_SQUEEZE_TIME := 3.0
+## A vehicle with beacons on waits only this long for whoever is in its way (who gets out of it),
+## and no vehicle without beacons enters a tile one with beacons drives onto within LIT_CLAIM_STEPS steps.
+const LIT_PASS_TIME := 0.8
+const LIT_CLAIM_STEPS := 3
+## An ambulance takes the engines' careful way home (near lane, back in) only if it costs at most this many extra tiles.
+const HOME_DETOUR_MAX := 6
 const VICTIM_HARM_HEAT := 0.5
 const VICTIM_DEATH_TIME := 3.0
 
@@ -176,6 +182,12 @@ const BAY_DOOR_INSET := 0.25
 const BAY_BACK_INSET := 0.12
 const BAY_DOOR_TOP := 2.55
 const BAY_DOOR_WIDTH := 1.8
+## The hospital (same bay measures, two ward storeys of 1.8 u over the ground floor): roof height
+## (tools/blender/make_units_kit.py builds the same number). The helipad sits on it.
+const HOSPITAL_TOP := 6.7
+## Centre of the helipad on that roof, x and z from the hospital's centre (the front half; the
+## lift house covers the other half).
+const HOSPITAL_PAD := Vector2(0.0, -2.0)
 
 
 ## Size [length, width, height] of vehicle `id` (VEHICLE_SIZE key); [0, 0, 0] if unknown

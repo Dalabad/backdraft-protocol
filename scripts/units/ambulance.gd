@@ -28,6 +28,7 @@ func dispatch(g: Node, bay: Vector2i, v: Node3D) -> void:
 	home = bay
 	victim = v
 	setup(g, bay)
+	_pull = -D.BAY_PULL_FORWARD  # standing in its bay, pulled forward like the station's vehicles
 
 
 func _make_model() -> Node3D:
@@ -93,6 +94,18 @@ func _plan() -> void:
 			_go_home()
 			return
 		goals = _pickup_goals()
+	else:
+		# Home: like the fire engines, round to the tile across the road from the bay and back in.
+		if at_back_in_spot():
+			path.clear()
+			goal = cell
+			_start_back_in()
+			return
+		var hp := home_route()
+		if not hp.is_empty():
+			goal = hp[hp.size() - 1]
+			path = hp
+			return
 	var p: Array[Vector2i] = _route(goals)
 	path.clear()
 	if p.is_empty():
@@ -113,7 +126,7 @@ func _go_home() -> void:
 
 ## No super(): ambulances route around the fire and are never lost to it.
 func on_sim_tick() -> void:
-	if st == St.LOADING:
+	if st == St.LOADING or backing > 0 or (st == St.RETURNING and cell == home):
 		return
 	if st == St.TO_VICTIM and not _victim_ok():
 		_go_home()
@@ -131,12 +144,14 @@ func on_sim_tick() -> void:
 func _idle(delta: float) -> void:
 	if st == St.LOADING:
 		_load(delta)
+	elif st == St.RETURNING and cell == home and _pull <= -D.BAY_PULL_FORWARD + 0.02:
+		game.on_ambulance_home(self)  # parked: the bay's standing model takes over
 
 
 func _arrived() -> void:
 	if st == St.RETURNING:
-		if cell == home:
-			game.on_ambulance_home(self)
+		if at_back_in_spot() and cell != home:
+			_start_back_in()  # parks once its body has eased into the bay (_idle)
 		return
 	if not _victim_ok():
 		_go_home()
@@ -170,3 +185,73 @@ func _load(delta: float) -> void:
 	light_bar.active = true
 	_plan()
 
+
+
+## The hospital bay's road tiles: no yard, so the apron is the road in front of the door; the
+## turn tile is across the road from it (none where there is no opposite lane).
+func home_mouth() -> Vector2i:
+	var door: Vector2i = game.grid.STATION_DOOR
+	var c := home
+	while game.grid.hospital_set.has(c):
+		c += door
+	return c
+
+
+func home_apron() -> Vector2i:
+	return home_mouth()
+
+
+func home_turn() -> Vector2i:
+	var m := home_mouth()
+	var t: Vector2i = m + game.grid.STATION_DOOR
+	return t if game.grid.in_bounds(t) and game.grid.is_street(m) and game.grid.is_street(t) else Vector2i(-1, -1)
+
+
+func has_bay() -> bool:
+	return true
+
+
+## Beacons on: the short way wins. The engines' careful run along the near lane can mean a
+## long way round the block, so past D.HOME_DETOUR_MAX extra tiles the ambulance goes straight
+## to the tile across the road from its bay (against the lanes if need be) and swings round there.
+func home_route() -> Array[Vector2i]:
+	var via := super.home_route()
+	var turn := home_turn()
+	if turn.x < 0 or at_back_in_spot():
+		return via
+	var direct: Array[Vector2i] = _route({turn: true})
+	if direct.is_empty():
+		return via
+	direct.remove_at(0)
+	if via.is_empty() or via.size() > direct.size() + D.HOME_DETOUR_MAX:
+		return direct
+	return via
+
+
+## Reverse straight in (nose out, like the station's vehicles); no door to wait for.
+func _back_in(delta: float) -> void:
+	if backing == 1:
+		_turn_left -= delta
+		var want := basis.looking_at(Vector3(1, 0, 0), Vector3.UP)
+		basis = basis.slerp(want, clampf(delta / maxf(_turn_left + delta, 0.001), 0.0, 1.0)).orthonormalized()
+		if _turn_left <= 0.0:
+			basis = want
+			backing = 2
+			path = _back_in_path()
+		return
+	if path.is_empty() or _move_along(delta):
+		backing = 0  # parked on its bay's tile (_idle takes it off once its body has eased in)
+
+
+## Straight back from here to its bay's parking tile.
+func _back_in_path() -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	var door: Vector2i = game.grid.STATION_DOOR
+	var c: Vector2i = cell - door
+	while game.grid.in_bounds(c) and c.y == home.y and c.x >= home.x:
+		out.append(c)
+		if c == home:
+			return out
+		c -= door
+	out.clear()
+	return out

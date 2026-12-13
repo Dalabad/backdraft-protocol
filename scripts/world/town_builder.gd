@@ -118,6 +118,7 @@ func build() -> void:
 		game.world.add_child(l)
 		game.building_labels.append(l)
 	var avoid := _place_doors()
+	_clear_hospital_entrance(avoid)
 	_build_building_meshes()
 	_build_station()
 	_build_hospital()
@@ -197,11 +198,19 @@ func _build_hospital() -> void:
 	hs.position = center
 	game.world.add_child(hs)
 	game.hospital_center = center
+	game.hospital_parked.clear()
 	for bay in grid.hospital_bays:
+		# The bay's ambulance, parked nose out like the one that drives off (ambulance.gd).
+		var parked := Node3D.new()
+		parked.position = game.cell_to_world(bay) + Vector3(D.BAY_PULL_FORWARD, 0, 0)
+		parked.basis = Basis.looking_at(Vector3(1, 0, 0), Vector3.UP)
+		parked.add_child(UnitKit.make("ambulance", game.make_mat(Color(0.95, 0.95, 0.95))))
+		game.world.add_child(parked)
+		game.hospital_parked[bay] = parked
 		var inside := OmniLight3D.new()
 		inside.light_color = Color(0.85, 0.92, 1.0)
-		inside.omni_range = 3.0
-		inside.position = Vector3(center.x, 1.2, game.cell_to_world(bay).z)
+		inside.omni_range = 5.0
+		inside.position = Vector3(center.x, D.BAY_DOOR_TOP - 0.4, game.cell_to_world(bay).z)
 		game.world.add_child(inside)
 		game.daylight.add_night_light(inside, 1.6)
 	var l := Label3D.new()
@@ -213,7 +222,7 @@ func _build_hospital() -> void:
 	l.outline_size = 14
 	l.text = "HOSPITAL"
 	l.modulate = Color(0.6, 0.8, 1.0)
-	l.position = center + Vector3(0, 4.8, 0)
+	l.position = center + Vector3(0, D.HOSPITAL_TOP + 2.8, 0)
 	game.world.add_child(l)
 
 
@@ -710,3 +719,18 @@ func _make_world_materials() -> void:
 	game.building_mat.set_shader_parameter("floor_height", game.FLOOR_HEIGHT)
 	game.building_mat.set_shader_parameter("tile_size", TILE)
 	game.daylight.add_night_shader(game.building_mat)  # more windows lit, and brighter, at night
+
+
+## The hospital's side entrance (on the south wall, see make_units_kit.py hospital()): no trees,
+## bushes or props on the tiles in front of it.
+func _clear_hospital_entrance(avoid: Dictionary) -> void:
+	var grid: FireGrid = game.grid
+	var last := -1
+	game.bare_tiles.clear()
+	for c in grid.hospital_tiles:
+		last = maxi(last, c.y)
+	for c in grid.hospital_tiles:
+		if c.y == last:
+			for k in 2:
+				avoid[Vector2i(c.x, c.y + 1 + k)] = true
+				game.bare_tiles[Vector2i(c.x, c.y + 1 + k)] = true

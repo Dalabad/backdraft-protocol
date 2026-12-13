@@ -66,8 +66,8 @@ rigidly on one bone): "<name>.root", and per figure k "<name>.f<k>.body" / ".leg
   station_office  upper storey over the front half of two bays (office, sign board)
   station_tower   hose-drying tower, 1 x 1, rising from the bay roof through the office, siren on top
   construction_site  fenced plot for a bay still to be built (bricks, sand, mixer, scaffold)
-  hospital        three-storey hospital, 4 x 4 m footprint (2 x 2 tiles), two ambulance bays open to
-                  Godot +X under an emergency canopy, red crosses, helipad on the roof
+  hospital        three-storey hospital, 6 x 8 u footprint (3 x 4 tiles), four ambulance bays side by side open to
+                  Godot +X under an emergency canopy, red crosses, helipad and lift house on the roof
 """
 import math
 import os
@@ -812,6 +812,9 @@ def crew_van(coll):
 BAY_X0, BAY_X1 = -4.0, 3.85
 BAY_H = 2.55     # door opening height
 BAY_TOP = 3.1    # flat roof of a single-storey bay
+HOSPITAL_TOP = 6.7  # hospital roof: ground floor (BAY_TOP) and two ward storeys of 1.8 u (D.HOSPITAL_TOP)
+HOSPITAL_PAD = (0.0, -2.0)  # helipad centre on the roof, x and z from the lot centre (D.HOSPITAL_PAD)
+HOSPITAL_LIFT_Z = 0.0  # the lift house covers the roof from here to the back (+Z) wall: half of it
 OFFICE_TOP = BAY_TOP + 1.8  # one 3 m storey over the bays
 POST = 0.1       # door post thickness at each side of a bay
 DOOR_HALF = 0.92  # half the width of a door panel (it overlaps the posts a little)
@@ -1438,86 +1441,181 @@ def construction_site(coll):
 
 
 def hospital(coll):
-    """Hospital on a 4 x 4 m lot, centred on the origin. Two ambulance bays (one per 2 m
-    strip of Z) open to +X on the ground floor as one open hall (no wall between them, only
-    the front pillar), under a canopy; wards above; helipad on the roof."""
+    """Hospital at real scale on a 6 x 8 u lot (3 x 4 tiles), centred on the origin, the four
+    ambulance bays side by side along its long front (+X, like the fire station): each door
+    opening is 1.8 u wide and BAY_H high, the bays form one open hall (only the pillars between
+    them) and the ambulance parks pulled forward (D.BAY_PULL_FORWARD). Two ward storeys of 1.8 u
+    over the ground floor (BAY_TOP) up to HOSPITAL_TOP; on the roof the helipad on the front-left
+    half (HOSPITAL_PAD, D.HOSPITAL_PAD) and a half-width extra storey (the lift house) on the
+    other half, its glass door facing the pad."""
     b = Builder("hospital")
-    x0, x1, z0, z1 = -2.0, 1.2, -2.0, 2.0
-    bay_h = 1.35
-    top = 3.4
+    x0, x1, z0, z1 = -3.0, 2.85, -4.0, 4.0
+    xf = 3.0  # lot edge, front
+    bay_h = BAY_H
+    top = HOSPITAL_TOP
+    storey = 1.8
     t = 0.12
+    zs = (-3.0, -1.0, 1.0, 3.0)
     # Apron and bay floors, blue guide lines out of each bay.
-    b.box("concrete", -2.0, 2.0, 0.0, 0.02, -2.0, 2.0)
-    for zc in (-1.0, 1.0):
-        for k in range(6):
-            b.box("ems", 0.2 + k * 0.28, 0.35 + k * 0.28, 0.02, 0.025, zc - 0.03, zc + 0.03)
+    b.box("concrete", x0, xf, 0.0, 0.02, z0, z1)
+    for zc in zs:
+        for k in range(3):
+            b.box("ems", 1.2 + k * 0.6 - 0.15, 1.2 + k * 0.6 + 0.1, 0.02, 0.025, zc - 0.03, zc + 0.03)
     # Shell: back and side walls, the wards above the bays.
     b.box("white", x0, x0 + t, 0.0, top, z0, z1)
     for zz in (z0, z1 - t):
         b.box("white", x0, x1, 0.0, top, zz, zz + t)
     b.box("white", x0, x1, bay_h, top, z0, z1)
     b.box("dark", x0 + t, x0 + t + 0.01, 0.02, bay_h, z0 + t, z1 - t)  # dark back of the bays
-    for zc in (-1.0, 1.0):
-        b.box("lamp", x0 + t + 0.4, x0 + t + 1.6, bay_h - 0.03, bay_h - 0.01, zc - 0.15, zc + 0.15)  # bay ceiling light
-    # Front pillars, and a blue band between every storey all the way round.
-    # The pillars are white with red guard stripes at bumper height, so they stand out
-    # against the concrete apron and bay floor.
-    for zc, wd in ((z0 + 0.08, 0.08), (0.0, 0.09), (z1 - 0.08, 0.08)):
-        b.box("white", x1 - 0.12, x1 + 0.02, 0.0, bay_h, zc - wd, zc + wd)
-        for y0 in (0.12, 0.42):
-            b.box("medic", x1 - 0.125, x1 + 0.025, y0, y0 + 0.16, zc - wd - 0.005, zc + wd + 0.005)
-    for yb in (bay_h, 2.35):
+    b.box("dark", x0 + t, x1 - 0.2, bay_h - 0.01, bay_h, z0 + t, z1 - t)  # ceiling
+    for zc in zs:
+        for xl in (-1.6, 0.4):
+            b.box("lamp", xl - 0.6, xl + 0.6, bay_h - 0.03, bay_h - 0.01, zc - 0.15, zc + 0.15)  # bay ceiling lights
+    # Front pillars between the doors (the openings between them are 1.8 u), white with red
+    # guard stripes at bumper height so they stand out against the concrete apron and bay floor.
+    for zc, wd in ((z0 + 0.05, 0.05), (-2.0, 0.1), (0.0, 0.1), (2.0, 0.1), (z1 - 0.05, 0.05)):
+        b.box("white", x1 - 0.14, x1 + 0.02, 0.0, bay_h + 0.05, zc - wd, zc + wd)
+        for y0 in (0.2, 0.7):
+            b.box("medic", x1 - 0.145, x1 + 0.025, y0, y0 + 0.2, zc - wd - 0.005, zc + wd + 0.005)
+    # A blue band between every storey all the way round.
+    for yb in (BAY_TOP, BAY_TOP + storey):
         b.box("ems", x0 - 0.02, x1 + 0.03, yb, yb + 0.1, z0 - 0.02, z1 + 0.02)
-    # Ward windows: two rows on the front and on both sides.
-    for yw in (1.6, 2.6):
-        for zc in (-1.45, -0.75, 0.0, 0.75, 1.45):
-            b.box("glass", x1 - 0.01, x1 + 0.01, yw, yw + 0.5, zc - 0.22, zc + 0.22)
-        for xc in (-1.5, -0.8, -0.1, 0.6):
-            b.box("glass", xc - 0.22, xc + 0.22, yw, yw + 0.5, z1 - 0.01, z1 + 0.01)
-            b.box("glass", xc - 0.22, xc + 0.22, yw, yw + 0.5, z0 - 0.01, z0 + 0.01)
-    # Emergency canopy over the apron on slim posts (outside the bay lanes), red front fascia.
-    cx1 = 1.95
-    b.box("white", x1, cx1, bay_h + 0.05, bay_h + 0.15, z0 + 0.05, z1 - 0.05)
-    b.box("medic", cx1 - 0.02, cx1 + 0.03, bay_h + 0.05, bay_h + 0.22, z0 + 0.05, z1 - 0.05)
-    b.box("white", cx1 + 0.03, cx1 + 0.04, bay_h + 0.1, bay_h + 0.17, -0.8, 0.8)   # "EMERGENCY" lettering strip
-    for zc in (z0 + 0.12, z1 - 0.12):
-        b.cyl("white", (cx1 - 0.08, (bay_h + 0.05) / 2, zc), 0.04, bay_h + 0.05, "y", 8)
-        for y0 in (0.12, 0.42):  # red guard stripes, as on the bay pillars
-            b.cyl("medic", (cx1 - 0.08, y0 + 0.08, zc), 0.045, 0.16, "y", 8)
-    for zc in (-1.0, 1.0):
-        b.box("lamp", x1 + 0.2, x1 + 0.5, bay_h + 0.03, bay_h + 0.05, zc - 0.12, zc + 0.12)  # canopy downlights
-    # Red crosses: on the front above the canopy, and on both sides.
-    def cross_x(xf, yc, zc, s):
-        b.box("medic", xf, xf + 0.03, yc - s * 0.3, yc + s * 0.3, zc - s, zc + s)
-        b.box("medic", xf, xf + 0.03, yc - s, yc + s, zc - s * 0.3, zc + s * 0.3)
+    # Ward windows: one row a storey, on every side.
+    for k in range(2):
+        ys = BAY_TOP + k * storey + 0.65
+        for zc in (-3.3, -2.2, -1.1, 0.0, 1.1, 2.2, 3.3):
+            if k == 0 and zc == 0.0:
+                continue  # the red cross hangs here
+            b.box("glass", x1 - 0.01, x1 + 0.01, ys, ys + 0.7, zc - 0.3, zc + 0.3)      # front
+            b.box("glass", x0 - 0.01, x0 + 0.01, ys, ys + 0.7, zc - 0.3, zc + 0.3)      # back
+        for xc in (-2.2, -1.1, 0.0, 1.1, 2.2):
+            if k == 0 and xc == 0.0:
+                continue  # the side crosses hang here
+            b.box("glass", xc - 0.3, xc + 0.3, ys, ys + 0.7, z1 - 0.01, z1 + 0.01)
+            b.box("glass", xc - 0.3, xc + 0.3, ys, ys + 0.7, z0 - 0.01, z0 + 0.01)
+    # Plinth round the building and pilasters between the windows of the ground-floor walls.
+    for zz in (z0 - 0.03, z1):
+        b.box("concrete", x0 - 0.03, x1 + 0.03, 0.0, 0.25, zz, zz + 0.03)
+    b.box("concrete", x0 - 0.03, x0, 0.0, 0.25, z0, z1)
+    for xc in (-1.7, -0.5, 2.0):  # south wall: in the gaps between its windows and the door
+        b.box("concrete", xc - 0.06, xc + 0.06, 0.25, BAY_TOP, z1, z1 + 0.03)
+    for xc in (-1.7, -0.7, 0.3, 1.3):  # north wall: in the gaps between its windows
+        b.box("concrete", xc - 0.06, xc + 0.06, 0.25, BAY_TOP, z0 - 0.03, z0)
+    for zc in (-2.45, 2.45):  # back wall: between its windows (the service door and vents are further in)
+        b.box("concrete", x0 - 0.03, x0, 0.25, BAY_TOP, zc - 0.06, zc + 0.06)
+    # South wall (+Z): side entrance with glass doors and a canopy, tall windows either side.
+    zw = z1 + 0.01
+    b.box("dark", 0.2, 1.8, 0.25, 2.1, zw, zw + 0.02)                                  # door frame
+    b.box("glass_blue", 0.3, 0.95, 0.3, 2.05, zw + 0.02, zw + 0.035)
+    b.box("glass_blue", 1.05, 1.7, 0.3, 2.05, zw + 0.02, zw + 0.035)
+    b.box("white", -0.1, 2.1, 2.2, 2.32, zw, zw + 0.7)                                 # canopy slab
+    b.box("medic", -0.1, 2.1, 2.2, 2.4, zw + 0.68, zw + 0.72)                          # red fascia
+    b.box("concrete", -0.1, 2.1, 0.0, 0.1, zw, zw + 0.7)                               # step
+    b.box("concrete", 0.2, 1.8, 0.0, 0.03, zw + 0.7, 5.05)                             # path out to the pavement
+    for xc in (-2.2, -1.2):
+        b.box("glass", xc - 0.35, xc + 0.35, 0.8, 2.2, zw, zw + 0.015)
+        b.box("white", xc - 0.4, xc + 0.4, 0.74, 0.8, zw, zw + 0.05)                  # sill
+    b.box("glass", 2.3, 2.7, 0.8, 2.2, zw, zw + 0.015)
+    # North wall (-Z): windows, a downpipe and two air-conditioning units on the ground.
+    zn = z0 - 0.01
+    for xc in (-2.2, -1.2, -0.2, 0.8):
+        b.box("glass", xc - 0.35, xc + 0.35, 0.8, 2.2, zn - 0.015, zn)
+        b.box("white", xc - 0.4, xc + 0.4, 0.74, 0.8, zn - 0.05, zn)
+    b.cyl("metal", (2.5, 1.7, z0 - 0.08), 0.04, 3.4, "y", 8)
+    for xc in (1.4, 2.2):
+        b.box("metal", xc - 0.3, xc + 0.3, 0.0, 0.7, z0 - 0.45, z0)
+        b.cyl("dark", (xc, 0.4, z0 - 0.455), 0.22, 0.02, "z", 14)
+        b.box("dark", xc - 0.25, xc + 0.25, 0.6, 0.64, z0 - 0.46, z0 - 0.05)
+    # West (back) wall: service door with canopy, windows, oxygen tanks, vents and a downpipe.
+    xw = x0 - 0.01
+    b.box("hivis", xw - 0.04, xw, 0.25, 2.1, -0.5, 0.5)                                # service door
+    b.box("metal", xw - 0.05, xw - 0.04, 1.0, 1.1, 0.35, 0.45)                         # handle
+    b.box("white", xw - 0.6, xw, 2.2, 2.3, -0.7, 0.7)
+    b.box("medic", xw - 0.62, xw - 0.58, 2.2, 2.38, -0.7, 0.7)
+    for zc in (-3.0, -1.9, 1.9, 3.0):
+        b.box("glass", xw - 0.015, xw, 0.8, 2.2, zc - 0.35, zc + 0.35)
+        b.box("white", xw - 0.05, xw, 0.74, 0.8, zc - 0.4, zc + 0.4)
+    for zc in (-1.3, -1.0, -0.7):                                                      # oxygen tanks
+        b.cyl("metal", (x0 - 0.35, 0.5, zc), 0.12, 1.0, "y", 10)
+        b.cyl("white", (x0 - 0.35, 1.03, zc), 0.12, 0.06, "y", 10)
+        b.box("medic", x0 - 0.47, x0 - 0.23, 0.4, 0.5, zc - 0.12, zc + 0.12)
+    b.box("metal", x0 - 0.5, x0 - 0.2, 0.9, 0.95, -1.5, -0.5)                          # tank rail
+    b.cyl("metal", (x0 - 0.08, 1.7, 3.7), 0.04, 3.4, "y", 8)                           # downpipe
+    for zc in (1.0, 2.2):                                                              # wall vents
+        b.box("metal", xw - 0.04, xw, 2.55, 2.85, zc - 0.25, zc + 0.25)
+        for k in range(4):
+            b.box("dark", xw - 0.045, xw, 2.58 + k * 0.07, 2.61 + k * 0.07, zc - 0.22, zc + 0.22)
+    # Short canopy over the bay fronts (the lot ends 0.15 u further on), red fascia.
+    b.box("white", x1, xf - 0.02, bay_h + 0.05, bay_h + 0.15, z0 + 0.05, z1 - 0.05)
+    b.box("medic", xf - 0.04, xf, bay_h + 0.05, bay_h + 0.2, z0 + 0.05, z1 - 0.05)
+    for zc in zs:
+        b.box("lamp", x1 + 0.05, x1 + 0.12, bay_h + 0.03, bay_h + 0.05, zc - 0.12, zc + 0.12)  # canopy downlights
+    # Red crosses: on the front over the middle pillar, and on the long walls' middle.
+    def cross_x(xf_, yc, zc, s):
+        b.box("medic", xf_, xf_ + 0.03, yc - s * 0.3, yc + s * 0.3, zc - s, zc + s)
+        b.box("medic", xf_, xf_ + 0.03, yc - s, yc + s, zc - s * 0.3, zc + s * 0.3)
     def cross_z(zf, yc, xc, s):
         b.box("medic", xc - s, xc + s, yc - s * 0.3, yc + s * 0.3, zf, zf + 0.03)
         b.box("medic", xc - s * 0.3, xc + s * 0.3, yc - s, yc + s, zf, zf + 0.03)
-    b.box("white", x1 + 0.01, x1 + 0.03, 1.55, 2.3, -0.42, 0.42)  # backing plate for the front cross
-    cross_x(x1 + 0.03, 1.92, 0.0, 0.3)
-    cross_z(z1 + 0.01, 2.95, 0.6, 0.22)
-    cross_z(z0 - 0.04, 2.95, 0.6, 0.22)
-    # Top storey band and flat roof with parapet.
+    yc = BAY_TOP + 1.0
+    b.box("white", x1 + 0.01, x1 + 0.03, yc - 0.45, yc + 0.45, -0.45, 0.45)  # backing plate for the front cross
+    cross_x(x1 + 0.03, yc, 0.0, 0.32)
+    cross_z(z1 + 0.01, yc, 0.0, 0.3)
+    cross_z(z0 - 0.04, yc, 0.0, 0.3)
+    # Flat roof with parapet.
     b.box("roofing", x0, x1, top, top + 0.04, z0, z1)
     for (a0, a1, c0, c1) in ((x0, x1, z0, z0 + 0.08), (x0, x1, z1 - 0.08, z1), (x0, x0 + 0.08, z0, z1), (x1 - 0.08, x1, z0, z1)):
         b.box("ems", a0, a1, top, top + 0.14, c0, c1)
-    # Helipad: a dark disc with a white ring and H, landing lights round it.
-    hc = (-0.4, top + 0.06, 0.0)
-    b.cyl("dark", hc, 1.3, 0.04, "y", 32)
-    b.cyl("white", (hc[0], top + 0.07, 0.0), 1.15, 0.04, "y", 32)
-    b.cyl("dark", (hc[0], top + 0.075, 0.0), 1.05, 0.05, "y", 32)
-    hx, hy = hc[0], top + 0.1
-    for zz in (-0.35, 0.25):
-        b.box("white", hx - 0.45, hx + 0.45, hy, hy + 0.01, zz, zz + 0.1)   # the H's uprights (seen from above)
-    b.box("white", hx - 0.05, hx + 0.05, hy, hy + 0.01, -0.25, 0.25)
+    # Helipad on the front half of the roof: a dark disc with a white ring and H, lights round it.
+    px, pz = HOSPITAL_PAD
+    b.cyl("dark", (px, top + 0.06, pz), 1.3, 0.04, "y", 32)
+    b.cyl("white", (px, top + 0.07, pz), 1.15, 0.04, "y", 32)
+    b.cyl("dark", (px, top + 0.075, pz), 1.05, 0.05, "y", 32)
+    hy = top + 0.1
+    for dz in (-0.35, 0.25):
+        b.box("white", px - 0.45, px + 0.45, hy, hy + 0.01, pz + dz, pz + dz + 0.1)   # the H's uprights (seen from above)
+    b.box("white", px - 0.05, px + 0.05, hy, hy + 0.01, pz - 0.25, pz + 0.25)
     for k in range(8):
         a = k * math.pi / 4
-        b.cyl("lamp", (hx + 1.22 * math.cos(a), top + 0.11, 1.22 * math.sin(a)), 0.04, 0.05, "y", 6)
-    # Lift housing on the roof, at the back corner.
-    b.box("concrete", x0 + 0.1, x0 + 0.7, top, top + 0.55, z1 - 0.8, z1 - 0.1)
-    # Bollards on the apron, outside the lanes.
-    for zc in (z0 + 0.12, 0.0, z1 - 0.12):
-        b.cyl("hivis", (1.95, 0.18, zc), 0.05, 0.36, "y", 8)
+        b.cyl("lamp", (px + 1.22 * math.cos(a), top + 0.11, pz + 1.22 * math.sin(a)), 0.04, 0.05, "y", 6)
+    # Lift house: a half-width extra storey over the back half of the roof, the glass doors
+    # of the lift on the side facing the pad, a windsock-free roof with its own parapet.
+    lz0 = HOSPITAL_LIFT_Z
+    lt = top + storey
+    b.box("white", x0, x1, top, lt, lz0, z1)
+    b.box("ems", x0 - 0.02, x1 + 0.03, lt - 0.1, lt, lz0 - 0.02, z1 + 0.02)
+    b.box("roofing", x0, x1, lt, lt + 0.04, lz0, z1)
+    for (a0, a1, c0, c1) in ((x0, x1, lz0, lz0 + 0.08), (x0, x1, z1 - 0.08, z1), (x0, x0 + 0.08, lz0, z1), (x1 - 0.08, x1, lz0, z1)):
+        b.box("ems", a0, a1, lt, lt + 0.14, c0, c1)
+    zl = lz0 - 0.01
+    b.box("dark", px - 0.8, px + 0.8, top, top + 1.4, zl - 0.02, zl)                   # lift door frame
+    b.box("glass_blue", px - 0.72, px - 0.02, top + 0.05, top + 1.35, zl - 0.035, zl - 0.02)
+    b.box("glass_blue", px + 0.02, px + 0.72, top + 0.05, top + 1.35, zl - 0.035, zl - 0.02)
+    b.box("white", px - 1.0, px + 1.0, top + 1.45, top + 1.55, zl - 0.5, zl)           # canopy
+    b.box("medic", px - 1.0, px + 1.0, top + 1.45, top + 1.62, zl - 0.52, zl - 0.48)
+    b.box("ems", px + 0.95, px + 1.2, top + 0.7, top + 1.0, zl - 0.03, zl)             # call panel
+    b.box("lamp", px + 1.0, px + 1.15, top + 0.78, top + 0.82, zl - 0.04, zl - 0.03)
+    b.box("lamp", px + 1.0, px + 1.15, top + 0.88, top + 0.92, zl - 0.04, zl - 0.03)
+    for xc in (-2.1, -1.5, 1.7, 2.3):
+        b.box("glass", xc - 0.25, xc + 0.25, top + 0.55, top + 1.25, zl - 0.015, zl)
+    for xc in (-1.0, 0.0, 1.0):  # windows on the long sides of the lift house
+        for zz in (z1 + 0.01,):
+            b.box("glass", xc - 0.3, xc + 0.3, top + 0.55, top + 1.25, zz, zz + 0.015)
+    for zc in (lz0 + 1.2, lz0 + 2.6):
+        b.box("glass", x0 - 0.015, x0, top + 0.55, top + 1.25, zc - 0.3, zc + 0.3)
+        b.box("glass", x1, x1 + 0.015, top + 0.55, top + 1.25, zc - 0.3, zc + 0.3)
+    # On the lift house roof: air-conditioning units and an aerial. On the lower roof: vents.
+    for xc in (-1.8, -0.6):
+        b.box("metal", xc - 0.4, xc + 0.4, lt + 0.04, lt + 0.5, z1 - 1.3, z1 - 0.6)
+        b.cyl("dark", (xc, lt + 0.52, z1 - 0.95), 0.25, 0.02, "y", 14)
+    b.cyl("metal", (1.8, lt + 0.6, z1 - 0.8), 0.025, 1.2, "y", 6)
+    b.box("metal", 1.5, 2.1, lt + 1.0, lt + 1.03, z1 - 0.81, z1 - 0.79)
+    for zc in (-3.3, -2.3):
+        b.box("metal", x0 + 0.5, x0 + 1.1, top, top + 0.3, zc - 0.3, zc + 0.3)
+        b.box("dark", x0 + 0.52, x0 + 1.08, top + 0.3, top + 0.33, zc - 0.28, zc + 0.28)
+    # Bollards at the front edge of the lot, outside the lanes.
+    for zc in (z0 + 0.12, -2.0, 0.0, 2.0, z1 - 0.12):
+        b.cyl("hivis", (2.92, 0.18, zc), 0.05, 0.36, "y", 8)
     return b.finish(coll)
 
 
