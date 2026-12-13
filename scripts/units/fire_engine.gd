@@ -734,7 +734,7 @@ func _fire(delta: float) -> bool:
 	dir.y = 0
 	if dir.length() > 0.05:
 		look_at(position + dir, Vector3.UP)
-	var nozzle := to_global(D.vehicle_point(size_id(), DECK_GUN_TIP))
+	var nozzle := to_global(D.deck_gun_tip(size_id(), DECK_GUN_TIP))
 	if spray_fx:
 		spray_fx.aim(nozzle, game.impact_point(target, cell))
 	game.spray(nozzle, target, agent, D.ENGINE_FLOW * float(stat("gun_flow")) * game.career.mult("pump") * delta)

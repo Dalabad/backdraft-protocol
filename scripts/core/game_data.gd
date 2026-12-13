@@ -138,7 +138,7 @@ const VEHICLE_SIZE := {
 ## coordinates. The city tests check the kit meshes against VEHICLE_SIZE.
 const VEHICLE_STRETCH := {
 	"engine": [1.2931, 1.5702, 2.3025, 1.4446],
-	"engine_gtlf": [1.2931, 1.6529, 2.8442, 2.0080],
+	"engine_gtlf": [1.5000, 1.8040, 2.3264, 2.2490],  # a fit, not a stretch: see GT_FIT in the script
 	"engine_lf8": [1.2931, 1.4876, 2.0316, 1.1629],
 	"engine_lf16": [1.2500, 1.4050, 1.8962, 1.0220],
 	"carrier": [1.0345, 1.2719, 1.5493, 0.6768],
@@ -146,6 +146,11 @@ const VEHICLE_STRETCH := {
 	"tow_truck": [1.3208, 1.4407, 1.8605, 1.0035],
 	"car_sedan": [1.2222, 1.2676, 1.5054, 0.4500],
 	"car_hatch": [1.1667, 1.2676, 1.5385, 0.2500],
+}
+## Where the deck gun's stream leaves the nozzle of a model that is drawn at real size
+## (its own point in model space, not a base-drawing point; GT_DECK_GUN_TIP in the script).
+const VEHICLE_DECK_GUN_TIP := {
+	"engine_gtlf": Vector3(0.0, 1.942, 2.74),
 }
 ## A vehicle's reference point (its node) sits on the centre of the tile it holds; its
 ## nose is VEHICLE_NOSE ahead of that and the body runs back from there. The tail may
@@ -188,6 +193,12 @@ static func vehicle_size(id: String) -> Array:
 static func vehicle_point(id: String, p: Vector3) -> Vector3:
 	var s: Array = VEHICLE_STRETCH.get(id, [1.0, 1.0, 1.0, 0.0])
 	return Vector3(p.x * s[0], p.y * s[1], p.z * s[2] + s[3])
+
+
+## Deck gun nozzle of vehicle `id` in its model space: its own point when the model has one,
+## otherwise the base-drawing point `base_tip` stretched like the vehicle.
+static func deck_gun_tip(id: String, base_tip: Vector3) -> Vector3:
+	return VEHICLE_DECK_GUN_TIP.get(id, vehicle_point(id, base_tip))
 
 
 ## How far behind its reference point (the node) vehicle `id` has its rear axle, in game

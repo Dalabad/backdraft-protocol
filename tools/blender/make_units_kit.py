@@ -14,6 +14,8 @@ the status colour (mobile / trapped / in danger) on civilians' shirts.
 
 Models:
   engine          fire engine, ~1.1 x 1.2 x 2.0, deck gun nozzle at about y = 1.2, empty reel bracket at the back
+  engine_gtlf     the Big city engine (GTLF), drawn at real size 10.5 x 2.5 x 3.4 m (not stretched), three axles,
+                  four roller shutters a side, roof deck gun and tank hatch; engine_gtlf_reel is its roof hose reel
   engine_reel     the engine's hose reel, in engine space (add it to the engine; hidden while the crew is out)
   hose_crew       three firefighters and a hose-reel cart (cart at z = +0.45, like the old layout)  [rigged]
   hose_nozzle     hose line from the origin to z = -1 with a branch pipe (scaled to 0 when rolled up)
@@ -268,6 +270,18 @@ class Builder:
         res = bmesh.ops.create_cone(self.bm, cap_ends=True, segments=segs, radius1=r,
                                     radius2=r if r2 is None else r2, depth=length, matrix=mat)
         self._tag(res["verts"], part)
+
+    def prism_z(self, part, pts, z0, z1):
+        """Prism along Godot Z: the polygon pts (x, y pairs, counter-clockwise seen from +Z)
+        extruded from z0 to z1. For flat marks that are not rectangles (slanted stripes)."""
+        ring0 = [self.bm.verts.new(bl(self._xf((x, y, z0)))) for x, y in pts]
+        ring1 = [self.bm.verts.new(bl(self._xf((x, y, z1)))) for x, y in pts]
+        n = len(pts)
+        faces = [self.bm.faces.new(ring0), self.bm.faces.new(ring1[::-1])]
+        for i in range(n):
+            faces.append(self.bm.faces.new((ring0[i], ring0[(i + 1) % n], ring1[(i + 1) % n], ring1[i])))
+        bmesh.ops.recalc_face_normals(self.bm, faces=faces)
+        self._tag(ring0 + ring1, part)
 
     def pyramid(self, part, c, r, length):
         """Four-sided pyramid centred at c (Godot), its sides square to X and Z (a 4-segment
@@ -1790,6 +1804,192 @@ def engine_reel(coll, name="engine_reel"):
     return b.finish(coll)
 
 
+# ---------------------------------------------------------------- Big city engine (GTLF)
+
+# The GTLF is drawn directly at real size from the approved model sheet (metres: a = along
+# the vehicle from the tail, l = across from the centre line, h = height), not stretched from
+# the generic engine. 0.6 u per metre along and across (2.5 m = 1.5 u, 10.5 m = 6.3 u), and
+# 2 u for its 3.4 m height. Everything stays inside VEHICLE_SIZE["engine_gtlf"] (6.3 x 1.5 x 2.0 u).
+GT_U = 0.6
+GT_UH = 2.0 / 3.4
+GT_LEN = 10.5
+GT_HALF = 1.15   # body half width in metres: the mirrors reach 1.25, the 2.5 m of the sheet
+# Game code places things on this model with D.vehicle_point(): its base-drawing points
+# (beacon lamps, rear axle) map through a fit [sx, sy, sz, dz] instead of a stretch, so they
+# land on the GTLF's own light bar (lamps a 8.12..8.42 m, h 3.10..3.28 m, 0.1..0.85 m off
+# centre) and the middle of its tandem axle (a 2.9 m). D.VEHICLE_STRETCH["engine_gtlf"].
+GT_FIT = (1.5, 1.804, 2.3264, 2.249)
+GT_DECK_GUN_TIP = (0.0, 2.0 - 0.058, -VEHICLE_NOSE + (GT_LEN - 4.35) * GT_U)  # D.VEHICLE_DECK_GUN_TIP
+
+
+class GtlfDraw:
+    """Metre-based drawing helpers over a Builder (see the GTLF note above)."""
+
+    def __init__(self, b):
+        self.b = b
+
+    @staticmethod
+    def z(a):
+        return -VEHICLE_NOSE + (GT_LEN - a) * GT_U
+
+    def box(self, part, a0, a1, l0, l1, h0, h1, rx=0.0):
+        l0, l1 = sorted((l0, l1))
+        self.b.box(part, l0 * GT_U, l1 * GT_U, h0 * GT_UH, h1 * GT_UH, self.z(a1), self.z(a0), rx=rx)
+
+    def sides(self, part, a0, a1, l0, l1, h0, h1):
+        """The same box on both sides of the centre line (l0, l1 measured outwards)."""
+        for s in (-1, 1):
+            self.box(part, a0, a1, s * l0, s * l1, h0, h1)
+
+    def cyl(self, part, a, l, h, r_m, length_m, axis, segs=16, r2=None):
+        r = r_m * GT_U
+        ln = length_m * (GT_UH if axis == "y" else GT_U)
+        self.b.cyl(part, (l * GT_U, h * GT_UH, self.z(a)), r, ln, axis, segs, r2=None if r2 is None else r2 * GT_U)
+
+    def poly(self, part, pts_lh, a0, a1):
+        """Flat mark: polygon of (l, h) metres, from a0 to a1 along the vehicle."""
+        self.b.prism_z(part, [(l * GT_U, h * GT_UH) for l, h in pts_lh], self.z(a1), self.z(a0))
+
+
+def _clip_l(poly, lo, hi):
+    """Polygon of (l, h) clipped to lo <= l <= hi (Sutherland-Hodgman)."""
+    for edge, keep in ((lo, lambda p: p[0] >= lo), (hi, lambda p: p[0] <= hi)):
+        out = []
+        for i, p in enumerate(poly):
+            q = poly[(i + 1) % len(poly)]
+            if keep(p):
+                out.append(p)
+            if keep(p) != keep(q):
+                t = (edge - p[0]) / (q[0] - p[0])
+                out.append((edge, p[1] + t * (q[1] - p[1])))
+        poly = out
+    return poly
+
+
+def engine_gtlf(coll, name="engine_gtlf"):
+    """Big city engine (GTLF) facing -Z, 10.5 x 2.5 x 3.4 m: long crew cab, four roller shutters
+    a side, three axles, roof deck gun, tank hatch, light bar, winch bumper and a roof bay for the
+    hose reel (engine_gtlf_reel). Same part names as engine(), so unit_kit.gd paints it alike."""
+    global STRETCH
+    STRETCH = None  # drawn at real size
+    b = Builder(name)
+    g = GtlfDraw(b)
+    H = GT_HALF
+    # Chassis, axles and wheels: tandem rear axle at 2.2 / 3.6 m, front axle at 8.9 m.
+    g.box("dark", 0.2, 10.2, -0.9, 0.9, 0.55, 0.95)
+    for a in (2.2, 3.6, 8.9):
+        g.box("dark", a - 0.12, a + 0.12, -1.0, 1.0, 0.42, 0.62)
+        for s in (-1, 1):
+            g.cyl("tire", a, s * 1.0, 0.52, 0.52, 0.3, "x", 20)
+            g.cyl("dark", a, s * 1.155, 0.52, 0.34, 0.02, "x", 16)
+            g.cyl("chrome", a, s * 1.165, 0.52, 0.24, 0.02, "x", 16)
+            g.cyl("metal", a, s * 1.175, 0.52, 0.09, 0.02, "x", 10)
+    for a in (2.2, 3.6):  # mudguards behind the tandem
+        g.sides("dark", a + 0.58, a + 0.64, 0.85, 1.15, 0.2, 0.95)
+    # Body and cab (a 7.0..7.15 is the dark seam between them).
+    g.box("red", 0.04, 7.0, -H, H, 0.95, 3.0)
+    g.box("dark", 7.0, 7.15, -H + 0.05, H - 0.05, 0.95, 3.0)
+    g.box("red", 7.15, 10.35, -H, H, 0.95, 3.0)
+    g.box("red", 10.35, 10.49, -H, H, 0.95, 1.15)       # sloped nose, flat here
+    g.box("hivis", 10.49, 10.5, -H, H, 1.0, 1.12)       # front stripe
+    g.sides("hivis", 0.04, 10.35, H, H + 0.015, 1.05, 1.21)  # stripe along both sides
+    # Front: windscreen, grille, headlamps, bumper and winch.
+    g.box("dark", 10.35, 10.375, -1.1, 1.1, 1.85, 2.9)
+    g.box("glass", 10.375, 10.385, -1.05, 1.05, 1.9, 2.85)
+    g.box("dark", 10.375, 10.39, -0.02, 0.02, 1.9, 2.85)
+    g.box("dark", 10.35, 10.375, -0.8, 0.8, 1.15, 1.75)
+    for y in (1.3, 1.45, 1.6):
+        g.box("metal", 10.375, 10.385, -0.75, 0.75, y, y + 0.05)
+    g.sides("lamp", 10.35, 10.38, 0.88, 1.12, 1.2, 1.45)
+    g.box("chrome", 10.3, 10.44, -1.2, 1.2, 0.6, 0.98)
+    g.box("hivis", 10.44, 10.5, -0.2, 0.2, 0.7, 0.85)   # winch
+    g.sides("amber", 10.3, 10.46, 1.0, 1.2, 0.8, 0.9)
+    # Side windscreen pillars, doors, windows, handles and steps (both sides).
+    for s in (-1, 1):
+        def sd(part, a0, a1, h0, h1, l0=H, l1=H + 0.012):
+            g.box(part, a0, a1, s * l0, s * l1, h0, h1)
+        sd("dark", 9.98, 10.32, 2.3, 2.87, H - 0.004, H + 0.012)
+        sd("glass", 10.0, 10.3, 2.35, 2.82, H, H + 0.02)       # side of the windscreen
+        sd("dark", 8.93, 9.97, 1.97, 2.88, H - 0.004, H + 0.012)
+        sd("glass", 8.95, 9.95, 2.0, 2.85, H, H + 0.02)         # front door window
+        sd("dark", 7.67, 8.83, 1.97, 2.88, H - 0.004, H + 0.012)
+        sd("glass", 7.7, 8.8, 2.0, 2.85, H, H + 0.02)           # crew window
+        sd("dark", 8.88, 8.92, 1.2, 2.9, H, H + 0.015)           # door gaps
+        sd("dark", 7.58, 7.62, 1.2, 2.9, H, H + 0.015)
+        sd("metal", 8.15, 8.65, 1.45, 1.51, H, H + 0.02)         # handle strip
+        sd("dark", 8.1, 10.0, 0.95, 1.07, H - 0.02, H + 0.1)     # entry step
+        # Mirror on a short arm: the outer edge is the 2.5 m overall width.
+        sd("dark", 10.03, 10.1, 2.55, 2.6, H, H + 0.05)
+        sd("chrome", 9.95, 10.25, 2.4, 2.8, H + 0.05, 1.25)
+        for a in (0.6, 4.9, 7.3, 10.2):                          # side marker lights
+            sd("amber", a - 0.08, a + 0.08, 1.24, 1.3, H, H + 0.02)
+    # Four roller shutters a side: ribbed, with a top rail and a handle.
+    for a0, w in ((0.35, 1.35), (1.9, 1.35), (3.45, 1.35), (5.05, 1.7)):
+        for s in (-1, 1):
+            g.box("chrome", a0, a0 + w, s * H, s * (H + 0.02), 1.62, 2.82)
+            g.box("white", a0 + 0.12, a0 + w - 0.12, s * (H + 0.02), s * (H + 0.03), 1.66, 1.73)
+            for i in range(1, 10):
+                y = 1.72 + 0.11 * i
+                g.box("dark", a0 + 0.02, a0 + w - 0.02, s * (H + 0.02), s * (H + 0.028), y, y + 0.012)
+            g.box("dark", a0 + w - 0.25, a0 + w - 0.1, s * (H + 0.02), s * (H + 0.04), 1.75, 1.82)
+    # Roof: blue light bar on the cab (kept exact for Beacons.gd), tank hatch, deck gun.
+    g.box("dark", 8.1, 8.45, -0.95, 0.95, 3.0, 3.1)
+    g.box("ems", 8.12, 8.42, -0.85, -0.1, 3.1, 3.28)
+    g.box("ems", 8.12, 8.42, 0.1, 0.85, 3.1, 3.28)
+    g.box("accent", 8.12, 8.42, -0.1, 0.1, 3.1, 3.24)  # centre lamp (gear colour)
+    g.box("chrome", 4.2, 5.4, -0.5, 0.5, 3.0, 3.12)    # big tank hatch
+    g.box("white", 4.3, 5.3, -0.4, 0.4, 3.12, 3.14)
+    g.box("dark", 4.7, 4.9, -0.12, 0.12, 3.14, 3.19)   # hatch handle
+    g.sides("chrome", 5.7, 6.9, 1.0, 1.02, 3.0, 3.1)   # roof rails
+    g.sides("chrome", 5.7, 6.9, 1.0, 1.02, 3.1, 3.12)
+    # Roof bay for the hose reel (a 0.8..2.5): plate and four corner posts. The reel itself is
+    # engine_gtlf_reel and leaves with the hose crew.
+    g.box("dark", 0.8, 2.5, -0.7, 0.7, 3.0, 3.05)
+    for a in (0.85, 2.45):
+        for l in (-0.65, 0.65):
+            g.box("metal", a - 0.04, a + 0.04, l - 0.04, l + 0.04, 3.05, 3.25)
+    # Deck gun: base, pedestal, barrel rising toward the nose, nozzle top at the 3.4 m roof line.
+    g.box("white", 3.0, 3.5, -0.25, 0.25, 3.0, 3.16)
+    g.cyl("metal", 3.25, 0.0, 3.2, 0.12, 0.12, "y", 12)
+    g.box("metal", 3.2, 4.2, -0.08, 0.08, 3.18, 3.3, rx=7.0)  # barrel tilted up toward -Z
+    g.cyl("chrome", 4.28, 0.0, GT_DECK_GUN_TIP[1] / GT_UH, 0.058 / GT_U, 0.16, "z", 12, r2=0.043 / GT_U)  # nozzle
+    # Rear: tail panel with the shutter, chevrons (yellow with red stripes, none past the panel
+    # edges), tail lights, plate and bumper.
+    g.box("chrome", 0.04, 0.05, -1.0, 1.0, 1.55, 2.75)
+    for i in range(1, 12):
+        y = 1.6 + 0.1 * i
+        g.box("dark", 0.0, 0.04, -0.98, 0.98, y, y + 0.012)
+    g.box("hivis", 0.01, 0.04, -H, H, 1.05, 1.45)
+    for k in range(7):
+        x = -H + 0.38 * k
+        quad = [(x, 1.05), (x + 0.19, 1.05), (x + 0.38, 1.45), (x + 0.19, 1.45)]
+        clipped = _clip_l(quad, -H, H)
+        if len(clipped) >= 3:
+            g.poly("red", clipped, 0.0, 0.015)
+    g.sides("light", 0.0, 0.05, 0.85, 1.05, 2.65, 2.93)   # tail lights
+    g.box("chrome", 0.0, 0.14, -1.2, 1.2, 0.6, 0.95)      # rear bumper
+    g.box("white", 0.0, 0.01, -0.3, 0.3, 0.68, 0.86)      # plate
+    g.sides("amber", 0.0, 0.05, 0.6, 0.85, 2.65, 2.93)
+    return b.finish(coll)
+
+
+def engine_gtlf_reel(coll, name="engine_gtlf_reel"):
+    """The GTLF's hose reel in engine space: a flat drum of hose lying in the roof bay at a 0.8..2.5 m
+    (the bay's plate and posts belong to engine_gtlf). Shown while the hose crew is aboard."""
+    global STRETCH
+    STRETCH = None
+    b = Builder(name)
+    g = GtlfDraw(b)
+    a, r = 1.65, 0.62
+    g.cyl("accent", a, 0.0, 3.17, r, 0.24, "y", 28)          # hose wound on the drum (gear colour)
+    g.cyl("chrome", a, 0.0, 3.3, r + 0.04, 0.03, "y", 28)    # top flange
+    g.cyl("chrome", a, 0.0, 3.07, r + 0.04, 0.03, "y", 28)   # bottom flange
+    g.cyl("metal", a, 0.0, 3.35, 0.2, 0.08, "y", 14)         # hub boss
+    g.box("chrome", a, a + 0.5, -0.04, 0.04, 3.32, 3.36)     # crank arm
+    g.cyl("red", a + 0.5, 0.0, 3.38, 0.05, 0.04, "y", 8)     # crank grip
+    return b.finish(coll)
+
+
 # ---------------------------------------------------------------- preview
 
 def render_preview(objs, path):
@@ -1831,6 +2031,10 @@ def vehicles(coll):
     global STRETCH
     out = []
     for t in ("engine", "engine_gtlf", "engine_lf8", "engine_lf16"):
+        if t == "engine_gtlf":  # drawn at real size, not stretched
+            print("VEHICLE_STRETCH %s [%.4f, %.4f, %.4f, %.4f] (fit, see GT_FIT)" % ((t,) + GT_FIT))
+            out += [engine_gtlf(coll), engine_gtlf_reel(coll)]
+            continue
         sized(t, lambda c, t=t: engine(c, t))
         out += [engine(coll, t), engine_reel(coll, t + "_reel")]
     sized("carrier", crew_van)
