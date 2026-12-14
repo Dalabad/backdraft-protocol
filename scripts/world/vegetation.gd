@@ -5,6 +5,9 @@ extends Node3D
 ## grass tufts (one MultiMesh). Burnt tiles swap trees and bushes for charred dead
 ## versions and flatten the grass to stubble. A hose crew standing on a tile hides
 ## that tile's tree and bushes.
+## Trees are at real size: each is fitted to its spot (_fit_tree) so no part of it reaches into a
+## building, the station or the hospital below that tile's height; a wide tree that doesn't fit is
+## shrunk, swapped for the slim column tree, or left out for a bush.
 
 const D = preload("res://scripts/core/game_data.gd")
 
@@ -18,6 +21,10 @@ const BUSH_CHANCE := 0.3
 const ROCK_CHANCE := 0.1
 const GARDEN_TREE_CHANCE := 0.15
 const TREE_MODELS := ["tree_round_a", "tree_round_b", "tree_pine", "tree_birch"]
+const SLIM_TREE := "tree_column"  # never rolled: the fallback where a wide tree would touch a wall
+const BAND := 0.3       # height band of a tree's width profile, units
+const WALL_GAP := 0.06  # space kept between a tree and a wall
+const TALL := 99.0      # station and hospital tiles: nothing may overhang them
 const LEAF_COLORS := [Color(0.2, 0.45, 0.18), Color(0.26, 0.52, 0.2), Color(0.18, 0.4, 0.22),
 	Color(0.32, 0.5, 0.16), Color(0.55, 0.5, 0.15)]  # last one: an early-autumn tree now and then
 const FLOWER_COLORS := [Color(0.95, 0.45, 0.6), Color(0.98, 0.85, 0.3), Color(0.95, 0.95, 0.92)]
@@ -27,6 +34,7 @@ const PART_COLORS := {
 }
 
 static var _meshes := {}  # model name -> Mesh
+static var _profiles := {}  # model name -> PackedFloat32Array: widest radius from the trunk per BAND
 static var _mats := {}    # key -> Material
 
 var game: Node
@@ -63,16 +71,16 @@ func setup(g: Node, avoid: Dictionary) -> void:
 		if grid.garden_set.has(c):
 			_plant_garden(c, base, rng)
 			continue
+		var planted := false
 		if rng.randf() < (PARK_TREE_CHANCE if grid.green_set.has(c) else TREE_CHANCE):
 			var model: String = TREE_MODELS[rng.randi_range(0, TREE_MODELS.size() - 1)]
-			var t := _plant(model, rng)
-			t.position = base + Vector3(rng.randf_range(-0.35, 0.35), 0, rng.randf_range(-0.35, 0.35))
+			var p := base + Vector3(rng.randf_range(-0.35, 0.35), 0, rng.randf_range(-0.35, 0.35))
 			var s := rng.randf_range(0.85, 1.2)
-			t.scale = Vector3(s, s * rng.randf_range(0.9, 1.1), s)
-			add_child(t)
-			trees[c] = t
-			tree_state[c] = 0
-		elif rng.randf() < BUSH_CHANCE:
+			var fit := _fit_tree(c, base, model, s, rng.randf_range(0.9, 1.1), p)
+			if not fit.is_empty():
+				_plant_fitted(c, fit, rng)
+				planted = true
+		if not planted and rng.randf() < BUSH_CHANCE:
 			var list: Array = []
 			for n in rng.randi_range(1, 2):
 				var model := "bush_flower" if rng.randf() < 0.35 else "bush_a"
@@ -113,9 +121,9 @@ func setup(g: Node, avoid: Dictionary) -> void:
 			tuft_mm.set_instance_transform(k, xf)
 			tuft_mm.set_instance_color(k, Color(0.25, 0.48, 0.17).lerp(Color(0.45, 0.6, 0.2), rng.randf()))
 			k += 1
-	# Trees, bushes and rocks stay off the sidewalk strips.
+	# Trees, bushes and rocks stay off the sidewalk strips (fitted trees already are).
 	for ch in get_children():
-		if ch is Node3D:
+		if ch is Node3D and not ch.has_meta("fitted"):
 			var cc: Vector2i = g.world_to_cell(ch.position)
 			if grid.in_bounds(cc):
 				ch.position = off_walk(grid, cc, g.cell_to_world(cc), ch.position, 0.3)
@@ -152,7 +160,7 @@ func refresh() -> void:
 		var burnt: int = 1 if grid.fuel[grid.idx(c)] <= 0.0 else 0
 		if burnt != tree_state[c]:
 			tree_state[c] = burnt
-			_swap(t, "pine_dead" if t.get_meta("model") == "tree_pine" else "tree_dead")
+			_swap(t, _dead_of(str(t.get_meta("model"))))
 	for c in bushes:
 		var hidden: bool = game.crew_at(c) != null
 		var burnt: int = 1 if grid.fuel[grid.idx(c)] <= 0.0 else 0
@@ -178,13 +186,11 @@ func refresh() -> void:
 ## Garden tile: flower beds (a row of flowering bushes) and now and then a small fruit tree.
 func _plant_garden(c: Vector2i, base: Vector3, rng: RandomNumberGenerator) -> void:
 	if rng.randf() < GARDEN_TREE_CHANCE:
-		var t := _plant("tree_round_b" if rng.randf() < 0.5 else "tree_birch", rng)
-		t.position = base + Vector3(rng.randf_range(-0.4, 0.4), 0, rng.randf_range(-0.4, 0.4))
-		var s := rng.randf_range(0.6, 0.8)
-		t.scale = Vector3(s, s, s)
-		add_child(t)
-		trees[c] = t
-		tree_state[c] = 0
+		var model := "tree_round_b" if rng.randf() < 0.5 else "tree_birch"
+		var p := base + Vector3(rng.randf_range(-0.4, 0.4), 0, rng.randf_range(-0.4, 0.4))
+		var fit := _fit_tree(c, base, model, rng.randf_range(0.6, 0.8), 1.0, p)
+		if not fit.is_empty():
+			_plant_fitted(c, fit, rng)
 	var list: Array = []
 	var along_x := rng.randf() < 0.5
 	var side := rng.randf_range(-0.6, 0.6)
@@ -198,6 +204,112 @@ func _plant_garden(c: Vector2i, base: Vector3, rng: RandomNumberGenerator) -> vo
 		list.append(b)
 	bushes[c] = list
 	bush_state[c] = 0
+
+
+# ---------------------------------------------------------------- fitting trees to their spot
+
+## The burnt version of tree model `model`.
+static func _dead_of(model: String) -> String:
+	match model:
+		"tree_pine":
+			return "pine_dead"
+		SLIM_TREE:
+			return "column_dead"
+	return "tree_dead"
+
+
+## Plant the tree _fit_tree picked on tile c.
+func _plant_fitted(c: Vector2i, fit: Dictionary, rng: RandomNumberGenerator) -> void:
+	var t := _plant(fit.model, rng)
+	t.position = fit.pos
+	t.scale = Vector3(fit.s, fit.s * fit.sy, fit.s)
+	t.set_meta("fitted", true)
+	add_child(t)
+	trees[c] = t
+	tree_state[c] = 0
+
+
+## A tree for yard tile c (centre `base`) that touches no building: {model, pos, s, sy}, or {} if even
+## the slim tree doesn't fit. Tries the rolled model at scale s (height s * sy) at point p, then other
+## points pushed away from the walls, then the model at 0.8 s, then the slim column tree.
+func _fit_tree(c: Vector2i, base: Vector3, model: String, s: float, sy: float, p: Vector3) -> Dictionary:
+	var obs := obstacles(c)
+	var grid = game.grid
+	var spots: Array[Vector3] = [off_walk(grid, c, base, p, 0.3)]
+	var away := Vector3.ZERO
+	for o in obs:
+		var q := _closest(o.rect, base)
+		var d := Vector3(base.x - q.x, 0.0, base.z - q.y)
+		if d.length() > 0.001:
+			away += d.normalized() / maxf(d.length(), 0.2)
+	if away.length() > 0.001:
+		for k in [0.4, 0.65, 0.85]:
+			spots.append(off_walk(grid, c, base, base + away.normalized() * k, 0.3))
+	for tryit in [[model, s], [model, s * 0.8], [SLIM_TREE, s], [SLIM_TREE, s * 0.8]]:
+		for q in spots:
+			if fits(tryit[0], tryit[1], sy, q, obs):
+				return {"model": tryit[0], "pos": q, "s": tryit[1], "sy": sy}
+	return {}
+
+
+## Building, station and hospital tiles within 2 tiles of c: [{rect (Rect2 in x/z), h (height)}].
+func obstacles(c: Vector2i) -> Array:
+	var grid = game.grid
+	var out: Array = []
+	var half: float = D.TILE_M * 0.5
+	for y in range(c.y - 2, c.y + 3):
+		for x in range(c.x - 2, c.x + 3):
+			var n := Vector2i(x, y)
+			if not grid.in_bounds(n):
+				continue
+			var i: int = grid.idx(n)
+			var h := -1.0
+			if grid.station_set.has(n) or grid.hospital_set.has(n):
+				h = TALL
+			elif grid.bld[i] >= 0:
+				h = game.tile_tops[i] if i < game.tile_tops.size() else TALL
+			if h > 0.0:
+				var w: Vector3 = game.cell_to_world(n)
+				out.append({"rect": Rect2(w.x - half, w.z - half, 2.0 * half, 2.0 * half), "h": h})
+	return out
+
+
+## Model `model` at scale s (height s * sy) with its trunk at p stays WALL_GAP clear of every obstacle
+## below that obstacle's height (it may reach over lower roofs).
+static func fits(model: String, s: float, sy: float, p: Vector3, obs: Array) -> bool:
+	var prof := profile(model)
+	for o in obs:
+		var q := _closest(o.rect, p)
+		var d := Vector2(p.x - q.x, p.z - q.y).length() - WALL_GAP
+		for b in prof.size():
+			if b * BAND * s * sy >= float(o.h):
+				break
+			if prof[b] * s > d:
+				return false
+	return true
+
+
+## The point of rect r (x/z) closest to p.
+static func _closest(r: Rect2, p: Vector3) -> Vector2:
+	return Vector2(clampf(p.x, r.position.x, r.end.x), clampf(p.z, r.position.y, r.end.y))
+
+
+## Widest radius of model `model` from its trunk axis in each BAND of height (unscaled).
+static func profile(model: String) -> PackedFloat32Array:
+	if _profiles.has(model):
+		return _profiles[model]
+	_load()
+	var out := PackedFloat32Array()
+	var mesh: Mesh = _meshes[model]
+	for k in mesh.get_surface_count():
+		var verts: PackedVector3Array = mesh.surface_get_arrays(k)[Mesh.ARRAY_VERTEX]
+		for v in verts:
+			var b := maxi(0, int(v.y / BAND))
+			if b >= out.size():
+				out.resize(b + 1)
+			out[b] = maxf(out[b], Vector2(v.x, v.z).length())
+	_profiles[model] = out
+	return out
 
 
 # ---------------------------------------------------------------- kit

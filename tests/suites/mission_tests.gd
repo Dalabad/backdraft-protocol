@@ -534,6 +534,22 @@ func _mission_tests() -> void:
 	check("kit roofs reach the building height", roof_ok)
 	check("trees and grass tufts on yards", game.vegetation.trees.size() > 5 and game.vegetation.tuft_mm.instance_count > 100,
 		"%d trees, %d tufts" % [game.vegetation.trees.size(), game.vegetation.tuft_mm.instance_count])
+	# Real-size trees are fitted to their spot: none reaches into a building, the station or the
+	# hospital below that tile's height (island trees stand in road circles, away from buildings).
+	var veg = game.vegetation
+	var clips: Array = []
+	var slim := 0
+	for c in veg.trees:
+		var t: MeshInstance3D = veg.trees[c]
+		if not t.has_meta("fitted"):
+			continue
+		if str(t.get_meta("model")) == veg.SLIM_TREE:
+			slim += 1
+		if not veg.fits(str(t.get_meta("model")), t.scale.x, t.scale.y / t.scale.x, t.position, veg.obstacles(c)):
+			clips.append(c)
+	check("no tree reaches into a building, the station or the hospital", clips.is_empty(), "%s" % [clips])
+	check("... and the town still has trees, some of them slim ones by the walls", veg.trees.size() > 20 and slim > 0,
+		"%d trees, %d slim" % [veg.trees.size(), slim])
 	var tc: Vector2i = game.vegetation.trees.keys()[0]
 	var tree_mi: MeshInstance3D = game.vegetation.trees[tc]
 	var healthy_mesh: Mesh = tree_mi.mesh

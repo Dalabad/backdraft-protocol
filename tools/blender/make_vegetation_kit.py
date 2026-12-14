@@ -14,10 +14,14 @@ Material NAMES are part ids read by scripts/world/vegetation.gd:
   leaf / leaf_hi   foliage (recoloured per plant; leaf_hi is the sunlit top, a lighter shade)
   trunk, bark_white, bark_mark, flower, rock, char, ember
 Models:
-  tree_round_a, tree_round_b, tree_pine, tree_birch   healthy trees: 6, 8, 9 and 8 m (3.6-5.4 units)
+  tree_round_a, tree_round_b, tree_pine, tree_birch   healthy trees: 6, 8, 9 and 8 m (3.6-5.4 units), each with a
+                                                      clear trunk below the crown (about 2 m), so they stand close
+                                                      to walls without poking into them
+  tree_column                                         slim column tree (hornbeam / poplar), 8 m, crown about 1.8 m
+                                                      across: planted where a wide tree would touch a building
   bush_a, bush_flower                                 low shrubs (~0.45 m)
   rock_a, rock_b                                      decoration, does not burn
-  tree_dead, pine_dead, bush_dead                     after the tile burns out (dead trees as tall as live ones)
+  tree_dead, pine_dead, column_dead, bush_dead        after the tile burns out (dead trees as tall as live ones)
   tuft                                                grass tuft (one MultiMesh instance)
 """
 import math
@@ -46,7 +50,7 @@ PARTS = {
 
 ## Drawn size -> real size per tree model (heights 6, 8, 9, 8 m; dead trees match the live ones).
 TREE_SCALE = {"tree_round_a": 2.45, "tree_round_b": 2.55, "tree_pine": 2.9, "tree_birch": 2.85,
-              "tree_dead": 2.5, "pine_dead": 2.9}
+              "tree_column": 2.6, "tree_dead": 2.5, "pine_dead": 2.9, "column_dead": 2.6}
 
 argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 OUT_GLB = argv[0] if argv else None
@@ -157,12 +161,12 @@ def branchy_trunk(b, part, height, r, branches):
 def tree_round(coll, name, seed, tall):
     b = Builder(name, seed)
     h = 0.85 if tall else 0.6
-    tips = branchy_trunk(b, "trunk", h, 0.07, [(35, 20, 0.6, 0.38), (-30, -35, 0.7, 0.34), (10, -50, 0.5, 0.3)])
+    tips = branchy_trunk(b, "trunk", h, 0.07, [(35, 20, 0.82, 0.34), (-30, -35, 0.9, 0.3), (10, -50, 0.78, 0.28)])
     # Canopy: a big core blob plus smaller blobs on each limb; lighter blobs on top catch the sun.
     cy = h + (0.42 if tall else 0.38)
     b.blob("leaf", (0, cy, 0), 0.5 if not tall else 0.42, sy=0.85 if not tall else 1.15)
     for (x, y, z) in tips[1:]:
-        b.blob("leaf", (x * 1.15, y + 0.12, z * 1.15), b.rng.uniform(0.28, 0.36))
+        b.blob("leaf", (x * 1.1, y + 0.16, z * 1.1), b.rng.uniform(0.26, 0.33))
     for k in range(3):
         a = k * 2.1 + b.rng.uniform(-0.3, 0.3)
         b.blob("leaf_hi", (math.cos(a) * 0.2, cy + (0.36 if tall else 0.26), math.sin(a) * 0.2),
@@ -172,9 +176,9 @@ def tree_round(coll, name, seed, tall):
 
 def tree_pine(coll):
     b = Builder("tree_pine", 3)
-    b.cone("trunk", (0, 0, 0), 0.065, 0.045, 0.45)
+    b.cone("trunk", (0, 0, 0), 0.065, 0.045, 0.6)
     # Three tiers of drooping skirts, each a lumpy cone, light tip on top.
-    for (y, r, h, part) in ((0.35, 0.58, 0.7, "leaf"), (0.78, 0.45, 0.6, "leaf"), (1.15, 0.32, 0.55, "leaf_hi")):
+    for (y, r, h, part) in ((0.5, 0.45, 0.6, "leaf"), (0.86, 0.38, 0.55, "leaf"), (1.18, 0.29, 0.52, "leaf_hi")):
         b.cone(part, (0, y, 0), r, 0.04, h, segs=7, spin=b.rng.uniform(0, 60))
     b.cone("leaf_hi", (0, 1.55, 0), 0.14, 0.0, 0.3, segs=6)
     return b.finish(coll)
@@ -189,8 +193,30 @@ def tree_birch(coll):
     b.cone("bark_white", (0, 0.8, 0), 0.03, 0.02, 0.3, tilt_x=-35, tilt_z=30, segs=5)
     # Airy, tall canopy of several small blobs.
     for k, (x, y, z, r) in enumerate(((0.05, 1.1, 0.0, 0.3), (-0.15, 0.95, 0.12, 0.24), (0.2, 0.92, -0.1, 0.23),
-                                      (0.0, 1.35, 0.05, 0.24), (0.12, 0.78, 0.2, 0.18), (-0.08, 1.5, -0.04, 0.16))):
+                                      (0.0, 1.35, 0.05, 0.24), (0.12, 0.88, 0.16, 0.17), (-0.08, 1.5, -0.04, 0.16))):
         b.blob("leaf_hi" if k in (3, 5) else "leaf", (x, y, z), r, sy=1.2)
+    return b.finish(coll)
+
+
+def tree_column(coll):
+    """Slim column tree: a straight trunk, clear for the first metre, then a tall narrow crown of
+    stacked blobs (a fastigiate hornbeam or poplar), lighter at the top."""
+    b = Builder("tree_column", 14)
+    b.cone("trunk", (0, 0, 0), 0.055, 0.035, 0.75, segs=6)
+    for k, (y, r) in enumerate(((0.62, 0.17), (0.85, 0.21), (1.08, 0.21), (1.3, 0.19), (1.5, 0.15), (1.66, 0.1))):
+        b.blob("leaf_hi" if k >= 4 else "leaf", (b.rng.uniform(-0.02, 0.02), y, b.rng.uniform(-0.02, 0.02)), r,
+               sy=1.35, jitter=0.14)
+    return b.finish(coll)
+
+
+def column_dead(coll):
+    """A column tree after a fire: the charred trunk with short upright limbs."""
+    b = Builder("column_dead", 15)
+    b.cone("char", (0, 0, 0), 0.055, 0.02, 1.5, segs=5)
+    for y, ang in ((0.7, 0), (0.95, 130), (1.15, 250), (1.3, 60)):
+        b.cone("char", (0, y, 0), 0.018, 0.004, 0.3, tilt_x=25, segs=4, spin=ang)
+    b.cone("ember", (0.0, 0.15, 0.06), 0.02, 0.0, 0.16, tilt_x=-8, segs=4)
+    b.blob("char", (0, 0.02, 0), 0.16, sy=0.25, jitter=0.3)
     return b.finish(coll)
 
 
@@ -199,11 +225,11 @@ def tree_dead(coll, name, pine):
     b = Builder(name, 9 if pine else 8)
     if pine:
         top = b.cone("char", (0, 0, 0), 0.065, 0.025, 1.3)
-        for (y, ang) in ((0.5, 0), (0.75, 120), (0.95, 240), (1.1, 60)):
+        for (y, ang) in ((0.62, 0), (0.82, 120), (0.98, 240), (1.12, 60)):
             b.cone("char", (0, y, 0), 0.025, 0.005, 0.3 - y * 0.12, tilt_x=75, segs=4, spin=ang)
             b.cone("char", (0, y + 0.05, 0), 0.02, 0.005, 0.22, tilt_x=70, segs=4, spin=ang + 150)
     else:
-        tips = branchy_trunk(b, "char", 0.7, 0.07, [(40, 25, 0.55, 0.45), (-35, -40, 0.65, 0.4), (15, -60, 0.45, 0.3)])
+        tips = branchy_trunk(b, "char", 0.7, 0.07, [(40, 25, 0.8, 0.4), (-35, -40, 0.88, 0.36), (15, -60, 0.75, 0.28)])
         for (x, y, z) in tips[1:]:
             b.cone("char", (x, y, z), 0.025, 0.005, 0.2, tilt_x=b.rng.uniform(-40, 40), tilt_z=b.rng.uniform(-40, 40), segs=4)
     b.cone("ember", (0.0, 0.15, 0.085), 0.025, 0.0, 0.18, tilt_x=-8, segs=4)
@@ -292,7 +318,7 @@ def main():
     objs = [tree_round(coll, "tree_round_a", 1, False), tree_round(coll, "tree_round_b", 2, True),
             tree_pine(coll), tree_birch(coll), bush(coll, "bush_a", False), bush(coll, "bush_flower", True),
             rock(coll, "rock_a", 12), tree_dead(coll, "tree_dead", False), tree_dead(coll, "pine_dead", True),
-            bush_dead(coll), rock(coll, "rock_b", 13), tuft(coll)]
+            bush_dead(coll), rock(coll, "rock_b", 13), tuft(coll), tree_column(coll), column_dead(coll)]
     if OUT_GLB:
         bpy.ops.object.select_all(action="DESELECT")
         for ob in objs:
