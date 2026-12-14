@@ -17,7 +17,7 @@ extends Node3D
 ##   deploy()   beams out -> legs down -> basket unfolds and the ladder lifts to READY_ELEV
 ##   stow()     flap shut -> ladder retracts and lifts clear -> turntable back to the travelling
 ##              heading -> ladder down on its cradle, basket folds -> legs up -> beams in
-##   move_to(turn, elevation, extension)   raise, then turn, then reach (only while deployed)
+##   move_to(turn, elevation, extension)   retract and raise, then turn, then reach (only while deployed)
 ##   go_ground()      the crew's boarding pose: turn to the rear, ladder down to the ground behind
 ##                    the truck, flap open; the two crew climb out of the cab, walk round the outrigger
 ##                    pads and step into the basket (signal ground_ready once they stand in it)
@@ -97,6 +97,7 @@ const CREW_SLOTS := [Vector2(0.95, -0.3), Vector2(0.55, 0.0)]  # standing spots:
 
 const ELEV_MAX := 75.0
 const ELEV_GROUND_MIN := -30.0  # lowest the ladder goes, and only behind the truck
+const SMALL_TURN := 20.0        # degrees: a turn this small keeps the ladder out unless trees are in the way
 const READY_ELEV := 20.0        # where deploy() leaves the ladder, clear of the cab at any heading
 const GROUND_CLEARANCE := 0.02  # the lowered ladder's underside stays this far over the rear roof
 
@@ -107,6 +108,10 @@ const SPEEDS := {"beam": 0.5, "leg": 0.9, "unfold": 1.0, "flap": 1.2, "ext": 0.1
 const GUN_SPEEDS := {"gun": 0.8, "gun_yaw": 45.0, "gun_pitch": 30.0}
 
 var speed_scale := 1.0   ## 1.0 = the speeds above
+## Lowest elevation (degrees) at which the retracted ladder may turn from heading `from` to `to` (dir as
+## in move_to) clear of the trees round the truck: func(from, to, dir) -> float. Set by the truck's job
+## (ladder_job.gd); unset, every turn happens at READY_ELEV.
+var sweep_elev: Callable
 
 var state: int = St.STOWED
 var beam_e := 0.0     # 0 in, 1 out
@@ -208,6 +213,14 @@ static func ground_pose() -> Dictionary:
 static func ground_reach() -> float:
 	var g := ground_pose()
 	return (ladder_length(g.ext) * cos(deg_to_rad(g.elev)) + BASKET_MID) * U
+
+
+## Where someone stands to take a thing from the basket once it is down in the ground pose: on the
+## ground just past the open flap (rig space).
+static func ground_flap_spot() -> Vector3:
+	var p := pt(AXIS_A, 0.0, 0.0) + Vector3(0.0, 0.0, ground_reach() + (FLAP_A + 0.7 - BASKET_MID) * U)
+	p.y = 0.0
+	return p
 
 
 ## Distance (u) behind the truck's tail where the basket stands in the ground pose.
@@ -527,7 +540,9 @@ func stow() -> bool:
 	if gun > 0.0:
 		_steps.append({"until": func() -> bool: return gun <= 0.0})  # the gun folds first (it follows the state)
 	_steps.append({"flap": 0.0})  # always: the crew's ground steps above may have opened it
-	_steps.append({"ext": 0.0, "elev": READY_ELEV if crew_in_basket > 0 else maxf(elev, READY_ELEV)})
+	var from: float = ground_pose().turn if crew_in_basket > 0 else turn
+	var lift := READY_ELEV if crew_in_basket > 0 else maxf(elev, READY_ELEV)
+	_steps.append({"ext": 0.0, "elev": maxf(lift, _turn_elev(from, 0.0, 0))})
 	_steps.append({"turn": 0.0})
 	_steps.append({"elev": 0.0, "unfold": 0.0})
 	_steps.append({"leg": 0.0})
@@ -552,11 +567,33 @@ func move_to(turn_deg: float, elev_deg: float, ext_v: float, dir := 0) -> bool:
 
 func _queue_move(turn_deg: float, elev_deg: float, ext_v: float, dir: int) -> void:
 	var turns := absf(wrapf(turn_deg - turn, -180.0, 180.0)) > 0.5 or dir != 0
-	if turns and elev < READY_ELEV:
-		_steps.append({"elev": READY_ELEV})  # never turn with the ladder down on the cab or the ground
 	if turns:
-		_steps.append({"turn": turn_deg, "turn_dir": dir})
+		_steps.append_array(_turn_steps(turn_deg, dir))
 	_steps.append({"ext": clampf(ext_v, 0.0, 1.0), "elev": clampf(elev_deg, elev_min(turn_deg), ELEV_MAX)})
+
+
+## Steps that turn the ladder to heading `turn_deg` (dir as in move_to): first off the cab or the
+## ground, then retracted (not for a turn of SMALL_TURN or less) and raised to where the swing clears
+## the trees (sweep_elev), then the turn.
+## Only as long as needed is out while the ladder swings; the reach that follows extends it again.
+func _turn_steps(turn_deg: float, dir: int) -> Array:
+	var out: Array = []
+	if elev < READY_ELEV:
+		out.append({"elev": READY_ELEV})  # never turn with the ladder down on the cab or the ground
+	var lift := maxf(maxf(elev, READY_ELEV), _turn_elev(turn, turn_deg, dir))
+	var small := absf(wrapf(turn_deg - turn, -180.0, 180.0)) <= SMALL_TURN and dir == 0
+	if not is_equal_approx(lift, maxf(elev, READY_ELEV)) or (ext > 0.001 and not small):
+		out.append({"ext": 0.0, "elev": lift})
+	out.append({"turn": turn_deg, "turn_dir": dir})
+	return out
+
+
+## The elevation a turn from `from` to `to` should happen at: READY_ELEV, or higher where that clears
+## trees (sweep_elev).
+func _turn_elev(from: float, to: float, dir: int) -> float:
+	if not sweep_elev.is_valid():
+		return READY_ELEV
+	return clampf(float(sweep_elev.call(from, to, dir)), READY_ELEV, ELEV_MAX)
 
 
 ## Boarding pose: turn to the rear, ladder down to the ground behind the truck, flap open. Only while
@@ -581,9 +618,11 @@ func go_ground() -> bool:
 func _ground_steps() -> Array:
 	var g := ground_pose()
 	var out: Array = []
-	if elev < READY_ELEV and not is_equal_approx(fposmod(turn, 360.0), g.turn):
-		out.append({"elev": READY_ELEV})
-	out.append({"turn": g.turn, "turn_dir": 0, "ext": g.ext})
+	if flap > 0.0:
+		out.append({"flap": 0.0})  # shut while the basket moves (someone may ride it down)
+	if not is_equal_approx(fposmod(turn, 360.0), g.turn):
+		out.append_array(_turn_steps(g.turn, 0))
+	out.append({"ext": g.ext})
 	out.append({"elev": g.elev})
 	if mode == Mode.RESCUE:
 		out.append({"flap": 1.0})  # latched shut in attack mode: the crew uses the side gate

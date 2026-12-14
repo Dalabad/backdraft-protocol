@@ -2285,12 +2285,15 @@ func _ladder_manual_tests() -> void:
 			and van.path.is_empty() and rig.is_deployed())
 	# Legs again: a full pack-up where it stands, the hose uncoupled and rolled back too.
 	var hooked: bool = job.hose_st != LJ.Hose.NONE
+	run_until(func(): return not rig.busy(), 30.0)  # Legs waits for the ladder to stop moving
 	sm.ladder_legs()
+	var legs_taken: bool = job.job == LJ.Job.LEAVING
 	ok = run_until(func(): return rig.is_stowed() and not rig.crew_out and job.job == LJ.Job.IDLE and job.hose_st == LJ.Hose.NONE, 240.0)
 	run_until(func(): return false, 2.0)  # the hydrant must not hook up again by itself
 	check("ladder manual: Legs again packs up in place (legs up, crew out, ladder stowed, no hose)", ok and hooked
 		and van.path.is_empty() and not job.legs_down() and rig.crew_in_basket == 0 and job.hose_st == LJ.Hose.NONE
-		and job.source == null and van.supply == null, "hooked %s hose %d" % [hooked, job.hose_st])
+		and job.source == null and van.supply == null, "hooked %s hose %d taken %s job %d busy %s stowed %s" % [hooked, job.hose_st,
+		legs_taken, job.job, rig.busy(), rig.is_stowed()])
 	check("ladder manual: packed up, it can leave at once", job.ready_to_drive() and not rig.blocks_driving()
 		and van.order_move(van.cell + Vector2i(0, 3)) and job.job != LJ.Job.LEAVING)
 	game.station_vehicles.erase("ladder")

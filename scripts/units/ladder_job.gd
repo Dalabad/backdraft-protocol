@@ -48,6 +48,9 @@ const PERSON_WALK := 1.3        # m/s, a rescued person walking to the kerb
 const REPOSITION := 3.0         # attack: seconds between looks for a better basket spot
 const INTAKE_A := 1.6           # intakes from the tail, both sides (kit: LD_INTAKE_A)
 const INTAKE_H := 1.13
+const TREE_MARGIN := 0.12       # u kept between the ladder and a tree's crown
+const SWEEP_STEP := 5.0         # degrees between the headings checked along a turn
+const SWEEP_ELEV_STEP := 5.0    # degrees between the elevations tried for a turn
 
 enum Hose { NONE, OUT, ON, BACK }
 enum Job { IDLE, SETUP, BOARD, WORK, UP, STEP_IN, DOWN, STEP_OUT, LEAVING }
@@ -80,6 +83,7 @@ var _repos := 0.0
 var _reach_ring: MeshInstance3D = null  # the reach shown on the ground (_show_reach)
 var _glows: Array = []       # rings over the sources in reach while the truck is selected
 var aim_cell := Vector2i(-1, -1)  # manual control: the tile the player pointed the ladder at
+var _packed := false         # packed up after the job by itself: stays parked, no hose, until a new order
 
 
 func setup(v: Node3D) -> void:
@@ -87,6 +91,7 @@ func setup(v: Node3D) -> void:
 	game = v.game
 	rig = v.ladder
 	v.add_child(self)
+	rig.sweep_elev = _sweep_elev
 	hose = HoseLineScript.new()
 	add_child(hose)
 
@@ -191,6 +196,7 @@ func _reach_from_here(c: Vector2i) -> bool:
 
 
 func _set_work(b: int, v: Node3D) -> void:
+	_packed = false
 	work_bld = b
 	work_victim = v
 	_skip.clear()
@@ -234,6 +240,7 @@ func toggle_legs() -> bool:
 		return false
 	if rig.is_stowed():
 		rig.deploy()
+		_packed = false
 		job = Job.IDLE
 		game.callout("Ladder truck: legs down. Now board the crew (B).")
 		return true
@@ -327,7 +334,7 @@ func _high_waiting() -> Array:
 
 ## Person p is a cat from a tree: it leaves the basket for the child, not the ambulance.
 func _is_cat(p: Node3D) -> bool:
-	return p.has_method("on_ladder_out")
+	return p.has_method("call_child")
 
 
 ## A person waiting at a high window on tile c (or right next to it), or null.
@@ -499,7 +506,7 @@ func _auto_hook() -> void:
 		return
 	if manual() and not legs_down():
 		return
-	if not van.is_parked():
+	if _packed or not van.is_parked():
 		return
 	for s in sources_in_reach():
 		if s.src is WaterPointScript:
@@ -709,7 +716,10 @@ func _job_step(delta: float) -> void:
 			if not rig.busy() and not rig.crew_walking():
 				_start_step_out()
 		Job.STEP_OUT:
-			if _walk_person(delta):
+			if _is_cat(person):
+				if person.picked_up():  # the child came to the basket and took it
+					_person_out()
+			elif _walk_person(delta):
 				_person_out()
 
 
@@ -751,13 +761,122 @@ func _work(delta: float) -> void:
 ## gets (the trees are lower than the ladder's hinge): the basket stops at the lowest height it can
 ## reach over it, and the cat hops up.
 func _window_point(v: Node3D) -> Vector3:
-	var p: Vector3 = v.window + v.window_face * 0.6 * LT.U - Vector3(0.0, LT.GUN_FLOOR * LT.U, 0.0)
 	if _is_cat(v):
-		for k in 30:
-			if LT.pose_for(rig.to_local(p)).ok:
+		return _cat_point(v)
+	return v.window + v.window_face * 0.6 * LT.U - Vector3(0.0, LT.GUN_FLOOR * LT.U, 0.0)
+
+
+## Where the basket stops for cat v: in front of it as seen from the turntable (the flap facing it),
+## shifted a little to the side if that keeps the ladder out of the tree crowns, at the lowest height
+## the ladder reaches. Of the poses that reach, the one through the fewest crowns, then the shortest.
+func _cat_point(v: Node3D) -> Vector3:
+	var trees := _trees_near()
+	var axis := axis_point()
+	var to := Vector3(v.window.x - axis.x, 0.0, v.window.z - axis.z)
+	to = to.normalized() if to.length() > 0.01 else v.window_face
+	var across := to.cross(Vector3.UP)
+	var floor_drop := Vector3(0.0, LT.GUN_FLOOR * LT.U, 0.0)
+	var best: Vector3 = v.window + v.window_face * 0.6 * LT.U - floor_drop
+	var best_score := INF
+	for back in [0.6, 1.0]:
+		for off in [0.0, -0.5, 0.5, -1.0, 1.0]:
+			var p: Vector3 = v.window - to * back * LT.U + across * off * LT.U - floor_drop
+			for k in 30:
+				var g := LT.pose_for(rig.to_local(p))
+				if g.ok:
+					var score: float = _ladder_hits(trees, g.turn, g.elev, g.ext) * 100.0 + g.ext + absf(off) * 0.3 \
+						+ back * 0.1 + k * 0.02
+					if score < best_score:
+						best_score = score
+						best = p
+					break
+				p.y += 0.1
+	return best
+
+
+# ---------------------------------------------------------------- trees in the ladder's way
+
+## Trees the ladder could swing into, in the rig's space: [{c: crown centre, r: crown radius, h: crown
+## half height}]. A crown counts as an upright ellipsoid over the trunk's top two thirds.
+func _trees_near() -> Array:
+	var out: Array = []
+	var veg = game.get("vegetation")
+	if veg == null or not is_instance_valid(veg):
+		return out
+	var axis := LT.pt(LT.AXIS_A, 0.0, 0.0)
+	var reach := (LT.ladder_length(1.0) + LT.BASKET_MID + 1.0) * LT.U
+	for c in veg.trees:
+		var tr = veg.trees[c]
+		if not is_instance_valid(tr) or not tr.visible:
+			continue
+		var lp: Vector3 = rig.to_local(tr.global_position)
+		var h := 4.0
+		var r := 1.0
+		var mi := tr as MeshInstance3D
+		if mi != null and mi.mesh != null:
+			var box: AABB = mi.mesh.get_aabb()
+			h = box.end.y * tr.scale.y
+			r = maxf(box.size.x, box.size.z) * 0.5 * tr.scale.x
+		if Vector2(lp.x - axis.x, lp.z - axis.z).length() > reach + r:
+			continue
+		out.append({"c": lp + Vector3(0.0, h * 0.65, 0.0), "r": r, "h": h * 0.35})
+	return out
+
+
+## How many of the points along the ladder and the basket (at heading t, elevation el, extension e;
+## rig space) lie inside a tree crown.
+func _ladder_hits(trees: Array, t: float, el: float, e: float) -> int:
+	if trees.is_empty():
+		return 0
+	var tr := deg_to_rad(t)
+	var er := deg_to_rad(el)
+	var dir := Vector3(sin(tr), 0.0, -cos(tr))
+	var hinge := LT.pt(LT.AXIS_A, 0.0, LT.HINGE_H)
+	var tip := hinge + (dir * cos(er) + Vector3.UP * sin(er)) * LT.ladder_length(e) * LT.U
+	var pts: Array = []
+	for i in range(2, 9):
+		pts.append(hinge.lerp(tip, i / 8.0))
+	pts.append(tip + dir * LT.BASKET_MID * LT.U - Vector3(0.0, LT.FLOOR * LT.U, 0.0))  # the basket's middle
+	var n := 0
+	for p: Vector3 in pts:
+		for k in trees:
+			var d: Vector3 = p - k.c
+			var a: float = Vector2(d.x, d.z).length() / (k.r + TREE_MARGIN)
+			var b: float = d.y / (k.h + TREE_MARGIN)
+			if a * a + b * b < 1.0:
+				n += 1
+	return n
+
+
+## rig.sweep_elev: the lowest elevation (READY_ELEV and up) at which the retracted ladder swings from
+## heading `from` to `to` (dir: 1 clockwise, -1 anticlockwise, 0 the short way) through the fewest
+## tree crowns: READY_ELEV when none is in the way.
+func _sweep_elev(from: float, to: float, dir: int) -> float:
+	var trees := _trees_near()
+	if trees.is_empty():
+		return LT.READY_ELEV
+	var d := wrapf(to - from, -180.0, 180.0)
+	if dir > 0 and d < 0.0:
+		d += 360.0
+	elif dir < 0 and d > 0.0:
+		d -= 360.0
+	var steps := maxi(1, ceili(absf(d) / SWEEP_STEP))
+	var best := LT.READY_ELEV
+	var best_hits := 1 << 30
+	var el := LT.READY_ELEV
+	while el <= LT.ELEV_MAX + 0.01:
+		var hits := 0
+		for i in steps + 1:
+			hits += _ladder_hits(trees, from + d * i / steps, el, 0.0)
+			if hits >= best_hits:
 				break
-			p.y += 0.1
-	return p
+		if hits < best_hits:
+			best_hits = hits
+			best = el
+			if hits == 0:
+				break
+		el += SWEEP_ELEV_STEP
+	return best
 
 
 ## Move the basket onto the line from the turntable to fire c, a little short of it and about level
@@ -878,16 +997,21 @@ func _walk_person(delta: float) -> bool:
 ## In the basket: flap shut, down to the ground behind the truck (the crew stays aboard).
 func _board_person() -> void:
 	rig.persons_aboard = 1
+	if _is_cat(person):  # its child runs to where the basket lands
+		person.call_child(rig.to_global(LT.ground_flap_spot()))
 	job = Job.DOWN
 	rig.go_ground()
 
 
 func _start_step_out() -> void:
 	job = Job.STEP_OUT
-	var kerb: Vector3 = person.ladder_drop_point() if _is_cat(person) else game.sidewalk_spot(van.cell)
 	var out: Vector3 = rig.flap_spot()
 	out.y = 0.0
-	_walk = [person.position, rig.flap_spot(), out, kerb]
+	if _is_cat(person):  # the cat stays in the basket: its child, waiting there, takes it
+		person.hand_over()
+		_walk = []
+		return
+	_walk = [person.position, rig.flap_spot(), out, game.sidewalk_spot(van.cell)]
 	rig.persons_aboard = 0
 
 
@@ -896,18 +1020,30 @@ func _process(_delta: float) -> void:
 		person.position = rig.person_spot()  # riding the basket down
 
 
-## On the kerb: the ambulance comes for them (a cat goes to its child); back up for the next one.
+## On the kerb: the ambulance comes for them (a cat is already with its child); back up for the next one.
 func _person_out() -> void:
 	var v := person
 	person = null
-	v.held = false
+	rig.persons_aboard = 0
 	if work_victim == v:
 		work_victim = null
-	if _is_cat(v):
-		v.on_ladder_out()
-	else:
+	var cat := _is_cat(v)
+	if not cat:
+		v.held = false
 		game.on_victim_out(v)
+	rig.set_flap_open(false)  # out of the basket: the flap shuts again
 	job = Job.WORK
+	if _done_here(cat):
+		leave(Callable())
+		game.callout("Ladder truck: all down. Packing up; it stays here.")
+
+
+## After a cat rescue: nothing is left for the basket here (nobody else waiting high up nearby, no fire
+## in reach), so the truck packs up and stays parked. A fire job's rescues leave it set up.
+func _done_here(after_cat: bool) -> bool:
+	if not after_cat or rig.mode != LT.Mode.RESCUE or game.demo:
+		return false
+	return _next_high_victim() == null and _fire_to_reach().x < 0
 
 
 func _leaving() -> void:
@@ -930,6 +1066,8 @@ func _leaving() -> void:
 	_then = Callable()
 	if then.is_valid():
 		then.call()
+	else:
+		_packed = true  # packed up where it stands: no hose until the next order
 
 
 # ---------------------------------------------------------------- source glows

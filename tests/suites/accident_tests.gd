@@ -430,10 +430,45 @@ func _cat_tests() -> void:
 		var LTS = load("res://scripts/units/ladder_truck.gd")
 		check("... the basket fetches the cat", ok and k3.cat.held, "st %d job %d skip %s dist %.1f pose %s mode %d" % [k3.st, lad.job.job,
 			lad.job._skip.has(k3.cat), lad.job.from_truck(k3.tile), LTS.pose_for(lad.ladder.to_local(lad.job._window_point(k3.cat))), lad.ladder.mode])
+		var rig3: Node3D = lad.ladder
+		check("... the ladder reaches it clear of the tree crowns", lad.job._ladder_hits(lad.job._trees_near(), rig3.turn,
+			rig3.elev, rig3.ext) == 0, "turn %.0f elev %.0f ext %.2f" % [rig3.turn, rig3.elev, rig3.ext])
 		money0 = game.money
 		ok = run_until(func(): return k3.st == k3.St.LEAVING, 240.0)
-		check("... and lets it out by the child (paid)", ok and k3.paid and game.money >= money0 + D.MONEY_CAT - 0.01
-			and k3.cat.position.distance_to(k3.child.position) < 1.0, "st %d" % k3.st)
+		var flap3: Vector3 = rig3.flap_spot()
+		check("... the child takes it from the basket on the ground (paid)", ok and k3.paid
+			and game.money >= money0 + D.MONEY_CAT - 0.01 and k3.cat.position.distance_to(k3.child.position) < 1.0
+			and Vector2(k3.child.position.x - flap3.x, k3.child.position.z - flap3.z).length() < 1.0, "st %d" % k3.st)
+		check("... and the basket's flap shuts again", run_until(func(): return rig3.flap <= 0.0, 5.0), "flap %.2f" % rig3.flap)
+		var at3: Vector3 = lad.position
+		ok = run_until(func(): return (rig3.is_stowed() and lad.job.job == lad.job.Job.IDLE
+			and lad.job.hose_st == lad.job.Hose.NONE), 120.0)
+		game.step(3.0)
+		check("... then the truck packs up and stays where it is", ok and lad.is_parked() and lad.position.distance_to(at3) < 0.05
+			and lad.job.hose_st == lad.job.Hose.NONE, "job %d stowed %s" % [lad.job.job, rig3.is_stowed()])
+
+	print("  --- the ladder truck on Normal (the player runs legs, crew and aim)")
+	_quiet_start()
+	game.difficulty = 1
+	game.bank = 5000
+	var k4 := _new_cat()
+	var lad4: Node3D = game.station_mgr.spawn_vehicle("ladder")
+	if k4 != null and lad4 != null:
+		var tap4: Vector2 = game.camera.unproject_position(k4.cat.global_position)
+		game.view.send_to_cat(lad4, tap4)
+		ok = run_until(func(): return lad4.path.is_empty() and not lad4.at_home and lad4.is_parked(), 300.0)
+		ok = ok and lad4.job.toggle_legs()
+		ok = ok and run_until(func(): return lad4.ladder.is_deployed() and not lad4.ladder.busy(), 60.0)
+		ok = ok and lad4.job.board_crew()
+		ok = ok and run_until(func(): return lad4.job.crew_aboard() and not lad4.ladder.busy(), 60.0)
+		ok = ok and lad4.job.aim_at(k4.tile)
+		ok = ok and run_until(func(): return k4.st == k4.St.BASKET, 120.0)
+		check("... the player's tap sends the basket for the cat", ok, "st %d job %d" % [k4.st, lad4.job.job])
+		ok = run_until(func(): return k4.st == k4.St.LEAVING, 240.0)
+		check("... and the child takes it from the basket", ok and k4.paid, "st %d job %d busy %s walking %s person %s" % [k4.st,
+			lad4.job.job, lad4.ladder.busy(), lad4.ladder.crew_walking(), lad4.job.person])
+		ok = run_until(func(): return lad4.ladder.is_stowed() and lad4.job.job == lad4.job.Job.IDLE, 120.0)
+		check("... then the truck packs up by itself", ok and lad4.is_parked(), "job %d" % lad4.job.job)
 
 	print("  --- the shift waits for the cat")
 	_quiet_start()

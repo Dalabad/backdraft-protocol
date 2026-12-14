@@ -385,7 +385,7 @@ func send_to_cat(sel: Node3D, screen: Vector2) -> bool:
 	if sel.get("ladder") != null:
 		if sel.ladder.mode != sel.ladder.Mode.RESCUE:
 			game.station_mgr._set_ladder_mode(sel, "rescue")
-		if sel.order_move(k.tile, k.cat):
+		if sel.order_move(k.ladder_spot(), k.cat):  # parks on the cat's side of the tree
 			game.callout("Ladder truck: going for the cat.")
 		return true
 	if sel.kind == MobileUnitScript.Kind.TRANSPORT:

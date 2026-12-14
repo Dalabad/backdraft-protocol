@@ -7,7 +7,7 @@ extends Node3D
 ##   ladder_hand figures do the work); a new order to the crew stops the job and the cat stays up.
 ## - The ladder truck in rescue mode: the cat is a "person waiting high up" for ladder_job.gd
 ##   (the inner class Cat has the fields and calls it reads), so the basket fetches it like a
-##   person at a window and lets it out next to the child.
+##   person at a window; once the basket is down the child walks over and takes it from the basket.
 ## Got down: MONEY_CAT, the child walks off with the cat. Left alone for CAT_GIVE_UP seconds the
 ## cat climbs down the trunk by itself (no pay, no penalty). advance(dt) runs it every step.
 
@@ -17,7 +17,7 @@ const DecoKit = preload("res://scripts/world/deco_kit.gd")
 const Icons = preload("res://scripts/ui/icons.gd")
 const MobileUnitScript = preload("res://scripts/units/mobile_unit.gd")
 
-enum St { WAITING, CREW, BASKET, CLIMB_DOWN, LEAVING, DONE }
+enum St { WAITING, CREW, BASKET, CLIMB_DOWN, LEAVING, DONE, FETCH }
 
 ## The ladder of a crew rescue: rails and rungs (practice_yard.gd look), length from the tree.
 const RUNG_STEP := 0.3
@@ -37,6 +37,8 @@ const HANDS_UP := 0.62     # the climber's hands above the feet (the cat rides t
 const CAT_DOWN_TIME := 2.5  # climbing down the trunk by itself
 const LEAVE_TIME := 4.0    # the child walks off with the cat, then the call is gone
 const WALK_SPEED := 0.55   # the child's pace, units per second
+const FETCH_SPEED := 0.9   # the child hurrying over to the ladder truck's basket, units per second
+const CHILD_HANDS := 0.42  # height of the child's arms, where the cat rides
 
 var game: Node
 var tile := Vector2i.ZERO   # the tree's tile
@@ -67,6 +69,8 @@ var _length := 1.4
 var _climb_to := 0.5        # along the ladder: where the climber's feet stop
 var _t_climb := 2.0         # seconds up (and down) the ladder
 var _from := Vector3.ZERO   # the cat's start for the current move
+var _fetch_to := Vector3.ZERO  # FETCH: where the child stands to take the cat from the basket (world, ground)
+var handover := false       # FETCH: the basket is down, the cat may hop over
 
 
 ## The cat: what ladder_job.gd reads of a person waiting high up (cell, storey, window, window_face,
@@ -92,13 +96,17 @@ class Cat extends Node3D:
 	func _update_label() -> void:
 		pass
 
-	## Where it walks to once out of the basket: the child.
-	func ladder_drop_point() -> Vector3:
-		return incident.child.position + incident.face * 0.25
+	## In the basket on its way down: the child runs to `spot` (world, where the basket's flap lands).
+	func call_child(spot: Vector3) -> void:
+		incident.fetch_from(spot)
 
-	## Out of the basket next to the child.
-	func on_ladder_out() -> void:
-		incident.got_down(true)
+	## The basket is down, flap open: the child may take it.
+	func hand_over() -> void:
+		incident.handover = true
+
+	## The child has it: it may leave the basket's count.
+	func picked_up() -> bool:
+		return incident.st == incident.St.LEAVING or incident.st == incident.St.DONE
 
 
 func setup(g: Node, c: Vector2i, tr: Node3D, road: Vector2i) -> void:
@@ -159,6 +167,28 @@ func van_spot() -> Vector2i:
 	return tile
 
 
+## Where a ladder truck is sent: the road tile (no junction, no hydrant) within 3 tiles of the tree
+## nearest a point out on the cat's side of the crown, so the ladder reaches the cat from the front
+## instead of through the crown; the tree's own tile if there is none.
+func ladder_spot() -> Vector2i:
+	var g = game.grid
+	var want: Vector3 = seat + lean * game.TILE * 1.5
+	var best := tile
+	var best_d := INF
+	for y in range(tile.y - 3, tile.y + 4):
+		for x in range(tile.x - 3, tile.x + 4):
+			var c := Vector2i(x, y)
+			if not g.in_bounds(c) or g.mat[g.idx(c)] != D.Mat.ROAD or g.is_junction(c) or g.water_at.has(c) \
+					or g.lot_set.has(c):
+				continue
+			var p: Vector3 = game.cell_to_world(c)
+			var d := Vector2(p.x - want.x, p.z - want.z).length()
+			if d < best_d:
+				best_d = d
+				best = c
+	return best
+
+
 ## The cat's perch: the crown's vertex highest up and furthest out toward the ladder side (the upper
 ## shoulder of the crown), so it sits on the foliage in view, not inside it. World point.
 func _crown_shoulder(tr: Node3D) -> Vector3:
@@ -201,6 +231,8 @@ func progress() -> float:
 			return clampf(t / _crew_total(), 0.0, 0.95)
 		St.BASKET:
 			return 0.5
+		St.FETCH:
+			return 0.9
 	return 1.0
 
 
@@ -236,6 +268,8 @@ func advance(dt: float) -> void:
 					cat.carried_by = null
 					cat.position = seat
 					st = St.WAITING
+		St.FETCH:
+			_fetch_step(dt)
 		St.CLIMB_DOWN:
 			var k := clampf(t / CAT_DOWN_TIME, 0.0, 1.0)
 			cat.position = _from.lerp(child.position.lerp(trunk, 0.25), smoothstep(0.0, 1.0, k))
@@ -252,6 +286,43 @@ func advance(dt: float) -> void:
 				st = St.DONE
 				game.incident_dir.on_cat_call_done(self)
 	_place_badge()
+
+
+## The ladder truck's basket has the cat and comes down: the child runs to `spot`, where the basket
+## lands, and takes the cat once it is down (hand_over).
+func fetch_from(spot: Vector3) -> void:
+	if st != St.BASKET and not (st == St.WAITING and cat.held):
+		return
+	handover = false
+	_fetch_to = Vector3(spot.x, 0.0, spot.z)
+	st = St.FETCH
+	t = 0.0
+	_from = cat.position
+
+
+## FETCH: the child hurries to where the basket lands, waits for it, then the cat hops from the basket
+## into their arms (paid).
+func _fetch_step(dt: float) -> void:
+	var to := _fetch_to - child.position
+	to.y = 0.0
+	if to.length() > 0.02:
+		child.position += to.normalized() * minf(to.length(), FETCH_SPEED * dt)
+		child.basis = Basis.looking_at(to.normalized()).scaled(child.scale)
+		UnitKit.move_anim(child, "walk", FETCH_SPEED * 1.2)
+		t = 0.0
+		_from = cat.position
+		return
+	if not handover:
+		UnitKit.play(child, "wave")  # waiting for the basket to come down
+		t = 0.0
+		_from = cat.position
+		return
+	UnitKit.play(child, "idle")
+	var hands: Vector3 = child.position + Vector3(0.0, CHILD_HANDS, 0.0)
+	var k := clampf(t / T_HAND, 0.0, 1.0)
+	cat.position = _from.lerp(hands, smoothstep(0.0, 1.0, k)) + Vector3(0.0, sin(k * PI) * 0.15, 0.0)
+	if k >= 1.0:
+		got_down(true)
 
 
 ## The cat is down with the child: by a crew or the ladder truck (paid), or by itself.
