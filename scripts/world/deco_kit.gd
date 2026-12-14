@@ -2,7 +2,8 @@ extends RefCounted
 ## Station decoration models made in Blender (tools/blender/make_deco_kit.py -> assets/deco/deco_kit.glb):
 ## the station dog's rigid parts (dog_body, dog_head, dog_tail, dog_fleg_up/lo, dog_hleg_up/lo), each
 ## drawn around its pivot, the BBQ props (bbq_grill, bbq_table, bbq_parasol, bbq_deck) and the old
-## hydrant of the fountain (hydrant_old) and the firefighter statue (statue). Colours are set here per part (the Blender material name).
+## hydrant of the fountain (hydrant_old), the firefighter statue (statue) and the cat of the cat-in-a-tree
+## call (cat). Colours are set here per part (the Blender material name).
 
 const KIT_PATH := "res://assets/deco/deco_kit.glb"
 const PART_COLORS := {
@@ -16,11 +17,13 @@ const PART_COLORS := {
 	"hydrant": Color(0.82, 0.12, 0.08), "hydrant_cap": Color(0.78, 0.8, 0.82),
 	"stone": Color(0.72, 0.7, 0.66), "stone_dk": Color(0.56, 0.54, 0.5),
 	"bronze": Color(0.62, 0.43, 0.22), "bronze_hi": Color(0.92, 0.74, 0.4), "plaque": Color(0.88, 0.7, 0.26),
+	"cat_fur": Color(0.95, 0.55, 0.18), "cat_dk": Color(0.7, 0.32, 0.08), "cat_white": Color(0.97, 0.94, 0.88),
+	"cat_eye": Color(0.45, 0.78, 0.2), "cat_nose": Color(0.95, 0.55, 0.6),
 }
 ## Glossy parts (wet nose, eyes, the metal tag, the grill's enamel) and the parts that glow a
 ## little: the eyes' catch lights, so they still read at the game camera's distance, and the
 ## grill's coals.
-const GLOSSY := ["nose", "eye", "tag", "grill", "hydrant", "hydrant_cap", "bronze", "bronze_hi", "plaque"]
+const GLOSSY := ["nose", "eye", "tag", "grill", "hydrant", "hydrant_cap", "bronze", "bronze_hi", "plaque", "cat_eye"]
 const GLOWING := ["eye_hi", "ember"]
 
 static var _meshes := {}  # model name -> Mesh

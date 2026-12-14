@@ -315,11 +315,26 @@ func axis_point() -> Vector3:
 	return rig.to_global(LT.pt(LT.AXIS_A, 0.0, 0.0))
 
 
+## Everyone the basket may fetch: people at high windows and cats up trees (cat_call.gd's Cat reads
+## like a person waiting high up; see _is_cat).
+func _high_waiting() -> Array:
+	var out: Array = game.victims.duplicate()
+	for k in game.cat_calls:
+		if is_instance_valid(k):
+			out.append(k.cat)
+	return out
+
+
+## Person p is a cat from a tree: it leaves the basket for the child, not the ambulance.
+func _is_cat(p: Node3D) -> bool:
+	return p.has_method("on_ladder_out")
+
+
 ## A person waiting at a high window on tile c (or right next to it), or null.
 func _high_victim_at(c: Vector2i) -> Node3D:
 	var best: Node3D = null
 	var best_d := 1.5
-	for v in game.victims:
+	for v in _high_waiting():
 		if not is_instance_valid(v) or not v.needs_ladder() or _taken(v):
 			continue
 		var d := Vector2(v.cell - c).length()
@@ -732,9 +747,17 @@ func _work(delta: float) -> void:
 	_reach_toward(fire)
 
 
-## Where the basket floor stops in front of victim v's window.
+## Where the basket floor stops in front of victim v's window. A cat may sit lower than the basket
+## gets (the trees are lower than the ladder's hinge): the basket stops at the lowest height it can
+## reach over it, and the cat hops up.
 func _window_point(v: Node3D) -> Vector3:
-	return v.window + v.window_face * 0.6 * LT.U - Vector3(0.0, LT.GUN_FLOOR * LT.U, 0.0)
+	var p: Vector3 = v.window + v.window_face * 0.6 * LT.U - Vector3(0.0, LT.GUN_FLOOR * LT.U, 0.0)
+	if _is_cat(v):
+		for k in 30:
+			if LT.pose_for(rig.to_local(p)).ok:
+				break
+			p.y += 0.1
+	return p
 
 
 ## Move the basket onto the line from the turntable to fire c, a little short of it and about level
@@ -784,7 +807,7 @@ func _next_high_victim() -> Node3D:
 		return work_victim
 	var best: Node3D = null
 	var best_d := INF
-	for v in game.victims:
+	for v in _high_waiting():
 		if not is_instance_valid(v) or not v.needs_ladder() or _skip.has(v) or _taken(v):
 			continue
 		var d := Vector2(v.cell - van.cell).length()
@@ -861,7 +884,7 @@ func _board_person() -> void:
 
 func _start_step_out() -> void:
 	job = Job.STEP_OUT
-	var kerb: Vector3 = game.sidewalk_spot(van.cell)
+	var kerb: Vector3 = person.ladder_drop_point() if _is_cat(person) else game.sidewalk_spot(van.cell)
 	var out: Vector3 = rig.flap_spot()
 	out.y = 0.0
 	_walk = [person.position, rig.flap_spot(), out, kerb]
@@ -873,14 +896,17 @@ func _process(_delta: float) -> void:
 		person.position = rig.person_spot()  # riding the basket down
 
 
-## On the kerb: the ambulance comes for them; back up for the next one.
+## On the kerb: the ambulance comes for them (a cat goes to its child); back up for the next one.
 func _person_out() -> void:
 	var v := person
 	person = null
 	v.held = false
 	if work_victim == v:
 		work_victim = null
-	game.on_victim_out(v)
+	if _is_cat(v):
+		v.on_ladder_out()
+	else:
+		game.on_victim_out(v)
 	job = Job.WORK
 
 

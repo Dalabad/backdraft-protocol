@@ -1139,7 +1139,7 @@ func _career_tests() -> void:
 	c.nodes.clear()
 	c.lifetime = 3
 	c.spent = 0
-	check("a node not in the game yet can't be bought", c.unlock_block("cat") == "soon" and not c.unlock("cat"))
+	check("a node not in the game yet can't be bought", c.unlock_block("bin") == "soon" and not c.unlock("bin"))
 	c.ready_override = {"walk": true, "hookup": true, "hose": true}  # (as if they were built)
 	check("a node needs the one before it", c.unlock_block("hookup") == "before")
 	check("buying a node spends its stars", c.unlock("walk") and c.has("walk") and c.wallet() == 2)

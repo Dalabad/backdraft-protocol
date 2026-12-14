@@ -1,5 +1,5 @@
 extends "res://tests/test_base.gd"
-## Car accidents: crashes, trapped people, fuel spills, foam, tow trucks.
+## Car accidents: crashes, trapped people, fuel spills, foam, tow trucks. Cats up trees (cat_call.gd).
 
 
 # ------------------------------------------------------------------ accidents
@@ -326,3 +326,119 @@ func _accident_tests() -> void:
 	game.incident_dir.accident(1, false)
 	game.step(1.0)
 	check("no victory while a crash is open", game.is_playing())
+
+
+# ------------------------------------------------------------------ cat in a tree
+
+## A cat call started now (Incidents node 1 on), or null.
+func _new_cat() -> Node3D:
+	if not game.incident_dir.cat_call():
+		return null
+	return game.cat_calls.back()
+
+
+func _cat_tests() -> void:
+	game.station_mgr.reset_station()
+	var nodes0: Array = game.career.nodes.duplicate()
+	print("  --- only with Incidents node 1")
+	game.career.nodes.erase("cat")
+	game.start_mission(1, 5)
+	check("the shift schedule has no cat without node 1", not game.schedule.any(func(ev): return ev.kind == "cat")
+		and D.SCHEDULE.any(func(ev): return ev.kind == "cat"))
+	game.career.nodes.append("cat")
+	game.start_mission(1, 5)
+	check("... and one with it", game.schedule.any(func(ev): return ev.kind == "cat"))
+	var cat_ev := [false]
+	for i in 40:
+		game.endless_wave = i
+		game.schedule.clear()
+		game.endless = true
+		game.incident_dir.extend_endless()
+		cat_ev[0] = cat_ev[0] or game.schedule.any(func(ev): return ev.kind == "cat")
+	game.endless = false
+	check("... endless shifts bring cats too", cat_ev[0])
+
+	print("  --- the call")
+	_quiet_start()
+	var k := _new_cat()
+	check("a cat gets stuck up a tree", k != null and game.cat_calls.size() == 1)
+	if k == null:
+		game.career.nodes = nodes0
+		return
+	var veg = game.vegetation
+	check("... a healthy tree beside a road", veg.trees.get(k.tile) == k.tree and int(veg.tree_state[k.tile]) == 0
+		and game.incident_dir._road_beside(k.tile).x >= 0)
+	check("... sitting high in it, a child waiting under it", k.cat.position.y > k.height * 0.6 and k.child != null
+		and UnitKitScript.playing(k.child) == "wave", "cat y %.2f tree %.2f" % [k.cat.position.y, k.height])
+	check("... it is an incident (the cap, beacons)", game.incident_dir.incidents() >= 1 and game.incident_near(k.tile))
+	var jobs: Array = game.hud.job_bar._find_jobs() if game.hud and game.hud.get("job_bar") else []
+	check("... the job bar shows it with the cat picture", jobs.is_empty() or jobs.any(func(j): return j.icon == "t_cat"),
+		"%d jobs" % jobs.size())
+	check("... a second cat goes up another tree", game.incident_dir.cat_call() and game.cat_calls[1].tile != k.tile)
+	var k2: Node3D = game.cat_calls[1]
+
+	print("  --- who can fetch it")
+	var e: Node3D = game.station_mgr.bay_vehicle(0)
+	var tap: Vector2 = game.camera.unproject_position(k.cat.global_position)
+	check("a tap on the cat finds the call", game.view.cat_under(tap) == k)
+	var e_cell: Vector2i = e.cell
+	check("an engine is not sent (a callout says who can)", game.view.send_to_cat(e, tap) and e.path.is_empty() and e.cell == e_cell)
+
+	print("  --- a carrier's crew and a ladder")
+	var van: Node3D = game.station_mgr.spawn_vehicle("carrier")
+	check("tapping the cat with a carrier sends it with its crew", game.view.send_to_cat(van, tap) and van.target == k.van_spot()
+		and van.dropped.ride_dest == k.tile)
+	var crew: Node3D = van.dropped
+	var ok := run_until(func(): return k.st == k.St.CREW, 240.0)
+	check("the crew gets out, walks to the tree and puts up a ladder", ok and k.ladder != null and not crew.model.visible,
+		"st %d crew at %s tree %s" % [k.st, crew.cell, k.tile])
+	var money0: float = game.money
+	var up := [0.0]
+	ok = run_until(func():
+		if k.climber != null and is_instance_valid(k.climber):
+			up[0] = maxf(up[0], k.climber.position.y)
+		return k.st == k.St.LEAVING, 60.0)
+	check("one climbs up, brings the cat down to the child", ok and up[0] > 0.3 and k.paid, "top %.2f st %d" % [up[0], k.st])
+	check("... that pays", game.money >= money0 + D.MONEY_CAT - 0.01)
+	check("... the ladder is gone and the crew shows again", k.ladder == null and crew.model.visible)
+	ok = run_until(func(): return not game.cat_calls.has(k), 30.0)
+	check("the child walks off with the cat, the call is over", ok)
+
+	print("  --- left alone")
+	var waited0: float = k2.waited
+	ok = run_until(func(): return k2.st != k2.St.WAITING, D.CAT_GIVE_UP + 5.0)
+	check("after a while the cat climbs down by itself", ok and k2.st == k2.St.CLIMB_DOWN, "waited %.0f" % (k2.waited - waited0))
+	money0 = game.money
+	ok = run_until(func(): return not game.cat_calls.has(k2), 30.0)
+	check("... unpaid, no penalty, and the call ends", ok and not k2.paid and game.money < money0 + D.MONEY_CAT
+		and game.victims_lost == 0)
+
+	print("  --- the ladder truck")
+	game.career.lifetime = 16
+	_quiet_start()
+	game.difficulty = 0  # Easy: the truck runs the job by itself
+	game.bank = 5000
+	var k3 := _new_cat()
+	var lad: Node3D = game.station_mgr.spawn_vehicle("ladder")
+	check("a ladder truck can be sent to the cat", k3 != null and lad != null and lad.ladder != null)
+	if k3 != null and lad != null:
+		lad.ladder.set_mode(lad.ladder.Mode.ATTACK)
+		var tap3: Vector2 = game.camera.unproject_position(k3.cat.global_position)
+		check("... tapping the cat sends it in rescue mode", game.view.send_to_cat(lad, tap3)
+			and lad.ladder.mode == lad.ladder.Mode.RESCUE and lad.job.work_victim == k3.cat)
+		ok = run_until(func(): return k3.st == k3.St.BASKET, 300.0)
+		var LTS = load("res://scripts/units/ladder_truck.gd")
+		check("... the basket fetches the cat", ok and k3.cat.held, "st %d job %d skip %s dist %.1f pose %s mode %d" % [k3.st, lad.job.job,
+			lad.job._skip.has(k3.cat), lad.job.from_truck(k3.tile), LTS.pose_for(lad.ladder.to_local(lad.job._window_point(k3.cat))), lad.ladder.mode])
+		money0 = game.money
+		ok = run_until(func(): return k3.st == k3.St.LEAVING, 240.0)
+		check("... and lets it out by the child (paid)", ok and k3.paid and game.money >= money0 + D.MONEY_CAT - 0.01
+			and k3.cat.position.distance_to(k3.child.position) < 1.0, "st %d" % k3.st)
+
+	print("  --- the shift waits for the cat")
+	_quiet_start()
+	game.schedule = []
+	_new_cat()
+	game.step(1.0)
+	check("no victory while a cat is up a tree", game.is_playing())
+	game.career.nodes = nodes0

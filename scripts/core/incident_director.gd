@@ -2,7 +2,7 @@ extends RefCounted
 ## Alarms and incidents for main.gd: runs the alarm schedule (endless mode keeps it
 ## topped up), starts outbreaks, car crashes, parked-car fires and flare-ups, and caps
 ## how many incidents and burning tiles the station can be asked to handle at once.
-## Holds main as `game`; the incident lists (accidents, car_fires, schedule) stay on main.
+## Holds main as `game`; the incident lists (accidents, car_fires, cat_calls, schedule) stay on main.
 
 const D = preload("res://scripts/core/game_data.gd")
 const FireGrid = preload("res://scripts/core/fire_grid.gd")
@@ -10,6 +10,7 @@ const MobileUnitScript = preload("res://scripts/units/mobile_unit.gd")
 const VictimScript = preload("res://scripts/units/victim.gd")
 const WreckScript = preload("res://scripts/world/wreck.gd")
 const CarFireScript = preload("res://scripts/world/car_fire.gd")
+const CatCallScript = preload("res://scripts/world/cat_call.gd")
 
 var game: Node
 
@@ -18,10 +19,10 @@ func _init(g: Node) -> void:
 	game = g
 
 
-## Incidents going on now: fire sites plus car crashes plus car fires (until towed).
+## Incidents going on now: fire sites plus car crashes plus car fires (until towed) plus cats up trees.
 func incidents() -> int:
 	var grid: FireGrid = game.grid
-	return grid.fire_sites() + game.accidents.size() + game.car_fires.size()
+	return grid.fire_sites() + game.accidents.size() + game.car_fires.size() + game.cat_calls.size()
 
 
 ## How many incidents may run at once: the difficulty's base, plus one for every
@@ -104,6 +105,9 @@ func dispatch(ev: Dictionary) -> void:
 	elif ev.kind == "car_fire":
 		if not game.incident_on("car_fire") or not car_fire():
 			flareup()  # no car parked in a lot right now
+	elif ev.kind == "cat":
+		if not game.incident_on("cat") or not cat_call():
+			flareup()  # no tree near a road clear of fire
 	else:
 		flareup()
 
@@ -257,6 +261,75 @@ func on_car_fire_cleared(f: Node3D) -> void:
 	game.visuals_dirty = true
 
 
+## A cat gets stuck up a healthy tree beside a road, away from any fire (Incidents node 1).
+## False if there is no such tree.
+func cat_call() -> bool:
+	var grid: FireGrid = game.grid
+	var veg = game.vegetation
+	if veg == null:
+		return false
+	var taken := {}
+	for k in game.cat_calls:
+		taken[k.tile] = true
+	var cands: Array = []
+	for c: Vector2i in veg.trees:
+		var tr: Node3D = veg.trees[c]
+		if int(veg.tree_state.get(c, 1)) != 0 or not tr.visible or taken.has(c) or grid.station_set.has(c):
+			continue
+		var road := _road_beside(c)
+		if road.x < 0 or _fire_within(c, 3):
+			continue
+		cands.append([c, tr, road])
+	if cands.is_empty():
+		return false
+	var pick: Array = cands[game.rng.randi_range(0, cands.size() - 1)]
+	var k := CatCallScript.new()
+	game.world.add_child(k)
+	k.setup(game, pick[0], pick[1], pick[2])
+	game.cat_calls.append(k)
+	game.callout("Dispatch: A cat is stuck up a tree! Send a troop carrier, or the ladder truck.")
+	return true
+
+
+## The nearest road tile (not a junction) within 2 tiles of c, or (-1, -1).
+func _road_beside(c: Vector2i) -> Vector2i:
+	var grid: FireGrid = game.grid
+	var best := Vector2i(-1, -1)
+	var best_d := INF
+	for y in range(c.y - 2, c.y + 3):
+		for x in range(c.x - 2, c.x + 3):
+			var n := Vector2i(x, y)
+			if not grid.in_bounds(n) or not grid.is_street(n) or grid.is_junction(n) or grid.station_set.has(n):
+				continue
+			var d := Vector2(n - c).length()
+			if d < best_d:
+				best_d = d
+				best = n
+	return best
+
+
+func _fire_within(c: Vector2i, r: int) -> bool:
+	var grid: FireGrid = game.grid
+	for y in range(c.y - r, c.y + r + 1):
+		for x in range(c.x - r, c.x + r + 1):
+			if grid.in_bounds(Vector2i(x, y)) and grid.intensity[grid.idx(Vector2i(x, y))] > 0.0:
+				return true
+	return false
+
+
+## The cat of call k is down with the child: fetched by a crew or the ladder truck (pays), or by itself.
+func on_cat_down(k: Node3D) -> void:
+	if k.paid:
+		game.money += D.MONEY_CAT
+		game.callout("Cat rescued! +$%s" % D.num(D.MONEY_CAT))
+
+
+## The child has walked off with the cat: the call is over.
+func on_cat_call_done(k: Node3D) -> void:
+	game.cat_calls.erase(k)
+	k.queue_free()
+
+
 ## The tow trucks took the last car of crash w away: the road is open.
 func on_accident_cleared(w: Node3D) -> void:
 	game.accidents.erase(w)
@@ -307,6 +380,8 @@ func extend_endless() -> void:
 			ev.fire = game.endless_wave % 2 == 0
 		elif game.endless_wave % D.ENDLESS_CAR_FIRE_EVERY == 0 and game.incident_on("car_fire"):
 			ev.kind = "car_fire"
+		elif game.endless_wave % D.ENDLESS_CAT_EVERY == 0 and game.incident_on("cat"):
+			ev.kind = "cat"
 		else:
 			ev.kind = "outbreak"
 			ev.mobile = mini(D.ENDLESS_MAX_MOBILE, game.rng.randi_range(0, 1) + game.endless_wave / 6)

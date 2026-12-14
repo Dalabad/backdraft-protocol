@@ -15,6 +15,7 @@ var set_field: SpinBox
 var shift_buttons: Array[Button] = []
 var shift_note: Label
 var test_map_button: Button
+var cat_button: Button  # spawns a cat-in-a-tree call now (any shift, the test map too)
 var test_map_leave: Button
 var reset_button: Button
 var reset_confirm: Button
@@ -129,6 +130,8 @@ func setup(h: Node, g: Node) -> void:
 	shift_buttons.append(_button(shr, "+5 min", "fast", func(): _act(_skip_block)))
 	shift_buttons.append(_button(shr, "Win now", "trophy", func(): _act(_end.bind(true))))
 	shift_buttons.append(_button(shr, "Fail now", "burnt", func(): _act(_end.bind(false))))
+	cat_button = _button(shr, "Cat call", "t_cat", _spawn_cat)
+	cat_button.tooltip_text = "A cat gets stuck up a tree near a road (also on the test map)"
 	shift_note = _note(shr, "")
 	# Test map: a fixed town with every vehicle in its bay and houses that burn for good
 	# (test_map.gd). A practice shift: nothing of it is saved and no stars are earned.
@@ -175,10 +178,18 @@ func refresh() -> void:
 	var in_shift: bool = game.state == game.State.PLAYING and not game.demo and not game.practice
 	for b in shift_buttons:
 		b.disabled = not in_shift
+	cat_button.disabled = game.state != game.State.PLAYING or game.demo
 	shift_buttons[0].tooltip_text = "Endless: earns the next 5-minute stars"
 	shift_note.text = "" if in_shift else "Only during a shift"
 	test_map_button.visible = not game.test_map
 	test_map_leave.visible = game.test_map
+
+
+## A cat call now (closes the modal to show it); a callout if no tree near a road is clear of fire.
+func _spawn_cat() -> void:
+	close()
+	if not game.incident_dir.cat_call():
+		game.callout("Debug: no tree near a road is clear of fire.")
 
 
 ## Run a change; the slot is now a debug slot.

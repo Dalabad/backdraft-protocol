@@ -57,6 +57,10 @@ func _process(_delta: float) -> void:
 	for w in game.accidents:  # crashes: amber, "Crash"
 		groups.append({"sum": w.centre(), "n": 1, "heat": 0.0, "type": -1, "b": -1, "crash": true,
 			"key": "crash%d" % w.get_instance_id()})
+	for k in game.cat_calls:  # cats up trees: orange, the cat picture
+		if is_instance_valid(k) and k.open():
+			groups.append({"sum": k.centre(), "n": 1, "heat": 0.0, "type": -1, "b": -1, "cat": true,
+				"key": "cat%d" % k.get_instance_id()})
 	var now := Time.get_ticks_msec()
 	var present := {}
 	for gr in groups:
@@ -88,12 +92,14 @@ func _process(_delta: float) -> void:
 		var name := ""
 		if gr.get("crash", false):
 			name = "Crash"
+		elif gr.get("cat", false):
+			name = "Cat"
 		elif gr.get("car", false):
 			name = "Car fire"
 		elif gr.b >= 0:
 			name = "Bldg %s" % grid.building_names[gr.b]
 		var metres := Vector2(pos.x, pos.z).distance_to(Vector2(game.cam_target.x, game.cam_target.z))
-		sites.append({"pos": pos, "type": gr.type, "name": name, "screen": at, "car": gr.get("car", false),
+		sites.append({"pos": pos, "type": gr.type, "name": name, "screen": at, "car": gr.get("car", false), "cat": gr.get("cat", false),
 			"angle": dir.angle(), "dist": int(round(metres)), "key": key, "born": _seen[key],
 			"victims": _trapped_at(gr, pos)})
 	for k in _seen.keys():
@@ -203,8 +209,9 @@ func _draw() -> void:
 	var pulse := 0.55 + 0.45 * sin(now * 0.008)
 	var r := ARROW_SIZE * 0.7
 	for s in sites:
-		var crash: bool = s.type < 0
-		var col: Color = D.ACCIDENT_COLOR if crash else D.FIRE_COLORS[s.type]
+		var cat: bool = s.get("cat", false)
+		var crash: bool = s.type < 0 and not cat
+		var col: Color = D.CAT_COLOR if cat else (D.ACCIDENT_COLOR if crash else D.FIRE_COLORS[s.type])
 		var at: Vector2 = s.screen
 		var fwd := Vector2.from_angle(s.angle)
 		var side := fwd.orthogonal()
@@ -223,7 +230,8 @@ func _draw() -> void:
 		draw_circle(at, r, Color(0.05, 0.05, 0.07, 0.8))
 		draw_arc(at, r, 0.0, TAU, 32, Color(col.r, col.g, col.b, pulse), 4.0)
 		draw_arc(at, r + 2.5, 0.0, TAU, 32, Color(1, 1, 1, 0.9), 2.0)
-		var icon := Icons.tex("crash" if crash else ("car_fire" if s.get("car", false) else Icons.fire(s.type)), int(ARROW_SIZE))
+		var icon_name: String = "t_cat" if cat else ("crash" if crash else ("car_fire" if s.get("car", false) else Icons.fire(s.type)))
+		var icon := Icons.tex(icon_name, int(ARROW_SIZE))
 		if icon:
 			draw_texture_rect(icon, Rect2(at - Vector2.ONE * ARROW_SIZE * 0.45, Vector2.ONE * ARROW_SIZE * 0.9), false)
 		# Trapped victims: red "!" with how many.

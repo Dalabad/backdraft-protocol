@@ -1,0 +1,437 @@
+extends Node3D
+## Cat in a tree (a "cat" alarm, Incidents node 1; see D.CAT_GIVE_UP and on). A cat sits high in a
+## healthy tree near a road; a child stands under it, waving. Two ways to get it down:
+## - A troop carrier's rescue crew sent to the tree (camera_input.send_to_cat): once they stand on
+##   or next to the tree tile, still, they put up a short ladder; one foots it, the other climbs,
+##   takes the cat and carries it down to the child. Their own model hides meanwhile (two
+##   ladder_hand figures do the work); a new order to the crew stops the job and the cat stays up.
+## - The ladder truck in rescue mode: the cat is a "person waiting high up" for ladder_job.gd
+##   (the inner class Cat has the fields and calls it reads), so the basket fetches it like a
+##   person at a window and lets it out next to the child.
+## Got down: MONEY_CAT, the child walks off with the cat. Left alone for CAT_GIVE_UP seconds the
+## cat climbs down the trunk by itself (no pay, no penalty). advance(dt) runs it every step.
+
+const D = preload("res://scripts/core/game_data.gd")
+const UnitKit = preload("res://scripts/world/unit_kit.gd")
+const DecoKit = preload("res://scripts/world/deco_kit.gd")
+const Icons = preload("res://scripts/ui/icons.gd")
+const MobileUnitScript = preload("res://scripts/units/mobile_unit.gd")
+
+enum St { WAITING, CREW, BASKET, CLIMB_DOWN, LEAVING, DONE }
+
+## The ladder of a crew rescue: rails and rungs (practice_yard.gd look), length from the tree.
+const RUNG_STEP := 0.3
+const LADDER_W := 0.4
+## Crew rescue timeline (seconds from the start): ladder up, climb, take the cat, climb down,
+## carry it to the child, hand it over, ladder down.
+const T_RAISE := 1.2
+const T_CLIMB := 2.0
+const T_GRAB := 0.6
+const T_WALK := 1.4
+const T_HAND := 0.5
+const T_LOWER := 1.0
+const CLIMBER_OUT := 0.24  # the climber stands this far off the ladder (toward the road)
+const FEET_BELOW_CAT := 0.85  # where the climber's feet stop under the cat
+const HANDS_UP := 0.62     # the climber's hands above the feet (the cat rides there)
+const CAT_DOWN_TIME := 2.5  # climbing down the trunk by itself
+const LEAVE_TIME := 4.0    # the child walks off with the cat, then the call is gone
+const WALK_SPEED := 0.55   # the child's pace, units per second
+
+var game: Node
+var tile := Vector2i.ZERO   # the tree's tile
+var tree: Node3D            # the vegetation tree the cat is in
+var face := Vector3.RIGHT   # flat unit vector from the trunk toward the road
+## Flat unit vector from the trunk to the crew's ladder: mostly along the road, a little toward it,
+## so a carrier parked at the kerb in front of the tree doesn't hide the ladder.
+var lean := Vector3.RIGHT
+var trunk := Vector3.ZERO   # world point at the foot of the trunk
+var height := 1.5           # the tree's height, units
+var radius := 0.6           # the crown's radius, units
+var seat := Vector3.ZERO    # where the cat sits (world)
+var st: int = St.WAITING
+var waited := 0.0           # seconds the cat has been up there
+var t := 0.0                # seconds into the current step
+var paid := false           # got down by a crew or the ladder truck
+var cat: Cat
+var child: Node3D
+var badge: Sprite3D         # cat picture over the tree while it waits
+var crew: Node3D = null     # rescue crew working the ladder
+var crew_cell := Vector2i.ZERO
+var ladder: Node3D
+var footer: Node3D
+var climber: Node3D
+var _foot := Vector3.ZERO   # the ladder's foot (world)
+var _pitch := 1.2           # its angle up from the ground, radians
+var _length := 1.4
+var _climb_to := 0.5        # along the ladder: where the climber's feet stop
+var _from := Vector3.ZERO   # the cat's start for the current move
+
+
+## The cat: what ladder_job.gd reads of a person waiting high up (cell, storey, window, window_face,
+## body, held, st, carried_by, needs_ladder, _update_label), plus where the basket lets it out.
+class Cat extends Node3D:
+	var incident  # the cat_call.gd it belongs to
+	var cell := Vector2i.ZERO
+	var storey := 1
+	var window := Vector3.ZERO
+	var window_face := Vector3.ZERO
+	var body: Node3D
+	var held := false
+	var st := 0
+	var carried_by: Node3D = null
+
+	## Up the tree, nobody on the way to it.
+	func needs_ladder() -> bool:
+		return incident.st == incident.St.WAITING and not held
+
+	func is_active() -> bool:
+		return needs_ladder()
+
+	func _update_label() -> void:
+		pass
+
+	## Where it walks to once out of the basket: the child.
+	func ladder_drop_point() -> Vector3:
+		return incident.child.position + incident.face * 0.25
+
+	## Out of the basket next to the child.
+	func on_ladder_out() -> void:
+		incident.got_down(true)
+
+
+func setup(g: Node, c: Vector2i, tr: Node3D, road: Vector2i) -> void:
+	game = g
+	tile = c
+	tree = tr
+	trunk = Vector3(tr.position.x, 0.0, tr.position.z)
+	var d: Vector3 = game.cell_to_world(road) - game.cell_to_world(c)
+	face = Vector3(d.x, 0.0, d.z).normalized()
+	var side := face.cross(Vector3.UP)
+	lean = (side * 0.85 + face * 0.5).normalized()
+	var mi := tr as MeshInstance3D
+	if mi and mi.mesh:
+		var box: AABB = mi.mesh.get_aabb()
+		height = box.end.y * tr.scale.y
+		radius = maxf(box.size.x, box.size.z) * 0.5 * tr.scale.x
+	seat = trunk + lean * radius * 0.35 + Vector3(0.0, height * 0.86, 0.0)
+	cat = Cat.new()
+	cat.incident = self
+	cat.cell = c
+	cat.window = seat
+	cat.window_face = lean
+	cat.body = DecoKit.make("cat")
+	cat.body.scale = Vector3.ONE * D.CAT_SCALE
+	cat.add_child(cat.body)
+	cat.position = seat
+	_face_cat(lean)
+	add_child(cat)
+	child = UnitKit.make_rigged(UnitKit.CIVILIANS[g.rng.randi_range(0, UnitKit.CIVILIANS.size() - 1)], g.make_mat(Color(0.95, 0.3, 0.3)))
+	child.scale = Vector3.ONE * 0.62
+	var to_child := (-side * 0.8 + face * 0.6).normalized()  # the other side of the tree from the ladder
+	child.position = trunk + to_child * (radius + 0.35)
+	child.basis = Basis.looking_at(-to_child).scaled(child.scale)
+	UnitKit.play(child, "wave")
+	add_child(child)
+	badge = Sprite3D.new()
+	badge.layers = D.LABEL_LAYER
+	badge.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	badge.no_depth_test = true
+	badge.render_priority = 10
+	badge.pixel_size = 0.009
+	badge.texture = Icons.tex("t_cat", 64)
+	add_child(badge)
+	_place_badge()
+
+
+## Where a carrier is sent: a tile two along the road from the tree on the child's side, so it parks
+## clear of the tree and the ladder (the crew walks the rest); the tree's own tile if there is none.
+func van_spot() -> Vector2i:
+	var side := face.cross(Vector3.UP)
+	var dir := Vector2i(roundi(side.x), roundi(side.z))
+	if dir == Vector2i.ZERO:
+		return tile
+	for n in [2, 1]:
+		var c: Vector2i = tile - dir * n
+		if game.grid.in_bounds(c) and game.grid.mat[game.grid.idx(c)] != D.Mat.BUILDING:
+			return c
+	return tile
+
+
+## Where the call shows on the job bar and the edge arrows.
+func centre() -> Vector3:
+	return trunk + Vector3(0.0, height * 0.5, 0.0)
+
+
+## Still waiting for help (the job bar's card, the tap target).
+func open() -> bool:
+	return st == St.WAITING
+
+
+## 0 = waiting, 1 = got down (the job bar's progress).
+func progress() -> float:
+	match st:
+		St.WAITING:
+			return 0.0
+		St.CREW:
+			return clampf(t / _crew_total(), 0.0, 0.95)
+		St.BASKET:
+			return 0.5
+	return 1.0
+
+
+func _process(delta: float) -> void:
+	if not game.manual_step and game.is_playing():
+		advance(delta)
+
+
+## One step of the call. Called per frame, or directly by the test runner (main.step).
+func advance(dt: float) -> void:
+	t += dt
+	match st:
+		St.WAITING:
+			if cat.held:
+				st = St.BASKET  # the ladder truck's basket has it
+				t = 0.0
+				_place_badge()
+				return
+			_idle(dt)
+			if _basket_coming():
+				return  # the ladder truck is reaching for it
+			waited += dt
+			if waited >= D.CAT_GIVE_UP:
+				_start_climb_down()
+				return
+			_look_for_crew()
+		St.CREW:
+			_crew_step()
+		St.BASKET:
+			if not is_instance_valid(cat.carried_by) or not cat.held:
+				if st == St.BASKET and not paid:  # the truck dropped the job: back up the tree
+					cat.held = false
+					cat.carried_by = null
+					cat.position = seat
+					st = St.WAITING
+		St.CLIMB_DOWN:
+			var k := clampf(t / CAT_DOWN_TIME, 0.0, 1.0)
+			cat.position = _from.lerp(child.position.lerp(trunk, 0.25), smoothstep(0.0, 1.0, k))
+			if k >= 1.0:
+				got_down(false)
+		St.LEAVING:
+			var side := face.cross(Vector3.UP)
+			child.position += side * WALK_SPEED * dt
+			child.basis = Basis.looking_at(side).scaled(child.scale)
+			UnitKit.move_anim(child, "walk", WALK_SPEED * 1.2)
+			cat.position = child.position + Vector3(0.0, 0.42, 0.0) - side * 0.05
+			_face_cat(side)
+			if t >= LEAVE_TIME:
+				st = St.DONE
+				game.incident_dir.on_cat_call_done(self)
+	_place_badge()
+
+
+## The cat is down with the child: by a crew or the ladder truck (paid), or by itself.
+func got_down(rescued: bool) -> void:
+	if st == St.LEAVING or st == St.DONE:
+		return
+	paid = rescued
+	cat.held = false
+	cat.carried_by = null
+	_end_crew_job()
+	st = St.LEAVING
+	t = 0.0
+	UnitKit.play(child, "idle")
+	game.incident_dir.on_cat_down(self)
+
+
+# ---------------------------------------------------------------- waiting
+
+## Up there: a small bob and turn now and then, the badge pulsing over it.
+func _idle(_dt: float) -> void:
+	var s := Time.get_ticks_msec() / 1000.0
+	cat.position = seat + Vector3(0.0, absf(sin(s * 2.2)) * 0.02, 0.0)
+	cat.body.rotation.y = sin(s * 0.7) * 0.5
+
+
+func _place_badge() -> void:
+	badge.visible = st == St.WAITING
+	if badge.visible:
+		var pulse := 1.0 + 0.12 * sin(Time.get_ticks_msec() / 1000.0 * 5.0)
+		badge.position = trunk + Vector3(0.0, height + 0.55, 0.0)
+		badge.scale = Vector3.ONE * pulse
+
+
+func _face_cat(dir: Vector3) -> void:
+	cat.body.rotation = Vector3(0.0, atan2(-dir.x, -dir.z), 0.0)  # the kit's cat faces -Z
+
+
+## A rescue crew standing still on or next to the tree tile, with nothing else to do, starts.
+func _look_for_crew() -> void:
+	for u in game.units:
+		if not is_instance_valid(u) or u.kind != MobileUnitScript.Kind.CREW or not u.alive:
+			continue
+		if u.riding != null or u.boarding != null or u.get("carrying") != null or u.get("target_victim") != null:
+			continue
+		if not u.path.is_empty() or maxi(absi(u.cell.x - tile.x), absi(u.cell.y - tile.y)) > 1:
+			continue
+		_start_crew_job(u)
+		return
+
+
+## A ladder truck is on its way to the cat, or its basket is reaching for it.
+func _basket_coming() -> bool:
+	for v in game.transports:
+		if is_instance_valid(v) and v.get("job") != null and (v.job.person == cat or v.job.work_victim == cat):
+			return true
+	return false
+
+
+func _start_climb_down() -> void:
+	st = St.CLIMB_DOWN
+	t = 0.0
+	_from = cat.position
+	game.callout("The cat climbed down the tree by itself.")
+
+
+# ---------------------------------------------------------------- the crew's ladder
+
+func _crew_total() -> float:
+	return T_RAISE + T_CLIMB + T_GRAB + T_CLIMB + T_WALK + T_HAND + T_LOWER
+
+
+func _start_crew_job(u: Node3D) -> void:
+	crew = u
+	crew_cell = u.cell
+	st = St.CREW
+	t = 0.0
+	if crew.model:
+		crew.model.visible = false
+	var top := trunk + lean * radius * 0.5 + Vector3(0.0, maxf(0.9, height * 0.72), 0.0)
+	_foot = trunk + lean * (radius + 0.3)
+	var rise := top.y
+	var run := Vector2(_foot.x - top.x, _foot.z - top.z).length()
+	_pitch = atan2(rise, run)
+	_length = Vector2(run, rise).length()
+	_climb_to = clampf((seat.y - FEET_BELOW_CAT) / sin(_pitch), 0.2, _length - 0.6)
+	ladder = _make_ladder(_length)
+	ladder.position = _foot + Vector3(0.0, 0.03, 0.0)
+	ladder.rotation = Vector3(0.0, atan2(lean.z, -lean.x), 0.0)  # local +X toward the trunk
+	add_child(ladder)
+	var mat: Material = game.make_mat(Color(0.95, 0.95, 0.95))
+	footer = UnitKit.make_rigged("ladder_hand", mat)
+	climber = UnitKit.make_rigged("ladder_hand", mat)
+	for f in [footer, climber]:
+		f.basis = Basis.looking_at(-lean)
+		add_child(f)
+	footer.position = _foot + lean * 0.45
+	climber.position = _foot + lean * 0.45 + lean.cross(Vector3.UP) * 0.45
+	game.callout("Crew putting up a ladder to fetch the cat.")
+
+
+## A crew rescue frame: everything placed from the time into the job (t).
+func _crew_step() -> void:
+	if not _crew_still_here():
+		_end_crew_job()
+		st = St.WAITING
+		cat.position = seat
+		game.callout("The crew left the tree: the cat is still up there.")
+		return
+	var a := T_RAISE
+	var b := a + T_CLIMB
+	var c := b + T_GRAB
+	var d := c + T_CLIMB
+	var e := d + T_WALK
+	var f := e + T_HAND
+	var g := f + T_LOWER
+	var up := Vector3.UP
+	var along := -lean  # the ladder runs from its foot toward the trunk
+	# The ladder: raised, standing, lowered.
+	var th := _pitch * smoothstep(0.0, a, t)
+	if t >= f:
+		th = _pitch * (1.0 - smoothstep(f, g, t))
+	ladder.rotation.z = th
+	UnitKit.play(footer, "brace" if t >= a and t < f else "raise", 1.0 if t >= a and t < f else (0.7 if t < a or t >= f else 0.0))
+	# The climber: up, take the cat, down, carry it to the child.
+	var climb := -1.0
+	if t < a:
+		UnitKit.play(climber, "idle")
+	elif t < b:
+		climb = lerpf(0.0, _climb_to, (t - a) / T_CLIMB)
+		UnitKit.play(climber, "climb", 1.0)
+	elif t < c:
+		climb = _climb_to
+		UnitKit.play(climber, "climb", 0.0)
+	elif t < d:
+		climb = lerpf(_climb_to, 0.0, (t - c) / T_CLIMB)
+		UnitKit.play(climber, "climb", -1.0)
+	var start := _foot + lean * CLIMBER_OUT
+	if climb >= 0.0:
+		var on := _foot + along * climb * cos(_pitch) + up * climb * sin(_pitch) + lean * CLIMBER_OUT
+		climber.position = start.lerp(on, clampf(climb / 0.3, 0.0, 1.0))
+		climber.basis = Basis.looking_at(along)
+	elif t >= d and t < e:
+		var to := child.position - (child.position - start).normalized() * 0.45
+		climber.position = start.lerp(to, smoothstep(d, e, t))
+		var dir := to - start
+		dir.y = 0.0
+		if dir.length() > 0.01:
+			climber.basis = Basis.looking_at(dir.normalized())
+		UnitKit.move_anim(climber, "walk", 0.8)
+	elif t >= e:
+		UnitKit.play(climber, "idle")
+	# The cat: up the tree, into the climber's hands, then the child's arms.
+	var hands := climber.position + up * HANDS_UP - climber.basis.z * 0.18
+	if t < b:
+		_idle(0.0)
+	elif t < c:
+		cat.position = seat.lerp(hands, smoothstep(b, c, t))
+	elif t < e + T_HAND * 0.5:
+		cat.position = hands
+		_face_cat(-climber.basis.z)
+	else:
+		var at_child := child.basis.z.normalized() * -0.08  # in front of the child (models face -Z)
+		cat.position = child.position + Vector3(0.0, 0.42, 0.0) + at_child
+		_face_cat(-child.basis.z)
+	if t >= g:
+		got_down(true)
+
+
+func _crew_still_here() -> bool:
+	if crew == null or not is_instance_valid(crew) or crew.is_queued_for_deletion() or not crew.alive:
+		return false
+	return crew.cell == crew_cell and crew.path.is_empty() and crew.riding == null and crew.boarding == null \
+		and crew.get("target_victim") == null
+
+
+## The ladder and the two figures go; the crew's own model shows again.
+func _end_crew_job() -> void:
+	for n in [ladder, footer, climber]:
+		if n != null and is_instance_valid(n):
+			n.queue_free()
+	ladder = null
+	footer = null
+	climber = null
+	if crew != null and is_instance_valid(crew) and crew.model:
+		crew.model.visible = true
+	crew = null
+
+
+## A ladder `length_u` long, its foot at the origin, lying along +X; rotation.z raises it.
+func _make_ladder(length_u: float) -> Node3D:
+	var lad := Node3D.new()
+	var alu: Material = game.make_mat(Color(0.78, 0.8, 0.84))
+	for z in [-LADDER_W * 0.5, LADDER_W * 0.5]:
+		_box(lad, Vector3(length_u, 0.05, 0.05), Vector3(length_u * 0.5, 0.0, z), alu)
+	var n := int(length_u / RUNG_STEP)
+	for i in n:
+		_box(lad, Vector3(0.04, 0.04, LADDER_W), Vector3(0.15 + i * RUNG_STEP, 0.0, 0.0), alu)
+	return lad
+
+
+func _box(parent: Node3D, size: Vector3, at: Vector3, mat: Material) -> void:
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = size
+	mi.mesh = bm
+	mi.material_override = mat
+	mi.position = at
+	parent.add_child(mi)

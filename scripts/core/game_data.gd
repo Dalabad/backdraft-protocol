@@ -500,6 +500,7 @@ const SCHEDULE := [
 	{"t": 45.0, "kind": "outbreak", "mobile": 1, "trapped": 1},
 	{"t": 75.0, "kind": "accident", "trapped": 1, "fire": false},
 	{"t": 100.0, "kind": "flareup"},
+	{"t": 115.0, "kind": "cat"},  # only with Incidents node 1 (main.gd drops it otherwise)
 	{"t": 130.0, "kind": "outbreak", "mobile": 0, "trapped": 1},
 	{"t": 155.0, "kind": "accident", "trapped": 2, "fire": true},
 	{"t": 175.0, "kind": "flareup"},
@@ -608,7 +609,7 @@ const TRAINING_HOSE_TILES := 2  # Longer hose: supply lines reach this much furt
 const VETERAN_MULT := 1.05      # Veteran crews: every trained stat a bit better again
 const TREES := [
 	{"id": "incidents", "name": "Incidents", "color": Color(0.77, 0.12, 0.09), "icon": "tree_incidents", "nodes": [
-		{"id": "cat", "icon": "t_cat", "name": "Cat in a tree", "desc": "A new call: a cat is stuck up a tree. Bring a ladder and get it down.", "ready": false},
+		{"id": "cat", "icon": "t_cat", "name": "Cat in a tree", "desc": "A new call: a cat is stuck up a tree. Bring a ladder and get it down.", "ready": true},
 		{"id": "bin", "icon": "t_bin", "name": "Bin fire", "desc": "A new call: a bin burns at the kerb. Small and quick.", "ready": false},
 		{"id": "fallen", "icon": "t_fallen", "name": "Fallen tree", "desc": "A new call: a tree blocks the road. Cut it up and clear it.", "ready": false},
 		{"id": "grass", "icon": "t_grass", "name": "Grass fire", "desc": "A new call: the park grass burns and spreads fast. Stop it before the houses.", "ready": false},
@@ -706,6 +707,18 @@ const LOT_PARK_BACK := 0.2  # metres a car in a spot stops short of its end (sho
 const CAR_FIRE_FUEL := 0.6
 const MONEY_CAR_FIRE := 60
 const CAR_FIRE_TOW_DELAY := 4.0
+
+## Cat in a tree (cat_call.gd, a "cat" alarm; Incidents node 1): a cat sits high in a tree near a road
+## and a child waits under it. A troop carrier's rescue crew (sent to the tree) puts up a ladder and
+## fetches it, or the ladder truck's basket does (rescue mode). Got down it pays MONEY_CAT. Nobody
+## is punished for leaving it: after CAT_GIVE_UP seconds the cat climbs down by itself, unpaid.
+## CAT_SCALE: the kit's real-scale cat drawn larger, so it reads at the game camera's distance.
+## Endless mode: every ENDLESS_CAT_EVERY-th alarm is a cat (unless an earlier rule takes the turn).
+const CAT_GIVE_UP := 120.0
+const MONEY_CAT := 80
+const CAT_SCALE := 1.6
+const CAT_COLOR := Color(1.0, 0.6, 0.2)
+const ENDLESS_CAT_EVERY := 7
 
 ## Flames out of exterior walls of burning buildings (fire_fx.gd "side") from this heat up.
 const SIDE_FIRE_MIN_HEAT := 0.4

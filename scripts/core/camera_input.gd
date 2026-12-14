@@ -224,7 +224,7 @@ func tap(screen: Vector2) -> void:
 		return
 	game.hover = pick_cell(screen)  # no hover on touch: the tapped tile fills the info panel
 	var sel: Node3D = game.selected if game.selected != null and is_instance_valid(game.selected) else null
-	if send_to_wreck(sel, screen):
+	if send_to_wreck(sel, screen) or send_to_cat(sel, screen):
 		return
 	var pick := unit_under(screen)
 	if sel == null:
@@ -291,7 +291,7 @@ func right_click(screen: Vector2) -> void:
 	var grid: FireGrid = game.grid
 	if game.selected == null or not is_instance_valid(game.selected):
 		return
-	if send_to_wreck(game.selected, screen):
+	if send_to_wreck(game.selected, screen) or send_to_cat(game.selected, screen):
 		return
 	var c := pick_cell(screen)
 	if not grid.in_bounds(c):
@@ -370,6 +370,65 @@ func send_to_wreck(sel: Node3D, screen: Vector2) -> bool:
 	if sel.order_move(v.cell, v):
 		game.callout("Troop carrier taking its crew to the crash.")
 	return true
+
+
+## A tap on a cat up a tree (or its tree) with a unit selected. A troop carrier drives its crew there
+## (an attack crew switches to rescue first), a rescue crew on foot walks there, and the ladder truck
+## goes in rescue mode and fetches it with the basket. Engines and hose crews can't help: a callout
+## says who can. False when the tap is not on a waiting cat.
+func send_to_cat(sel: Node3D, screen: Vector2) -> bool:
+	if sel == null:
+		return false
+	var k := cat_under(screen)
+	if k == null:
+		return false
+	if sel.get("ladder") != null:
+		if sel.ladder.mode != sel.ladder.Mode.RESCUE:
+			game.station_mgr._set_ladder_mode(sel, "rescue")
+		if sel.order_move(k.tile, k.cat):
+			game.callout("Ladder truck: going for the cat.")
+		return true
+	if sel.kind == MobileUnitScript.Kind.TRANSPORT:
+		if game.station_mgr.carrier_role(sel) == "attack" and not game.station_mgr.set_carrier_role(sel, "rescue"):
+			return true  # set_carrier_role said why not
+		var rc := van_rescue_crew(sel)
+		if rc == null:
+			game.callout("This carrier has no crew to fetch the cat.")
+			return true
+		if not sel.loaded:
+			if rc.order_move(k.tile):  # the crew is out on foot: it goes (by van if it is far)
+				game.callout("Crew going over to fetch the cat.")
+			return true
+		if sel.order_move(k.van_spot()):
+			rc.ride_to(k.tile)  # parked clear of the tree, the crew walks over to it
+			game.callout("Troop carrier taking its crew to the cat.")
+		return true
+	if sel.kind == MobileUnitScript.Kind.CREW and not (sel is HoseCrewScript):
+		if sel.order_move(k.tile):
+			game.callout("Crew walking over to fetch the cat.")
+		return true
+	game.callout("A cat in a tree needs a ladder: send a troop carrier or the ladder truck.")
+	return true
+
+
+## The waiting cat call whose cat or tree is under screen point `screen`, or null.
+func cat_under(screen: Vector2) -> Node3D:
+	var best: Node3D = null
+	var best_d := INF
+	var side: Vector3 = game.camera.global_transform.basis.x
+	for k in game.cat_calls:
+		if not is_instance_valid(k) or not k.open():
+			continue
+		for p in [k.cat.global_position, k.centre(), k.trunk]:
+			if game.camera.is_position_behind(p):
+				continue
+			var sp: Vector2 = game.camera.unproject_position(p)
+			var r: float = (game.camera.unproject_position(p + side * TILE * 0.5) - sp).length()
+			var d := sp.distance_to(screen)
+			if d < r and d < best_d:
+				best_d = d
+				best = k
+	return best
 
 
 ## Transport van's rescue crew: on board, or out on foot (a carrier's own crew), else null.

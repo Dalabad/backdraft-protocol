@@ -71,7 +71,9 @@ func _run_all() -> void:
 		_suite("traffic flow", ct._traffic_flow_tests)
 		_suite("parking lots", ct._parking_tests)
 	if "accident" in suites:
-		_suite("car accidents", AccidentTests.new(self)._accident_tests)
+		var at := AccidentTests.new(self)
+		_suite("car accidents", at._accident_tests)
+		_suite("cat in a tree", at._cat_tests)
 	if "mission" in suites:
 		_suite("mission", MissionTests.new(self)._mission_tests)
 	if "balance" in suites:

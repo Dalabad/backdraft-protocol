@@ -1,6 +1,6 @@
 """Generate the station decoration models for Backdraft Protocol: the station dog (a border collie)
 and the station BBQ (grill, picnic table, parasol, deck), the old hydrant fountain and
-the firefighter statue.
+the firefighter statue, and the cat for the cat-in-a-tree call.
 
 Run (from WSL):
   "/mnt/c/Program Files/Blender Foundation/Blender 5.3/blender.exe" --background --factory-startup \
@@ -21,6 +21,8 @@ Material NAMES are part ids read by scripts/world/deco_kit.gd, which assigns the
   hydrant, hydrant_cap            the old hydrant's red cast iron and its silver caps and nut
   stone, stone_dk, bronze, bronze_hi, plaque    the statue's plinth, the figure and its polished
                                                 edges (helmets, coat bands, nozzle), the name plate
+  cat_fur, cat_dk, cat_white, cat_eye, cat_nose    the ginger tabby: fur, its darker stripes, white
+                                                   chest and paws, green eyes, pink nose and inner ears
 
 The dog is a set of rigid parts, each drawn around its pivot (the glTF node translation), in the
 standing rest pose with the legs straight down, facing -Z (approved preview: design canvas Round 25,
@@ -44,6 +46,8 @@ The BBQ props stand on their own origin on the floor they stand on (y = 0):
   statue            four bronze firefighters leaning into a hose line, nozzle out in front (+X), on a
                     stone plinth 1.7 x 1.0 m and 0.8 m tall; the group runs along X, seen best
                     from -Z, where the name plate is
+  cat               a ginger tabby sitting upright, 0.3 m to the ear tips, facing -Z, tail curled round
+                    its right side; origin under its haunches (it sits on whatever it is put on)
 """
 import math
 import os
@@ -83,6 +87,11 @@ PARTS = {
     "bronze": (0.62, 0.43, 0.22, 1),
     "bronze_hi": (0.92, 0.74, 0.4, 1),
     "plaque": (0.88, 0.7, 0.26, 1),
+    "cat_fur": (0.95, 0.55, 0.18, 1),
+    "cat_dk": (0.7, 0.32, 0.08, 1),
+    "cat_white": (0.97, 0.94, 0.88, 1),
+    "cat_eye": (0.45, 0.78, 0.2, 1),
+    "cat_nose": (0.95, 0.55, 0.6, 1),
 }
 
 argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
@@ -472,6 +481,50 @@ def statue(coll):
 
 # ---------------------------------------------------------------- preview
 
+# ---------------------------------------------------------------- the cat
+
+def cat(coll):
+    """Ginger tabby sitting upright (metres, real scale): haunches, upright chest, front legs
+    together, head up, ears pricked, tail curled round the right side to the front paws."""
+    b = Builder("cat")
+    # Body: haunches at the back, chest rising in front.
+    b.ell("cat_fur", (0, 0.11, 0.03), (0.075, 0.11, 0.095), tilt=25)
+    for x in (-0.055, 0.055):
+        b.ell("cat_fur", (x, 0.065, 0.05), (0.04, 0.065, 0.085))
+    b.ell("cat_white", (0, 0.15, -0.05), (0.04, 0.065, 0.03), tilt=15)
+    # Stripes across the back and the haunches.
+    for y, z in ((0.19, 0.04), (0.14, 0.085), (0.09, 0.105)):
+        b.ell("cat_dk", (0, y, z), (0.072, 0.014, 0.03), tilt=60)
+    for x in (-0.09, 0.09):
+        b.ell("cat_dk", (x, 0.07, 0.05), (0.008, 0.04, 0.012), segs=6, rings=4)
+    # Front legs straight down, white paws.
+    for x in (-0.028, 0.028):
+        b.ell("cat_fur", (x, 0.065, -0.06), (0.019, 0.065, 0.02), segs=8, rings=5)
+        b.ell("cat_white", (x, 0.012, -0.072), (0.021, 0.013, 0.028), segs=8, rings=4)
+    # Head: round skull, white muzzle, pink nose, green eyes with a catch light.
+    b.ell("cat_fur", (0, 0.27, -0.045), (0.07, 0.06, 0.062))
+    for x in (-0.042, 0.042):
+        b.ell("cat_fur", (x, 0.255, -0.06), (0.035, 0.035, 0.04), segs=8, rings=5)  # cheeks
+    b.ell("cat_white", (0, 0.248, -0.1), (0.034, 0.022, 0.022), segs=8, rings=5)
+    b.ell("cat_nose", (0, 0.262, -0.118), (0.01, 0.007, 0.006), segs=6, rings=4)
+    for x in (-0.026, 0.026):
+        b.ell("cat_eye", (x, 0.282, -0.1), (0.013, 0.015, 0.008), segs=8, rings=5)
+        b.ell("nose", (x, 0.282, -0.106), (0.004, 0.012, 0.003), segs=6, rings=3)
+        b.ell("eye_hi", (x * 1.1, 0.288, -0.108), (0.003, 0.004, 0.002), segs=6, rings=3)
+    # Forehead stripes.
+    for x in (-0.014, 0.0, 0.014):
+        b.ell("cat_dk", (x, 0.315, -0.075), (0.005, 0.004, 0.03), tilt=-40, segs=6, rings=3)
+    # Ears pricked: fur outside, pink inside facing forward.
+    for x in (-1.0, 1.0):
+        b.wedge("cat_fur", [(x * 0.022, 0.31, -0.04), (x * 0.066, 0.29, -0.035), (x * 0.052, 0.36, -0.045)], 0.012)
+        b.wedge("cat_nose", [(x * 0.03, 0.31, -0.048), (x * 0.06, 0.297, -0.044), (x * 0.05, 0.345, -0.05)], 0.004)
+    # Tail: from the base behind, round the right side, the dark tip by the front paws.
+    for (x, z, part) in ((0.04, 0.12, "cat_fur"), (0.085, 0.08, "cat_dk"), (0.1, 0.02, "cat_fur"),
+                         (0.09, -0.04, "cat_dk"), (0.06, -0.085, "cat_fur")):
+        b.ell(part, (x, 0.018, z), (0.022, 0.018, 0.038), yaw=math.degrees(math.atan2(-x, z)) + 90, segs=8, rings=5)
+    return b.finish(coll)
+
+
 def render_preview(objs, path):
     """Assembled dog in its rest pose, side and three-quarter, for a quick look."""
     scene = bpy.context.scene
@@ -505,7 +558,7 @@ def main():
             dog_leg(coll, "dog_fleg_up", True), dog_leg(coll, "dog_fleg_lo", True),
             dog_leg(coll, "dog_hleg_up", False), dog_leg(coll, "dog_hleg_lo", False),
             bbq_grill(coll), bbq_table(coll), bbq_parasol(coll), bbq_deck(coll),
-            hydrant_old(coll), statue(coll)]
+            hydrant_old(coll), statue(coll), cat(coll)]
     if OUT_GLB:
         bpy.ops.object.select_all(action="DESELECT")
         for ob in objs:
