@@ -40,13 +40,13 @@ const TURN := {"1990s": 0.5, "oldtimer": 1.1}
 ## The round turning beacons of the older vehicles, copied from the kit (model space, already real
 ## size), left before right: centre, the radius at the foot, the radius at the top (-1: a squashed
 ## sphere, not a cone) and the height.
-## engine_lf8: two cones at the front corners of the cab roof (a 7.12 m, 0.9 m off centre, h 2.84..2.95 m,
-## r 0.11 m to 0.07 m; LF8_DOME_* in the script); engine_lf16: the tall blue glass on the cab roof (a 5.07 m,
+## engine_lf8: two big blue glasses at the front corners of the cab roof (a 7.15 m, 0.9 m off centre,
+## h 2.88..3.12 m, r 0.15 m to 0.14 m; LF8_DOME_* in the script); engine_lf16: the tall blue glass on the cab roof (a 5.07 m,
 ## h 2.76..3.0 m, r 0.1 m to 0.085 m); carrier_mtf: the blue glass over the cab (a 5.085 m, h 2.43..2.58 m,
 ## r 0.09 m to 0.08 m).
 const DOMES := {
-	"engine_lf8": [[Vector3(-0.54, 1.737, -0.722), 0.066, 0.042, 0.066],
-		[Vector3(0.54, 1.737, -0.722), 0.066, 0.042, 0.066]],
+	"engine_lf8": [[Vector3(-0.54, 1.8, -0.74), 0.09, 0.084, 0.144],
+		[Vector3(0.54, 1.8, -0.74), 0.09, 0.084, 0.144]],
 	"engine_lf16": [[Vector3(0.0, 1.728, 0.208), 0.06, 0.051, 0.144]],
 	"carrier_mtf": [[Vector3(0.0, 1.503, -0.521), 0.054, 0.048, 0.09]],
 }

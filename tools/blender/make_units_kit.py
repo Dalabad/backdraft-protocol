@@ -2507,7 +2507,8 @@ def engine_gtlf_reel(coll, name="engine_gtlf_reel"):
 # Both are drawn directly at real size from the approved model sheet (metres: a = along the
 # vehicle from the tail, l = across from the centre line, h = height), not stretched from the
 # generic engine. 0.6 u per metre in every direction, so the sheet's 7.5 x 2.5 x 3.0 m (LF 8/6)
-# and 7.0 x 2.4 x 2.8 m (LF 16-TS) are exactly VEHICLE_SIZE. Wherever the sheet is wider or
+# and 7.0 x 2.4 x 2.8 m (LF 16-TS) are exactly VEHICLE_SIZE (the LF 8/6's beacons reach 3.12 m:
+# VEHICLE_SIZE height 1.88 u). Wherever the sheet is wider or
 # taller than that, the model keeps inside the size (body and wings narrower, roof gear lower);
 # only the LF 16-TS's tall beacon rises above its 2.8 m, to 3.03 m (VEHICLE_SIZE height 1.82 u).
 EN_U = 0.6
@@ -2519,7 +2520,7 @@ EN_U = 0.6
 LF8_FIT = (1.32, 1.675, 1.8282, 1.5805)
 # The LF 8/6's two beacons are round domes at the front corners of the cab roof: a along the vehicle,
 # l across (the fit's lamp boxes now only place the rear axle).
-LF8_DOME_A, LF8_DOME_L = 7.12, 0.9
+LF8_DOME_A, LF8_DOME_L = 7.15, 0.9
 # LF 16-TS: one tall beacon on the cab roof (a 5.07 m; the fit's lamp boxes only place the rear
 # axle); rear axle at a 1.4 m.
 LF16_FIT = (0.25, 1.585, 1.5899, 1.4799)
@@ -2665,13 +2666,16 @@ def engine_lf8(coll, name="engine_lf8"):
     for a in (3.3, 4.75):
         for l in (-0.74, 0.74):
             g.box("metal", a - 0.04, a + 0.04, l - 0.04, l + 0.04, 2.86, 2.99)  # corner posts
-    # Two round turning beacons at the front corners of the cab roof (LF8_DOME_*; Beacons.DOMES lays
-    # the turning lamps over them): a dark foot and a blue dome narrowing to the top. Between them
-    # the compressed-air horns, bells facing forward.
+    # Two big turning beacons at the front corners of the cab roof, as on the reference photo
+    # (LF8_DOME_*; Beacons.DOMES lays the turning lamps over the glass): a black foot and a tall blue
+    # glass, 0.3 m across. Between them the grey horn housing, three horn bells facing forward.
     for s in (-1, 1):
-        g.cyl("dark", LF8_DOME_A, s * LF8_DOME_L, 2.83, 0.13, 0.02, "y", 16)
-        g.cyl("ems", LF8_DOME_A, s * LF8_DOME_L, 2.895, 0.11, 0.11, "y", 16, r2=0.07)
-    air_horns(g, 7.25, 0.16, 2.82, length=0.4, r_back=0.028, r_bell=0.065)
+        g.cyl("dark", LF8_DOME_A, s * LF8_DOME_L, 2.85, 0.16, 0.06, "y", 20)
+        g.cyl("ems", LF8_DOME_A, s * LF8_DOME_L, 3.0, 0.15, 0.24, "y", 20, r2=0.14)
+    g.box("metal", 6.95, 7.25, -0.45, 0.45, 2.82, 3.0)
+    for l in (-0.27, 0.0, 0.27):
+        g.cyl("chrome", 7.26, l, 2.91, 0.075, 0.03, "z", 14)  # horn bell rim
+        g.cyl("dark", 7.27, l, 2.91, 0.055, 0.012, "z", 14)   # its mouth
     # Rear: roller shutter, yellow stripe, white bumper, tail lights, plate.
     g.box("chrome", 0.0, 0.04, -1.0, 1.0, 1.3, 2.5)
     for i in range(11):

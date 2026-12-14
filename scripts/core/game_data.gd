@@ -157,7 +157,7 @@ const LADDER_OUTRIGGER_LENGTH := 3.5
 const VEHICLE_SIZE := {
 	"engine": [5.1, 1.5, 1.9],       # HLF 20: 8.5 x 2.5 x 3.2 m
 	"engine_gtlf": [6.3, 1.5, 2.0],  # GTLF: 10.5 x 2.55 x 3.4 m
-	"engine_lf8": [4.5, 1.5, 1.8],   # LF 8/6: 7.5 x 2.5 x 3.0 m
+	"engine_lf8": [4.5, 1.5, 1.88],  # LF 8/6: 7.5 x 2.5 x 3.0 m, 3.12 m to the top of its beacons
 	"engine_lf16": [4.2, 1.45, 1.82], # LF 16-TS: 7.0 x 2.4 x 2.8 m, 3.03 m to the top of its beacon
 	"carrier": [3.3, 1.2, 1.6],      # MTW: 5.5 x 2.0 x 2.6 m
 	"carrier_4x4": [3.3, 1.26, 1.68],  # MTW 4x4: 5.5 x 2.1 x 2.8 m
