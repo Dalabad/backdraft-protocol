@@ -101,7 +101,7 @@ func setup(g: Node) -> void:
 	var hydrants := {}
 	for wp in g.water_points:
 		hydrants[wp.cell] = true
-	for nid in ped.homes:
+	for nid in (ped.homes if ped != null else []):  # no pedestrians (debug test map): no kerb parking
 		var t: Vector2i = ped.node_cell[nid]
 		var d: Vector2i = grid.DIRS[ped.node_side[nid]]
 		var r: Vector2i = t + d

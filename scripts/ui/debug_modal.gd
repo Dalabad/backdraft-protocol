@@ -1,7 +1,7 @@
 extends Control
 ## Debug modal (F12, or the bug button): change the active slot's career to try features
 ## without playing for hours. Sections top to bottom: Stars, Big bar,
-## Skill trees, Looks, Shift, Test map, Career. Every change marks the
+## Skill trees, Looks, Shift, Incidents, Test map, Career. Every change marks the
 ## slot as "debug" (career.debug_used): it keeps no best scores from then on.
 ## The game is paused while the modal is open.
 
@@ -15,7 +15,7 @@ var set_field: SpinBox
 var shift_buttons: Array[Button] = []
 var shift_note: Label
 var test_map_button: Button
-var cat_button: Button  # spawns a cat-in-a-tree call now (any shift, the test map too)
+var incident_buttons := {}  # incident kind -> its button: starts one now (any shift, the test map too)
 var test_map_leave: Button
 var reset_button: Button
 var reset_confirm: Button
@@ -23,6 +23,21 @@ var node_buttons := {}  # skill tree node id -> its toggle button
 var style_buttons := {}  # station style id -> its button (pressed = the one picked)
 var uniform_buttons := {}  # uniform id -> its button (pressed = the one worn)
 var _was_paused := false
+
+## The incidents the Incidents row starts: button text, icon, tooltip, and the callout when
+## the town has no place for one right now.
+const INCIDENTS := {
+	"house_fire": {"name": "House fire", "icon": "house", "tip": "A building catches fire, one person trapped inside",
+		"none": "no building left to set alight."},
+	"crash": {"name": "Crash", "icon": "crash", "tip": "A car crash near a junction: one trapped, a fuel leak that lights",
+		"none": "no road stretch near a junction is clear."},
+	"car_fire": {"name": "Car fire", "icon": "car_fire", "tip": "A car parked in a shop's lot catches fire",
+		"none": "no car is parked in a lot right now."},
+	"cat": {"name": "Cat", "icon": "t_cat", "tip": "A cat gets stuck up a tree near a road",
+		"none": "no tree near a road is clear of fire."},
+	"flareup": {"name": "Flare-up", "icon": "fire_normal", "tip": "A spot put out lately lights again (else a new fire)",
+		"none": ""},
+}
 
 
 func setup(h: Node, g: Node) -> void:
@@ -125,14 +140,19 @@ func setup(h: Node, g: Node) -> void:
 	for sid in D.STATION_STYLES:
 		style_buttons[sid] = _pick_button(lk, "s_" + sid, str(D.STATION_STYLES[sid].name), func(): _act(func(): game.career.debug_style(sid)))
 	# Shift
-	_section(v, "mission", "Shift")
-	var shr := _row(v)
+	var shr := _section(v, "mission", "Shift")  # buttons on the title row: the modal must fit the screen
 	shift_buttons.append(_button(shr, "+5 min", "fast", func(): _act(_skip_block)))
 	shift_buttons.append(_button(shr, "Win now", "trophy", func(): _act(_end.bind(true))))
 	shift_buttons.append(_button(shr, "Fail now", "burnt", func(): _act(_end.bind(false))))
-	cat_button = _button(shr, "Cat call", "t_cat", _spawn_cat)
-	cat_button.tooltip_text = "A cat gets stuck up a tree near a road (also on the test map)"
 	shift_note = _note(shr, "")
+	# Incidents: one of each kind starts now, in any shift and on the test map. The house
+	# fire has a person trapped inside and the crash one trapped and a fuel leak that lights.
+	var ir := _section(v, "tree_incidents", "Incidents")
+	for kind in INCIDENTS:
+		var info: Dictionary = INCIDENTS[kind]
+		var ib := _button(ir, str(info.name), str(info.icon), _spawn.bind(kind))
+		ib.tooltip_text = str(info.tip)
+		incident_buttons[kind] = ib
 	# Test map: a fixed town with every vehicle in its bay and houses that burn for good
 	# (test_map.gd). A practice shift: nothing of it is saved and no stars are earned.
 	var tm := _section(v, "map", "Test map")
@@ -141,8 +161,7 @@ func setup(h: Node, g: Node) -> void:
 	test_map_leave = _button(tm, "Back to menu", "home", _leave_test_map)
 	_note(tm, "Practice: nothing is saved")
 	# Career
-	_section(v, "saves", "Career")
-	var cr := _row(v)
+	var cr := _section(v, "saves", "Career")
 	reset_button = _button(cr, "Reset career", "trash", func(): reset_confirm.visible = true)
 	reset_confirm = _button(cr, "Yes, reset stars", "retry", func():
 		reset_confirm.visible = false
@@ -178,18 +197,33 @@ func refresh() -> void:
 	var in_shift: bool = game.state == game.State.PLAYING and not game.demo and not game.practice
 	for b in shift_buttons:
 		b.disabled = not in_shift
-	cat_button.disabled = game.state != game.State.PLAYING or game.demo
+	for kind in incident_buttons:
+		(incident_buttons[kind] as Button).disabled = game.state != game.State.PLAYING or game.demo
 	shift_buttons[0].tooltip_text = "Endless: earns the next 5-minute stars"
 	shift_note.text = "" if in_shift else "Only during a shift"
 	test_map_button.visible = not game.test_map
 	test_map_leave.visible = game.test_map
 
 
-## A cat call now (closes the modal to show it); a callout if no tree near a road is clear of fire.
-func _spawn_cat() -> void:
+## Start incident `kind` (an INCIDENTS key) now; the modal closes to show it. A callout
+## says why if the town has no place for it right now.
+func _spawn(kind: String) -> void:
 	close()
-	if not game.incident_dir.cat_call():
-		game.callout("Debug: no tree near a road is clear of fire.")
+	var dir = game.incident_dir
+	var ok := true
+	match kind:
+		"house_fire":
+			ok = dir.outbreak(0, 1)
+		"crash":
+			ok = dir.accident(1, true)
+		"car_fire":
+			ok = dir.car_fire()
+		"cat":
+			ok = dir.cat_call()
+		"flareup":
+			dir.flareup()
+	if not ok:
+		game.callout("Debug: %s" % INCIDENTS[kind].none)
 
 
 ## Run a change; the slot is now a debug slot.

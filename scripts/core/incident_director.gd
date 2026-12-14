@@ -112,7 +112,9 @@ func dispatch(ev: Dictionary) -> void:
 		flareup()
 
 
-func outbreak(mobile: int, trapped: int) -> void:
+## A building catches fire, `mobile` people inside walk out by themselves, `trapped` wait for
+## a rescue crew. False if every building is gone.
+func outbreak(mobile: int, trapped: int) -> bool:
 	var grid: FireGrid = game.grid
 	var fresh: Array[int] = []       # never burned: the first choice
 	var candidates: Array[int] = []  # not burning now
@@ -137,7 +139,7 @@ func outbreak(mobile: int, trapped: int) -> void:
 	if candidates.is_empty():
 		candidates = fallback
 	if candidates.is_empty():
-		return
+		return false
 	var b := candidates[game.rng.randi_range(0, candidates.size() - 1)]
 	var tiles: Array = grid.building_tiles[b]
 	var origin: Vector2i = tiles[game.rng.randi_range(0, tiles.size() - 1)]
@@ -156,14 +158,16 @@ func outbreak(mobile: int, trapped: int) -> void:
 		extra = " %d trapped inside. Send a rescue crew." % trapped
 	game.callout("Dispatch: New outbreak at Building %s.%s" % [grid.building_names[b], extra])
 	game.visuals_dirty = true
+	return true
 
 
 ## A crash near a junction: one or two cars, `trapped` occupants to cut free, fuel on the
-## road, and (fire) a leak that lights the wreck unless it is foamed in time.
-func accident(trapped: int, fire: bool) -> void:
+## road, and (fire) a leak that lights the wreck unless it is foamed in time. False if no
+## stretch of road is fit for one.
+func accident(trapped: int, fire: bool) -> bool:
 	var at := _accident_tiles()
 	if at.is_empty():
-		return
+		return false
 	var w := WreckScript.new()
 	game.world.add_child(w)
 	game.audio.play_at("crash", game.cell_to_world(at[0]))
@@ -176,6 +180,7 @@ func accident(trapped: int, fire: bool) -> void:
 	msg += " Fuel on the road: foam it before it lights."
 	game.callout(msg)
 	game.visuals_dirty = true
+	return true
 
 
 ## Road tiles for a crash: a stretch of lane near a junction, clear of the station and

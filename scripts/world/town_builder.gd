@@ -138,16 +138,15 @@ func build() -> void:
 	game.vegetation = VegetationScript.new()
 	game.world.add_child(game.vegetation)
 	game.vegetation.setup(game, avoid)
-	if game.test_map:  # the debug test map has no ambient life
+	if game.test_map:  # the debug test map has traffic but no people about
 		game.pedestrians = null
-		game.traffic = null
 	else:
 		game.pedestrians = PedestriansScript.new()
 		game.world.add_child(game.pedestrians)
 		game.pedestrians.setup(game)
-		game.traffic = TrafficScript.new()
-		game.world.add_child(game.traffic)
-		game.traffic.setup(game)
+	game.traffic = TrafficScript.new()
+	game.world.add_child(game.traffic)
+	game.traffic.setup(game)
 	game.world.add_child(game.traffic_lights)
 	game.traffic_lights.setup(game)
 	game.street_props = StreetPropsScript.new()

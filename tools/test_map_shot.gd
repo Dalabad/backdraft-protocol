@@ -1,6 +1,7 @@
 extends SceneTree
 ## Debug test map check: an overview of the whole map (overview.png) and a close-up of
-## the station with every bay (station.png), saved to the folder after "--". Runs with
+## the station with every bay (station.png) and the debug modal open over it (modal.png),
+## saved to the folder after "--". Runs with
 ## manual_step, so nothing is written to the player's saves.
 ##   Godot --audio-driver Dummy --path . -s res://tools/test_map_shot.gd -- <out dir>
 const MainScript = preload("res://scripts/core/main.gd")
@@ -40,5 +41,7 @@ func _run() -> void:
 			game.station.want_door(k)
 		game.step(0.1)
 	await _shot("station", 12.0, game.cell_to_world(g.station_bays[2]) + Vector3(1.0, 0, 0))
+	game.hud.debug_modal.open()
+	await _shot("modal", 56.0, mid + Vector3(0, 0, 3.0))
 	print("SHOT bays=%d burning=%d" % [g.station_bays.size(), g.burning_count()])
 	quit()

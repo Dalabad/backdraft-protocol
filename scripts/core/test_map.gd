@@ -5,12 +5,19 @@ extends RefCounted
 ##     its vehicle parked inside, up to D.BAY_KEYS (ten) bays, each selectable with its
 ##     key (1-9, 0). The bays are the station's own rows, so the map is not bound by
 ##     D.MAX_BAYS, which limits what a player can buy.
-##   - A road past the station, branching east to a turning circle: the fewest roads
-##     that lead to the houses.
+##   - A loop of two-lane roads round the station's block: the road past the bays,
+##     a road along the top, one down the east side and the branch back west in front
+##     of the near houses. The road past the bays runs on south over the map edge, where
+##     tow trucks come in.
 ##   - Three houses, each three yard tiles from the road, one per fire type. A house
 ##     burns with its type for good: the fire never spreads and never goes out
 ##     (fire_grid.gd `pinned`), only an agent knocks it down for a moment.
-##   - No traffic, pedestrians or ambient effects, no alarms, no victims, no fail
+##   - A hospital beside the road south of the loop: its ambulances fetch the people
+##     the rescue crews carry out.
+##   - A shop with a parking lot on the top road, and a house south of the branch: the
+##     buildings the debug modal's incident buttons set alight.
+##   - Traffic on the roads (parked cars in the lot, tow trucks for crashes and burnt
+##     cars), but no pedestrians or ambient effects, no alarms, no victims, no fail
 ##     limits. It runs as a practice shift: the player's save slot is never written,
 ##     no stars are earned and the player's own station comes back in the menu.
 ## Holds main as `game`; main keeps the flag (`test_map`).
@@ -20,10 +27,13 @@ const FireGrid = preload("res://scripts/core/fire_grid.gd")
 
 const WIDTH := 36
 const SEED := 1
-## Station top row, the road columns in front of it (left column), and the two-tile
-## houses: tiles from the road they stand away, their letter on the map.
+## Station top row, the road columns in front of it (left column), the top road's rows
+## (top row) and the east road's columns (left column), and the two-tile houses: tiles
+## from the road they stand away, their letter on the map.
 const STATION_TOP := 4
 const ROAD_X := 8
+const TOP_Y := 1
+const EAST_X := 26
 const HOUSE_GAP := 3
 const FIRE_TYPES := [D.Fire.NORMAL, D.Fire.OIL, D.Fire.ELECTRIC]
 
@@ -64,18 +74,25 @@ static func layout() -> Array:
 	# Station: one 4-tile-deep bay per row, then its two-tile practice yard.
 	fill.call(2, STATION_TOP, 5, STATION_TOP + bays - 1, "S")
 	fill.call(6, STATION_TOP, 7, STATION_TOP + bays - 1, "=")
-	# The road past the station, the branch east and a turning circle at its end.
-	fill.call(ROAD_X, 2, ROAD_X + 1, hy + 4, ".")
-	fill.call(ROAD_X + 2, hy, 23, hy + 1, ".")
-	fill.call(24, hy - 1, 27, hy + 2, "@")
-	fill.call(25, hy, 26, hy + 1, "*")
+	# The loop: the road past the station (on south over the map edge), the top road,
+	# the east road and the branch back west in front of the near houses.
+	fill.call(ROAD_X, TOP_Y, ROAD_X + 1, height - 1, ".")
+	fill.call(ROAD_X + 2, TOP_Y, EAST_X + 1, TOP_Y + 1, ".")
+	fill.call(EAST_X, TOP_Y + 2, EAST_X + 1, hy + 1, ".")
+	fill.call(ROAD_X + 2, hy, EAST_X - 1, hy + 1, ".")
 	# Hydrants on the kerb along the branch.
 	put.call(14, hy, "H")
 	put.call(20, hy + 1, "H")
-	# Houses, HOUSE_GAP yard tiles from the road: north and south of the branch, and past the circle.
+	# Houses, HOUSE_GAP yard tiles from the road: north and south of the branch, and east of the loop.
 	fill.call(15, hy - HOUSE_GAP - 2, 16, hy - HOUSE_GAP - 1, "a")
 	fill.call(15, hy + 2 + HOUSE_GAP, 16, hy + 3 + HOUSE_GAP, "b")
-	fill.call(28 + HOUSE_GAP, hy, 29 + HOUSE_GAP, hy + 1, "c")
+	fill.call(EAST_X + 2 + HOUSE_GAP, hy, EAST_X + 3 + HOUSE_GAP, hy + 1, "c")
+	# The shop and its parking lot (aisle at the top road), and a house south of the branch.
+	fill.call(18, TOP_Y + 2, 21, TOP_Y + 4, "%")
+	fill.call(18, TOP_Y + 5, 21, TOP_Y + 6, "M")
+	fill.call(21, hy + 3, 22, hy + 4, "d")
+	# The hospital: four ambulance bays opening east onto the road past the station.
+	fill.call(ROAD_X - 3, hy + 3, ROAD_X - 1, hy + 6, "+")
 	var out: Array = []
 	for r in rows:
 		out.append("".join(r))
@@ -94,7 +111,7 @@ func start() -> void:
 	game.start_mission(0, SEED)
 	_light_fires()
 	game.schedule.clear()  # no alarms
-	game.callout("Test map: every house burns for good. Try the agents; End shift leaves.")
+	game.callout("Test map: three houses burn for good. Try the agents; the debug modal starts incidents; End shift leaves.")
 
 
 ## Every house burns with its own type, pinned: it neither spreads nor goes out.
@@ -117,7 +134,7 @@ func _houses() -> Array[int]:
 	var grid: FireGrid = game.grid
 	var hy := road_row()
 	var spots: Array[Vector2i] = [
-		Vector2i(15, hy - HOUSE_GAP - 2), Vector2i(15, hy + 2 + HOUSE_GAP), Vector2i(28 + HOUSE_GAP, hy)]
+		Vector2i(15, hy - HOUSE_GAP - 2), Vector2i(15, hy + 2 + HOUSE_GAP), Vector2i(EAST_X + 2 + HOUSE_GAP, hy)]
 	var out: Array[int] = []
 	for c in spots:
 		out.append(grid.bld[grid.idx(c)])

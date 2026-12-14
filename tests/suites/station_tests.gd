@@ -1646,8 +1646,9 @@ func _drill_tests() -> void:
 # ------------------------------------------------------------------ debug test map
 
 ## The debug modal's test map (test_map.gd): one bay per vehicle type with its vehicle in,
-## a burning house per fire type that neither spreads nor goes out, no alarms or traffic,
-## the save slot untouched, and the way back to the menu.
+## a burning house per fire type that neither spreads nor goes out, a road loop with traffic,
+## a hospital and a shop's lot, no alarms, the debug modal's incident buttons, the save slot
+## untouched, and the way back to the menu.
 func _test_map_tests() -> void:
 	var sv = game.saves
 	var old_dir: String = sv.dir
@@ -1686,8 +1687,16 @@ func _test_map_tests() -> void:
 			and (D.vehicle_kind(kinds[k]) != "engine" or v.vtype == kinds[k])
 		all_in = all_in and right
 	check("each bay holds its vehicle, parked inside", all_in)
-	check("no traffic, pedestrians, alarms or victims", game.traffic == null and game.pedestrians == null and game.schedule.is_empty()
+	check("traffic, but no pedestrians, alarms or victims", game.traffic != null and game.pedestrians == null and game.schedule.is_empty()
 		and game.victims.is_empty() and game.accidents.is_empty())
+	check("a hospital with four ambulance bays and a shop's parking lot", g.hospital_bays.size() == 4 and g.park_lots.size() == 1)
+	check("tow trucks can come in over the map edge", not game.traffic.entries.is_empty() and not game.traffic.exits.is_empty())
+	# The roads make a loop: from the top road to the branch without the road past the bays.
+	var hy: int = game.tmap.road_row()
+	var west: int = game.tmap.ROAD_X + 1
+	var loop := g.bfs_path(Vector2i(west + 1, game.tmap.TOP_Y), {Vector2i(west + 1, hy): true},
+		func(n: Vector2i): return n.x > west and g.is_street(n))
+	check("the roads make a loop round the station's block", not loop.is_empty() and g.circle_set.is_empty())
 	var types: Dictionary = game.tmap.house_types()
 	check("a house per fire type", types.size() == 3 and types.values().has(D.Fire.NORMAL) and types.values().has(D.Fire.OIL)
 		and types.values().has(D.Fire.ELECTRIC))
@@ -1746,6 +1755,7 @@ func _test_map_tests() -> void:
 		game.view.handle(ev)
 		keys_ok = keys_ok and game.selected != null and game.selected == game.station_mgr.bay_vehicle(k)
 	check("keys 1-%d each select their bay's vehicle" % kinds.size(), keys_ok)
+	_test_map_incidents()
 	# Nothing of it reaches the save.
 	game.money += 900
 	game.bank = int(game.money)
@@ -2097,6 +2107,44 @@ func _ladder_job_tests() -> void:
 		and job.hose_st == LJ.Hose.NONE and game.outlets_used(hyd) == 0)
 	game.station_vehicles.erase("ladder")
 	game.career.lifetime = stars
+
+
+## The debug modal's Incidents row on the test map: a button with a picture per kind, each
+## starts its incident; the hospital's ambulance fetches a person put down at the kerb.
+func _test_map_incidents() -> void:
+	var g: FireGrid = game.grid
+	var dm = game.hud.debug_modal
+	for i in 30:
+		game.step(1.0)  # the cars park in the lot
+	dm.open()
+	var ib: Dictionary = dm.incident_buttons
+	check("debug modal: a button with a picture for each incident kind", ib.size() == 5 and ib.values().all(
+		func(b: Button): return b.icon != null and not b.disabled and b.custom_minimum_size.y >= game.hud.TOUCH_MIN))
+	ib.car_fire.pressed.emit()  # first: a fire at the shop would keep the lot's cars from burning
+	check("Car fire: a car in the shop's lot burns", game.car_fires.size() == 1, "%d cars in the lot" % game.traffic.lot_parked_count())
+	var burning := g.burning_count()
+	ib.house_fire.pressed.emit()
+	check("House fire: a building alight, one person trapped", not dm.visible and g.burning_count() > burning
+		and game.victims.size() == 1 and game.victims[0].kind == VictimScript.Kind.TRAPPED)
+	ib.crash.pressed.emit()
+	check("Crash: a wreck on the loop", game.accidents.size() == 1)
+	ib.cat.pressed.emit()
+	check("Cat: a cat up a tree", game.cat_calls.size() == 1)
+	burning = g.burning_count()
+	ib.flareup.pressed.emit()
+	check("Flare-up: a fire starts", g.burning_count() > burning)
+	# EMS: a person put down at the kerb by the branch road is fetched by an ambulance.
+	var drop := Vector2i(-1, -1)
+	for x in range(game.tmap.ROAD_X + 3, game.tmap.EAST_X - 1):
+		var c := Vector2i(x, game.tmap.road_row() + 1)
+		if drop.x < 0 and game.is_drop_tile(c):
+			drop = c
+	var v: Node3D = game.spawn_victim(VictimScript.Kind.MOBILE, drop)
+	v.position = game.cell_to_world(drop)
+	var saved: int = game.victims_saved
+	game.on_victim_out(v)
+	check("EMS: the test map's hospital sends an ambulance", game.ambulances.size() == 1)
+	check("... which takes the person away", run_until(func(): return game.victims_saved > saved, 90.0), "drop %s" % drop)
 
 
 ## Test map: parked on the road between the two near houses, the ladder reaches every burning tile
