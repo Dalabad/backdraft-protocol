@@ -360,6 +360,9 @@ func cycle_agent() -> void:
 	if s.kind == MobileUnitScript.Kind.ENGINE:
 		s.cycle_agent()
 		return
+	if s.get("ladder") != null:
+		s.job.set_agent(game.next_agent(s.job.agent))
+		return
 	var crew := _carrier_crew(s)
 	if crew is HoseCrewScript:
 		crew.set_agent(game.next_agent(crew.agent))
@@ -382,6 +385,7 @@ func selection_actions() -> Dictionary:
 	if s.get("ladder") != null:  # rescue or attack mode, and whether water reaches the gun
 		out.kind = "ladder"
 		out.role = "attack" if s.ladder.mode == s.ladder.Mode.ATTACK else "rescue"
+		out.agent = s.job.agent
 		out["water"] = s.job.water_state()
 		# Normal and harder: the Legs and Board buttons (lit once done; Board waits for the legs).
 		out["manual"] = s.job.manual()
@@ -413,6 +417,9 @@ func set_selected_agent(a: int) -> void:
 		if s.agent != a:
 			s.set_agent(a)
 			game.callout("Engine switched to %s." % D.AGENT_NAMES[a])
+		return
+	if s.get("ladder") != null:
+		s.job.set_agent(a)
 		return
 	var crew := _carrier_crew(s)
 	if crew == null:

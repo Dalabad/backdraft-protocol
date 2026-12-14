@@ -60,6 +60,7 @@ var hose_st: int = Hose.NONE
 var hose_t := 0.0            # 0..1 of the hose laid out
 var hose: MeshInstance3D
 var spray_fx: Node3D = null
+var agent: int = D.Agent.WATER  ## what the gun sprays: the player picks it (agent buttons, key C)
 var target := Vector2i(-1, -1)
 var _retarget := 0.0
 var spraying := false        # the gun sprayed this frame
@@ -328,6 +329,19 @@ func _fetch(v: Node3D) -> bool:
 	return true
 
 
+## The player picks the gun's agent (the hose still brings the water it is mixed with or replaced by).
+func set_agent(a: int) -> void:
+	if a == agent:
+		return
+	agent = a
+	if spray_fx:
+		spray_fx.queue_free()
+		spray_fx = null  # made again in the new agent's colour on the next spray
+	target = Vector2i(-1, -1)
+	_retarget = 0.0
+	game.callout("Ladder truck: the gun switched to %s." % D.AGENT_NAMES[a])
+
+
 ## Hook the hose to `src` (a WaterPoint or a parked engine) if it is in reach of an intake.
 func pick_source(src) -> bool:
 	if src == source and hose_st != Hose.NONE:
@@ -547,7 +561,7 @@ func find_gun_target() -> Vector2i:
 	for y in range(center.y - r, center.y + r + 1):
 		for x in range(center.x - r, center.x + r + 1):
 			var n := Vector2i(x, y)
-			if not g.in_bounds(n) or not g.is_burning(n) or not g.agent_helps(n, D.Agent.WATER):
+			if not g.in_bounds(n) or not g.is_burning(n) or not g.agent_helps(n, agent):
 				continue
 			var dist := Vector2(n - center).length()
 			if dist > JET_REACH or flame_y(n) > top or from_truck(n) > REACH:
@@ -562,7 +576,7 @@ func find_gun_target() -> Vector2i:
 ## Manual control: the tile the player pointed at, while it burns, water helps and the jet reaches it.
 func _manual_target() -> Vector2i:
 	var g = game.grid
-	if aim_cell.x < 0 or not g.in_bounds(aim_cell) or not g.is_burning(aim_cell) or not g.agent_helps(aim_cell, D.Agent.WATER):
+	if aim_cell.x < 0 or not g.in_bounds(aim_cell) or not g.is_burning(aim_cell) or not g.agent_helps(aim_cell, agent):
 		return Vector2i(-1, -1)
 	var center: Vector2i = game.world_to_cell(rig.basket.global_position)
 	if Vector2(aim_cell - center).length() > JET_REACH or from_truck(aim_cell) > REACH or flame_y(aim_cell) > basket_floor_y() + game.FLOOR_HEIGHT:
@@ -619,10 +633,10 @@ func _spray(delta: float) -> void:
 		return  # still swinging round
 	var noz: Dictionary = rig.nozzle()
 	if spray_fx == null:
-		spray_fx = game.make_spray_fx(self, D.Agent.WATER)
+		spray_fx = game.make_spray_fx(self, agent)
 	if spray_fx:
 		spray_fx.aim(noz.pos, p)
-	game.spray(noz.pos, target, D.Agent.WATER, D.ENGINE_FLOW * game.career.mult("pump") * delta)
+	game.spray(noz.pos, target, agent, D.ENGINE_FLOW * game.career.mult("pump") * delta)
 	spraying = true
 	if not (source is WaterPointScript) and not source.wet:
 		source.tank = maxf(0.0, source.tank - delta * source.tank_max() / ENGINE_FEED_SECS)
@@ -724,7 +738,7 @@ func _pose_toward(c: Vector2i) -> Dictionary:
 	return LT.pose_for(rig.to_local(p))
 
 
-## The nearest fire (water helps) within the reach: the job's building first.
+## The nearest fire (the gun's agent helps) within the reach: the job's building first.
 func _fire_to_reach() -> Vector2i:
 	var g = game.grid
 	var best := Vector2i(-1, -1)
@@ -733,7 +747,7 @@ func _fire_to_reach() -> Vector2i:
 	for y in range(van.cell.y - r, van.cell.y + r + 1):
 		for x in range(van.cell.x - r, van.cell.x + r + 1):
 			var n := Vector2i(x, y)
-			if not g.in_bounds(n) or not g.is_burning(n) or not g.agent_helps(n, D.Agent.WATER) or not can_reach(n):
+			if not g.in_bounds(n) or not g.is_burning(n) or not g.agent_helps(n, agent) or not can_reach(n):
 				continue
 			var d := Vector2(n - van.cell).length() - (5.0 if g.bld[g.idx(n)] == work_bld and work_bld >= 0 else 0.0)
 			if d < best_d:

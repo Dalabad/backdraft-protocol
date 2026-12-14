@@ -1942,6 +1942,12 @@ func _ladder_manual_tests() -> void:
 	sm.set_selected_role("attack")
 	check("ladder manual: the mode switch still works (attack)", rig.mode == LT.Mode.ATTACK
 		and run_until(func(): return rig.gun_ready(), 20.0))
+	sm.set_selected_agent(D.Agent.FOAM)
+	check("ladder manual: the player picks the gun's agent (foam)", job.agent == D.Agent.FOAM
+		and sm.selection_actions().agent == D.Agent.FOAM)
+	sm.cycle_agent()
+	check("ladder manual: C cycles the gun's agent", job.agent == game.next_agent(D.Agent.FOAM))
+	sm.set_selected_agent(D.Agent.WATER)
 	var fire := _fire_near(rig.basket.global_position, 4)
 	check("ladder manual: a burning tile near the basket", fire.x >= 0)
 	if fire.x >= 0:

@@ -308,8 +308,8 @@ func refresh_actions() -> void:
 	if sel == null:
 		return
 	action_title.text = sel.display_name().get_slice(" (", 0)
-	# A carrier's rescue crew carries no hose: agents only for its attack crew.
-	var show_agents: bool = act.kind == "engine" or (act.kind == "carrier" and act.role == "attack")
+	# A carrier's rescue crew carries no hose: agents only for its attack crew (and the ladder's gun, in attack mode).
+	var show_agents: bool = act.kind == "engine" or (act.kind in ["carrier", "ladder"] and act.role == "attack")
 	agent_buttons[0].get_parent().visible = show_agents
 	for a in agent_buttons.size():
 		ring(agent_buttons[a], a == int(act.agent))
