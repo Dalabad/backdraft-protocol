@@ -10,8 +10,8 @@ extends Node3D
 ##   it wags its tail. While sitting it now and then looks around.
 ## - Station BBQ (node "bbq"): a kettle grill, a picnic table under a parasol and the crews of
 ##   the vehicles standing in their bays grilling (one per vehicle at home, up to BBQ_COOKS).
-##   On the flat office roof of today's and the modern station (a wooden deck), on the flat bay
-##   roof behind the old brick station's office, on a balcony in the village station's gable.
+##   On the flat office roof of today's and the modern station (a wooden deck); for the pitched
+##   roofs of the old brick and the village station, on a deck in the station park.
 ##   The grill smokes while somebody is at it. Props from the deco kit.
 ## - Hydrant fountain (node "hydrant"): an old hydrant on the apron's far corner, across from
 ##   the dog (on the edge strip outside the trucks' lanes), sprays an arc of water out towards
@@ -35,7 +35,8 @@ extends Node3D
 ##   planters: long low planters on the apron, like tubs, running out to the street (optional)
 ##   mat: the dog sits on a mat (optional)
 ##   bbq: the BBQ's floor, offset from the first office's centre (z away from the hose tower),
-##        and its kind: "deck" (a roof terrace) or "balcony" (out from a wall facing +X)
+##        and its kind: "deck" (a roof terrace) or "park" (a deck on the park grass by the
+##        station, see bbq_cell; no offset)
 const STYLE_SPOTS := {
 	"today": {
 		"boxes": [Vector3(3.94, 3.62, -1.4), Vector3(3.94, 3.62, -0.5), Vector3(3.94, 3.62, 0.5), Vector3(3.94, 3.62, 1.4)],
@@ -51,7 +52,7 @@ const STYLE_SPOTS := {
 		"tubs": [Vector3(4.8, 0, 0.0), Vector3(4.8, 0, 2.0)],
 		"dog": Vector3(5.0, 0.08, 0.95),
 		"step": true,
-		"bbq": {"at": Vector3(-2.0, 3.14, 1.04), "kind": "deck"},
+		"bbq": {"kind": "park"},
 	},
 	# Village: boxes under the two front windows, baskets hanging by the doors (over the
 	# barn wings' tops), the dog at its red kennel on the apron corner.
@@ -62,7 +63,7 @@ const STYLE_SPOTS := {
 		"dog": Vector3(5.4, 0, 0.88),
 		"step": false,
 		"kennel": true,
-		"bbq": {"at": Vector3(3.85, 4.1, 0.0), "kind": "balcony"},
+		"bbq": {"kind": "park"},
 	},
 	# Modern glass: no boxes under the glass band; long low planters on the wall lines
 	# between the lanes (the flag pole stands past the middle one), the dog on a mat.
@@ -88,8 +89,8 @@ const BBQ_LAYOUT := {
 	# The cooks stand clear of the parasol, so the camera sees them from above.
 	"deck": {"floor": "bbq_deck", "grill": [Vector3(0.4, 0, 0.3), 0.0], "table": [Vector3(-0.35, 0, -0.45), 0.0],
 		"cooks": [[Vector3(0.0, 0, 0.35), -PI * 0.5], [Vector3(0.38, 0, -0.45), PI * 0.5]]},
-	"balcony": {"floor": "bbq_balcony", "grill": [Vector3(0.33, 0, -0.45), -PI * 0.5],
-		"cooks": [[Vector3(0.33, 0, 0.35), 0.0]]},
+	"park": {"floor": "bbq_deck", "grill": [Vector3(0.4, 0, 0.3), 0.0], "table": [Vector3(-0.35, 0, -0.45), 0.0],
+		"cooks": [[Vector3(0.0, 0, 0.35), -PI * 0.5], [Vector3(0.38, 0, -0.45), PI * 0.5]]},
 }
 const BBQ_COOKS := 2
 ## Hydrant fountain: offset from the far end bay's centre (x towards the street; z out past
@@ -99,6 +100,7 @@ const SPRAY_REACH := 1.5
 const KID_LOOP_CENTRE := Vector3(1.1, 0, 0)  # the kids' running loop round the spray
 const KID_LOOP := Vector2(0.7, 0.3)             # its half-length (out to the street) and half-width
 const KID_LAP_SPEED := 1.7                       # radians a second round the loop
+const BBQ_BEHIND := 5  # tiles from the bays to the park behind the station
 const STATUE_YAW := PI * 0.25  # the nozzle (+X) towards the apron, across the default camera's view
 const KID_SCALE := 0.62          # a kid next to a grown-up (1.8 m)
 const KIDS := [["civ_b", Color(1.0, 0.55, 0.1), 0.0], ["civ_c", Color(0.25, 0.7, 0.95), PI]]  # model, shirt, start angle on the loop
@@ -665,14 +667,20 @@ func _look_around(dt: float) -> void:
 	_look = move_toward(_look, _look_to, dt * 1.6)
 
 
-## The station BBQ at its style's spot: the floor (deck or balcony), the grill, the table
-## under its parasol (decks only), the cooks and the grill's smoke.
+## The station BBQ at its style's spot: the deck, the grill, the table
+## under its parasol, the cooks and the grill's smoke.
 func _build_bbq() -> void:
 	var spot: Dictionary = _spots().bbq
 	var lay: Dictionary = BBQ_LAYOUT[spot.kind]
+	var at: Vector3 = (station.bay_center(0) + station.bay_center(1)) * 0.5 + spot.get("at", Vector3.ZERO)
+	if spot.kind == "park":
+		var cell := bbq_cell(game)
+		if cell.x < 0:
+			return
+		at = game.cell_to_world(cell)
 	bbq = Node3D.new()
 	bbq.name = "BBQ"
-	bbq.position = (station.bay_center(0) + station.bay_center(1)) * 0.5 + spot.at
+	bbq.position = at
 	add_child(bbq)
 	bbq.add_child(DecoKit.make(lay.floor))
 	var grill := _bbq_prop("bbq_grill", lay.grill)
@@ -820,19 +828,33 @@ func _build_statue() -> void:
 ## The park tile the statue stands on, or (-1, -1) without a park. Read before the trees are
 ## planted, so that tile stays clear.
 static func statue_cell(g: Node) -> Vector2i:
-	var grid = g.grid
-	if grid.station_bays.is_empty():
+	if g.grid.station_bays.is_empty():
 		return Vector2i(-1, -1)
-	var b0: Vector2i = grid.station_bays[0]
+	return _park_cell(g, g.grid.station_bays[0], Vector2i(-1, -1))
+
+
+## The park tile of the BBQ for the pitched-roof styles: behind the station's office (the
+## station faces +X), clear of the statue, or (-1, -1) without a park or without a second bay.
+static func bbq_cell(g: Node) -> Vector2i:
+	var bays: Array[Vector2i] = g.grid.station_bays
+	if bays.size() < 2:
+		return Vector2i(-1, -1)
+	return _park_cell(g, (bays[0] + bays[1]) / 2 - Vector2i(BBQ_BEHIND, 0), statue_cell(g))
+
+
+## Park grass (no pond, no path) beside the path round the station, nearest to the tile near,
+## not on or next to the tile skip.
+static func _park_cell(g: Node, near: Vector2i, skip: Vector2i) -> Vector2i:
+	var grid = g.grid
 	var best := Vector2i(-1, -1)
 	var best_d := INF
 	for c: Vector2i in grid.green_set:
-		if grid.water_at.has(c) or grid.path_set.has(c):
+		if maxi(absi(c.x - skip.x), absi(c.y - skip.y)) < 2 or grid.water_at.has(c) or grid.path_set.has(c):
 			continue
 		var by_path := false
 		for d: Vector2i in grid.DIRS:
 			by_path = by_path or grid.path_set.has(c + d)
-		var dist := Vector2(c - b0).length()
+		var dist := Vector2(c - near).length()
 		if by_path and dist < best_d:
 			best_d = dist
 			best = c

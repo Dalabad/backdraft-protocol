@@ -1,7 +1,7 @@
 extends RefCounted
 ## Station decoration models made in Blender (tools/blender/make_deco_kit.py -> assets/deco/deco_kit.glb):
 ## the station dog's rigid parts (dog_body, dog_head, dog_tail, dog_fleg_up/lo, dog_hleg_up/lo), each
-## drawn around its pivot, the BBQ props (bbq_grill, bbq_table, bbq_parasol, bbq_deck, bbq_balcony) and the old
+## drawn around its pivot, the BBQ props (bbq_grill, bbq_table, bbq_parasol, bbq_deck) and the old
 ## hydrant of the fountain (hydrant_old) and the firefighter statue (statue). Colours are set here per part (the Blender material name).
 
 const KIT_PATH := "res://assets/deco/deco_kit.glb"

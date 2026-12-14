@@ -1,5 +1,5 @@
 """Generate the station decoration models for Backdraft Protocol: the station dog (a border collie)
-and the station BBQ (grill, picnic table, parasol, roof deck, balcony), the old hydrant fountain and
+and the station BBQ (grill, picnic table, parasol, deck), the old hydrant fountain and
 the firefighter statue.
 
 Run (from WSL):
@@ -38,9 +38,7 @@ The BBQ props stand on their own origin on the floor they stand on (y = 0):
                     glowing coals and sausages on the grate
   bbq_table         picnic table along X with a bench on each side, plates and two sauce bottles
   bbq_parasol       red parasol with a white rim on a pole (stands through the table's middle)
-  bbq_deck          wooden roof-terrace decking, 2.6 x 2.9 m, centred on the origin
-  bbq_balcony       wooden balcony for a gable wall: the wall at x = 0, floor out to +X,
-                    white railing on three sides and two brackets under it
+  bbq_deck          wooden decking (roof terrace or park), 2.6 x 2.9 m, centred on the origin
   hydrant_old       old cast-iron fire hydrant, 0.85 m: domed bonnet, two side caps, the big
                     nozzle facing +X open (the fountain's water leaves it, see station_deco.gd)
   statue            four bronze firefighters leaning into a hose line, nozzle out in front (+X), on a
@@ -375,27 +373,6 @@ def bbq_deck(coll):
     return b.finish(coll)
 
 
-def bbq_balcony(coll):
-    b = Builder("bbq_balcony")
-    dx, hw = 1.1, 1.35
-    b.box("wood", (0.0, -0.1, -hw), (dx, 0.0, hw))
-    for z in (-hw + 0.05, hw - 0.05):  # brackets down to the wall
-        b.wedge("canopy_white", [(0.0, -0.1, z), (dx - 0.1, -0.1, z), (0.0, -0.75, z)], 0.07)
-    rail = 0.95
-    posts = [(dx - 0.03, z) for z in (-hw + 0.03, -0.45, 0.45, hw - 0.03)]
-    posts += [(x, sz * (hw - 0.03)) for x in (0.37, 0.74) for sz in (-1, 1)]
-    for x, z in posts:
-        b.box("canopy_white", (x - 0.03, 0.0, z - 0.03), (x + 0.03, rail, z + 0.03))
-    b.box("canopy_white", (dx - 0.06, rail - 0.05, -hw), (dx, rail, hw))
-    for sz in (-1, 1):
-        b.box("canopy_white", (0.0, rail - 0.05, sz * hw - 0.03), (dx, rail, sz * hw + 0.03))
-    for k in range(1, 12):  # balusters
-        z = -hw + 2 * hw * k / 12
-        b.box("canopy_white", (dx - 0.04, 0.0, z - 0.012), (dx - 0.02, rail, z + 0.012))
-    return b.finish(coll)
-
-
-
 def hydrant_old(coll):
     b = Builder("hydrant_old")
     b.cyl("hydrant", (0, 0.0, 0), 0.17, 0.06, segs=12)        # foot flange
@@ -527,7 +504,7 @@ def main():
     objs = [dog_body(coll), dog_head(coll), dog_tail(coll),
             dog_leg(coll, "dog_fleg_up", True), dog_leg(coll, "dog_fleg_lo", True),
             dog_leg(coll, "dog_hleg_up", False), dog_leg(coll, "dog_hleg_lo", False),
-            bbq_grill(coll), bbq_table(coll), bbq_parasol(coll), bbq_deck(coll), bbq_balcony(coll),
+            bbq_grill(coll), bbq_table(coll), bbq_parasol(coll), bbq_deck(coll),
             hydrant_old(coll), statue(coll)]
     if OUT_GLB:
         bpy.ops.object.select_all(action="DESELECT")

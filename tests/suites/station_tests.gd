@@ -1335,6 +1335,19 @@ func _career_tests() -> void:
 		for v in away:
 			v.at_home = true
 		d2.queue_free()
+		# Pitched roofs (old brick, village): the BBQ stands on a deck in the park behind the station.
+		var was_style: String = game.station.style
+		game.station.style = "old_brick"
+		var d2b = DecoScript.new()
+		game.world.add_child(d2b)
+		d2b.setup(game, game.station)
+		var bc: Vector2i = game.world_to_cell(d2b.bbq.position) if d2b.bbq != null else Vector2i(-1, -1)
+		check("old brick: BBQ in the park behind the station, on a tile kept clear of trees", d2b.bbq != null
+			and d2b.bbq.position.y == 0.0 and game.grid.green_set.has(bc) and bc == DecoScript.bbq_cell(game)
+			and not game.vegetation.trees.has(bc) and bc.x < game.grid.station_bays[0].x
+			and bc != DecoScript.statue_cell(game))
+		d2b.queue_free()
+		game.station.style = was_style
 		# Hydrant fountain: across the apron from the dog; the dog runs over only while the way is clear.
 		c.nodes = ["dog", "hydrant"]
 		var d3 = DecoScript.new()

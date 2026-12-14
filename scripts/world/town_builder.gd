@@ -132,6 +132,9 @@ func build() -> void:
 	var statue_at: Vector2i = StationDecoScript.statue_cell(game)
 	if statue_at.x >= 0:
 		avoid[statue_at] = true  # kept clear for the statue (Decoration tree), bought or not
+	var bbq_at: Vector2i = StationDecoScript.bbq_cell(game)
+	if bbq_at.x >= 0:
+		avoid[bbq_at] = true  # and for the BBQ of a pitched-roof station (the style may change)
 	game.vegetation = VegetationScript.new()
 	game.world.add_child(game.vegetation)
 	game.vegetation.setup(game, avoid)
