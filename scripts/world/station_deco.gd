@@ -13,6 +13,12 @@ extends Node3D
 ##   On the flat office roof of today's and the modern station (a wooden deck), on the flat bay
 ##   roof behind the old brick station's office, on a balcony in the village station's gable.
 ##   The grill smokes while somebody is at it. Props from the deco kit.
+## - Hydrant fountain (node "hydrant"): an old hydrant on the apron's far corner, across from
+##   the dog (on the edge strip outside the trucks' lanes), sprays an arc of water out towards
+##   the street; two kids splash in it by day. Now and then, instead of a stroll, the dog trots
+##   over, plays in the water and runs back, only while the way is clear (every door shut, no
+##   vehicle on the yard). A door opening while it runs over sends it straight back; while it
+##   plays it waits in the water until the way is clear again.
 ## Flower boxes, tubs and the kennel are made in code.
 ## The flag (node "flag") is the waving one on the hose tower (ambient_fx.gd).
 ## Built at the start of a shift: nodes bought during a shift show from the next one.
@@ -86,6 +92,15 @@ const BBQ_LAYOUT := {
 		"cooks": [[Vector3(0.33, 0, 0.35), 0.0]]},
 }
 const BBQ_COOKS := 2
+## Hydrant fountain: offset from the far end bay's centre (x towards the street; z out past
+## its lane, as far as the dog sits from the near one); the spray's reach along +X.
+const HYDRANT_AT := Vector3(4.5, 0, 0.9)
+const SPRAY_REACH := 1.5
+const KID_SCALE := 0.62          # a kid next to a grown-up (1.8 m)
+const KIDS := [["civ_b", Color(1.0, 0.55, 0.1), 1.05], ["civ_c", Color(0.25, 0.7, 0.95), 1.6]]  # model, shirt, x
+const TRIP_SPEED := DOG_SPEED * 3.0  # the dog runs to the water
+const TRIP_SHARE := 0.5              # share of quiet strolls that go to the water instead
+const PLAY_TIME := 6.0
 const BBQ_CHECK := 0.5  # seconds between looks at which vehicles are home
 const WAG_TIME := 2.5
 
@@ -164,6 +179,12 @@ var bbq: Node3D = null
 var bbq_cooks: Array[Node3D] = []  # one per spot of the layout, shown while its crew is home
 var _bbq_smoke: GPUParticles3D = null
 var _bbq_check := 0.0
+var fountain: Node3D = null
+var kids: Array[Node3D] = []
+var _trip := 0                 # the dog's trip to the water: 0 none, 1 going, 2 playing, 3 coming back
+var _trip_path := PackedVector3Array()  # home, out onto the yard, along it, beside the spray
+var _trip_s := 0.0             # distance along the path on the current leg
+var _play_left := 0.0
 
 
 func setup(g: Node, st: Node3D) -> void:
@@ -177,6 +198,8 @@ func setup(g: Node, st: Node3D) -> void:
 		_build_dog()
 	if game.deco_on("bbq") and station.bays.size() >= 2:
 		_build_bbq()
+	if game.deco_on("hydrant") and station.bays.size() > 0:
+		_build_fountain()
 	for k in station.bays.size():
 		_doors.append(0.0)
 
@@ -547,7 +570,7 @@ func _lap_at(s: float) -> Array:
 
 
 func _start_lap() -> void:
-	if _lap_left == 0.0:
+	if _lap_left == 0.0 and _trip == 0:
 		_lap_left = _lap_time
 
 
@@ -568,6 +591,8 @@ func _process(dt: float) -> void:
 		_add_office_boxes()
 	if bbq != null:
 		_update_bbq(dt)
+	if fountain != null:
+		_update_fountain()
 	if dog == null:
 		return
 	for k in station.bays.size():
@@ -584,7 +609,10 @@ func _process(dt: float) -> void:
 		_quiet_left -= dt
 		if _quiet_left <= 0.0:
 			_quiet_left = _dog_rng.randf_range(QUIET_WAIT.x, QUIET_WAIT.y)
-			_start_lap()
+			if fountain != null and _dog_rng.randf() < TRIP_SHARE and _way_clear():
+				_start_trip()
+			else:
+				_start_lap()
 	# A lap: it stands up, strolls out along the apron and back at an even pace (the legs step
 	# with the distance walked, so the paws stay planted), then sits down at its spot.
 	if _lap_left > 0.0:
@@ -605,6 +633,8 @@ func _process(dt: float) -> void:
 				dog.position = dog_home
 				dog.rotation.y = -PI * 0.5
 				_wag_left = WAG_TIME * 0.5
+	elif _trip > 0:
+		_trip_step(dt)
 	elif _stride > 0.0:
 		_stride = maxf(0.0, _stride - dt / DOG_STRIDE_EASE)  # stops: legs settle, then it sits
 	elif _sit < 1.0:
@@ -720,3 +750,167 @@ func _update_bbq(dt: float) -> void:
 	for i in bbq_cooks.size():
 		var c := bbq_cooks[i]
 		c.rotation.y = float(c.get_meta("yaw")) + sin(_t * 0.7 + i * 2.1) * 0.25
+
+
+## The fountain: the old hydrant on the far corner of the apron, its water arcing out towards
+## the street onto a puddle, and two kids (grown-ups' models at kid size) splashing in it.
+func _build_fountain() -> void:
+	var n: int = station.bays.size()
+	var b0: Vector3 = station.bay_center(0)
+	var side := 1.0
+	if n > 1:
+		side = signf(station.bay_center(n - 1).z - b0.z)
+	var far: Vector3 = station.bay_center(n - 1)
+	fountain = Node3D.new()
+	fountain.name = "Fountain"
+	fountain.position = Vector3(b0.x + HYDRANT_AT.x, 0, far.z + side * HYDRANT_AT.z)
+	add_child(fountain)
+	fountain.add_child(DecoKit.make("hydrant_old"))
+	var puddle := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.42
+	cm.bottom_radius = 0.42
+	cm.height = 0.01
+	cm.radial_segments = 20
+	puddle.mesh = cm
+	var wet := StandardMaterial3D.new()
+	wet.albedo_color = Color(0.35, 0.55, 0.75, 0.55)
+	wet.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	wet.roughness = 0.1
+	wet.metallic_specular = 0.9
+	puddle.material_override = wet
+	puddle.scale = Vector3(1.9, 1, 0.55)  # a long wet patch under the arc, kept off the lane
+	puddle.position = Vector3(SPRAY_REACH * 0.62, 0.006, 0)
+	puddle.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	fountain.add_child(puddle)
+	var spray := _spray()
+	spray.position = Vector3(0.12, 0.25, 0)
+	fountain.add_child(spray)
+	for k in KIDS:
+		var kid := UnitKit.make_rigged(k[0], game.make_mat(k[1]))
+		kid.scale = Vector3.ONE * KID_SCALE
+		kid.position = Vector3(k[2], 0, 0)
+		kid.rotation.y = PI * 0.5 if k[2] < 1.3 else -PI * 0.5  # facing each other in the water
+		UnitKit.play(kid, "wave" if kids.is_empty() else "run", 0.8)
+		fountain.add_child(kid)
+		kids.append(kid)
+	_update_fountain()
+
+
+## Water drops leaving the open nozzle in an arc that lands SPRAY_REACH out.
+func _spray() -> GPUParticles3D:
+	var p := GPUParticles3D.new()
+	p.amount = 90
+	p.lifetime = 0.7
+	p.preprocess = 1.0
+	var pm := ParticleProcessMaterial.new()
+	pm.direction = Vector3(1, 1.1, 0)
+	pm.spread = 4.0
+	pm.initial_velocity_min = 2.9
+	pm.initial_velocity_max = 3.2
+	pm.gravity = Vector3(0, -7.0, 0)
+	pm.scale_min = 0.6
+	pm.scale_max = 1.0
+	var grad := Gradient.new()
+	grad.set_color(0, Color(0.55, 0.8, 1.0, 1.0))
+	grad.set_color(grad.get_point_count() - 1, Color(0.7, 0.88, 1.0, 0.4))
+	var gt := GradientTexture1D.new()
+	gt.gradient = grad
+	pm.color_ramp = gt
+	p.process_material = pm
+	var q := QuadMesh.new()
+	q.size = Vector2(0.12, 0.12)
+	q.material = AmbientFx.smoke_mat()
+	p.draw_pass_1 = q
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return p
+
+
+## The kids are out by day only; they hop in the water.
+func _update_fountain() -> void:
+	var day: bool = game.daylight == null or game.daylight.night < 0.5
+	for i in kids.size():
+		kids[i].visible = day
+		kids[i].position.y = absf(sin(_t * 5.0 + i * 1.3)) * 0.08
+
+
+## Nothing in the dog's way across the yard: every door shut and no vehicle on the yard.
+func _way_clear() -> bool:
+	if _doors.any(func(o: float) -> bool: return o > 0.0):
+		return false
+	for v in game.units + game.transports:
+		if is_instance_valid(v) and v.get("at_home") == false and game.grid.yard_set.has(game.world_to_cell(v.global_position)):
+			return false
+	return true
+
+
+## Off to the water: out onto the yard, along it to the far corner, beside the spray.
+func _start_trip() -> void:
+	if _lap_left > 0.0 or _trip > 0 or fountain == null:
+		return
+	var play := fountain.position + Vector3(0.75, 0, 0)
+	var lane_x := play.x
+	_trip_path = PackedVector3Array([dog_home, Vector3(lane_x, dog_home.y, dog_home.z), Vector3(lane_x, 0, play.z - 0.01), play])
+	_trip = 1
+	_trip_s = 0.0
+
+
+func _trip_length() -> float:
+	var l := 0.0
+	for i in _trip_path.size() - 1:
+		l += _trip_path[i].distance_to(_trip_path[i + 1])
+	return l
+
+
+## Point and heading (local yaw, 0 = facing +X) at distance s along the trip path, from
+## home (back = false) or from the water (back = true).
+func _trip_at(s: float, back: bool) -> Array:
+	var pts := _trip_path.duplicate()
+	if back:
+		pts.reverse()
+	for i in pts.size() - 1:
+		var seg := pts[i + 1] - pts[i]
+		var l := seg.length()
+		if s <= l or i == pts.size() - 2:
+			return [pts[i] + seg * clampf(s / maxf(l, 0.001), 0.0, 1.0), -atan2(seg.z, seg.x)]
+		s -= l
+	return [pts[-1], 0.0]
+
+
+## One step of the trip: stand up, trot there, hop and spin in the water, trot home, sit.
+func _trip_step(dt: float) -> void:
+	if _sit > 0.0:
+		_sit = maxf(0.0, _sit - dt / DOG_STAND_TIME)
+		return
+	if _trip == 2:
+		_play_left -= dt
+		_stride = maxf(0.0, _stride - dt / DOG_STRIDE_EASE)
+		dog.position.y = absf(sin(_t * 7.0)) * 0.07
+		dog.rotation.y = -PI * 0.5 + sin(_t * 2.5) * 1.2
+		_wag_left = maxf(_wag_left, 0.3)
+		if _play_left <= 0.0 and _way_clear():
+			_trip = 3
+			_trip_s = 0.0
+			dog.position.y = 0.0
+		return
+	var length := _trip_length()
+	if _trip == 1 and not _way_clear():  # a truck is coming out: back home at once
+		_trip = 3
+		_trip_s = length - _trip_s
+	_trip_s = minf(length, _trip_s + dt * TRIP_SPEED)
+	var at: Array = _trip_at(_trip_s, _trip == 3)
+	var was := dog.position
+	var p: Vector3 = at[0]
+	dog.position = p
+	dog.rotation.y = -PI * 0.5 + float(at[1])
+	_walk_phase += Vector2(was.x, was.z).distance_to(Vector2(p.x, p.z)) / DOG_CYCLE
+	_stride = minf(1.0, _stride + dt / DOG_STRIDE_EASE)
+	if _trip_s >= length:
+		if _trip == 1:
+			_trip = 2
+			_play_left = PLAY_TIME
+		else:
+			_trip = 0
+			dog.position = dog_home
+			dog.rotation.y = -PI * 0.5
+			_wag_left = WAG_TIME * 0.5

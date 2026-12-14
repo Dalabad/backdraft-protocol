@@ -1,5 +1,5 @@
 """Generate the station decoration models for Backdraft Protocol: the station dog (a border collie)
-and the station BBQ (grill, picnic table, parasol, roof deck, balcony).
+and the station BBQ (grill, picnic table, parasol, roof deck, balcony), the old hydrant fountain.
 
 Run (from WSL):
   "/mnt/c/Program Files/Blender Foundation/Blender 5.3/blender.exe" --background --factory-startup \
@@ -17,6 +17,7 @@ Material NAMES are part ids read by scripts/world/deco_kit.gd, which assigns the
   grill, steel, ember, sausage    the kettle grill, its grate, the glowing coals, the food
   wood, deck, deck_dk             picnic table, deck boards and the gaps between them
   canopy_red, canopy_white        the parasol
+  hydrant, hydrant_cap            the old hydrant's red cast iron and its silver caps and nut
 
 The dog is a set of rigid parts, each drawn around its pivot (the glTF node translation), in the
 standing rest pose with the legs straight down, facing -Z (approved preview: design canvas Round 25,
@@ -37,6 +38,8 @@ The BBQ props stand on their own origin on the floor they stand on (y = 0):
   bbq_deck          wooden roof-terrace decking, 2.6 x 2.9 m, centred on the origin
   bbq_balcony       wooden balcony for a gable wall: the wall at x = 0, floor out to +X,
                     white railing on three sides and two brackets under it
+  hydrant_old       old cast-iron fire hydrant, 0.85 m: domed bonnet, two side caps, the big
+                    nozzle facing +X open (the fountain's water leaves it, see station_deco.gd)
 """
 import math
 import os
@@ -69,6 +72,8 @@ PARTS = {
     "deck_dk": (0.4, 0.27, 0.16, 1),
     "canopy_red": (0.86, 0.16, 0.12, 1),
     "canopy_white": (0.96, 0.95, 0.92, 1),
+    "hydrant": (0.82, 0.12, 0.08, 1),
+    "hydrant_cap": (0.78, 0.8, 0.82, 1),
 }
 
 argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
@@ -379,6 +384,23 @@ def bbq_balcony(coll):
     return b.finish(coll)
 
 
+
+def hydrant_old(coll):
+    b = Builder("hydrant_old")
+    b.cyl("hydrant", (0, 0.0, 0), 0.17, 0.06, segs=12)        # foot flange
+    b.cyl("hydrant", (0, 0.06, 0), 0.12, 0.56, segs=12)       # barrel
+    b.ring("hydrant", (0, 0.36, 0), (0.135, 0.135), 0.04, segs=12)  # mid band
+    b.cyl("hydrant", (0, 0.62, 0), 0.15, 0.05, segs=12)       # bonnet flange
+    b.ell("hydrant", (0, 0.67, 0), (0.13, 0.12, 0.13), segs=12, rings=6)  # domed bonnet
+    b.cyl("hydrant_cap", (0, 0.77, 0), 0.035, 0.07, segs=5)   # operating nut
+    for sz in (-1, 1):                                        # side caps on chains
+        b.cone("hydrant", (0, 0.45, sz * 0.1), (0, 0, sz * 0.07), 0.05, 0.05, segs=10)
+        b.cone("hydrant_cap", (0, 0.45, sz * 0.17), (0, 0, sz * 0.03), 0.055, 0.055, segs=6)
+    b.cone("hydrant", (0.1, 0.42, 0), (0.09, 0, 0), 0.07, 0.07, segs=10)  # big nozzle, open
+    b.cone("hydrant_cap", (0.19, 0.42, 0), (0.015, 0, 0), 0.075, 0.075, segs=10)
+    return b.finish(coll)
+
+
 # ---------------------------------------------------------------- preview
 
 def render_preview(objs, path):
@@ -413,7 +435,8 @@ def main():
     objs = [dog_body(coll), dog_head(coll), dog_tail(coll),
             dog_leg(coll, "dog_fleg_up", True), dog_leg(coll, "dog_fleg_lo", True),
             dog_leg(coll, "dog_hleg_up", False), dog_leg(coll, "dog_hleg_lo", False),
-            bbq_grill(coll), bbq_table(coll), bbq_parasol(coll), bbq_deck(coll), bbq_balcony(coll)]
+            bbq_grill(coll), bbq_table(coll), bbq_parasol(coll), bbq_deck(coll), bbq_balcony(coll),
+            hydrant_old(coll)]
     if OUT_GLB:
         bpy.ops.object.select_all(action="DESELECT")
         for ob in objs:

@@ -1335,6 +1335,38 @@ func _career_tests() -> void:
 		for v in away:
 			v.at_home = true
 		d2.queue_free()
+		# Hydrant fountain: across the apron from the dog; the dog runs over only while the way is clear.
+		c.nodes = ["dog", "hydrant"]
+		var d3 = DecoScript.new()
+		game.world.add_child(d3)
+		d3.setup(game, game.station)
+		var lanes_ok := true
+		for k in game.station.bays.size():
+			if absf(d3.fountain.position.z - game.station.bay_center(k).z) < 0.85:
+				lanes_ok = false
+		check("hydrant fountain on the other end of the apron from the dog, out of the lanes", d3.fountain != null
+			and lanes_ok and absf(d3.fountain.position.z - d3.dog_home.z) > 1.5)
+		d3._start_trip()
+		for i in 600:
+			d3._process(0.1)
+			if d3._trip == 2:
+				break
+		check("the dog runs to the water and plays in it", d3._trip == 2
+			and Vector2(d3.dog.position.x, d3.dog.position.z).distance_to(Vector2(d3.fountain.position.x, d3.fountain.position.z)) < 1.2)
+		d3._play_left = 0.0
+		for i in 600:
+			d3._process(0.1)
+			if d3._trip == 0:
+				break
+		check("... and goes back to its spot", d3._trip == 0 and d3.dog.position.is_equal_approx(d3.dog_home))
+		d3._start_trip()
+		d3._process(0.5)
+		var was_open: float = game.station.bays[0].open
+		game.station.bays[0].open = 1.0  # a door goes up while it runs over
+		d3._process(0.1)
+		check("a door opening sends the dog straight back", d3._trip == 3)
+		game.station.bays[0].open = was_open
+		d3.queue_free()
 		c.nodes.clear()
 	# Crew training: every Crew node changes its number.
 	c.nodes.clear()
