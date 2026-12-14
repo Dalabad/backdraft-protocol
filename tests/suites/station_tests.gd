@@ -1176,7 +1176,23 @@ func _career_tests() -> void:
 		d1._wag_left = 0.0
 		d1._door_moved(99)  # no truck in that bay: one coming back
 		check("a truck coming back: the dog wags its tail", d1._wag_left > 0.0 and d1._lap_left == 0.0)
-		d1._lap_left = d1.LAP_TIME * 0.5
+		var v0: Node3D = game.station_mgr.bay_vehicle(0)
+		if v0 != null:
+			var was_returning: bool = v0.returning
+			v0.returning = false
+			d1._door_moved(0)
+			check("a truck leaving (already counted away from home): the dog sets off on a lap", d1._lap_left > 0.0)
+			v0.returning = was_returning
+		var on_street := 0
+		for i in 40:
+			var at: Array = d1._lap_at(d1._lap_length() * i / 39.0)
+			var p: Vector3 = d1.to_global(d1.dog_home + at[0])
+			if game.grid.is_street(game.world_to_cell(p)):
+				on_street += 1
+		var end: Array = d1._lap_at(d1._lap_length())
+		check("the lap stays on the station's pavement and ends at its spot", on_street == 0
+			and (end[0] as Vector3).length() < 0.01, "%d points on the street" % on_street)
+		d1._lap_left = d1._lap_time * 0.5
 		d1._process(0.1)
 		check("leaving for a lap: the dog stands up first, in place", d1._sit < 1.0 and d1.dog.position.is_equal_approx(d1.dog_home))
 		for i in 5:
@@ -1189,6 +1205,10 @@ func _career_tests() -> void:
 			d1._process(0.1)
 		check("... and sits again at its spot once it has stopped", d1._sit == 1.0 and d1._stride == 0.0
 			and d1.dog.position.is_equal_approx(d1.dog_home))
+		d1._quiet_left = 0.5
+		for i in 6:
+			d1._process(0.1)
+		check("a quiet station: the dog goes for a stroll by itself", d1._lap_left > 0.0)
 		d1.queue_free()
 		c.nodes.clear()
 	# Crew training: every Crew node changes its number.

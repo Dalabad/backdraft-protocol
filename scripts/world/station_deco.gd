@@ -92,9 +92,15 @@ const DOG_SIT_HEAD := deg_to_rad(-38.0)
 const DOG_SIT_TAIL := deg_to_rad(-48.0)
 const DOG_WALK_TAIL := deg_to_rad(8.0)  # tail carried a little higher while walking
 const DOG_HEAD_BOB := 0.035             # radians, twice a cycle while walking
-# A lap: one circle on the apron beside its spot, walked at DOG_SPEED.
-const LAP_RADIUS := 0.3
-const LAP_TIME := TAU * LAP_RADIUS / DOG_SPEED
+# A lap: a stroll on the station's own apron, out from its spot towards the front street and back,
+# walked at DOG_SPEED. The spot sits by a kerb, so the path turns on the side away from the street
+# and never leaves the lot. LAP_OUT_* bound how far out it goes (it stops short of the street).
+const LAP_OUT_MAX := 2.0
+const LAP_OUT_MIN := 0.6
+const LAP_TURN := 0.08           # radius of the turn at each end
+const LAP_KERB_GAP := 0.45       # distance kept from the front street
+# A quiet station: no door moving for a while, then a stroll every QUIET_WAIT seconds.
+const QUIET_WAIT := Vector2(20.0, 30.0)
 
 var game: Node
 var station: Node3D
@@ -109,6 +115,10 @@ var _legs: Array[Node3D] = []   # upper leg pivots (shoulders, hips) in DOG_LEG_
 var _knees: Array[Node3D] = []  # lower leg pivots, same order
 var dog_home := Vector3.ZERO
 var _lap_left := 0.0            # seconds of walking left on the current lap
+var _lap_time := 0.0            # seconds a whole lap takes (set by its length)
+var _lap_out := LAP_OUT_MIN     # how far out the stroll goes along the apron
+var _lap_in := -1.0             # which way (local Z) the far side of the path lies: away from the kerb
+var _quiet_left := 25.0         # seconds until the next stroll while nothing happens
 var _walk_phase := 0.0          # walk cycles done (from the distance walked)
 var _stride := 0.0              # 0 standing still .. 1 legs stepping
 var _sit := 1.0                 # 0 standing .. 1 sitting
@@ -363,6 +373,7 @@ func _build_dog() -> void:
 		add_child(mat)
 	if _spots().get("kennel", false):
 		_build_kennel(dog_home + Vector3(-0.45, 0, 0))
+	_plan_lap()
 	dog = Node3D.new()
 	dog.position = dog_home
 	dog.rotation.y = -PI * 0.5  # faces the street (+X)
@@ -454,13 +465,65 @@ func _pose_dog() -> void:
 	tail.rotation.x = lerpf(DOG_WALK_TAIL * _stride, DOG_SIT_TAIL, s)
 
 
-## A door started to open: its truck is leaving (lap) or coming back (wag).
+## Fits the stroll to the ground around the spot: out along local +X (towards the front street)
+## until LAP_KERB_GAP short of a street tile, turning on the side that has no street next to it.
+func _plan_lap() -> void:
+	var grid: Object = game.grid
+	var street := func(p: Vector3) -> bool:
+		return grid.is_street(game.world_to_cell(to_global(p)))
+	var probe := LAP_TURN * 2.0 + 0.1
+	_lap_in = -1.0
+	if street.call(dog_home + Vector3(0, 0, -probe)) and not street.call(dog_home + Vector3(0, 0, probe)):
+		_lap_in = 1.0
+	_lap_out = LAP_OUT_MIN
+	var d := LAP_OUT_MIN
+	while d <= LAP_OUT_MAX:
+		var tip := dog_home + Vector3(d + LAP_TURN + LAP_KERB_GAP, 0, 0)
+		if street.call(tip) or street.call(tip + Vector3(0, 0, _lap_in * LAP_TURN * 2.0)):
+			break
+		_lap_out = d
+		d += 0.1
+	_lap_time = _lap_length() / DOG_SPEED
+
+
+## Length of the stroll: out, half a turn, back, half a turn home.
+func _lap_length() -> float:
+	return 2.0 * _lap_out + TAU * LAP_TURN
+
+
+## Point and heading (local yaw, 0 = facing +X) at distance s along the stroll.
+func _lap_at(s: float) -> Array:
+	var r := LAP_TURN
+	var turn := PI * r
+	var z_far := _lap_in * 2.0 * r
+	if s < _lap_out:
+		return [Vector3(s, 0, 0), 0.0]
+	s -= _lap_out
+	if s < turn:
+		var a := s / r
+		return [Vector3(_lap_out + sin(a) * r, 0, _lap_in * (1.0 - cos(a)) * r), -a * _lap_in]
+	s -= turn
+	if s < _lap_out:
+		return [Vector3(_lap_out - s, 0, z_far), -PI * _lap_in]
+	s -= _lap_out
+	var b := minf(s / r, PI)
+	return [Vector3(-sin(b) * r, 0, z_far - _lap_in * (1.0 - cos(b)) * r), -(PI + b) * _lap_in]
+
+
+func _start_lap() -> void:
+	if _lap_left == 0.0:
+		_lap_left = _lap_time
+
+
+## A door started to open: a truck leaving for a job (lap) or coming back (wag). A truck counts
+## as away from home from the moment it is sent, so leaving and coming back differ by `returning`.
 func _door_moved(k: int) -> void:
+	_quiet_left = _dog_rng.randf_range(QUIET_WAIT.x, QUIET_WAIT.y)
 	var v: Node3D = game.station_mgr.bay_vehicle(k)
-	if v != null and v.at_home:
-		_lap_left = LAP_TIME
-	else:
+	if v == null or v.get("returning"):
 		_wag_left = WAG_TIME
+	else:
+		_start_lap()
 
 
 func _process(dt: float) -> void:
@@ -474,19 +537,26 @@ func _process(dt: float) -> void:
 		if _doors[k] == 0.0 and o > 0.0:
 			_door_moved(k)
 		_doors[k] = o
-	# A lap: it stands up, walks one circle on the apron beside its spot at an even pace (the
-	# legs step with the distance walked, so the paws stay planted), then sits down at its spot.
+	if _lap_left == 0.0 and _sit >= 1.0:
+		_quiet_left -= dt
+		if _quiet_left <= 0.0:
+			_quiet_left = _dog_rng.randf_range(QUIET_WAIT.x, QUIET_WAIT.y)
+			_start_lap()
+	# A lap: it stands up, strolls out along the apron and back at an even pace (the legs step
+	# with the distance walked, so the paws stay planted), then sits down at its spot.
 	if _lap_left > 0.0:
 		if _sit > 0.0:
 			_sit = maxf(0.0, _sit - dt / DOG_STAND_TIME)
 		else:
 			_lap_left = maxf(0.0, _lap_left - dt)
-			var a := (1.0 - _lap_left / LAP_TIME) * TAU
-			var side := signf(dog_home.z - station.bay_center(0).z)
+			var at: Array = _lap_at((1.0 - _lap_left / _lap_time) * _lap_length())
 			var was := dog.position
-			dog.position = dog_home + Vector3(sin(a) * LAP_RADIUS, 0, (1.0 - cos(a)) * LAP_RADIUS * side)
-			dog.rotation.y = -PI * 0.5 - a * side  # nose along the path
-			_walk_phase += was.distance_to(dog.position) / DOG_CYCLE
+			var p: Vector3 = at[0]
+			# A raised spot (a step): it steps down onto the apron within its first body length.
+			var y := dog_home.y * clampf(1.0 - Vector2(p.x, p.z).length() / 0.3, 0.0, 1.0)
+			dog.position = Vector3(dog_home.x + p.x, y, dog_home.z + p.z)
+			dog.rotation.y = -PI * 0.5 + float(at[1])  # nose along the path
+			_walk_phase += Vector2(was.x, was.z).distance_to(Vector2(dog.position.x, dog.position.z)) / DOG_CYCLE
 			_stride = minf(1.0, _stride + dt / DOG_STRIDE_EASE)
 			if _lap_left == 0.0:
 				dog.position = dog_home
