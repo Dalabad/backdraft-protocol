@@ -161,6 +161,11 @@ func parks_along_road() -> bool:
 	return true
 
 
+## On the road between jobs (or to a hydrant), not laying, filling or packing up a hose.
+func gives_way() -> bool:
+	return run == Run.NONE or run == Run.TO_SOURCE or run == Run.TO_REFILL
+
+
 func display_name() -> String:
 	var water := ""
 	if run == Run.PACKING:

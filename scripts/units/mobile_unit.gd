@@ -66,6 +66,9 @@ var _turn_at := Vector2(NAN, NAN)  # last tile centre where the node turned, and
 var _turn_in := Vector2.ZERO
 var _turn_r := 0.0  # how far before and after _turn_at the front axle curves
 var _pull := 0.0  # body eased forward in its bay (see _bay_pull)
+## Pulled over at the kerb for a vehicle with its beacons on (see _give_way).
+var yielding := false
+var _give_way_left := 0.0
 
 var model: Node3D  # Blender kit model (crews: rigged, see UnitKit.make_rigged)
 var ring: MeshInstance3D
@@ -240,9 +243,52 @@ func can_squeeze() -> bool:
 	return true
 
 
-## Takes part in traffic (hitboxes). Not while riding in a transport.
+## Takes part in traffic (hitboxes). Not while riding in a transport, nor while pulled over
+## for a vehicle with its beacons on (like a city car, it lets that vehicle by).
 func in_traffic() -> bool:
-	return riding == null
+	return riding == null and not yielding
+
+
+## Pulls over for a vehicle with its beacons on while it drives without its own (fire
+## service vehicles on the road, see _give_way). Off for vehicles at work.
+func gives_way() -> bool:
+	return false
+
+
+## Every tile its body stands on is clear of other traffic (back into the lane after
+## pulling over: a long body waits until the whole gap is free).
+func lane_free() -> bool:
+	for t in body_tiles():
+		if game.tile_taken(t, self):
+			return false
+	return true
+
+
+## Driving with its beacons off, a vehicle that gives_way() pulls over to the kerb for one
+## with its beacons on (traffic.emergency_near), like a city car: it holds there until that
+## vehicle is D.CAR_YIELD_DIST away, then D.CAR_YIELD_HOLD more, and drives on once its lane
+## is free again. Its own beacons on (both on an emergency), it never pulls over. True
+## while it holds.
+func _give_way(delta: float) -> bool:
+	var tr = game.traffic
+	if tr == null or not gives_way() or not drives() or path.is_empty() or backing > 0 or at_home \
+			or may_go_wrong_way() or game.grid.station_set.has(cell):
+		yielding = false
+		return false
+	if tr.emergency_near(self):
+		if not yielding:
+			stepping_to = Vector2i(-1, -1)  # stays where it is: the tile ahead is free for the vehicle passing
+			blocked_for = 0.0
+		yielding = true
+		_give_way_left = D.CAR_YIELD_HOLD
+		return true
+	if not yielding:
+		return false
+	_give_way_left -= delta
+	if _give_way_left <= 0.0 and lane_free():
+		yielding = false
+		return false
+	return true
 
 
 ## Dropped off by its transport on road tile c, at world point `at`: step out and get on with the job.
@@ -662,7 +708,7 @@ func advance(delta: float) -> void:
 		if parks_along_road() and not at_home:
 			_line_up_with_road()
 		_idle(delta)
-	else:
+	elif not _give_way(delta):
 		if _move_along(delta):
 			_arrived()
 		_after_step()
@@ -968,22 +1014,41 @@ func _pass_kerb_cars(delta: float) -> void:
 	var tr = game.traffic
 	if path.is_empty() and parks_along_road() and not at_home and backing == 0:
 		want = _kerb_sign() * park_shift()  # parked: pulled over to the kerb
+	elif yielding:
+		var s := _kerb_sign()
+		want = (s if s != 0.0 else 1.0) * D.CAR_KERB_SHIFT  # pulled over for beacons, like a city car
 	elif tr != null and (not path.is_empty() or pass_side != 0.0):
-		var car: Node3D = tr.kerb_car_near(cell)
+		var car: Node3D = _kerb_vehicle_near(cell)
 		if car == null and not path.is_empty():
-			car = tr.kerb_car_near(path[0])
+			car = _kerb_vehicle_near(path[0])
 		for t in trail:  # keeps clear until its tail is past the car too
 			if car == null:
-				car = tr.kerb_car_near(t)
+				car = _kerb_vehicle_near(t)
 		if car != null:
 			var kerb: Vector3 = car.global_transform.basis.x  # the car's kerb side
 			var side := global_transform.basis.x
+			var off = car.get("_side")  # a city car's shift; a fire service vehicle's is pass_side
+			if off == null or car.yielding:
+				off = car.pass_side
+				kerb *= signf(off)
 			var away := -signf(kerb.dot(side))
 			if away == 0.0:
 				away = -1.0
-			var need: float = UnitKit.half_width(model) + UnitKit.half_width(car.model) + D.PASS_CLEARANCE - absf(car._side)
+			var need: float = UnitKit.half_width(model) + UnitKit.half_width(car.model) + D.PASS_CLEARANCE - absf(off)
 			want = away * clampf(need, 0.0, D.PASS_SHIFT_MAX)
 	pass_side = move_toward(pass_side, want, delta * 1.5)
+
+
+## A car parked or pulled over at the kerb on road tile c (traffic.kerb_car_near), or a fire
+## service vehicle pulled over there for beacons; null if none.
+func _kerb_vehicle_near(c: Vector2i) -> Node3D:
+	var car: Node3D = game.traffic.kerb_car_near(c)
+	if car != null:
+		return car
+	for n in game.units + game.transports:
+		if n != self and is_instance_valid(n) and n.yielding and n.covers(c) and absf(n.pass_side) > 0.1:
+			return n
+	return null
 
 
 ## Move one frame along `path` at _move_speed(), waiting for traffic.

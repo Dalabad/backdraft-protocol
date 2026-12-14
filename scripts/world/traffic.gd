@@ -235,20 +235,25 @@ func fire_near(c: Vector2i) -> bool:
 
 ## A fire service vehicle with its beacons on is close and on the move: pull over.
 ## Never in front of the fire station or hospital, where it would block a bay.
+## `car` is a city car or one of the fire service's own vehicles driving without beacons
+## (mobile_unit._give_way). Distances run between the two bodies (head and tail tiles), so
+## a long vehicle is waited for until its tail is past too.
 func emergency_near(car: Node3D) -> bool:
 	if no_stop.has(car.cell) or no_stop.has(car.stepping_to):
 		return false
-	if grid.park_set.has(car.cell) or grid.park_set.has(car.stepping_to) or car.end_kind == "spot":
+	if grid.park_set.has(car.cell) or grid.park_set.has(car.stepping_to) or car.get("end_kind") == "spot":
 		return false  # in a parking lot (or turning in): off the road already
+	var mine: Array[Vector2i] = car.body_tiles()
 	for n in game.units + game.ambulances + game.transports:
-		if not is_instance_valid(n) or not n.alive or not n.drives() or n.path.is_empty():
+		if n == car or not is_instance_valid(n) or not n.alive or not n.drives() or n.path.is_empty():
 			continue
 		var lb = n.get("light_bar")
 		if lb == null or not lb.active:
 			continue
-		var d: Vector2i = n.cell - car.cell
-		if absi(d.x) + absi(d.y) <= D.CAR_YIELD_DIST:
-			return true
+		for a in n.body_tiles():
+			for b in mine:
+				if absi(a.x - b.x) + absi(a.y - b.y) <= D.CAR_YIELD_DIST:
+					return true
 	return false
 
 

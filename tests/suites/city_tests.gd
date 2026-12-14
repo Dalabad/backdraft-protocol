@@ -567,6 +567,7 @@ func _city_tests() -> void:
 			yc.advance(0.1)
 		# Back in traffic: driving, or already on to whatever comes next (a light, its stop).
 		check("... and drives on once it has passed", yc.st != yc.St.YIELDING, "state %d" % yc.st)
+	_test_engine_gives_way(g, tr)
 	# In front of the fire station: drive on, never pull over and block a bay. The road
 	# tile past the practice yard (or at the door, where there is no yard).
 	var apron: Vector2i = game.grid.bay_apron(0)
@@ -1363,6 +1364,77 @@ func _test_practice_yard(g, tl) -> void:
 
 ## A straight run of `n` lane tiles (no junctions), all with the same lane direction:
 ## [first tile, direction], or [] if the town has none.
+## FIREGAME-47: one of our vehicles driving with its beacons off (coming home) pulls over
+## for an ambulance with its beacons on and drives on once it has passed; with its own
+## beacons on (an alarm) it never stops for it.
+func _test_engine_gives_way(g, tr) -> void:
+	var eng: Node3D = game.station_mgr.bay_vehicle(0)
+	var lane: Array = _straight_lane(g, 7)
+	check("an engine and a straight road to test giving way with", eng != null and not lane.is_empty())
+	if eng == null or lane.is_empty():
+		return
+	var c0: Vector2i = lane[0]
+	var d: Vector2i = lane[1]
+	var keep := {"cell": eng.cell, "pos": eng.position, "path": eng.path.duplicate(), "trail": eng.trail.duplicate(),
+		"returning": eng.returning, "home": eng.at_home, "lit": eng.light_bar.active, "rot": eng.rotation}
+	var start: Vector2i = c0 + d * 2
+	var place := func(lit: bool) -> void:
+		eng.at_home = false
+		eng.returning = not lit
+		eng.light_bar.active = lit
+		eng.yielding = false
+		eng.cell = start
+		eng.stepping_to = Vector2i(-1, -1)
+		eng.blocked_for = 0.0
+		eng.position = game.cell_to_world(start)
+		eng.look_at(eng.position + Vector3(d.x, 0.0, d.y), Vector3.UP)
+		eng.reset_trail(d)
+		var p: Array[Vector2i] = []
+		for k in range(3, 7):
+			p.append(c0 + d * k)
+		eng.path = p
+	# The ambulance on its run, close ahead in the same lane.
+	var amb: Node3D = load("res://scripts/units/ambulance.gd").new()
+	game.world.add_child(amb)
+	amb.dispatch(game, game.hospital_bay(), null)
+	game.ambulances.append(amb)
+	amb.cell = start + d * 3
+	amb.trail.clear()
+	amb.path.assign([start + d * 4])
+	amb.light_bar.active = true
+	place.call(false)
+	for i in 5:
+		eng.advance(0.1)
+	check("a returning engine pulls over for an ambulance with its beacons on",
+		eng.yielding and not eng.in_traffic() and eng.cell == start and tr.emergency_near(eng))
+	amb.light_bar.active = false  # past and gone
+	var held: Vector3 = eng.position
+	for i in 20:
+		eng.advance(0.1)
+	check("... and drives on once it has passed", not eng.yielding and eng.position.distance_to(held) > 0.1,
+		"yielding %s, moved %.2f" % [eng.yielding, eng.position.distance_to(held)])
+	amb.light_bar.active = true
+	place.call(true)
+	for i in 5:
+		eng.advance(0.1)
+	check("an engine on an alarm does not stop for an ambulance with beacons",
+		not eng.yielding and (eng.cell != start or eng.position.distance_to(game.cell_to_world(start)) > 0.05))
+	game.ambulances.erase(amb)
+	amb.free()
+	eng.cell = keep["cell"]
+	eng.position = keep["pos"]
+	eng.rotation = keep["rot"]
+	eng.path.assign(keep["path"])
+	eng.trail.assign(keep["trail"])
+	eng.returning = keep["returning"]
+	eng.at_home = keep["home"]
+	eng.light_bar.active = keep["lit"]
+	eng.yielding = false
+	eng.stepping_to = Vector2i(-1, -1)
+	eng.blocked_for = 0.0
+	eng.snap_model()
+
+
 func _straight_lane(g: FireGrid, n: int) -> Array:
 	for i in g.mat.size():
 		var c: Vector2i = g.cell_of(i)

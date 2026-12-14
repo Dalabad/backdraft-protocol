@@ -235,7 +235,7 @@ func _drive(dt: float) -> void:
 			_yield_left -= dt
 			if mgr.emergency_near(self):
 				_yield_left = D.CAR_YIELD_HOLD
-			if _yield_left <= 0.0 and not game.tile_taken(cell, self):
+			if _yield_left <= 0.0 and lane_free():
 				st = St.DRIVING  # back into the lane once nobody is passing on it
 			return
 	if mgr.emergency_near(self):

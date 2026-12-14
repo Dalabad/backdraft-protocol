@@ -174,6 +174,11 @@ func parks_along_road() -> bool:
 	return true
 
 
+## On the road, not with its ladder out or a hose on.
+func gives_way() -> bool:
+	return ladder == null or not (ladder.blocks_driving() or job.hose_st != job.Hose.NONE)
+
+
 ## The ladder truck stays in the middle of its lane: its outriggers need the room both sides.
 func park_shift() -> float:
 	return 0.0 if is_ladder() else D.FIRE_PARK_SHIFT
@@ -182,7 +187,7 @@ func park_shift() -> float:
 ## Driving units take part in traffic; once it has pulled over it is out of the way.
 func in_traffic() -> bool:
 	return (st == St.TO_DROP or st == St.RETURNING or st == St.UNLOADING or st == St.PICKUP) \
-		and (backing == 0 or _body_on_road())
+		and (backing == 0 or _body_on_road()) and not yielding
 
 
 ## Some of the body is still on a road (turning across it or backing off it into the bay).
