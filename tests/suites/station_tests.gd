@@ -1956,10 +1956,10 @@ func _ladder_job_tests() -> void:
 		and game.outlets_used(hyd) >= 1)
 	# Attack: a fire in the gun's reach gets the jet.
 	check("ladder job: attack mode raises the gun", rig.set_mode(LT.Mode.ATTACK) and run_until(func(): return rig.gun_ready(), 20.0))
-	var fire := _fire_near(rig.basket.global_position, 4)
+	var fire := _fire_near(rig.basket.global_position, 3)
 	check("ladder job: a burning tile near the basket", fire.x >= 0)
 	if fire.x >= 0:
-		g.ignite(fire, -1, 0.6, false, false, true)
+		g.ignite(fire, D.Fire.NORMAL, 0.6, false, true, true)  # water helps: a normal fire, whatever the building stores
 		ok = run_until(func(): return job.spraying, 60.0)
 		var before: float = g.intensity[g.idx(fire)]
 		run_until(func(): return false, 3.0)
@@ -1977,7 +1977,7 @@ func _ladder_job_tests() -> void:
 	if fed and fire.x >= 0:
 		eng.wet = false
 		eng.tank = eng.tank_max()
-		g.ignite(fire, -1, 0.6, false, false, true)
+		g.ignite(fire, D.Fire.NORMAL, 0.6, false, true, true)
 		var t0: float = eng.tank
 		run_until(func(): return eng.tank < t0 - 0.5, 20.0)
 		check("ladder job: the engine's tank drains while the gun sprays", eng.tank < t0)
@@ -1989,7 +1989,7 @@ func _ladder_job_tests() -> void:
 	# A tap on a burning tile in reach turns the ladder there instead of packing up.
 	if fire.x >= 0:
 		run_until(func(): return not rig.busy(), 30.0)
-		g.ignite(fire, -1, 0.6, false, false, true)
+		g.ignite(fire, D.Fire.NORMAL, 0.6, false, true, true)
 		var turn0: float = rig.turn
 		check("ladder job: a tap on a fire in reach keeps it set up and swings the ladder there",
 			van.order_move(fire) and job.job == LJ.Job.WORK and job.target == fire and rig.is_deployed()
@@ -1997,7 +1997,7 @@ func _ladder_job_tests() -> void:
 			"job %d tgt %s busy %s" % [job.job, job.target, rig.busy()])
 		run_until(func(): return not rig.busy(), 30.0)
 		g.pinned[fire] = true  # keeps burning, so the hold can be seen
-		g.ignite(fire, -1, 0.8, false, false, true)
+		g.ignite(fire, D.Fire.NORMAL, 0.8, false, true, true)
 		run_until(func(): return false, LJ.REPOSITION + 2.0)
 		check("ladder job: the tapped fire holds the basket (the job does not swing it away)", job.aim_cell == fire
 			and job.target == fire, "aim %s tgt %s" % [job.aim_cell, job.target])
@@ -2135,10 +2135,10 @@ func _ladder_manual_tests() -> void:
 	sm.cycle_agent()
 	check("ladder manual: C cycles the gun's agent", job.agent == game.next_agent(D.Agent.FOAM))
 	sm.set_selected_agent(D.Agent.WATER)
-	var fire := _fire_near(rig.basket.global_position, 4)
+	var fire := _fire_near(rig.basket.global_position, 3)
 	check("ladder manual: a burning tile near the basket", fire.x >= 0)
 	if fire.x >= 0:
-		g.ignite(fire, -1, 0.6, false, false, true)
+		g.ignite(fire, D.Fire.NORMAL, 0.6, false, true, true)  # water helps: a normal fire, whatever the building stores
 		run_until(func(): return false, 3.0)
 		check("ladder manual: the gun waits for a tap (no target of its own)", not job.spraying and job.aim_cell.x < 0)
 		var reach: bool = job.can_reach(fire)
@@ -2182,12 +2182,17 @@ func _tall_window() -> Dictionary:
 		var c: Vector2i = g.cell_of(i)
 		for d in g.DIRS:
 			var n: Vector2i = c + d
-			if g.in_bounds(n) and g.mat[g.idx(n)] == D.Mat.ROAD and not g.station_set.has(n):
+			# Off the edge road (an engine must find room nearby), with a low building close by:
+			# the ladder's gun tests need a fire in reach.
+			if g.in_bounds(n) and g.mat[g.idx(n)] == D.Mat.ROAD and not g.station_set.has(n) \
+					and n.x >= 3 and n.y >= 3 and n.x < g.w - 3 and n.y < g.h - 3 \
+					and _fire_near(game.cell_to_world(c), 5) != Vector2i(-1, -1):
 				return {"cell": c, "face": Vector3(d.x, 0, d.y)}
 	return {}
 
 
-## A building tile (water helps its fire) within r tiles of world point p, nearest first; (-1, -1) if none.
+## A one-storey building tile (the gun reaches its flames from a basket at the kerb) within r tiles
+## (round) of world point p, nearest first; (-1, -1) if none.
 func _fire_near(p: Vector3, r: int) -> Vector2i:
 	var g = game.grid
 	var c: Vector2i = game.world_to_cell(p)
@@ -2196,10 +2201,10 @@ func _fire_near(p: Vector3, r: int) -> Vector2i:
 	for y in range(c.y - r, c.y + r + 1):
 		for x in range(c.x - r, c.x + r + 1):
 			var n := Vector2i(x, y)
-			if not g.in_bounds(n) or g.bld[g.idx(n)] < 0 or game.tile_storeys[g.idx(n)] > 2 or g.ftype[g.idx(n)] != D.Fire.NORMAL:
+			if not g.in_bounds(n) or g.bld[g.idx(n)] < 0 or game.tile_storeys[g.idx(n)] > 1:
 				continue
 			var d := Vector2(n - c).length()
-			if d < bd:
+			if d <= r and d < bd:
 				bd = d
 				best = n
 	return best

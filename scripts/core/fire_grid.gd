@@ -13,6 +13,8 @@ const D = preload("res://scripts/core/game_data.gd")
 ##     vehicle), bays open east onto the road; never burns. Elm Park has two rows.
 ## '#' fire station expansion lot: one more bay per row once built (until then a
 ##     fenced construction site nobody drives into).
+## 'p' the station park (grass and trees, see districts.gd station_park); 'k' the paved path
+##     round the station inside it.
 ## '=' the station's practice yard: concrete in front of the bays (between their doors
 ##     and the road). Vehicles cross it straight in and out and wait there to back in;
 ##     idle crews drill and wash vehicles on it. Never burns.
@@ -54,11 +56,11 @@ const MAP := [
 	"..,,,,,,..,,,,,,..,,,,,,..,RRR,,,,,,,,,,,Hvv,;xx..",
 	"....H.............................................",
 	"............................H.....................",
-	"..,,,;rr..,,,+++..;;,,;;..44,55,..,MMMM,..99,;;,..",
-	"..,,,;rr..,,,+++..;;,,;;..44,55,..,MMMM,..99G;;,..",
-	"..,,,,,,H.;;,+++..yy,,zz..;;;;;;..,%%%%,..,,,,,,..",
-	"..aa,;;,..bb,+++..yy,Gzz..66,,77..,%%%%,..,;;,,,..",
-	"..aaG;;,..bbG,,,..,,,,,,..66,G77.H;%%%%W..,;;,,,..",
+	"..,,,;rr..99,;;,..;;,,;;..44,55,..,MMMM,..,,,+++..",
+	"..,,,;rr..99G;;,..;;,,;;..44,55,..,MMMM,..,,,+++..",
+	"..,,,,,,H.,,,,,,..yy,,zz..;;;;;;..,%%%%,..;;,+++..",
+	"..aa,;;,..,;;,,,..yy,Gzz..66,,77..,%%%%,..bb,+++..",
+	"..aaG;;,..,;;,,,..,,,,,,..66,G77.H;%%%%W..bbG,,,..",
 	"....................H.............................",
 	"..................................................",
 	"..,,,,,,..ccG,dd..####==..,;;,,;..,QQQQ,,,,,,,,,..",
@@ -119,6 +121,8 @@ var building_destroyed: Array[bool] = []
 var building_is_house: Array[bool] = []  # single house (else apartment block)
 
 var garage_set := {}                 # Vector2i -> true: garage tile (one storey, part of a house)
+var green_set := {}                  # Vector2i -> true: station park tile (more trees)
+var path_set := {}                   # Vector2i -> true: paved path round the station (nothing grows, never burns)
 var garden_set := {}                 # Vector2i -> true: garden yard tile (flower beds)
 
 var water_points: Array = []        # [{cell: Vector2i, kind: D.Src}]
@@ -324,7 +328,7 @@ func setup(seed_value: int, spread_multiplier: float) -> void:
 	for y0 in h:
 		for x0 in w:
 			var ch0: String = (map[y0] as String)[x0]
-			if ch0 in ".,;HWS#G~+<>^_=@*%" or comp_of.has(Vector2i(x0, y0)):
+			if ch0 in ".,;HWS#G~+<>^_=@*%pk" or comp_of.has(Vector2i(x0, y0)):
 				continue
 			var k0 := comps.size()
 			comps.append({"ch": ch0, "house": ch0 != ch0.to_upper() or ch0.is_valid_int(), "order": k0})
@@ -396,10 +400,14 @@ func setup(seed_value: int, spread_multiplier: float) -> void:
 			elif ch == "*":
 				mat[i] = D.Mat.YARD
 				island_set[Vector2i(x, y)] = true
-			elif ch == "," or ch == "W" or ch == ";" or ch == "~":
+			elif ch == "," or ch == "W" or ch == ";" or ch == "~" or ch == "p" or ch == "k":
 				mat[i] = D.Mat.YARD
 				if ch == ";":
 					garden_set[Vector2i(x, y)] = true
+				elif ch == "p":
+					green_set[Vector2i(x, y)] = true
+				elif ch == "k":
+					path_set[Vector2i(x, y)] = true
 			elif ch == "G":
 				mat[i] = D.Mat.BUILDING  # joined to its house below, once every house is known
 				garage_set[Vector2i(x, y)] = true
@@ -408,7 +416,7 @@ func setup(seed_value: int, spread_multiplier: float) -> void:
 				var b: int = comp_to_id[comp_of[Vector2i(x, y)]]
 				bld[i] = b
 				(building_tiles[b] as Array).append(Vector2i(x, y))
-			fuel[i] = 0.0 if ch == "S" or ch == "#" or ch == "+" or ch == "=" or ch == "%" else D.START_FUEL[mat[i]]
+			fuel[i] = 0.0 if ch == "S" or ch == "#" or ch == "+" or ch == "=" or ch == "%" or ch == "k" else D.START_FUEL[mat[i]]
 			if ch == "H" or ch == "W" or ch == "~":
 				var k: int = D.Src.HYDRANT if ch == "H" else (D.Src.POND if ch == "W" else D.Src.LAKE)
 				water_points.append({"cell": Vector2i(x, y), "kind": k})

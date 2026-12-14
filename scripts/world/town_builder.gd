@@ -649,9 +649,17 @@ func _paint_road(i: int, c: Vector2i) -> void:
 		for k in sides:
 			we[k] = 1.0
 		game.ground.set_tile(i, "walk_edges", we)
+	if grid.path_set.has(c):
+		game.ground.set_tile(i, "walk_edges", Vector4.ONE)  # paved all over: the path round the station
+		return
 	if grid.yard_set.has(c):
-		# The station's practice yard: concrete, with a keep-clear band where it meets the road.
+		# The station's practice yard: concrete, with a keep-clear band where it meets the road,
+		# and the sidewalk running on across its mouth.
 		var at_road: bool = grid.is_street(c + grid.STATION_DOOR)
+		if at_road:
+			var we := Vector4.ZERO
+			we[FireGrid.DIRS.find(grid.STATION_DOOR)] = 1.0
+			game.ground.set_tile(i, "walk_edges", we)
 		game.ground.set_tile(i, "deco", Vector4(0, 0, 0, 2.0 if at_road else 1.0))
 		return
 	if grid.park_set.has(c):

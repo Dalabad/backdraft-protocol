@@ -11,6 +11,7 @@ const D = preload("res://scripts/core/game_data.gd")
 const KIT_PATH := "res://assets/vegetation/vegetation_kit.glb"
 const TUFTS_PER_TILE := 8  # was 14: fewer, slightly bigger tufts (43% fewer grass triangles)
 const TREE_CHANCE := 0.3
+const PARK_TREE_CHANCE := 0.55  # the station park is wooded
 const BUSH_CHANCE := 0.3
 const ROCK_CHANCE := 0.1
 const GARDEN_TREE_CHANCE := 0.25
@@ -47,7 +48,7 @@ func setup(g: Node, avoid: Dictionary) -> void:
 	var grid = g.grid
 	var yard: Array[Vector2i] = []
 	for i in grid.mat.size():
-		if grid.mat[i] == D.Mat.YARD and not grid.water_at.has(grid.cell_of(i)):
+		if grid.mat[i] == D.Mat.YARD and not grid.water_at.has(grid.cell_of(i)) and not grid.path_set.has(grid.cell_of(i)):
 			yard.append(grid.cell_of(i))
 
 	for c in yard:
@@ -60,7 +61,7 @@ func setup(g: Node, avoid: Dictionary) -> void:
 		if grid.garden_set.has(c):
 			_plant_garden(c, base, rng)
 			continue
-		if rng.randf() < TREE_CHANCE:
+		if rng.randf() < (PARK_TREE_CHANCE if grid.green_set.has(c) else TREE_CHANCE):
 			var model: String = TREE_MODELS[rng.randi_range(0, TREE_MODELS.size() - 1)]
 			var t := _plant(model, rng)
 			t.position = base + Vector3(rng.randf_range(-0.35, 0.35), 0, rng.randf_range(-0.35, 0.35))

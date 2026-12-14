@@ -203,6 +203,10 @@ func _crash_ok(c: Vector2i) -> bool:
 		return false
 	if grid.is_junction(c) or grid.lane_dir(c) == Vector2i.ZERO:
 		return false  # on a junction, or not a lane
+	if grid.circle_set.has(c):
+		return false  # a wreck would close the whole loop: no tow truck could get to it
+	if c.x < 3 or c.y < 3 or c.x >= grid.w - 3 or c.y >= grid.h - 3:
+		return false  # the edge road: no sidewalk outside it to lay the rescued on
 	if game.vehicle_on(c) or (game.traffic and game.traffic.no_stop.has(c)):
 		return false
 	var near_junction := false

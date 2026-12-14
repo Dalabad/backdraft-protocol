@@ -197,7 +197,8 @@ func advance(dt: float) -> void:
 		light_bar.flash()
 	var want_side := 0.0
 	if st == St.YIELDING:
-		want_side = D.CAR_KERB_SHIFT
+		# Onto the kerb, unless a car is parked there: then it waits in its lane.
+		want_side = 0.0 if mgr.parked_ahead(self) else D.CAR_KERB_SHIFT
 	elif st == St.PARKED and lot_k < 0:
 		want_side = D.CAR_PARK_SHIFT
 	elif st == St.DRIVING and mgr.parked_ahead(self):

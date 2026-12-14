@@ -185,8 +185,9 @@ void fragment() {
 		col *= 1.0 - 0.18 * damp;
 		rough = mix(0.85, 0.45, damp);
 		if (deco.w > 1.5) {
-			// Keep-clear band along the road edge: diagonal yellow and black stripes.
-			float band = smoothstep(0.31, 0.33, l.x) * step(l.x, 0.47);
+			// Keep-clear band just inside the sidewalk that runs across the yard's mouth:
+			// diagonal yellow and black stripes.
+			float band = smoothstep(-0.16, -0.14, l.x) * step(l.x, -0.01);
 			float stripe = step(0.5, fract((p.x + p.y) * 2.0));
 			vec3 hatch = mix(srgb(vec3(0.12)), srgb(vec3(0.95, 0.75, 0.1)), stripe);
 			col = mix(col, hatch, band * (0.85 + 0.15 * grain));
@@ -286,7 +287,8 @@ void fragment() {
 	}
 	// Sidewalk: square paving slabs, a pale kerb stone at the road and a soft edge to the yard.
 	float on_walk = 0.0;
-	if (kind != 0 && dot(walk_edges, vec4(1.0)) > 0.5) {
+	// (The station's practice yard has one too, across its mouth.)
+	if ((kind != 0 || (deco.w > 0.5 && deco.w < 2.5)) && dot(walk_edges, vec4(1.0)) > 0.5) {
 		float wd = walk_dist(p - tile_centre, walk_edges);
 		on_walk = 1.0 - smoothstep(sidewalk_w, sidewalk_w + 0.08, wd);  // kerb up: oil stays off it
 		if (wd < sidewalk_w) {
