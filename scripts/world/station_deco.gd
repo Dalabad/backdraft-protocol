@@ -101,6 +101,9 @@ const LAP_TURN := 0.08           # radius of the turn at each end
 const LAP_KERB_GAP := 0.45       # distance kept from the front street
 # A quiet station: no door moving for a while, then a stroll every QUIET_WAIT seconds.
 const QUIET_WAIT := Vector2(20.0, 30.0)
+# A truck leaving: the dog stays put until it is clear of the apron (at least LEAVE_WAIT seconds,
+# and every bay door shut again), so it never walks into the truck's path.
+const LEAVE_WAIT := 4.0
 
 var game: Node
 var station: Node3D
@@ -119,6 +122,7 @@ var _lap_time := 0.0            # seconds a whole lap takes (set by its length)
 var _lap_out := LAP_OUT_MIN     # how far out the stroll goes along the apron
 var _lap_in := -1.0             # which way (local Z) the far side of the path lies: away from the kerb
 var _quiet_left := 25.0         # seconds until the next stroll while nothing happens
+var _leave_wait := -1.0         # >= 0: a lap is due once a leaving truck is clear (seconds left)
 var _walk_phase := 0.0          # walk cycles done (from the distance walked)
 var _stride := 0.0              # 0 standing still .. 1 legs stepping
 var _sit := 1.0                 # 0 standing .. 1 sitting
@@ -522,8 +526,8 @@ func _door_moved(k: int) -> void:
 	var v: Node3D = game.station_mgr.bay_vehicle(k)
 	if v == null or v.get("returning"):
 		_wag_left = WAG_TIME
-	else:
-		_start_lap()
+	elif _lap_left == 0.0:
+		_leave_wait = LEAVE_WAIT
 
 
 func _process(dt: float) -> void:
@@ -537,7 +541,12 @@ func _process(dt: float) -> void:
 		if _doors[k] == 0.0 and o > 0.0:
 			_door_moved(k)
 		_doors[k] = o
-	if _lap_left == 0.0 and _sit >= 1.0:
+	if _leave_wait >= 0.0:
+		_leave_wait = maxf(0.0, _leave_wait - dt)
+		if _leave_wait == 0.0 and not _doors.any(func(o: float) -> bool: return o > 0.0):
+			_leave_wait = -1.0
+			_start_lap()
+	elif _lap_left == 0.0 and _sit >= 1.0:
 		_quiet_left -= dt
 		if _quiet_left <= 0.0:
 			_quiet_left = _dog_rng.randf_range(QUIET_WAIT.x, QUIET_WAIT.y)

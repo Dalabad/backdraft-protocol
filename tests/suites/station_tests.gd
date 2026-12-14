@@ -1181,7 +1181,11 @@ func _career_tests() -> void:
 			var was_returning: bool = v0.returning
 			v0.returning = false
 			d1._door_moved(0)
-			check("a truck leaving (already counted away from home): the dog sets off on a lap", d1._lap_left > 0.0)
+			d1._process(0.1)
+			check("a truck leaving: the dog waits at its spot first", d1._lap_left == 0.0 and d1._leave_wait > 0.0)
+			d1._leave_wait = 0.05
+			d1._process(0.1)
+			check("... then, once the truck is clear, it sets off on a lap", d1._lap_left > 0.0)
 			v0.returning = was_returning
 		var on_street := 0
 		for i in 40:
