@@ -10,7 +10,7 @@ extends Node3D
 ## off takes the hose with it (it rolls back). The yellow hose snakes out in HOOK_TIME and rolls back
 ## in ROLL_TIME.
 ## Gun: in attack mode, gun up and water on, it sprays the hottest fire within JET_REACH tiles of the
-## basket whose flames are at most a storey above the basket floor; the turntable follows a fire the
+## basket and REACH tiles of the turntable (the ring shown on the ground while selected) whose flames are at most a storey above the basket floor; the turntable follows a fire the
 ## swivel head can't turn to.
 ## Jobs: driven to a building, the truck parks, deploys, takes its crew aboard and reaches out: in
 ## attack mode toward the fire, in rescue mode to each window where someone waits high up (up, flap
@@ -37,7 +37,8 @@ const HYDRANT_REACH := 3.0      # tiles from an intake (board Ladder 5, rule 2)
 const ENGINE_REACH := 5.0       # tiles from an intake to the engine (board Ladder 6, rule 2)
 const HOOK_TIME := 0.8
 const ROLL_TIME := 1.0
-const JET_REACH := 6.0          # tiles around the basket (board Ladder 5, rule 4)
+const REACH := 6.0              # tiles from the turntable: the farthest fire the basket crew can put out
+const JET_REACH := 3.0          # tiles around the basket the jet carries
 const ENGINE_FEED_SECS := 40.0  # a full engine tank lasts this long feeding the gun
 const RETARGET := 0.6
 const STEP_TIME := 1.4          # a person stepping between a window and the basket
@@ -73,6 +74,7 @@ var _walk_t := 0.0
 var _then: Callable          # after LEAVING: the drive the player ordered
 var _skip := {}              # victims the ladder can't reach from here
 var _repos := 0.0
+var _reach_ring: MeshInstance3D = null  # the reach shown on the ground (_show_reach)
 var _glows: Array = []       # rings over the sources in reach while the truck is selected
 var aim_cell := Vector2i(-1, -1)  # manual control: the tile the player pointed the ladder at
 
@@ -153,7 +155,10 @@ func order(c: Vector2i, v: Node3D, drive: Callable) -> bool:
 	leave(func() -> void:
 		_set_work(b, v)
 		drive.call(c, v))
-	game.callout("Ladder truck: packing up (crew off the basket, ladder in, hose back), then it drives.")
+	if legs_down() and not can_reach(aim):
+		game.callout("Ladder truck: that is outside the ring it reaches. Packing up, then it drives there.")
+	else:
+		game.callout("Ladder truck: packing up (crew off the basket, ladder in, hose back), then it drives.")
 	return true
 
 
@@ -262,7 +267,7 @@ func aim_at(c: Vector2i) -> bool:
 		if v != null:
 			return _fetch(v)
 	if not can_reach(c):
-		game.callout("Ladder truck: that is out of the ladder's reach. Park closer.")
+		game.callout("Ladder truck: that is outside the ring it reaches. Park closer.")
 		return false
 	var g: Dictionary = _pose_toward(c)
 	aim_cell = c
@@ -274,17 +279,26 @@ func aim_at(c: Vector2i) -> bool:
 	return true
 
 
-## Tile c lies within the jet's reach of some basket position: no further from the turntable than the
-## fully extended ladder plus JET_REACH, and its flames no more than a storey above the highest basket.
+## Tile c lies within the ladder's reach: no more than REACH tiles from the turntable, and its flames no
+## more than a storey above the highest basket.
 func can_reach(c: Vector2i) -> bool:
 	if not game.grid.in_bounds(c):
 		return false
 	var fp := _impact(c)
-	var axis := rig.to_global(LT.pt(LT.AXIS_A, 0.0, LT.TT_H))
-	var flat := Vector2(fp.x - axis.x, fp.z - axis.z).length()
-	var arm := (LT.ladder_length(1.0) + LT.BASKET_MID) * LT.U
 	var top: float = rig.global_position.y + (LT.HINGE_H + LT.ladder_length(1.0) * sin(deg_to_rad(LT.ELEV_MAX))) * LT.U
-	return flat <= arm + JET_REACH * game.TILE and fp.y <= top + game.FLOOR_HEIGHT
+	return from_truck(c) <= REACH and fp.y <= top + game.FLOOR_HEIGHT
+
+
+## Tiles from the turntable to the middle of tile c, flat.
+func from_truck(c: Vector2i) -> float:
+	var p: Vector3 = game.cell_to_world(c)
+	var axis := axis_point()
+	return Vector2(p.x - axis.x, p.z - axis.z).length() / game.TILE
+
+
+## The turntable's axis on the ground (world): the centre of the reach.
+func axis_point() -> Vector3:
+	return rig.to_global(LT.pt(LT.AXIS_A, 0.0, 0.0))
 
 
 ## A person waiting at a high window on tile c (or right next to it), or null.
@@ -353,12 +367,14 @@ func _src_name(src) -> String:
 func advance(delta: float) -> void:
 	if van.at_home:
 		_show_glows(false)
+		_show_reach(false)
 		return
 	_hose_step(delta)
 	_auto_hook()
 	_job_step(delta)
 	_spray(delta)
 	_show_glows(game.selected == van and van.path.is_empty())
+	_show_reach(game.selected == van and van.path.is_empty() and van.is_parked())
 
 
 # ---------------------------------------------------------------- water
@@ -534,7 +550,7 @@ func find_gun_target() -> Vector2i:
 			if not g.in_bounds(n) or not g.is_burning(n) or not g.agent_helps(n, D.Agent.WATER):
 				continue
 			var dist := Vector2(n - center).length()
-			if dist > JET_REACH or flame_y(n) > top:
+			if dist > JET_REACH or flame_y(n) > top or from_truck(n) > REACH:
 				continue
 			var score: float = g.intensity[g.idx(n)] * 10.0 - dist
 			if score > best_score:
@@ -549,7 +565,7 @@ func _manual_target() -> Vector2i:
 	if aim_cell.x < 0 or not g.in_bounds(aim_cell) or not g.is_burning(aim_cell) or not g.agent_helps(aim_cell, D.Agent.WATER):
 		return Vector2i(-1, -1)
 	var center: Vector2i = game.world_to_cell(rig.basket.global_position)
-	if Vector2(aim_cell - center).length() > JET_REACH or flame_y(aim_cell) > basket_floor_y() + game.FLOOR_HEIGHT:
+	if Vector2(aim_cell - center).length() > JET_REACH or from_truck(aim_cell) > REACH or flame_y(aim_cell) > basket_floor_y() + game.FLOOR_HEIGHT:
 		return Vector2i(-1, -1)
 	return aim_cell
 
@@ -708,16 +724,16 @@ func _pose_toward(c: Vector2i) -> Dictionary:
 	return LT.pose_for(rig.to_local(p))
 
 
-## The nearest fire (water helps) the basket could get near: the job's building first.
+## The nearest fire (water helps) within the reach: the job's building first.
 func _fire_to_reach() -> Vector2i:
 	var g = game.grid
 	var best := Vector2i(-1, -1)
 	var best_d := INF
-	var r := int(ceil(JET_REACH + 5.0))
+	var r := int(ceil(REACH)) + 1
 	for y in range(van.cell.y - r, van.cell.y + r + 1):
 		for x in range(van.cell.x - r, van.cell.x + r + 1):
 			var n := Vector2i(x, y)
-			if not g.in_bounds(n) or not g.is_burning(n) or not g.agent_helps(n, D.Agent.WATER):
+			if not g.in_bounds(n) or not g.is_burning(n) or not g.agent_helps(n, D.Agent.WATER) or not can_reach(n):
 				continue
 			var d := Vector2(n - van.cell).length() - (5.0 if g.bld[g.idx(n)] == work_bld and work_bld >= 0 else 0.0)
 			if d < best_d:
@@ -887,3 +903,33 @@ func _show_glows(on: bool) -> void:
 		var k := (1.25 if chosen else 1.0) * (0.92 + 0.12 * pulse)
 		ring.scale = Vector3(k, 1.0, k) * (1.6 if not (src is WaterPointScript) else 1.0)
 		(ring.material_override as StandardMaterial3D).albedo_color = Color(0.25, 0.7, 1.0) if chosen else Color(1.0, 0.82, 0.2)
+
+
+## The reach on the ground while the truck is selected and parked: a ring REACH tiles round the
+## turntable. A tap inside it directs the ladder; outside it the truck drives (Easy) or refuses (Normal+).
+func _show_reach(on: bool) -> void:
+	if not on:
+		if _reach_ring != null:
+			_reach_ring.visible = false
+		return
+	if _reach_ring == null:
+		_reach_ring = MeshInstance3D.new()
+		var tm := TorusMesh.new()
+		var r: float = REACH * game.TILE
+		tm.inner_radius = r - 0.18
+		tm.outer_radius = r
+		tm.rings = 96
+		_reach_ring.mesh = tm
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.albedo_color = Color(1.0, 1.0, 1.0, 0.85)
+		m.no_depth_test = true
+		_reach_ring.material_override = m
+		_reach_ring.top_level = true
+		_reach_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(_reach_ring)
+	var p := axis_point()
+	_reach_ring.global_position = Vector3(p.x, 0.08, p.z)
+	_reach_ring.scale = Vector3(1.0, 0.25, 1.0)  # a flat band on the ground
+	_reach_ring.visible = true

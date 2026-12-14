@@ -1903,6 +1903,23 @@ func _ladder_manual_tests() -> void:
 	sm.ladder_legs()
 	ok = run_until(func(): return rig.is_deployed() and not rig.busy(), 60.0)
 	check("ladder manual: Legs (G) puts the legs down", ok and job.legs_down() and sm.selection_actions().get("legs", false))
+	# Reach: REACH tiles from the turntable, shown as a ring on the ground while selected.
+	var beyond := false
+	var near_edge := false
+	for y in range(van.cell.y - 9, van.cell.y + 10):
+		for x in range(van.cell.x - 9, van.cell.x + 10):
+			var n := Vector2i(x, y)
+			if not g.in_bounds(n):
+				continue
+			var d: float = job.from_truck(n)
+			if job.can_reach(n) and d > LJ.REACH:
+				beyond = true
+			if d > LJ.REACH - 1.0 and d <= LJ.REACH and g.bld[g.idx(n)] < 0 and job.can_reach(n):
+				near_edge = true
+	check("ladder manual: it reaches %d tiles from the truck and no further" % int(LJ.REACH), near_edge and not beyond)
+	run_until(func(): return false, 0.2)
+	check("ladder manual: selected and parked, the reach ring shows on the ground", job._reach_ring != null
+		and job._reach_ring.visible and absf((job._reach_ring.mesh as TorusMesh).outer_radius - LJ.REACH * game.TILE) < 0.01)
 	check("ladder manual: a tap before the crew boards is refused (gun locked)", not van.order_move(v.cell, v)
 		and job.person == null and van.path.is_empty())
 	sm.ladder_board()
