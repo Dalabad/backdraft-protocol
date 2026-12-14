@@ -41,14 +41,14 @@ const TURN := {"1990s": 0.5, "oldtimer": 1.1}
 ## size), left before right: centre, the radius at the foot, the radius at the top (-1: a squashed
 ## sphere, not a cone) and the height.
 ## engine_lf8: two big blue glasses at the front corners of the cab roof (a 7.15 m, 0.9 m off centre,
-## h 2.88..3.12 m, r 0.15 m to 0.14 m; LF8_DOME_* in the script); engine_lf16: the tall blue glass on the cab roof (a 5.07 m,
-## h 2.76..3.0 m, r 0.1 m to 0.085 m); carrier_mtf: the blue glass over the cab (a 5.085 m, h 2.43..2.58 m,
-## r 0.09 m to 0.08 m).
+## h 2.88..3.12 m, r 0.15 m to 0.14 m; LF8_DOME_* in the script); engine_lf16: the tall blue glass on
+## the cab roof (a 5.07 m, h 2.77..3.01 m); carrier_mtf: the blue glass over the cab (a 5.085 m,
+## h 2.44..2.68 m); both the LF 8/6's size.
 const DOMES := {
 	"engine_lf8": [[Vector3(-0.54, 1.8, -0.74), 0.09, 0.084, 0.144],
 		[Vector3(0.54, 1.8, -0.74), 0.09, 0.084, 0.144]],
-	"engine_lf16": [[Vector3(0.0, 1.728, 0.208), 0.06, 0.051, 0.144]],
-	"carrier_mtf": [[Vector3(0.0, 1.503, -0.521), 0.054, 0.048, 0.09]],
+	"engine_lf16": [[Vector3(0.0, 1.734, 0.208), 0.09, 0.084, 0.144]],
+	"carrier_mtf": [[Vector3(0.0, 1.536, -0.521), 0.09, 0.084, 0.144]],
 }
 const TURN_GLOW := 1.5      # emission of a turning lamp that is on, between flares
 const TURN_FLARE := 7.0     # extra emission at the flare, when the mirror faces the front

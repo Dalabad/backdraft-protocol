@@ -18,7 +18,7 @@ Models:
                   four roller shutters a side, roof deck gun and tank hatch; engine_gtlf_reel is its roof hose reel
   engine_lf8      the 1990s engine (LF 8/6), drawn at real size 7.5 x 2.5 x 3.0 m: flat-front crew cab with two round blue
                   beacons, three roller shutters a side, orange roof box; engine_lf8_reel is its roof hose reel
-  engine_lf16     the oldtimer engine (LF 16-TS), drawn at real size 7.0 x 2.4 x 2.8 m (3.03 m to its beacon): round bonnet nose, wings, hinged
+  engine_lf16     the oldtimer engine (LF 16-TS), drawn at real size 7.0 x 2.4 x 2.8 m (3.04 m to its beacon): round bonnet nose, wings, hinged
                   locker flaps, wooden roof ladder, one blue dome; engine_lf16_reel is its roof hose reel
   ladder          the ladder truck (DLK), real size 10.5 x 2.5 x 3.4 m, without its moving parts; they are the models
                   ladder_crew, ladder_beam, ladder_leg, ladder_turntable, ladder_sec1/2/3, ladder_ram_body,
@@ -1171,10 +1171,10 @@ def carrier_mtf(coll, name="carrier_mtf"):
     # compressed-air horns on the roof beside it, bells facing forward.
     fit = carrier_fit(5.8, 1.1, 5.25, 2.4, 0.2)
     CARRIER_FIT[name] = fit
-    m.cyl("chrome", 5.085, 0.0, 2.415, 0.12, 0.03, "y", 16)
-    m.cyl("ems", 5.085, 0.0, 2.505, 0.09, 0.15, "y", 16, r2=0.08)
-    m.cyl("chrome", 5.085, 0.0, 2.59, 0.075, 0.02, "y", 16)
-    air_horns(m, 5.3, 0.32, 2.4, length=0.36, r_back=0.025, r_bell=0.055)
+    m.cyl("chrome", 5.085, 0.0, 2.42, 0.16, 0.04, "y", 20)   # same size as the LF 8/6's beacons
+    m.cyl("ems", 5.085, 0.0, 2.56, 0.15, 0.24, "y", 20, r2=0.14)
+    m.cyl("chrome", 5.085, 0.0, 2.695, 0.13, 0.03, "y", 20)
+    air_horns(m, 5.3, 0.4, 2.4, length=0.36, r_back=0.025, r_bell=0.055)
     _carrier_driver(m, 4.425, 1.98, H)
     return b.finish(coll)
 
@@ -2510,7 +2510,7 @@ def engine_gtlf_reel(coll, name="engine_gtlf_reel"):
 # and 7.0 x 2.4 x 2.8 m (LF 16-TS) are exactly VEHICLE_SIZE (the LF 8/6's beacons reach 3.12 m:
 # VEHICLE_SIZE height 1.88 u). Wherever the sheet is wider or
 # taller than that, the model keeps inside the size (body and wings narrower, roof gear lower);
-# only the LF 16-TS's tall beacon rises above its 2.8 m, to 3.03 m (VEHICLE_SIZE height 1.82 u).
+# only the LF 16-TS's tall beacon rises above its 2.8 m, to 3.04 m (VEHICLE_SIZE height 1.83 u).
 EN_U = 0.6
 # Game code places things on these models with D.vehicle_point(): the base-drawing points of the
 # beacon lamps and the rear axle map through a fit [sx, sy, sz, dz] instead of a stretch
@@ -2777,10 +2777,10 @@ def engine_lf16(coll, name="engine_lf16"):
     g.box("dark", 1.2, 2.2, 0.4, 0.95, 2.7, 2.73)               # reel mount plate
     g.box("dark", 4.9, 5.24, -0.14, 0.14, 2.7, 2.72)
     # Tall blue beacon: chrome foot, blue glass and a chrome cap; the compressed-air horns beside it.
-    g.cyl("chrome", 5.07, 0.0, 2.74, 0.12, 0.04, "y", 16)
-    g.cyl("ems", 5.07, 0.0, 2.88, 0.1, 0.24, "y", 16, r2=0.085)
-    g.cyl("chrome", 5.07, 0.0, 3.015, 0.09, 0.03, "y", 16)
-    air_horns(g, 5.3, 0.36, 2.72, length=0.36, r_back=0.025, r_bell=0.055)
+    g.cyl("chrome", 5.07, 0.0, 2.745, 0.16, 0.05, "y", 20)   # same size as the LF 8/6's beacons
+    g.cyl("ems", 5.07, 0.0, 2.89, 0.15, 0.24, "y", 20, r2=0.14)
+    g.cyl("chrome", 5.07, 0.0, 3.025, 0.13, 0.03, "y", 20)
+    air_horns(g, 5.3, 0.42, 2.72, length=0.36, r_back=0.025, r_bell=0.055)
     # Rear: hinged flap, white bumper, tail lights.
     g.box("chrome", 0.0, 0.04, -0.9, 0.9, 1.2, 2.2)
     g.box("dark", 0.0, 0.045, -0.9, 0.9, 1.2, 1.235)
