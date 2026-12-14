@@ -1400,6 +1400,41 @@ func _career_tests() -> void:
 			and game.world_to_cell(d4.statue.position) == sc
 			and Vector2(sc - game.grid.station_bays[0]).length() < 4.0)
 		d4.queue_free()
+		# Seasonal lights: a swag of bulbs over every built bay, coloured for the month.
+		c.nodes = ["lights", "fireworks"]
+		var d5 = DecoScript.new()
+		game.world.add_child(d5)
+		d5.setup(game, game.station)
+		var built := 0
+		for k in game.station.bays.size():
+			if game.station.is_built(k):
+				built += 1
+		check("seasonal lights over every built bay", d5.lights != null
+			and d5.lights.multimesh.instance_count == built * DecoScript.LIGHTS_PER_BAY)
+		check("light colours change with the season", DecoScript.season_colors(12) != DecoScript.season_colors(7)
+			and DecoScript.season_colors(10) != DecoScript.season_colors(4))
+		# Fireworks: all rockets burst within the show.
+		d5.fireworks_show()
+		var started: int = d5.rockets_left()
+		for i in int(DecoScript.FIREWORKS_TIME / 0.1):
+			d5._process(0.1)
+		check("fireworks: every rocket goes up and bursts within the show", started == DecoScript.ROCKETS
+			and d5.rockets_left() == 0)
+		d5.queue_free()
+		var was_stars: Array[String] = game.last_stars.duplicate()
+		var was_endless: bool = game.endless
+		game.endless = false
+		game.last_stars.assign(D.STAR_GOALS)
+		var due_all: bool = game._fireworks_due(true)
+		game.last_stars.assign(["shift", "heart", "house"])
+		var due_three: bool = game._fireworks_due(true)
+		c.nodes.clear()
+		game.last_stars.assign(D.STAR_GOALS)
+		var due_locked: bool = game._fireworks_due(true)
+		check("fireworks only after a 4-star win, and only once bought", due_all and not due_three
+			and not due_locked and not game._fireworks_due(false))
+		game.last_stars = was_stars
+		game.endless = was_endless
 		c.nodes.clear()
 	# Crew training: every Crew node changes its number.
 	c.nodes.clear()

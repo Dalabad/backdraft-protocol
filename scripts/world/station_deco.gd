@@ -100,6 +100,21 @@ const SPRAY_REACH := 1.5
 const KID_LOOP_CENTRE := Vector3(1.1, 0, 0)  # the kids' running loop round the spray
 const KID_LOOP := Vector2(0.7, 0.3)             # its half-length (out to the street) and half-width
 const KID_LAP_SPEED := 1.7                       # radians a second round the loop
+## Seasonal lights: a garland of bulbs over the bay doors, one swag per bay.
+const LIGHTS_X := 3.9                 # from the bay centre to just in front of the wall over the doors
+const LIGHTS_Y := D.BAY_DOOR_TOP + 0.33
+const LIGHTS_SAG := 0.16
+const LIGHTS_PER_BAY := 9
+const BULB_R := 0.055
+## Fireworks after a 4-star shift: rockets go up from behind the station one after another
+## and burst high over it.
+const FIREWORKS_TIME := 5.0   # s the show lasts (the shift card waits for it)
+const ROCKETS := 9
+const ROCKET_CLIMB := 0.9     # s from the launch to the burst
+const BURST_Y := Vector2(5.5, 7.5)
+const BURST_SPREAD := 3.5     # bursts this far around the middle of the station, along and across
+const BURST_COLORS := [Color(1.0, 0.2, 0.15), Color(1.0, 0.75, 0.05), Color(0.2, 0.85, 0.3),
+	Color(0.2, 0.5, 1.0), Color(0.8, 0.3, 1.0), Color(1.0, 0.4, 0.7)]
 const BBQ_BEHIND := 5  # tiles from the bays to the park behind the station
 const STATUE_YAW := PI * 0.25  # the nozzle (+X) towards the apron, across the default camera's view
 const KID_SCALE := 0.62          # a kid next to a grown-up (1.8 m)
@@ -188,6 +203,11 @@ var _bbq_check := 0.0
 var fountain: Node3D = null
 var kids: Array[Node3D] = []
 var statue: Node3D = null
+var lights: MultiMeshInstance3D = null
+var _light_base := PackedColorArray()  # each bulb's colour
+static var _spark: Texture2D = null
+var _rockets: Array = []  # fireworks waiting or climbing: {wait, from, to, color, node}
+var _lights_bays := 0                  # built bays the garland was strung for (it grows with the station)
 var _trip := 0                 # the dog's trip to the water: 0 none, 1 going, 2 playing, 3 coming back
 var _trip_path := PackedVector3Array()  # home, out onto the yard, along it, beside the spray
 var _trip_s := 0.0             # distance along the path on the current leg
@@ -209,6 +229,8 @@ func setup(g: Node, st: Node3D) -> void:
 		_build_fountain()
 	if game.deco_on("statue") and station.bays.size() > 0:
 		_build_statue()
+	if game.deco_on("lights") and station.bays.size() > 0:
+		_build_lights()
 	for k in station.bays.size():
 		_doors.append(0.0)
 
@@ -602,6 +624,12 @@ func _process(dt: float) -> void:
 		_update_bbq(dt)
 	if fountain != null:
 		_update_fountain()
+	if not _rockets.is_empty():
+		_update_fireworks(dt)
+	if lights != null:
+		if _lights_bays != _built_bays():
+			_build_lights()
+		_update_lights()
 	if dog == null:
 		return
 	for k in station.bays.size():
@@ -823,6 +851,206 @@ func _build_statue() -> void:
 	statue.position = game.cell_to_world(at)
 	statue.rotation.y = STATUE_YAW
 	add_child(statue)
+
+
+## Seasonal lights: bulbs strung in a swag over every bay door, coloured for the time of
+## year (season_colors). They twinkle by day and glow at night.
+func _build_lights() -> void:
+	if lights != null:
+		lights.queue_free()
+	var n: int = _built_bays()
+	var half := 1.0
+	if station.bays.size() > 1:
+		half = absf(station.bay_center(1).z - station.bay_center(0).z) * 0.5
+	var cols := season_colors(Time.get_date_dict_from_system().month)
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	var bulb := SphereMesh.new()
+	bulb.radius = BULB_R
+	bulb.height = BULB_R * 2.4
+	bulb.radial_segments = 8
+	bulb.rings = 4
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.vertex_color_use_as_albedo = true
+	bulb.material = mat
+	mm.mesh = bulb
+	mm.instance_count = n * LIGHTS_PER_BAY
+	_light_base.resize(mm.instance_count)
+	var j := 0
+	for k in station.bays.size():
+		if not station.is_built(k):
+			continue
+		var c: Vector3 = station.bay_center(k)
+		for i in LIGHTS_PER_BAY:
+			var t := (i + 0.5) / LIGHTS_PER_BAY
+			var at := Vector3(c.x + LIGHTS_X, LIGHTS_Y - LIGHTS_SAG * sin(PI * t), c.z - half + 2.0 * half * t)
+			mm.set_instance_transform(j, Transform3D(Basis(), at))
+			_light_base[j] = cols[j % cols.size()]
+			j += 1
+	lights = MultiMeshInstance3D.new()
+	lights.name = "Lights"
+	lights.multimesh = mm
+	lights.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(lights)
+	_lights_bays = n
+	_update_lights()
+
+
+## Bays standing now (the garland is strung again when another one is built).
+func _built_bays() -> int:
+	var n := 0
+	for k in station.bays.size():
+		if station.is_built(k):
+			n += 1
+	return n
+
+
+## Bulbs twinkle one after another; at night they shine brighter (past white, so they glow).
+func _update_lights() -> void:
+	var night: float = game.daylight.night if game.daylight != null else 0.0
+	var mm := lights.multimesh
+	for j in mm.instance_count:
+		var tw := 0.7 + 0.3 * sin(_t * 2.6 - j * 0.9)
+		var c: Color = _light_base[j] * (tw * (1.0 + 1.4 * night))
+		c.a = 1.0
+		mm.set_instance_color(j, c)
+
+
+## Bulb colours for the month: red, green and gold round Christmas and New Year, orange
+## and purple for Halloween, spring pastels, and every colour the rest of the year.
+static func season_colors(month: int) -> Array[Color]:
+	if month == 12 or month == 1:
+		return [Color(1.0, 0.15, 0.1), Color(0.15, 0.9, 0.25), Color(1.0, 0.8, 0.2), Color(1.0, 0.97, 0.9)]
+	if month == 10:
+		return [Color(1.0, 0.5, 0.05), Color(0.65, 0.25, 1.0)]
+	if month >= 3 and month <= 5:
+		return [Color(1.0, 0.6, 0.8), Color(0.6, 0.9, 1.0), Color(1.0, 0.95, 0.55), Color(0.7, 1.0, 0.7)]
+	return [Color(1.0, 0.2, 0.2), Color(1.0, 0.75, 0.1), Color(0.2, 0.85, 0.3), Color(0.2, 0.55, 1.0), Color(0.8, 0.35, 1.0)]
+
+
+## Where the camera looks during the fireworks: on the ground under the bursts as the
+## default camera sees them (it looks down from +X+Z, so they show above the station).
+func fireworks_at() -> Vector3:
+	return _station_mid() - Vector3(1, 0, 1) * (BURST_Y.x + BURST_Y.y) * 0.35
+
+
+func _station_mid() -> Vector3:
+	var a: Vector3 = station.bay_center(0)
+	var b: Vector3 = station.bay_center(station.bays.size() - 1)
+	return Vector3((a.x + b.x) * 0.5, 0, (a.z + b.z) * 0.5)
+
+
+## Starts the show: ROCKETS rockets at random moments, all burst before it ends.
+func fireworks_show() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = game.rng.randi()
+	var mid := _station_mid()
+	for i in ROCKETS:
+		var to := mid + Vector3(rng.randf_range(-BURST_SPREAD, BURST_SPREAD) * 0.5,
+			rng.randf_range(BURST_Y.x, BURST_Y.y), rng.randf_range(-BURST_SPREAD, BURST_SPREAD))
+		var wait := (FIREWORKS_TIME - ROCKET_CLIMB - 1.2) * float(i) / float(ROCKETS - 1) + rng.randf_range(0.0, 0.25)
+		_rockets.append({"wait": wait, "from": Vector3(to.x - 2.0, 3.0, to.z), "to": to,
+			"color": BURST_COLORS[rng.randi_range(0, BURST_COLORS.size() - 1)], "node": null, "t": 0.0})
+
+
+## Rockets still to burst (waiting or climbing).
+func rockets_left() -> int:
+	return _rockets.size()
+
+
+func _update_fireworks(dt: float) -> void:
+	for r in _rockets.duplicate():
+		if r.wait > 0.0:
+			r.wait -= dt
+			continue
+		if r.node == null:
+			r.node = _spark_mesh(r.color, 0.12)
+			add_child(r.node)
+		r.t += dt / ROCKET_CLIMB
+		var e := 1.0 - pow(1.0 - minf(r.t, 1.0), 2.0)  # slows towards the top
+		r.node.position = r.from.lerp(r.to, e)
+		if r.t >= 1.0:
+			r.node.queue_free()
+			_burst(r.to, r.color)
+			_rockets.erase(r)
+
+
+## One burst: sparks flying out in a ball, falling and fading; frees itself when done.
+func _burst(at: Vector3, col: Color) -> void:
+	var p := GPUParticles3D.new()
+	p.amount = 110
+	p.lifetime = 1.4
+	p.one_shot = true
+	p.explosiveness = 1.0
+	var pm := ParticleProcessMaterial.new()
+	pm.direction = Vector3(0, 1, 0)
+	pm.spread = 180.0
+	pm.initial_velocity_min = 2.4
+	pm.initial_velocity_max = 3.0
+	pm.gravity = Vector3(0, -2.2, 0)
+	pm.damping_min = 1.5
+	pm.damping_max = 2.0
+	var grad := Gradient.new()
+	grad.set_color(0, col.lerp(Color.WHITE, 0.5))
+	grad.add_point(0.08, col)
+	grad.add_point(0.7, col)
+	grad.set_color(grad.get_point_count() - 1, Color(col.r, col.g, col.b, 0.0))
+	var gt := GradientTexture1D.new()
+	gt.gradient = grad
+	pm.color_ramp = gt
+	p.process_material = pm
+	var q := QuadMesh.new()
+	q.size = Vector2(0.22, 0.22)
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.vertex_color_use_as_albedo = true
+	m.albedo_texture = _spark_tex()
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA  # mixed, not added: reads in daylight too
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	q.material = m
+	p.draw_pass_1 = q
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	p.position = at
+	p.finished.connect(p.queue_free)
+	add_child(p)
+	p.emitting = true
+
+
+## Round spark with a soft edge, shared by all bursts.
+static func _spark_tex() -> Texture2D:
+	if _spark == null:
+		var g := Gradient.new()
+		g.set_color(0, Color(1, 1, 1, 1))
+		g.add_point(0.45, Color(1, 1, 1, 1))
+		g.set_color(g.get_point_count() - 1, Color(1, 1, 1, 0))
+		var t := GradientTexture2D.new()
+		t.gradient = g
+		t.fill = GradientTexture2D.FILL_RADIAL
+		t.fill_from = Vector2(0.5, 0.5)
+		t.fill_to = Vector2(1.0, 0.5)
+		t.width = 32
+		t.height = 32
+		_spark = t
+	return _spark
+
+
+## A small bright ball: the climbing rocket.
+func _spark_mesh(col: Color, r: float) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = r * 0.5
+	sm.height = r
+	sm.radial_segments = 6
+	sm.rings = 3
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color = col.lerp(Color.WHITE, 0.5)
+	sm.material = m
+	mi.mesh = sm
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mi
 
 
 ## The park tile the statue stands on, or (-1, -1) without a park. Read before the trees are

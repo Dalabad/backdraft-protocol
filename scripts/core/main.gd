@@ -1836,7 +1836,20 @@ func _end_mission(victory: bool, reason: String) -> void:
 	_earn_stars(victory)
 	Engine.time_scale = 1.0
 	callout(reason)
+	if _fireworks_due(victory):
+		# A perfect shift: fireworks over the station first, then the shift card.
+		focus_camera(station.deco.fireworks_at())
+		station.deco.fireworks_show()
+		get_tree().create_timer(station.deco.FIREWORKS_TIME).timeout.connect(
+			hud.show_end.bind(victory, reason, last_score, best, score_lines))
+		return
 	hud.show_end(victory, reason, last_score, best, score_lines)
+
+
+## Fireworks (Decoration tree) go up after a won shift with every star.
+func _fireworks_due(victory: bool) -> bool:
+	return victory and not endless and not demo and deco_on("fireworks") and station != null \
+		and station.deco != null and last_stars.size() >= D.STAR_GOALS.size()
 
 
 ## Stars for the shift that just ended (none in practice or the menu city). Endless
