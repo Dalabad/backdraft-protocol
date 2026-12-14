@@ -8,6 +8,11 @@ extends Node3D
 ##   and posed here: when a truck leaves it stands up, walks a lap (four-beat walk, body level,
 ##   paws planted on the ground) and sits down again once it has stopped; when one comes back
 ##   it wags its tail. While sitting it now and then looks around.
+## - Station BBQ (node "bbq"): a kettle grill, a picnic table under a parasol and the crews of
+##   the vehicles standing in their bays grilling (one per vehicle at home, up to BBQ_COOKS).
+##   On the flat office roof of today's and the modern station (a wooden deck), on the flat bay
+##   roof behind the old brick station's office, on a balcony in the village station's gable.
+##   The grill smokes while somebody is at it. Props from the deco kit.
 ## Flower boxes, tubs and the kennel are made in code.
 ## The flag (node "flag") is the waving one on the hose tower (ambient_fx.gd).
 ## Built at the start of a shift: nodes bought during a shift show from the next one.
@@ -23,12 +28,15 @@ extends Node3D
 ##   kennel: the dog sits in front of its kennel (optional)
 ##   planters: long low planters on the apron, like tubs, running out to the street (optional)
 ##   mat: the dog sits on a mat (optional)
+##   bbq: the BBQ's floor, offset from the first office's centre (z away from the hose tower),
+##        and its kind: "deck" (a roof terrace) or "balcony" (out from a wall facing +X)
 const STYLE_SPOTS := {
 	"today": {
 		"boxes": [Vector3(3.94, 3.62, -1.4), Vector3(3.94, 3.62, -0.5), Vector3(3.94, 3.62, 0.5), Vector3(3.94, 3.62, 1.4)],
 		"tubs": [],
 		"dog": Vector3(4.55, 0, 0.9),
 		"step": false,
+		"bbq": {"at": Vector3(2.93, 4.94, 1.02), "kind": "deck"},
 	},
 	# Old brick: boxes under the arched windows (lower sills), tubs either side of the
 	# doors past where the barn wings swing, the dog on a stone step past them too.
@@ -37,6 +45,7 @@ const STYLE_SPOTS := {
 		"tubs": [Vector3(4.8, 0, 0.0), Vector3(4.8, 0, 2.0)],
 		"dog": Vector3(5.0, 0.08, 0.95),
 		"step": true,
+		"bbq": {"at": Vector3(-2.0, 3.14, 1.04), "kind": "deck"},
 	},
 	# Village: boxes under the two front windows, baskets hanging by the doors (over the
 	# barn wings' tops), the dog at its red kennel on the apron corner.
@@ -47,6 +56,7 @@ const STYLE_SPOTS := {
 		"dog": Vector3(5.4, 0, 0.88),
 		"step": false,
 		"kennel": true,
+		"bbq": {"at": Vector3(3.85, 4.1, 0.0), "kind": "balcony"},
 	},
 	# Modern glass: no boxes under the glass band; long low planters on the wall lines
 	# between the lanes (the flag pole stands past the middle one), the dog on a mat.
@@ -57,10 +67,26 @@ const STYLE_SPOTS := {
 		"dog": Vector3(5.45, 0, 0.88),
 		"step": false,
 		"mat": true,
+		"bbq": {"at": Vector3(2.93, 4.94, 1.02), "kind": "deck"},
 	},
 }
 const PETALS := [Color(1.0, 0.35, 0.62), Color(1.0, 0.81, 0.23), Color(0.69, 0.48, 1.0)]
 const DecoKit = preload("res://scripts/world/deco_kit.gd")
+const UnitKit = preload("res://scripts/world/unit_kit.gd")
+const AmbientFx = preload("res://scripts/fx/ambient_fx.gd")
+const D = preload("res://scripts/core/game_data.gd")
+
+## BBQ layouts per kind, from the floor's spot (x towards the street): where the props and the
+## cooks stand ([position, yaw]; a yaw of 0 faces -Z, -PI/2 faces the street).
+const BBQ_LAYOUT := {
+	# The cooks stand clear of the parasol, so the camera sees them from above.
+	"deck": {"floor": "bbq_deck", "grill": [Vector3(0.4, 0, 0.3), 0.0], "table": [Vector3(-0.35, 0, -0.45), 0.0],
+		"cooks": [[Vector3(0.0, 0, 0.35), -PI * 0.5], [Vector3(0.38, 0, -0.45), PI * 0.5]]},
+	"balcony": {"floor": "bbq_balcony", "grill": [Vector3(0.33, 0, -0.45), -PI * 0.5],
+		"cooks": [[Vector3(0.33, 0, 0.35), 0.0]]},
+}
+const BBQ_COOKS := 2
+const BBQ_CHECK := 0.5  # seconds between looks at which vehicles are home
 const WAG_TIME := 2.5
 
 # Station dog rig. The pivots match tools/blender/make_deco_kit.py (drawn in metres, 0.6 u per
@@ -134,6 +160,10 @@ var _dog_rng := RandomNumberGenerator.new()  # own stream: the dog never draws f
 var _wag_left := 0.0
 var _doors: Array[float] = []
 var _t := 0.0
+var bbq: Node3D = null
+var bbq_cooks: Array[Node3D] = []  # one per spot of the layout, shown while its crew is home
+var _bbq_smoke: GPUParticles3D = null
+var _bbq_check := 0.0
 
 
 func setup(g: Node, st: Node3D) -> void:
@@ -145,6 +175,8 @@ func setup(g: Node, st: Node3D) -> void:
 		_add_tubs()
 	if game.deco_on("dog") and station.bays.size() > 0:
 		_build_dog()
+	if game.deco_on("bbq") and station.bays.size() >= 2:
+		_build_bbq()
 	for k in station.bays.size():
 		_doors.append(0.0)
 
@@ -534,6 +566,8 @@ func _process(dt: float) -> void:
 	_t += dt
 	if game.deco_on("flowers") and station.annex != null and _office_boxes < 2:
 		_add_office_boxes()
+	if bbq != null:
+		_update_bbq(dt)
 	if dog == null:
 		return
 	for k in station.bays.size():
@@ -592,3 +626,97 @@ func _look_around(dt: float) -> void:
 		_look_to = 0.0 if absf(_look_to) > 0.0 else _dog_rng.randf_range(0.3, 0.6) * (1.0 if _dog_rng.randf() < 0.5 else -1.0)
 		_look_wait = _dog_rng.randf_range(1.5, 2.5) if absf(_look_to) > 0.0 else _dog_rng.randf_range(4.0, 7.0)
 	_look = move_toward(_look, _look_to, dt * 1.6)
+
+
+## The station BBQ at its style's spot: the floor (deck or balcony), the grill, the table
+## under its parasol (decks only), the cooks and the grill's smoke.
+func _build_bbq() -> void:
+	var spot: Dictionary = _spots().bbq
+	var lay: Dictionary = BBQ_LAYOUT[spot.kind]
+	bbq = Node3D.new()
+	bbq.name = "BBQ"
+	bbq.position = (station.bay_center(0) + station.bay_center(1)) * 0.5 + spot.at
+	add_child(bbq)
+	bbq.add_child(DecoKit.make(lay.floor))
+	var grill := _bbq_prop("bbq_grill", lay.grill)
+	if lay.has("table"):
+		_bbq_prop("bbq_table", lay.table)
+		_bbq_prop("bbq_parasol", lay.table)
+	var gear: Material = game.make_mat(D.GEAR_COLOR)
+	for c in lay.cooks.slice(0, BBQ_COOKS):
+		var cook := UnitKit.make_rigged("ladder_hand", gear)
+		cook.position = c[0]
+		cook.rotation.y = c[1]
+		cook.set_meta("yaw", c[1])
+		cook.visible = false
+		bbq.add_child(cook)
+		bbq_cooks.append(cook)
+	_bbq_smoke = _grill_smoke()
+	_bbq_smoke.position = grill.position + Vector3(0, 0.6, 0)
+	bbq.add_child(_bbq_smoke)
+	_update_bbq(BBQ_CHECK)
+
+
+func _bbq_prop(model: String, at: Array) -> Node3D:
+	var mi := DecoKit.make(model)
+	mi.position = at[0]
+	mi.rotation.y = at[1]
+	bbq.add_child(mi)
+	return mi
+
+
+## Thin grey smoke drifting up off the grate.
+func _grill_smoke() -> GPUParticles3D:
+	var p := GPUParticles3D.new()
+	p.amount = 12
+	p.lifetime = 3.0
+	p.preprocess = 3.0
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	pm.emission_sphere_radius = 0.08
+	pm.direction = Vector3(0, 1, 0)
+	pm.spread = 10.0
+	pm.initial_velocity_min = 0.25
+	pm.initial_velocity_max = 0.4
+	pm.gravity = Vector3(0.06, 0.02, 0.03)
+	pm.scale_min = 0.5
+	pm.scale_max = 0.8
+	var curve := Curve.new()
+	curve.add_point(Vector2(0, 0.3))
+	curve.add_point(Vector2(1, 1.6))
+	var ct := CurveTexture.new()
+	ct.curve = curve
+	pm.scale_curve = ct
+	var grad := Gradient.new()
+	grad.set_color(0, Color(1, 1, 1, 0.0))
+	grad.add_point(0.15, Color(1, 1, 1, 0.5))
+	grad.set_color(grad.get_point_count() - 1, Color(1, 1, 1, 0.0))
+	var gt := GradientTexture1D.new()
+	gt.gradient = grad
+	pm.color_ramp = gt
+	p.process_material = pm
+	var q := QuadMesh.new()
+	q.size = Vector2(0.3, 0.3)
+	q.material = AmbientFx.smoke_mat()
+	p.draw_pass_1 = q
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return p
+
+
+## One cook per vehicle standing in its bay (the others are out on calls); the grill smokes
+## while anybody is at it. The cooks shift their weight and turn a little now and then.
+func _update_bbq(dt: float) -> void:
+	_bbq_check -= dt
+	if _bbq_check <= 0.0:
+		_bbq_check = BBQ_CHECK
+		var home := 0
+		for k in station.bays.size():
+			var v: Node3D = game.station_mgr.bay_vehicle(k)
+			if v != null and v.get("at_home"):
+				home += 1
+		for i in bbq_cooks.size():
+			bbq_cooks[i].visible = i < home
+		_bbq_smoke.emitting = home > 0
+	for i in bbq_cooks.size():
+		var c := bbq_cooks[i]
+		c.rotation.y = float(c.get_meta("yaw")) + sin(_t * 0.7 + i * 2.1) * 0.25

@@ -33,7 +33,7 @@ var annex: Node3D = null  # second office storey over bays 3 and 4
 ## A line touched only by rising bays grows with them (see _pose_dividers).
 var dividers := {}  # side line position (Vector3i, cm) -> {"kind": "wall"/"column", "node": Node3D, "rising": Array[int]}
 var label: Label3D
-var deco: Node3D = null  # station_deco.gd: flower boxes and the dog
+var deco: Node3D = null  # station_deco.gd: flower boxes, the dog and the BBQ
 var style := "today"
 var look: Dictionary = D.STATION_STYLES.today  # model names for the style
 

@@ -1306,7 +1306,35 @@ func _career_tests() -> void:
 		for i in 6:
 			d1._process(0.1)
 		check("a quiet station: the dog goes for a stroll by itself", d1._lap_left > 0.0)
+		check("no BBQ without its node", d1.bbq == null)
 		d1.queue_free()
+		# Station BBQ: one cook per vehicle at home; the grill smokes only while somebody grills.
+		c.nodes = ["bbq"]
+		var d2 = DecoScript.new()
+		game.world.add_child(d2)
+		d2.setup(game, game.station)
+		var home := 0
+		for k in game.station.bays.size():
+			var v: Node3D = game.station_mgr.bay_vehicle(k)
+			if v != null and v.at_home:
+				home += 1
+		d2._update_bbq(1.0)
+		var shown: int = d2.bbq_cooks.filter(func(n: Node3D) -> bool: return n.visible).size()
+		check("BBQ on the office roof with one cook per vehicle at home", d2.bbq != null
+			and d2.bbq.position.y > game.station.BAY_ROOF and shown == mini(home, d2.bbq_cooks.size())
+			and d2._bbq_smoke.emitting == (shown > 0), "%d home, %d cooks" % [home, shown])
+		var away: Array = []
+		for k in game.station.bays.size():
+			var v: Node3D = game.station_mgr.bay_vehicle(k)
+			if v != null and v.at_home:
+				v.at_home = false
+				away.append(v)
+		d2._update_bbq(1.0)
+		check("everybody out on calls: nobody at the BBQ, no smoke", d2.bbq_cooks.all(func(n: Node3D) -> bool: return not n.visible)
+			and not d2._bbq_smoke.emitting)
+		for v in away:
+			v.at_home = true
+		d2.queue_free()
 		c.nodes.clear()
 	# Crew training: every Crew node changes its number.
 	c.nodes.clear()

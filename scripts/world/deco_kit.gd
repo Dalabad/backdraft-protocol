@@ -1,7 +1,7 @@
 extends RefCounted
 ## Station decoration models made in Blender (tools/blender/make_deco_kit.py -> assets/deco/deco_kit.glb):
 ## the station dog's rigid parts (dog_body, dog_head, dog_tail, dog_fleg_up/lo, dog_hleg_up/lo), each
-## drawn around its pivot. Colours are set here per part (the Blender material name).
+## drawn around its pivot, and the BBQ props (bbq_grill, bbq_table, bbq_parasol, bbq_deck, bbq_balcony). Colours are set here per part (the Blender material name).
 
 const KIT_PATH := "res://assets/deco/deco_kit.glb"
 const PART_COLORS := {
@@ -9,11 +9,15 @@ const PART_COLORS := {
 	"white": Color(0.95, 0.95, 0.92), "cream": Color(0.84, 0.82, 0.76),
 	"nose": Color(0.02, 0.02, 0.025), "eye": Color(0.42, 0.2, 0.07), "eye_hi": Color(1.0, 1.0, 1.0),
 	"tongue": Color(0.93, 0.45, 0.55), "collar": Color(0.8, 0.1, 0.08), "tag": Color(0.95, 0.75, 0.2),
+	"grill": Color(0.08, 0.08, 0.09), "steel": Color(0.72, 0.74, 0.77), "ember": Color(1.0, 0.36, 0.08),
+	"sausage": Color(0.62, 0.26, 0.12), "wood": Color(0.62, 0.42, 0.24), "deck": Color(0.68, 0.5, 0.32),
+	"deck_dk": Color(0.4, 0.27, 0.16), "canopy_red": Color(0.86, 0.16, 0.12), "canopy_white": Color(0.96, 0.95, 0.92),
 }
-## Glossy parts (wet nose, eyes, the metal tag) and the eyes' catch lights, which glow a little so
-## they still read at the game camera's distance.
-const GLOSSY := ["nose", "eye", "tag"]
-const GLOWING := ["eye_hi"]
+## Glossy parts (wet nose, eyes, the metal tag, the grill's enamel) and the parts that glow a
+## little: the eyes' catch lights, so they still read at the game camera's distance, and the
+## grill's coals.
+const GLOSSY := ["nose", "eye", "tag", "grill"]
+const GLOWING := ["eye_hi", "ember"]
 
 static var _meshes := {}  # model name -> Mesh
 static var _mats := {}    # part -> Material

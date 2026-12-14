@@ -47,12 +47,13 @@ func setup(g: Node) -> void:
 
 # ---------------------------------------------------------------- build
 
-var _smoke_material: StandardMaterial3D = null
+static var _smoke_material: StandardMaterial3D = null
 
 
 ## Soft round puff: a radial gradient texture (dense middle, feathered edge), lit so
-## it shades with the sun, drawn as particle billboards.
-func _smoke_mat() -> StandardMaterial3D:
+## it shades with the sun, drawn as particle billboards. Shared by the chimneys and the
+## station BBQ (station_deco.gd).
+static func smoke_mat() -> StandardMaterial3D:
 	if _smoke_material:
 		return _smoke_material
 	var grad := Gradient.new()
@@ -135,7 +136,7 @@ func _build_chimneys() -> void:
 		p.process_material = pm
 		var q := QuadMesh.new()
 		q.size = Vector2(0.5, 0.5)
-		q.material = _smoke_mat()
+		q.material = smoke_mat()
 		p.draw_pass_1 = q
 		p.position = base + Vector3(0, top + 0.4, 0)
 		p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

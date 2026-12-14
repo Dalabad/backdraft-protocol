@@ -1,4 +1,5 @@
-"""Generate the station decoration models for Backdraft Protocol: the station dog (a border collie).
+"""Generate the station decoration models for Backdraft Protocol: the station dog (a border collie)
+and the station BBQ (grill, picnic table, parasol, roof deck, balcony).
 
 Run (from WSL):
   "/mnt/c/Program Files/Blender Foundation/Blender 5.3/blender.exe" --background --factory-startup \
@@ -13,6 +14,9 @@ Material NAMES are part ids read by scripts/world/deco_kit.gd, which assigns the
   coat, coat_hi     black fur and its lighter sheen (soft colour breakup on the back, thighs, tail)
   white, cream      white fur and its shaded tufts (ruff, chest, feathering, socks)
   nose, eye, eye_hi, tongue, collar, tag
+  grill, steel, ember, sausage    the kettle grill, its grate, the glowing coals, the food
+  wood, deck, deck_dk             picnic table, deck boards and the gaps between them
+  canopy_red, canopy_white        the parasol
 
 The dog is a set of rigid parts, each drawn around its pivot (the glTF node translation), in the
 standing rest pose with the legs straight down, facing -Z (approved preview: design canvas Round 25,
@@ -24,6 +28,15 @@ boards Dog 1-3, rig B). scripts/world/station_deco.gd holds the matching pivot t
   dog_fleg_lo       front lower leg and paw, white (pivot at the wrist; used twice)
   dog_hleg_up       hind thigh, black, with the fur "breeches" behind it (pivot at the hip; used twice)
   dog_hleg_lo       hind lower leg, black with a white sock and paw (pivot at the knee; used twice)
+
+The BBQ props stand on their own origin on the floor they stand on (y = 0):
+  bbq_grill         kettle grill on three legs, lid propped open behind it (+Z), side shelf (+X),
+                    glowing coals and sausages on the grate
+  bbq_table         picnic table along X with a bench on each side, plates and two sauce bottles
+  bbq_parasol       red parasol with a white rim on a pole (stands through the table's middle)
+  bbq_deck          wooden roof-terrace decking, 2.6 x 2.9 m, centred on the origin
+  bbq_balcony       wooden balcony for a gable wall: the wall at x = 0, floor out to +X,
+                    white railing on three sides and two brackets under it
 """
 import math
 import os
@@ -47,6 +60,15 @@ PARTS = {
     "tongue": (0.93, 0.45, 0.55, 1),
     "collar": (0.8, 0.1, 0.08, 1),
     "tag": (0.95, 0.75, 0.2, 1),
+    "grill": (0.08, 0.08, 0.09, 1),
+    "steel": (0.72, 0.74, 0.77, 1),
+    "ember": (1.0, 0.36, 0.08, 1),
+    "sausage": (0.62, 0.26, 0.12, 1),
+    "wood": (0.62, 0.42, 0.24, 1),
+    "deck": (0.68, 0.5, 0.32, 1),
+    "deck_dk": (0.4, 0.27, 0.16, 1),
+    "canopy_red": (0.86, 0.16, 0.12, 1),
+    "canopy_white": (0.96, 0.95, 0.92, 1),
 }
 
 argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
@@ -145,6 +167,18 @@ class Builder:
         res = bmesh.ops.create_cone(self.bm, cap_ends=True, segments=segs, radius1=r[0] * U, radius2=r[0] * U,
                                     depth=depth * U, matrix=mat @ Matrix.Diagonal((1.0, r[1] / r[0], 1.0, 1.0)))
         self._tag(res["verts"], part)
+
+    def box(self, part, lo, hi):
+        """Axis-aligned box between the metre corners lo and hi."""
+        c = [(lo[i] + hi[i]) / 2 for i in range(3)]
+        mat = Matrix.Translation(self._p(c)) @ Matrix.Diagonal(
+            ((hi[0] - lo[0]) * U, (hi[2] - lo[2]) * U, (hi[1] - lo[1]) * U, 1.0))
+        res = bmesh.ops.create_cube(self.bm, size=1.0, matrix=mat)
+        self._tag(res["verts"], part)
+
+    def cyl(self, part, base, r, h, segs=12):
+        """Upright cylinder of radius r standing on base, h tall."""
+        self.ring(part, (base[0], base[1] + h / 2, base[2]), (r, r), h, segs=segs)
 
     def finish(self, collection):
         me = bpy.data.meshes.new(self.name)
@@ -259,6 +293,92 @@ def dog_leg(coll, name, front):
     return b.finish(coll)
 
 
+# ---------------------------------------------------------------- the station BBQ
+
+def bbq_grill(coll):
+    b = Builder("bbq_grill")
+    for k in range(3):  # splayed legs
+        a = math.radians(90 + k * 120)
+        foot = (math.cos(a) * 0.24, 0.0, math.sin(a) * 0.24)
+        top = (math.cos(a) * 0.13, 0.66, math.sin(a) * 0.13)
+        b.cone("grill", foot, tuple(top[i] - foot[i] for i in range(3)), 0.016, 0.016, segs=6)
+    b.ring("steel", (0, 0.3, 0), (0.16, 0.16), 0.012, segs=12)  # leg ring
+    b.ell("grill", (0, 0.8, 0), (0.3, 0.16, 0.3), segs=16, rings=8)  # bowl
+    b.ring("grill", (0, 0.93, 0), (0.29, 0.29), 0.03, segs=16)        # rim
+    b.cyl("ember", (0, 0.935, 0), 0.25, 0.01, segs=16)
+    for x in (-0.18, -0.09, 0.0, 0.09, 0.18):                         # grate bars
+        b.box("steel", (x - 0.006, 0.95, -0.24), (x + 0.006, 0.958, 0.24))
+    for x in (-0.12, -0.04, 0.04, 0.12):                              # sausages
+        b.ell("sausage", (x, 0.975, -0.03), (0.022, 0.02, 0.1), segs=8, rings=4)
+    # Lid propped open behind, its handle at the top.
+    b.ell("grill", (0, 1.16, 0.31), (0.29, 0.25, 0.05), tilt=-10, segs=16, rings=6)
+    b.box("steel", (-0.07, 1.4, 0.28), (0.07, 1.43, 0.33))
+    b.box("wood", (0.31, 0.86, -0.15), (0.55, 0.88, 0.15))           # side shelf
+    b.box("grill", (0.3, 0.84, -0.02), (0.33, 0.88, 0.02))
+    return b.finish(coll)
+
+
+def bbq_table(coll):
+    b = Builder("bbq_table")
+    b.box("wood", (-0.6, 0.72, -0.36), (0.6, 0.76, 0.36))
+    for sz in (-1, 1):
+        b.box("wood", (-0.6, 0.42, sz * 0.66 - 0.12), (0.6, 0.46, sz * 0.66 + 0.12))  # bench
+        for x in (-0.45, 0.45):
+            b.box("wood", (x - 0.03, 0.0, sz * 0.66 - 0.03), (x + 0.03, 0.42, sz * 0.66 + 0.03))
+    for x in (-0.45, 0.45):  # A-frame legs and the cross bar the benches sit on
+        for sz in (-1, 1):
+            b.box("wood", (x - 0.03, 0.0, sz * 0.3 - 0.03), (x + 0.03, 0.72, sz * 0.3 + 0.03))
+        b.box("wood", (x - 0.03, 0.38, -0.78), (x + 0.03, 0.42, 0.78))
+    for x, z in ((-0.35, -0.18), (0.0, 0.18), (0.35, -0.18)):
+        b.cyl("canopy_white", (x, 0.76, z), 0.1, 0.012, segs=12)       # plates
+        b.ell("sausage", (x, 0.785, z), (0.02, 0.018, 0.07), segs=6, rings=4)
+    b.cyl("canopy_red", (0.2, 0.76, -0.02), 0.03, 0.16, segs=8)        # ketchup
+    b.cyl("tag", (0.28, 0.76, 0.04), 0.03, 0.14, segs=8)               # mustard
+    return b.finish(coll)
+
+
+def bbq_parasol(coll):
+    b = Builder("bbq_parasol")
+    # The canopy's rim stays above a standing firefighter's helmet (1.8 m).
+    b.cyl("steel", (0, 0.0, 0), 0.02, 2.4, segs=8)
+    b.cone("canopy_red", (0, 2.15, 0), (0, 0.38, 0), 1.05, 0.0, segs=8)
+    b.ring("canopy_white", (0, 2.14, 0), (1.06, 1.06), 0.05, segs=8)
+    b.ell("canopy_white", (0, 2.55, 0), (0.04, 0.04, 0.04), segs=6, rings=4)
+    return b.finish(coll)
+
+
+def bbq_deck(coll):
+    b = Builder("bbq_deck")
+    w, d = 1.3, 1.45
+    b.box("deck_dk", (-w, 0.0, -d), (w, 0.04, d))
+    n = 13
+    for k in range(n):  # boards along Z with dark gaps between
+        x0 = -w + (2 * w) * k / n + 0.012
+        x1 = -w + (2 * w) * (k + 1) / n - 0.012
+        b.box("deck", (x0, 0.04, -d + 0.01), (x1, 0.06, d - 0.01))
+    return b.finish(coll)
+
+
+def bbq_balcony(coll):
+    b = Builder("bbq_balcony")
+    dx, hw = 1.1, 1.35
+    b.box("wood", (0.0, -0.1, -hw), (dx, 0.0, hw))
+    for z in (-hw + 0.05, hw - 0.05):  # brackets down to the wall
+        b.wedge("canopy_white", [(0.0, -0.1, z), (dx - 0.1, -0.1, z), (0.0, -0.75, z)], 0.07)
+    rail = 0.95
+    posts = [(dx - 0.03, z) for z in (-hw + 0.03, -0.45, 0.45, hw - 0.03)]
+    posts += [(x, sz * (hw - 0.03)) for x in (0.37, 0.74) for sz in (-1, 1)]
+    for x, z in posts:
+        b.box("canopy_white", (x - 0.03, 0.0, z - 0.03), (x + 0.03, rail, z + 0.03))
+    b.box("canopy_white", (dx - 0.06, rail - 0.05, -hw), (dx, rail, hw))
+    for sz in (-1, 1):
+        b.box("canopy_white", (0.0, rail - 0.05, sz * hw - 0.03), (dx, rail, sz * hw + 0.03))
+    for k in range(1, 12):  # balusters
+        z = -hw + 2 * hw * k / 12
+        b.box("canopy_white", (dx - 0.04, 0.0, z - 0.012), (dx - 0.02, rail, z + 0.012))
+    return b.finish(coll)
+
+
 # ---------------------------------------------------------------- preview
 
 def render_preview(objs, path):
@@ -292,7 +412,8 @@ def main():
     bpy.context.scene.collection.children.link(coll)
     objs = [dog_body(coll), dog_head(coll), dog_tail(coll),
             dog_leg(coll, "dog_fleg_up", True), dog_leg(coll, "dog_fleg_lo", True),
-            dog_leg(coll, "dog_hleg_up", False), dog_leg(coll, "dog_hleg_lo", False)]
+            dog_leg(coll, "dog_hleg_up", False), dog_leg(coll, "dog_hleg_lo", False),
+            bbq_grill(coll), bbq_table(coll), bbq_parasol(coll), bbq_deck(coll), bbq_balcony(coll)]
     if OUT_GLB:
         bpy.ops.object.select_all(action="DESELECT")
         for ob in objs:
