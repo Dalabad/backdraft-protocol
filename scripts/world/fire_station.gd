@@ -120,12 +120,13 @@ func is_building(k: int) -> bool:
 
 
 ## Put a side wall on every bay side line with a built (or rising) bay on only one side, a
-## column on every line with such bays on both (bay models have no side walls of their
+## column on every line with built bays on both (bay models have no side walls of their
 ## own). A bay counts from the start of its construction, so its outside wall is never
-## missing while it is built. Bay plots sit side by side along Z, but their numbers do not
-## run in order along the row.
+## missing while it is built; the wall it shares with a built neighbour stays standing
+## until it is finished, so the station never shows a hole in its side. Bay plots sit side
+## by side along Z, but their numbers do not run in order along the row.
 func _update_dividers() -> void:
-	var count := {}   # line position (cm) -> built or rising bays touching it
+	var count := {}   # line position (cm) -> built bays touching it
 	var rising := {}  # line position (cm) -> rising bays touching it
 	var at := {}      # line position (cm) -> world position
 	for k in bays.size():
@@ -133,18 +134,22 @@ func _update_dividers() -> void:
 			var p: Vector3 = bay_center(k) + Vector3(0, 0, sgn * game.TILE * 0.5)
 			var key := Vector3i(roundi(p.x * 100.0), 0, roundi(p.z * 100.0))
 			at[key] = p
-			var standing: bool = bays[k].built or is_building(k)
-			count[key] = int(count.get(key, 0)) + (1 if standing else 0)
+			count[key] = int(count.get(key, 0)) + (1 if bays[k].built else 0)
 			if not rising.has(key):
 				rising[key] = [] as Array[int]
 			if is_building(k):
 				rising[key].append(k)
 	for key in at:
 		var c: int = count[key]
-		var want := "wall" if c == 1 else ("column" if c == 2 else "")
+		var r: int = (rising[key] as Array).size()
+		var want := ""
+		if c == 2 or r == 2:
+			want = "column"
+		elif c + r >= 1:
+			want = "wall"
 		# Only rising bays on this line: the piece grows with them.
 		var grows: Array[int] = []
-		if c == (rising[key] as Array).size():
+		if c == 0:
 			grows.assign(rising[key])
 		var have: Dictionary = dividers.get(key, {})
 		if str(have.get("kind", "")) == want:

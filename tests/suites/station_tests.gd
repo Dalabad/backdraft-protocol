@@ -128,6 +128,16 @@ func _station_tests() -> void:
 			rising_walls += 1
 			rising_ok = rising_ok and dv.kind == "wall" and absf((dv.node as Node3D).scale.y - 0.5) < 0.1
 	check("the bay under construction has its outside wall, rising with it", rising_walls >= 1 and rising_ok, "%d walls" % rising_walls)
+	# The wall bay 3 shares with a built neighbour stays full height until bay 3 is done.
+	var shared_ok := true
+	var shared_walls := 0
+	for sgn in [-1.0, 1.0]:
+		var sp: Vector3 = game.station.bay_center(2) + Vector3(0, 0, sgn * game.TILE * 0.5)
+		var dv: Dictionary = game.station.dividers.get(Vector3i(roundi(sp.x * 100.0), 0, roundi(sp.z * 100.0)), {})
+		if not dv.is_empty() and (dv.rising as Array).is_empty():
+			shared_walls += 1
+			shared_ok = shared_ok and dv.kind == "wall" and (dv.node as Node3D).scale.is_equal_approx(Vector3.ONE)
+	check("the wall shared with a built bay stands full height during construction", shared_walls >= 1 and shared_ok, "%d shared" % shared_walls)
 	check("bay 3 done after the build time", run_until(func(): return game.station_mgr.bays_built() == 3, D.BAY_BUILD_TIME)
 		and not g.closed_set.has(g.station_bays[2]) and game.station.bays[2].site == null and game.station.bays[2].door != null)
 	var all_full := true
