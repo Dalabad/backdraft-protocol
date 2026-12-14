@@ -26,6 +26,8 @@ var agent_buttons: Array[Button] = []
 var role_buttons: Array[Button] = []   # [rescue, attack]
 var mode_buttons: Array[Button] = []   # the ladder truck's [rescue, attack] mode (board Ladder 4: 60 px)
 var water_icon: TextureRect             # ... and its water: pipe lit, or grey and dripping
+var legs_button: Button                 # ... and on Normal and harder its Legs [G] and Board [B] steps
+var board_button: Button
 var action_sig := ""              # selection as last drawn: restyle only when it changes
 
 
@@ -272,6 +274,8 @@ func build_action_panel() -> void:
 	var modes := HBoxContainer.new()
 	modes.add_theme_constant_override("separation", 10)
 	h.add_child(modes)
+	legs_button = round_button(modes, "ladder_legs", 60, Color(1.0, 0.93, 0.8), Callable(game.station_mgr, "ladder_legs"), "Legs down / pack up [G]")
+	board_button = round_button(modes, "ladder_board", 60, Color(1.0, 0.93, 0.8), Callable(game.station_mgr, "ladder_board"), "Crew into the basket [B]")
 	for r in ["rescue", "attack"]:
 		var mb := round_button(modes, "mode_" + r, 60, Color(1.0, 0.93, 0.8), Callable(game.station_mgr, "set_selected_role").bind(r), r.capitalize() + " [T]")
 		mode_buttons.append(mb)
@@ -295,8 +299,8 @@ func build_action_panel() -> void:
 func refresh_actions() -> void:
 	var act: Dictionary = game.station_mgr.selection_actions()
 	var sel = game.selected if game.selected and is_instance_valid(game.selected) else null
-	var sig := "%s|%d|%s|%d|%s|%s" % [act.kind, act.agent, act.role, sel.get_instance_id() if sel else 0, hud.shop_panel.visible,
-		act.get("water", "")]
+	var sig := "%s|%d|%s|%d|%s|%s|%s%s%s%s" % [act.kind, act.agent, act.role, sel.get_instance_id() if sel else 0, hud.shop_panel.visible,
+		act.get("water", ""), act.get("manual", false), act.get("legs", false), act.get("crew", false), act.get("can_board", false)]
 	if sig == action_sig:
 		return
 	action_sig = sig
@@ -316,5 +320,11 @@ func refresh_actions() -> void:
 	ring(mode_buttons[0], act.role == "rescue")
 	ring(mode_buttons[1], act.role == "attack")
 	water_icon.texture = Icons.tex("pipe" if act.get("water", "") == "wet" else "pipe_dry", 52)
+	legs_button.visible = act.get("manual", false)
+	board_button.visible = act.get("manual", false)
+	ring(legs_button, act.get("legs", false))
+	ring(board_button, act.get("crew", false))
+	# Board waits for the legs: dimmed (still tappable, the callout says why) until they are down.
+	board_button.modulate.a = 1.0 if act.get("can_board", false) or act.get("crew", false) else 0.45
 	ring(role_buttons[0], act.role == "rescue")
 	ring(role_buttons[1], act.role == "attack")

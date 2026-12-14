@@ -239,6 +239,8 @@ func _setup_input() -> void:
 		"slowmo": [KEY_SPACE], "fast_forward": [KEY_F], "pause": [KEY_P], "cancel": [KEY_ESCAPE],
 		"help": [KEY_F1], "info": [KEY_I], "agent": [KEY_C], "role": [KEY_T], "log": [KEY_L], "return_unit": [KEY_R],
 		"mute": [KEY_M], "debug": [KEY_F12],
+		# Ladder truck on Normal and harder: legs down / pack up, crew into the basket.
+		"ladder_legs": [KEY_G], "ladder_board": [KEY_B],
 	}
 	for action in binds:
 		if InputMap.has_action(action):

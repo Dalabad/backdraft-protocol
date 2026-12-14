@@ -28,7 +28,7 @@ const MENU := ["badge", "play", "new", "station", "help", "sound", "muted", "qui
 	"quality_0", "quality_1", "quality_2", "quality_3", "size_1", "size_2", "size_3", "picture", "knob", "hand", "hydrant", "person", "keys", "slot_1", "slot_2", "slot_3",
 	"pause", "slow", "fast", "coin", "radio", "info", "menu", "hospital", "wrench", "bay",
 	"retry", "lost", "saved", "house", "burnt", "fires_out", "star", "star_empty", "bug",
-	"heart", "clock", "next", "tree", "map", "ladder", "mode_rescue", "mode_attack", "pipe", "pipe_dry", "engine_gold", "check", "cross", "lock",
+	"heart", "clock", "next", "tree", "map", "ladder", "mode_rescue", "mode_attack", "pipe", "pipe_dry", "ladder_legs", "ladder_board", "engine_gold", "check", "cross", "lock",
 	"t_cat", "t_bin", "t_fallen", "t_grass", "t_gas", "t_chem", "t_storm", "t_hose", "t_pump", "t_flag", "t_paint", "t_flower", "t_dog", "t_uniform", "t_bbq", "t_sign", "t_lights", "t_fireworks", "back", "tree_incidents", "tree_crew", "tree_decoration",
 	"looks", "u_black", "u_beige", "u_red", "u_navy", "s_today", "s_old_brick", "s_village", "s_modern"]
 const MENU_ORANGE := Color(1.0, 0.54, 0.12)
@@ -689,6 +689,39 @@ static func _shapes(name: String) -> Array:
 			for x in [0.17, 0.83]:
 				out.append(["poly", _pts([x, 0.3, x - 0.1, 0.52, x + 0.1, 0.52]), blue])
 				out.append(["circle", _v(x, 0.56), 0.1, blue])
+			return out
+		"ladder_legs":  # ladder truck legs (Normal+): the red truck with two jack legs down on yellow pads
+			var body_red := Color(0.88, 0.15, 0.11)
+			var leg_steel := Color(0.75, 0.77, 0.8)
+			var pad_yellow := Color(1.0, 0.8, 0.14)
+			var out: Array = [
+				["box", _v(0.46, 0.4), _v(0.34, 0.13), 0.04, body_red],
+				["box", _v(0.85, 0.44), _v(0.08, 0.09), 0.03, body_red],  # cab
+				["box", _v(0.86, 0.39), _v(0.04, 0.035), 0.01, Color(0.75, 0.88, 1.0)],
+				["box", _v(0.46, 0.25), _v(0.32, 0.03), 0.01, Color(0.93, 0.9, 0.84)],  # ladder on the roof
+				["circle", _v(0.3, 0.56), 0.07, Color(0.15, 0.15, 0.18)],
+				["circle", _v(0.78, 0.56), 0.07, Color(0.15, 0.15, 0.18)],
+			]
+			for leg in [[0.18, 0.06], [0.7, 0.9]]:
+				out.append(["seg", _v(leg[0], 0.5), _v(leg[1], 0.8), 0.05, leg_steel])
+				out.append(["box", _v(leg[1], 0.84), _v(0.08, 0.035), 0.01, pad_yellow])
+			out.append(["seg", _v(0.46, 0.62), _v(0.46, 0.9), 0.05, pad_yellow])  # arrow: legs go down
+			out.append(["poly", _pts([0.36, 0.8, 0.56, 0.8, 0.46, 0.96]), pad_yellow])
+			return out
+		"ladder_board":  # ladder truck crew boards (Normal+): a firefighter, an arrow up into the red basket
+			var basket_rail := Color(0.82, 0.84, 0.88)
+			var arrow_yellow := Color(1.0, 0.8, 0.14)
+			var out: Array = [
+				["circle", _v(0.25, 0.5), 0.09, Color(1.0, 0.84, 0.66)],
+				["box", _v(0.25, 0.45), _v(0.11, 0.04), 0.03, arrow_yellow],  # helmet
+				["box", _v(0.25, 0.73), _v(0.12, 0.15), 0.05, Color(0.16, 0.2, 0.36)],
+			]
+			for x in [0.56, 0.7, 0.84]:
+				out.append(["seg", _v(x, 0.14), _v(x, 0.3), 0.025, basket_rail])
+			out.append(["seg", _v(0.52, 0.14), _v(0.88, 0.14), 0.03, basket_rail])
+			out.append(["box", _v(0.7, 0.34), _v(0.2, 0.08), 0.03, Color(0.85, 0.15, 0.1)])
+			out.append(["seg", _v(0.4, 0.66), _v(0.6, 0.5), 0.05, arrow_yellow])
+			out.append(["poly", _pts([0.52, 0.42, 0.7, 0.44, 0.62, 0.6]), arrow_yellow])
 			return out
 		"pipe", "pipe_dry":  # the ladder truck's water: a pipe with a drop, lit blue or grey and dripping
 			var on: bool = name == "pipe"

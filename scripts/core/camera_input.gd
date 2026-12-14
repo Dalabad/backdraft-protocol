@@ -178,6 +178,10 @@ func handle(event: InputEvent) -> void:
 		game.station_mgr.toggle_role()
 	elif event.is_action_pressed("return_unit"):
 		game.return_selected()
+	elif event.is_action_pressed("ladder_legs"):
+		game.station_mgr.ladder_legs()
+	elif event.is_action_pressed("ladder_board"):
+		game.station_mgr.ladder_board()
 	elif event.is_action_pressed("zoom_in"):
 		zoom(-CAM_ZOOM_STEP)
 	elif event.is_action_pressed("zoom_out"):

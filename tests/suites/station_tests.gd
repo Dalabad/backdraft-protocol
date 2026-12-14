@@ -171,6 +171,7 @@ func _station_tests() -> void:
 	_bay_fit_tests()
 	_ladder_truck_tests()
 	_ladder_job_tests()
+	_ladder_manual_tests()
 
 
 ## Kit-mesh vertices of the lamp parts within 3 cm of box [lo, hi]: their AABB.
@@ -1733,6 +1734,8 @@ func _ladder_job_tests() -> void:
 	var van: Node3D = game.station_mgr.spawn_vehicle("ladder")
 	var job: Node3D = van.job
 	var rig: Node3D = van.ladder
+	game.difficulty = 0  # Easy: the truck runs the whole job by itself (P12d)
+	check("ladder job: on Easy the truck works by itself (no Legs / Board buttons)", not job.manual())
 	# High victim: rescue crews leave them to the ladder truck.
 	var v: Node3D = game.spawn_victim(VictimScript.Kind.TRAPPED, spot.cell)
 	v.set_high(D.LADDER_STOREYS, spot.face)
@@ -1807,6 +1810,105 @@ func _ladder_job_tests() -> void:
 	ok = run_until(func(): return not van.path.is_empty() or van.st == van.St.RETURNING, 240.0)
 	check("ladder job: packed up (stowed, crew in the cab, hose in) and on its way", ok and rig.is_stowed() and not rig.crew_out
 		and job.hose_st == LJ.Hose.NONE and game.outlets_used(hyd) == 0)
+	game.station_vehicles.erase("ladder")
+	game.career.lifetime = stars
+
+
+## Normal and harder (P12d): the truck only parks; the player puts the legs down, boards the crew and
+## taps a tile to direct the ladder. Out-of-reach taps are refused; Legs again packs up in place.
+func _ladder_manual_tests() -> void:
+	var IC = load("res://scripts/ui/icons.gd")
+	var LT = load("res://scripts/units/ladder_truck.gd")
+	var LJ = load("res://scripts/units/ladder_job.gd")
+	var WPS = load("res://scripts/world/water_point.gd")
+	var stars: int = game.career.lifetime
+	game.career.lifetime = 16
+	var spot := {}
+	for sd in [5, 3, 7, 11, 13, 17, 19, 23]:
+		_quiet_start(sd)  # a Normal shift
+		spot = _tall_window()
+		if not spot.is_empty():
+			break
+	if spot.is_empty():
+		game.career.lifetime = stars
+		return
+	game.station_vehicles.append("ladder")
+	var g = game.grid
+	game.bank = 5000
+	var sm = game.station_mgr
+	var van: Node3D = sm.spawn_vehicle("ladder")
+	var job: Node3D = van.job
+	var rig: Node3D = van.ladder
+	var v: Node3D = game.spawn_victim(VictimScript.Kind.TRAPPED, spot.cell)
+	v.set_high(D.LADDER_STOREYS, spot.face)
+	game._set_selected(van)
+	check("ladder manual: Normal shows the Legs and Board buttons", job.manual() and sm.selection_actions().get("manual", false)
+		and IC.tex("ladder_legs") != null and IC.tex("ladder_board") != null)
+	check("ladder manual: tapping the person drives the truck there", van.order_move(v.cell, v))
+	var ok := run_until(func(): return van.is_parked() and van.path.is_empty(), 300.0)
+	run_until(func(): return false, 3.0)
+	check("ladder manual: parked, it waits for the player (legs up, no job running)", ok and rig.is_stowed()
+		and job.job == LJ.Job.IDLE, "job %d st %d" % [job.job, van.st])
+	check("ladder manual: Board before the legs is refused", not job.board_crew() and rig.crew_in_basket == 0)
+	sm.ladder_legs()
+	ok = run_until(func(): return rig.is_deployed() and not rig.busy(), 60.0)
+	check("ladder manual: Legs (G) puts the legs down", ok and job.legs_down() and sm.selection_actions().get("legs", false))
+	check("ladder manual: a tap before the crew boards is refused (gun locked)", not van.order_move(v.cell, v)
+		and job.person == null and van.path.is_empty())
+	sm.ladder_board()
+	ok = run_until(func(): return job.crew_aboard() and job.job == LJ.Job.WORK and not rig.busy(), 120.0)
+	check("ladder manual: Board (B) takes the crew into the basket", ok and rig.crew_in_basket == LT.CREW
+		and sm.selection_actions().get("crew", false), "job %d crew %d" % [job.job, rig.crew_in_basket])
+	# Rescue mode: tapping the high window fetches the person.
+	check("ladder manual: tapping the window sends the basket up for them", van.order_move(v.cell, v) and job.person == v)
+	ok = run_until(func(): return v.st == VictimScript.St.WAITING, 240.0)
+	check("ladder manual: brought down to the kerb", ok and not v.held and job.job == LJ.Job.WORK, "st %d job %d" % [v.st, job.job])
+	# Water for the gun: the nearest hydrant, or one brought to the kerb.
+	if job.hose_st == LJ.Hose.NONE:
+		var wp = WPS.new()
+		game.world.add_child(wp)
+		wp.setup(game, van.cell, D.Src.HYDRANT)
+		game.water_points.append(wp)
+		job.pick_source(wp)
+	run_until(func(): return job.hose_st == LJ.Hose.ON, 5.0)
+	# The mode switch stays on every difficulty.
+	sm.set_selected_role("attack")
+	check("ladder manual: the mode switch still works (attack)", rig.mode == LT.Mode.ATTACK
+		and run_until(func(): return rig.gun_ready(), 20.0))
+	var fire := _fire_near(rig.basket.global_position, 4)
+	check("ladder manual: a burning tile near the basket", fire.x >= 0)
+	if fire.x >= 0:
+		g.ignite(fire, -1, 0.6, false, false, true)
+		run_until(func(): return false, 3.0)
+		check("ladder manual: the gun waits for a tap (no target of its own)", not job.spraying and job.aim_cell.x < 0)
+		var reach: bool = job.can_reach(fire)
+		check("ladder manual: tapping the fire directs the ladder there", van.order_move(fire) and job.aim_cell == fire
+			and van.path.is_empty(), "reach %s job %d busy %s crew %s" % [reach, job.job, rig.busy(), job.crew_aboard()])
+		ok = run_until(func(): return job.spraying and job.target == fire, 60.0)
+		var before: float = g.intensity[g.idx(fire)]
+		run_until(func(): return false, 3.0)
+		check("ladder manual: the gun puts out the tapped fire", ok and g.intensity[g.idx(fire)] < before + 0.001,
+			"%f -> %f tgt %s wet %s" % [before, g.intensity[g.idx(fire)], job.target, job.wet()])
+	# Out of reach: refused, the truck stays and keeps its aim.
+	var far := Vector2i(-1, -1)
+	for c in [van.cell + Vector2i(30, 0), van.cell - Vector2i(30, 0), van.cell + Vector2i(0, 30), van.cell - Vector2i(0, 30)]:
+		if g.in_bounds(c):
+			far = c
+			break
+	if far.x >= 0:
+		var aim: Vector2i = job.aim_cell
+		check("ladder manual: a tile out of reach is refused", not van.order_move(far) and job.aim_cell == aim
+			and van.path.is_empty() and rig.is_deployed())
+	# Legs again: a full pack-up where it stands, the hose uncoupled and rolled back too.
+	var hooked: bool = job.hose_st != LJ.Hose.NONE
+	sm.ladder_legs()
+	ok = run_until(func(): return rig.is_stowed() and not rig.crew_out and job.job == LJ.Job.IDLE and job.hose_st == LJ.Hose.NONE, 240.0)
+	run_until(func(): return false, 2.0)  # the hydrant must not hook up again by itself
+	check("ladder manual: Legs again packs up in place (legs up, crew out, ladder stowed, no hose)", ok and hooked
+		and van.path.is_empty() and not job.legs_down() and rig.crew_in_basket == 0 and job.hose_st == LJ.Hose.NONE
+		and job.source == null and van.supply == null, "hooked %s hose %d" % [hooked, job.hose_st])
+	check("ladder manual: packed up, it can leave at once", job.ready_to_drive() and not rig.blocks_driving()
+		and van.order_move(van.cell + Vector2i(0, 3)) and job.job != LJ.Job.LEAVING)
 	game.station_vehicles.erase("ladder")
 	game.career.lifetime = stars
 

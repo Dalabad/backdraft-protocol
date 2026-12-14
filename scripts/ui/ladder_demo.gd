@@ -1,9 +1,10 @@
 extends PanelContainer
 ## Debug ladder demo (test map only): picture buttons that play the selected ladder truck's
 ## animations so they can be watched, and the same on keys. The truck has to stand outside its bay.
-##   V  deploy / stow      B  boarding pose behind the truck / back up
+##   V  deploy / stow      U  boarding pose behind the truck / back up
 ##   N  reach out and turn 90 degrees, extended     J  one full 360 degree turn
-##   K  rescue / attack mode (deck gun)              G  sweep the gun: left, right, ahead
+##   K  rescue / attack mode (deck gun)              H  sweep the gun: left, right, ahead
+## (G and B are the game's own Legs and Board keys, so the demo stays off them.)
 ## Shown only while the test map runs and a ladder truck is selected.
 
 const D = preload("res://scripts/core/game_data.gd")
@@ -38,11 +39,11 @@ func setup(h: Node, g: Node) -> void:
 	hud.icon_rect(head, "ladder", 40)
 	status = hud.hud_label(head, 18, Color.WHITE)
 	deploy_button = _button(v, "build", "Deploy (V)", _toggle_deploy)
-	ground_button = _button(v, "person", "Boarding (B)", _toggle_ground)
+	ground_button = _button(v, "person", "Boarding (U)", _toggle_ground)
 	reach_button = _button(v, "reach", "Reach out (N)", _reach)
 	spin_button = _button(v, "retry", "Turn 360 (J)", _spin)
 	mode_button = _button(v, "mode_attack", "Attack (K)", _toggle_mode)
-	aim_button = _button(v, "water", "Aim gun (G)", _aim)
+	aim_button = _button(v, "water", "Aim gun (H)", _aim)
 	visible = false
 
 
@@ -80,7 +81,7 @@ func _process(_delta: float) -> void:
 	deploy_button.text = "Stow (V)" if up else "Deploy (V)"
 	deploy_button.disabled = not out or not idle or (not up and not rig.is_stowed())
 	ground_button.disabled = not (out and idle and up)
-	ground_button.text = "Ladder up (B)" if _on_ground(rig) else "Boarding (B)"
+	ground_button.text = "Ladder up (U)" if _on_ground(rig) else "Boarding (U)"
 	reach_button.disabled = not (out and idle and up)
 	spin_button.disabled = not (out and idle and up)
 	var attack: bool = rig.mode == rig.Mode.ATTACK
@@ -148,8 +149,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if not visible or not event.is_pressed() or event.is_echo():
 		return
 	var k := (event as InputEventKey).physical_keycode
-	var b: Button = {KEY_V: deploy_button, KEY_B: ground_button, KEY_N: reach_button, KEY_J: spin_button,
-		KEY_K: mode_button, KEY_G: aim_button}.get(k)
+	var b: Button = {KEY_V: deploy_button, KEY_U: ground_button, KEY_N: reach_button, KEY_J: spin_button,
+		KEY_K: mode_button, KEY_H: aim_button}.get(k)
 	if b != null and not b.disabled:
 		b.pressed.emit()
 		get_viewport().set_input_as_handled()

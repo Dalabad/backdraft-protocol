@@ -383,6 +383,11 @@ func selection_actions() -> Dictionary:
 		out.kind = "ladder"
 		out.role = "attack" if s.ladder.mode == s.ladder.Mode.ATTACK else "rescue"
 		out["water"] = s.job.water_state()
+		# Normal and harder: the Legs and Board buttons (lit once done; Board waits for the legs).
+		out["manual"] = s.job.manual()
+		out["legs"] = s.job.legs_down()
+		out["crew"] = s.job.crew_aboard()
+		out["can_board"] = s.ladder.is_deployed() and not s.ladder.busy()
 		return out
 	var crew := _carrier_crew(s)
 	if crew != null:
@@ -525,6 +530,20 @@ func tick(dt: float) -> void:
 		_on_bay_built(k)
 	if game.practice_yard:
 		game.practice_yard.advance(dt)
+
+## Legs button / key G (Normal and harder): the selected ladder truck puts its legs down, or packs up.
+func ladder_legs() -> void:
+	var s: Node3D = game.selected
+	if s != null and is_instance_valid(s) and s.get("ladder") != null and s.job.manual():
+		s.job.toggle_legs()
+
+
+## Board button / key B (Normal and harder): the selected ladder truck's crew steps into the basket.
+func ladder_board() -> void:
+	var s: Node3D = game.selected
+	if s != null and is_instance_valid(s) and s.get("ladder") != null and s.job.manual():
+		s.job.board_crew()
+
 
 ## The ladder truck's mode (board Ladder 4): "rescue" folds the deck gun, "attack" raises it once
 ## the legs are down. Locked while someone rides in the basket.

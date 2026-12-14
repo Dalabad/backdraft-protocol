@@ -160,6 +160,8 @@ func display_name() -> String:
 
 func order_hint() -> String:
 	if ladder != null:
+		if job != null and job.manual():
+			return "Tap a tile to park there. Then G: legs down, B: crew into the basket, and tap a fire or a high window: the ladder reaches for it (rescue or attack mode, T). G again packs up. Tap a hydrant or an engine in reach for water. R: back to the station."
 		return "Tap a building or a person at a high window: it parks, sets up and reaches out (rescue or attack mode, T). Tap a hydrant or an engine in reach for water. R: back to the station."
 	return "Tap (right-click) a tile to drive there and park at the nearest kerb (a crew on board gets out there); tap a victim to send the crew in. Move a crew onto the van to load it. R: back to the station."
 
