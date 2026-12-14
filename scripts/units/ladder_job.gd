@@ -176,10 +176,10 @@ func _reach_from_here(c: Vector2i) -> bool:
 			return _fetch(hv)
 	work_bld = game.grid.bld[game.grid.idx(c)]
 	_brought_for = Vector2i(-1, -1)
+	aim_cell = c  # the player's pick holds (gun and basket) while that tile burns, then the job takes over
 	if game.grid.is_burning(c):
 		target = c
 		_retarget = RETARGET
-	_repos = REPOSITION  # keep the player's reach a while before the job moves the basket on its own
 	_reach_toward(c)
 	return true
 
@@ -620,7 +620,10 @@ func _spray(delta: float) -> void:
 	var g = game.grid
 	if target.x < 0 or not g.is_burning(target) or _retarget <= 0.0:
 		_retarget = RETARGET
-		target = _manual_target() if manual() else find_gun_target()
+		# The player's tile first (Normal: only that one); Easy falls back to the hottest fire in reach.
+		target = _manual_target() if manual() or aim_cell.x >= 0 else Vector2i(-1, -1)
+		if target.x < 0 and not manual():
+			target = find_gun_target()
 	if target.x < 0:
 		return
 	var p := _impact(target)
@@ -707,7 +710,12 @@ func _work(delta: float) -> void:
 			job = Job.UP
 			return
 		return
-	# Attack: no fire in the gun's reach, move the basket toward the nearest one (now and then).
+	# Attack: the player's tapped fire holds the basket while it burns.
+	if aim_cell.x >= 0:
+		if game.grid.is_burning(aim_cell):
+			return
+		aim_cell = Vector2i(-1, -1)
+	# No fire in the gun's reach: move the basket toward the nearest one (now and then).
 	_repos -= delta
 	if _repos > 0.0 or not rig.gun_ready() or find_gun_target().x >= 0:
 		return
@@ -740,7 +748,7 @@ func _pose_toward(c: Vector2i) -> Dictionary:
 	var dist := dir.length()
 	if dist < 0.01:
 		return {}
-	var p := fp - dir / dist * minf(2.5 * game.TILE, dist * 0.5)
+	var p := fp - dir / dist * minf(JET_REACH * 0.5 * game.TILE, dist * 0.5)  # well inside the jet's reach
 	p.y = maxf(fp.y - game.FLOOR_HEIGHT * 0.5, LT.HINGE_H * LT.U * 0.6)
 	return LT.pose_for(rig.to_local(p))
 

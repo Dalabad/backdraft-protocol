@@ -1853,6 +1853,12 @@ func _ladder_job_tests() -> void:
 			and van.path.is_empty() and (rig.busy() or absf(rig.turn - turn0) < 0.5),
 			"job %d tgt %s busy %s" % [job.job, job.target, rig.busy()])
 		run_until(func(): return not rig.busy(), 30.0)
+		g.pinned[fire] = true  # keeps burning, so the hold can be seen
+		g.ignite(fire, -1, 0.8, false, false, true)
+		run_until(func(): return false, LJ.REPOSITION + 2.0)
+		check("ladder job: the tapped fire holds the basket (the job does not swing it away)", job.aim_cell == fire
+			and job.target == fire, "aim %s tgt %s" % [job.aim_cell, job.target])
+		g.pinned.erase(fire)
 	# Set up, a tap never packs it up: out of reach it is refused and the crew stays in the basket.
 	job.pick_source(hyd)
 	run_until(func(): return job.hose_st == LJ.Hose.ON, 5.0)
