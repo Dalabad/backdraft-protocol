@@ -88,7 +88,9 @@ const GUN_PITCH_MIN := -35.0    # barrel tilt: down to the street, up over a roo
 const GUN_PITCH_MAX := 45.0
 const GUN_PITCH_READY := 12.0   # tilt when raised: nozzle tip 1.5 m above the floor
 const CREW := 2                 # firefighters who work from the basket (the two in the crew cab)
-const CREW_WALK := 1.4          # their walking speed, m/s
+## Their pace between the cab and the basket, tiles per second: they carry nothing, so they go well
+## above the rescue crew's stretcher pace (2.0), both boarding and getting off.
+const CREW_WALK := 3.0
 const CREW_DOOR_A := 8.3        # where they climb out: the crew door, from the tail
 const CREW_PATH_L := 2.9        # they walk round the outside of the outrigger pads
 const CREW_SLOTS := [Vector2(0.95, -0.3), Vector2(0.55, 0.0)]  # standing spots: along the basket from the tip, across
@@ -805,7 +807,8 @@ func _slot_point(slot: int) -> Vector3:
 func _move_walkers(delta: float) -> void:
 	for w in _walkers.duplicate():
 		var fig: Node3D = w.node
-		var step := CREW_WALK * U * delta
+		var mps := CREW_WALK * D.TILE_M
+		var step := mps * delta
 		while step > 0.0 and w.i < w.path.size():
 			var to: Vector3 = w.path[w.i]
 			var d := fig.position.distance_to(to)
@@ -819,7 +822,7 @@ func _move_walkers(delta: float) -> void:
 			else:
 				fig.position += (to - fig.position) / d * step
 				step = 0.0
-		UnitKit.move_anim(fig, "walk", CREW_WALK)
+		UnitKit.move_anim(fig, "run", mps)
 		if w.i >= w.path.size():
 			_walkers.erase(w)
 			_arrive(w)
