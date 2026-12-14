@@ -5,17 +5,19 @@ Run (from WSL):
       --python "$(wslpath -w tools/blender/make_vegetation_kit.py)" -- \
       "$(wslpath -w assets/vegetation)\\vegetation_kit.glb" ["$(wslpath -w preview_dir)\\vegetation.png"]
 
-Authored in GODOT coordinates (Y up, metres), converted on the way in: Godot (x, y, z) -> Blender (x, -z, y).
-Origin on the ground at the plant's base. A yard tile is 2 x 2 m.
+Authored in GODOT coordinates (Y up, game units), converted on the way in: Godot (x, y, z) -> Blender (x, -z, y).
+Origin on the ground at the plant's base. A yard tile is 2 x 2 units (3.3 m). Trees are drawn small and
+scaled up to their real height on export (TREE_SCALE; 0.6 units per metre, like the vehicles and
+buildings); bushes, rocks and grass keep their drawn size.
 
 Material NAMES are part ids read by scripts/world/vegetation.gd:
   leaf / leaf_hi   foliage (recoloured per plant; leaf_hi is the sunlit top, a lighter shade)
   trunk, bark_white, bark_mark, flower, rock, char, ember
 Models:
-  tree_round_a, tree_round_b, tree_pine, tree_birch   healthy trees (~1.4-1.9 m)
+  tree_round_a, tree_round_b, tree_pine, tree_birch   healthy trees: 6, 8, 9 and 8 m (3.6-5.4 units)
   bush_a, bush_flower                                 low shrubs (~0.45 m)
   rock_a, rock_b                                      decoration, does not burn
-  tree_dead, pine_dead, bush_dead                     after the tile burns out
+  tree_dead, pine_dead, bush_dead                     after the tile burns out (dead trees as tall as live ones)
   tuft                                                grass tuft (one MultiMesh instance)
 """
 import math
@@ -41,6 +43,10 @@ PARTS = {
     "char": (0.08, 0.07, 0.06, 1),
     "ember": (0.9, 0.3, 0.05, 1),
 }
+
+## Drawn size -> real size per tree model (heights 6, 8, 9, 8 m; dead trees match the live ones).
+TREE_SCALE = {"tree_round_a": 2.45, "tree_round_b": 2.55, "tree_pine": 2.9, "tree_birch": 2.85,
+              "tree_dead": 2.5, "pine_dead": 2.9}
 
 argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 OUT_GLB = argv[0] if argv else None
@@ -121,6 +127,9 @@ class Builder:
 
     def finish(self, collection):
         me = bpy.data.meshes.new(self.name)
+        k = TREE_SCALE.get(self.name, 1.0)
+        if k != 1.0:
+            bmesh.ops.scale(self.bm, vec=(k, k, k), verts=self.bm.verts)
         self.bm.normal_update()
         optimize(self.bm, self.name)
         self.bm.normal_update()
@@ -148,7 +157,7 @@ def branchy_trunk(b, part, height, r, branches):
 def tree_round(coll, name, seed, tall):
     b = Builder(name, seed)
     h = 0.85 if tall else 0.6
-    tips = branchy_trunk(b, "trunk", h, 0.1, [(35, 20, 0.6, 0.38), (-30, -35, 0.7, 0.34), (10, -50, 0.5, 0.3)])
+    tips = branchy_trunk(b, "trunk", h, 0.07, [(35, 20, 0.6, 0.38), (-30, -35, 0.7, 0.34), (10, -50, 0.5, 0.3)])
     # Canopy: a big core blob plus smaller blobs on each limb; lighter blobs on top catch the sun.
     cy = h + (0.42 if tall else 0.38)
     b.blob("leaf", (0, cy, 0), 0.5 if not tall else 0.42, sy=0.85 if not tall else 1.15)
@@ -163,7 +172,7 @@ def tree_round(coll, name, seed, tall):
 
 def tree_pine(coll):
     b = Builder("tree_pine", 3)
-    b.cone("trunk", (0, 0, 0), 0.09, 0.06, 0.45)
+    b.cone("trunk", (0, 0, 0), 0.065, 0.045, 0.45)
     # Three tiers of drooping skirts, each a lumpy cone, light tip on top.
     for (y, r, h, part) in ((0.35, 0.58, 0.7, "leaf"), (0.78, 0.45, 0.6, "leaf"), (1.15, 0.32, 0.55, "leaf_hi")):
         b.cone(part, (0, y, 0), r, 0.04, h, segs=7, spin=b.rng.uniform(0, 60))
@@ -173,9 +182,9 @@ def tree_pine(coll):
 
 def tree_birch(coll):
     b = Builder("tree_birch", 4)
-    top = b.cone("bark_white", (0, 0, 0), 0.06, 0.045, 1.05, tilt_z=4, segs=6)
+    top = b.cone("bark_white", (0, 0, 0), 0.045, 0.034, 1.05, tilt_z=4, segs=6)
     for y in (0.2, 0.42, 0.66, 0.85):  # dark bark marks
-        b.cone("bark_mark", (0.003 * y, y, 0), 0.062, 0.062, 0.03, segs=6)
+        b.cone("bark_mark", (0.003 * y, y, 0), 0.047, 0.047, 0.03, segs=6)
     b.cone("bark_white", (0, 0.7, 0), 0.03, 0.02, 0.35, tilt_x=40, segs=5)
     b.cone("bark_white", (0, 0.8, 0), 0.03, 0.02, 0.3, tilt_x=-35, tilt_z=30, segs=5)
     # Airy, tall canopy of several small blobs.
@@ -189,12 +198,12 @@ def tree_dead(coll, name, pine):
     """What is left after a fire: a charred trunk with bare limbs and a glowing split."""
     b = Builder(name, 9 if pine else 8)
     if pine:
-        top = b.cone("char", (0, 0, 0), 0.09, 0.03, 1.3)
+        top = b.cone("char", (0, 0, 0), 0.065, 0.025, 1.3)
         for (y, ang) in ((0.5, 0), (0.75, 120), (0.95, 240), (1.1, 60)):
             b.cone("char", (0, y, 0), 0.025, 0.005, 0.3 - y * 0.12, tilt_x=75, segs=4, spin=ang)
             b.cone("char", (0, y + 0.05, 0), 0.02, 0.005, 0.22, tilt_x=70, segs=4, spin=ang + 150)
     else:
-        tips = branchy_trunk(b, "char", 0.7, 0.1, [(40, 25, 0.55, 0.45), (-35, -40, 0.65, 0.4), (15, -60, 0.45, 0.3)])
+        tips = branchy_trunk(b, "char", 0.7, 0.07, [(40, 25, 0.55, 0.45), (-35, -40, 0.65, 0.4), (15, -60, 0.45, 0.3)])
         for (x, y, z) in tips[1:]:
             b.cone("char", (x, y, z), 0.025, 0.005, 0.2, tilt_x=b.rng.uniform(-40, 40), tilt_z=b.rng.uniform(-40, 40), segs=4)
     b.cone("ember", (0.0, 0.15, 0.085), 0.025, 0.0, 0.18, tilt_x=-8, segs=4)

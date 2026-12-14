@@ -50,9 +50,9 @@ func _run() -> void:
 	var van: Node3D = game.station_mgr.spawn_vehicle("carrier")
 	game.view.send_to_cat(van, game.camera.unproject_position(k.cat.global_position))
 	_until(func(): return k.st == k.St.CREW, 240.0)
-	_until(func(): return k.t >= k.T_RAISE + k.T_CLIMB + 0.2, 20.0)
+	_until(func(): return k.t >= k.T_RAISE + k._t_climb + 0.2, 20.0)
 	await _shot("2_climber_up", 7.0, k.trunk)
-	_until(func(): return k.t >= k.T_RAISE + 2.0 * k.T_CLIMB + k.T_GRAB + k.T_WALK + k.T_HAND, 20.0)
+	_until(func(): return k.t >= k.T_RAISE + 2.0 * k._t_climb + k.T_GRAB + k.T_WALK + k.T_HAND, 20.0)
 	await _shot("3_handed_over", 7.0, k.trunk)
 	_until(func(): return not game.cat_calls.has(k), 60.0)
 	game.difficulty = 0

@@ -10,11 +10,13 @@ const D = preload("res://scripts/core/game_data.gd")
 
 const KIT_PATH := "res://assets/vegetation/vegetation_kit.glb"
 const TUFTS_PER_TILE := 8  # was 14: fewer, slightly bigger tufts (43% fewer grass triangles)
-const TREE_CHANCE := 0.3
-const PARK_TREE_CHANCE := 0.55  # the station park is wooded
+## Trees are at real height (6-9 m) with crowns wider than a tile: fewer of them than of the small
+## ones they replaced, so streets, houses and incidents stay in view.
+const TREE_CHANCE := 0.14
+const PARK_TREE_CHANCE := 0.3  # the station park is wooded
 const BUSH_CHANCE := 0.3
 const ROCK_CHANCE := 0.1
-const GARDEN_TREE_CHANCE := 0.25
+const GARDEN_TREE_CHANCE := 0.15
 const TREE_MODELS := ["tree_round_a", "tree_round_b", "tree_pine", "tree_birch"]
 const LEAF_COLORS := [Color(0.2, 0.45, 0.18), Color(0.26, 0.52, 0.2), Color(0.18, 0.4, 0.22),
 	Color(0.32, 0.5, 0.16), Color(0.55, 0.5, 0.15)]  # last one: an early-autumn tree now and then
@@ -235,6 +237,7 @@ func _plant_island(grid, c: Vector2i, rng: RandomNumberGenerator) -> void:
 			mid += game.cell_to_world(t)
 		var t := _plant(TREE_MODELS[0], rng)
 		t.position = mid / isl.size()
+		t.scale = Vector3.ONE * 0.7  # a young tree: its crown stays over the island
 		add_child(t)
 		trees[c] = t
 		tree_state[c] = 0

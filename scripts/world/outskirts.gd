@@ -192,7 +192,7 @@ func _plant_trees(size: Vector2, roads: Array[Rect2], fields: Array[Rect2]) -> v
 			continue
 		var on_road := false
 		for r in roads:
-			if r.grow(1.5).has_point(p):
+			if r.grow(2.2).has_point(p):  # crowns up to ~1.6 units across clear of the road
 				on_road = true
 				break
 		for f in fields:
@@ -205,6 +205,6 @@ func _plant_trees(size: Vector2, roads: Array[Rect2], fields: Array[Rect2]) -> v
 	for p in spots:
 		var t: MeshInstance3D = veg._plant(TREE_MODELS[rng.randi_range(0, TREE_MODELS.size() - 1)], rng)
 		t.position = Vector3(p.x, 0, p.y)
-		var s := rng.randf_range(1.0, 1.7)
+		var s := rng.randf_range(0.8, 1.2)  # the kit's trees are at real height (6-9 m)
 		t.scale = Vector3(s, s * rng.randf_range(0.9, 1.15), s)
 		add_child(t)

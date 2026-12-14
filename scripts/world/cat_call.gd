@@ -25,7 +25,8 @@ const LADDER_W := 0.4
 ## Crew rescue timeline (seconds from the start): ladder up, climb, take the cat, climb down,
 ## carry it to the child, hand it over, ladder down.
 const T_RAISE := 1.2
-const T_CLIMB := 2.0
+const CLIMB_PACE := 0.55   # seconds per unit climbed (up or down the ladder)
+const LADDER_PITCH := 1.22  # 70 degrees: how steep the crew stands the ladder
 const T_GRAB := 0.6
 const T_WALK := 1.4
 const T_HAND := 0.5
@@ -64,6 +65,7 @@ var _foot := Vector3.ZERO   # the ladder's foot (world)
 var _pitch := 1.2           # its angle up from the ground, radians
 var _length := 1.4
 var _climb_to := 0.5        # along the ladder: where the climber's feet stop
+var _t_climb := 2.0         # seconds up (and down) the ladder
 var _from := Vector3.ZERO   # the cat's start for the current move
 
 
@@ -113,7 +115,7 @@ func setup(g: Node, c: Vector2i, tr: Node3D, road: Vector2i) -> void:
 		var box: AABB = mi.mesh.get_aabb()
 		height = box.end.y * tr.scale.y
 		radius = maxf(box.size.x, box.size.z) * 0.5 * tr.scale.x
-	seat = trunk + lean * radius * 0.35 + Vector3(0.0, height * 0.86, 0.0)
+	seat = _crown_shoulder(tr) - lean * 0.06
 	cat = Cat.new()
 	cat.incident = self
 	cat.cell = c
@@ -128,7 +130,7 @@ func setup(g: Node, c: Vector2i, tr: Node3D, road: Vector2i) -> void:
 	child = UnitKit.make_rigged(UnitKit.CIVILIANS[g.rng.randi_range(0, UnitKit.CIVILIANS.size() - 1)], g.make_mat(Color(0.95, 0.3, 0.3)))
 	child.scale = Vector3.ONE * 0.62
 	var to_child := (-side * 0.8 + face * 0.6).normalized()  # the other side of the tree from the ladder
-	child.position = trunk + to_child * (radius + 0.35)
+	child.position = trunk + to_child * (radius + 0.5)  # clear of the crown, in view from above
 	child.basis = Basis.looking_at(-to_child).scaled(child.scale)
 	UnitKit.play(child, "wave")
 	add_child(child)
@@ -155,6 +157,29 @@ func van_spot() -> Vector2i:
 		if game.grid.in_bounds(c) and game.grid.mat[game.grid.idx(c)] != D.Mat.BUILDING:
 			return c
 	return tile
+
+
+## The cat's perch: the crown's vertex highest up and furthest out toward the ladder side (the upper
+## shoulder of the crown), so it sits on the foliage in view, not inside it. World point.
+func _crown_shoulder(tr: Node3D) -> Vector3:
+	var mi := tr as MeshInstance3D
+	var fallback := trunk + lean * radius * 0.35 + Vector3(0.0, height * 0.86, 0.0)
+	if mi == null or mi.mesh == null:
+		return fallback
+	var best := fallback
+	var best_score := -INF
+	for k in mi.mesh.get_surface_count():
+		var verts: PackedVector3Array = mi.mesh.surface_get_arrays(k)[Mesh.ARRAY_VERTEX]
+		for v in verts:
+			var w: Vector3 = tr.transform * v
+			if w.y < height * 0.55:
+				continue
+			var out := Vector3(w.x - trunk.x, 0.0, w.z - trunk.z).dot(lean)
+			var score := w.y + 0.8 * out
+			if score > best_score:
+				best_score = score
+				best = w
+	return best
 
 
 ## Where the call shows on the job bar and the edge arrows.
@@ -295,7 +320,7 @@ func _start_climb_down() -> void:
 # ---------------------------------------------------------------- the crew's ladder
 
 func _crew_total() -> float:
-	return T_RAISE + T_CLIMB + T_GRAB + T_CLIMB + T_WALK + T_HAND + T_LOWER
+	return T_RAISE + _t_climb + T_GRAB + _t_climb + T_WALK + T_HAND + T_LOWER
 
 
 func _start_crew_job(u: Node3D) -> void:
@@ -305,13 +330,15 @@ func _start_crew_job(u: Node3D) -> void:
 	t = 0.0
 	if crew.model:
 		crew.model.visible = false
-	var top := trunk + lean * radius * 0.5 + Vector3(0.0, maxf(0.9, height * 0.72), 0.0)
-	_foot = trunk + lean * (radius + 0.3)
-	var rise := top.y
-	var run := Vector2(_foot.x - top.x, _foot.z - top.z).length()
-	_pitch = atan2(rise, run)
-	_length = Vector2(run, rise).length()
-	_climb_to = clampf((seat.y - FEET_BELOW_CAT) / sin(_pitch), 0.2, _length - 0.6)
+	# The ladder leans on the crown just under the cat, its foot out past the crown's edge.
+	var top := seat - lean * 0.1 - Vector3(0.0, 0.45, 0.0)
+	var top_out := Vector2(top.x - trunk.x, top.z - trunk.z).length()
+	var run := maxf(top.y / tan(LADDER_PITCH), radius + 0.25 - top_out)
+	_foot = Vector3(top.x, 0.0, top.z) + lean * run
+	_pitch = atan2(top.y, run)
+	_length = Vector2(run, top.y).length()
+	_climb_to = clampf((seat.y - FEET_BELOW_CAT) / sin(_pitch), 0.2, _length - 0.4)
+	_t_climb = maxf(1.2, _climb_to * CLIMB_PACE)
 	ladder = _make_ladder(_length)
 	ladder.position = _foot + Vector3(0.0, 0.03, 0.0)
 	ladder.rotation = Vector3(0.0, atan2(lean.z, -lean.x), 0.0)  # local +X toward the trunk
@@ -336,9 +363,9 @@ func _crew_step() -> void:
 		game.callout("The crew left the tree: the cat is still up there.")
 		return
 	var a := T_RAISE
-	var b := a + T_CLIMB
+	var b := a + _t_climb
 	var c := b + T_GRAB
-	var d := c + T_CLIMB
+	var d := c + _t_climb
 	var e := d + T_WALK
 	var f := e + T_HAND
 	var g := f + T_LOWER
@@ -355,13 +382,13 @@ func _crew_step() -> void:
 	if t < a:
 		UnitKit.play(climber, "idle")
 	elif t < b:
-		climb = lerpf(0.0, _climb_to, (t - a) / T_CLIMB)
+		climb = lerpf(0.0, _climb_to, (t - a) / _t_climb)
 		UnitKit.play(climber, "climb", 1.0)
 	elif t < c:
 		climb = _climb_to
 		UnitKit.play(climber, "climb", 0.0)
 	elif t < d:
-		climb = lerpf(_climb_to, 0.0, (t - c) / T_CLIMB)
+		climb = lerpf(_climb_to, 0.0, (t - c) / _t_climb)
 		UnitKit.play(climber, "climb", -1.0)
 	var start := _foot + lean * CLIMBER_OUT
 	if climb >= 0.0:
