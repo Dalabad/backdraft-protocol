@@ -1366,7 +1366,27 @@ func _career_tests() -> void:
 		d3._process(0.1)
 		check("a door opening sends the dog straight back", d3._trip == 3)
 		game.station.bays[0].open = was_open
+		var kid_at: Array[Vector3] = []
+		for k in d3.kids:
+			kid_at.append(k.position)
+		d3._process(0.5)
+		check("the kids run round the spray", d3.kids.size() == 2 and not d3.kids[0].position.is_equal_approx(kid_at[0])
+			and d3.kids[0].position.distance_to(d3.kids[1].position) > 0.5)
 		d3.queue_free()
+		# Firefighter statue: in the station park by the path, on a tile kept clear of trees.
+		c.nodes = ["statue"]
+		var d4 = DecoScript.new()
+		game.world.add_child(d4)
+		d4.setup(game, game.station)
+		var sc: Vector2i = DecoScript.statue_cell(game)
+		var by_path := false
+		for d: Vector2i in game.grid.DIRS:
+			by_path = by_path or game.grid.path_set.has(sc + d)
+		check("statue on park grass by the path, nearest the station, no tree on it", d4.statue != null
+			and game.grid.green_set.has(sc) and by_path and not game.vegetation.trees.has(sc)
+			and game.world_to_cell(d4.statue.position) == sc
+			and Vector2(sc - game.grid.station_bays[0]).length() < 4.0)
+		d4.queue_free()
 		c.nodes.clear()
 	# Crew training: every Crew node changes its number.
 	c.nodes.clear()

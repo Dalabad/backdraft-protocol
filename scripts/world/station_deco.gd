@@ -99,6 +99,7 @@ const SPRAY_REACH := 1.5
 const KID_LOOP_CENTRE := Vector3(1.1, 0, 0)  # the kids' running loop round the spray
 const KID_LOOP := Vector2(0.7, 0.3)             # its half-length (out to the street) and half-width
 const KID_LAP_SPEED := 1.7                       # radians a second round the loop
+const STATUE_YAW := PI * 0.25  # the nozzle (+X) towards the apron, across the default camera's view
 const KID_SCALE := 0.62          # a kid next to a grown-up (1.8 m)
 const KIDS := [["civ_b", Color(1.0, 0.55, 0.1), 0.0], ["civ_c", Color(0.25, 0.7, 0.95), PI]]  # model, shirt, start angle on the loop
 const TRIP_SPEED := DOG_SPEED * 3.0  # the dog runs to the water
@@ -184,6 +185,7 @@ var _bbq_smoke: GPUParticles3D = null
 var _bbq_check := 0.0
 var fountain: Node3D = null
 var kids: Array[Node3D] = []
+var statue: Node3D = null
 var _trip := 0                 # the dog's trip to the water: 0 none, 1 going, 2 playing, 3 coming back
 var _trip_path := PackedVector3Array()  # home, out onto the yard, along it, beside the spray
 var _trip_s := 0.0             # distance along the path on the current leg
@@ -203,6 +205,8 @@ func setup(g: Node, st: Node3D) -> void:
 		_build_bbq()
 	if game.deco_on("hydrant") and station.bays.size() > 0:
 		_build_fountain()
+	if game.deco_on("statue") and station.bays.size() > 0:
+		_build_statue()
 	for k in station.bays.size():
 		_doors.append(0.0)
 
@@ -797,6 +801,42 @@ func _build_fountain() -> void:
 		fountain.add_child(kid)
 		kids.append(kid)
 	_update_fountain()
+
+
+## The firefighter statue in the station park: on the grass tile by the path nearest the
+## station's first bay (the dog's end), the group facing the apron and seen from the side by
+## the default camera. No park, no statue.
+func _build_statue() -> void:
+	var at := statue_cell(game)
+	if at.x < 0:
+		return
+	statue = DecoKit.make("statue")
+	statue.name = "Statue"
+	statue.position = game.cell_to_world(at)
+	statue.rotation.y = STATUE_YAW
+	add_child(statue)
+
+
+## The park tile the statue stands on, or (-1, -1) without a park. Read before the trees are
+## planted, so that tile stays clear.
+static func statue_cell(g: Node) -> Vector2i:
+	var grid = g.grid
+	if grid.station_bays.is_empty():
+		return Vector2i(-1, -1)
+	var b0: Vector2i = grid.station_bays[0]
+	var best := Vector2i(-1, -1)
+	var best_d := INF
+	for c: Vector2i in grid.green_set:
+		if grid.water_at.has(c) or grid.path_set.has(c):
+			continue
+		var by_path := false
+		for d: Vector2i in grid.DIRS:
+			by_path = by_path or grid.path_set.has(c + d)
+		var dist := Vector2(c - b0).length()
+		if by_path and dist < best_d:
+			best_d = dist
+			best = c
+	return best
 
 
 ## Water drops leaving the open nozzle in an arc that lands SPRAY_REACH out.

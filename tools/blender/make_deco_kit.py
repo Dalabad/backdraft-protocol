@@ -1,5 +1,6 @@
 """Generate the station decoration models for Backdraft Protocol: the station dog (a border collie)
-and the station BBQ (grill, picnic table, parasol, roof deck, balcony), the old hydrant fountain.
+and the station BBQ (grill, picnic table, parasol, roof deck, balcony), the old hydrant fountain and
+the firefighter statue.
 
 Run (from WSL):
   "/mnt/c/Program Files/Blender Foundation/Blender 5.3/blender.exe" --background --factory-startup \
@@ -18,6 +19,8 @@ Material NAMES are part ids read by scripts/world/deco_kit.gd, which assigns the
   wood, deck, deck_dk             picnic table, deck boards and the gaps between them
   canopy_red, canopy_white        the parasol
   hydrant, hydrant_cap            the old hydrant's red cast iron and its silver caps and nut
+  stone, stone_dk, bronze, bronze_hi, plaque    the statue's plinth, the figure and its polished
+                                                edges (helmets, coat bands, nozzle), the name plate
 
 The dog is a set of rigid parts, each drawn around its pivot (the glTF node translation), in the
 standing rest pose with the legs straight down, facing -Z (approved preview: design canvas Round 25,
@@ -40,6 +43,9 @@ The BBQ props stand on their own origin on the floor they stand on (y = 0):
                     white railing on three sides and two brackets under it
   hydrant_old       old cast-iron fire hydrant, 0.85 m: domed bonnet, two side caps, the big
                     nozzle facing +X open (the fountain's water leaves it, see station_deco.gd)
+  statue            four bronze firefighters leaning into a hose line, nozzle out in front (+X), on a
+                    stone plinth 1.7 x 1.0 m and 0.8 m tall; the group runs along X, seen best
+                    from -Z, where the name plate is
 """
 import math
 import os
@@ -74,6 +80,11 @@ PARTS = {
     "canopy_white": (0.96, 0.95, 0.92, 1),
     "hydrant": (0.82, 0.12, 0.08, 1),
     "hydrant_cap": (0.78, 0.8, 0.82, 1),
+    "stone": (0.72, 0.7, 0.66, 1),
+    "stone_dk": (0.56, 0.54, 0.5, 1),
+    "bronze": (0.62, 0.43, 0.22, 1),
+    "bronze_hi": (0.92, 0.74, 0.4, 1),
+    "plaque": (0.88, 0.7, 0.26, 1),
 }
 
 argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
@@ -401,6 +412,87 @@ def hydrant_old(coll):
     return b.finish(coll)
 
 
+# Statue: four firefighters lean into a charged hose line together (the pose of the flag-raising
+# memorial), the nozzle out in front. The line runs along +X at chest height, rising a little to the
+# nozzle; the figures stand along it on both sides, face +X and lean forward. Metres, on the slab top.
+LINE_REAR = (-0.75, 0.95, 0.0)
+LINE_FRONT = (0.55, 1.2, 0.0)
+# feet x (front, back), side z, hip x, hip height, lean (deg towards +X), x of both hands
+STATUE_CREW = [
+    ((0.45, 0.2), -0.2, 0.25, 0.82, 25, (0.38, 0.55)),
+    ((0.15, -0.1), 0.2, -0.02, 0.84, 22, (0.1, 0.3)),
+    ((-0.15, -0.4), -0.2, -0.3, 0.85, 20, (-0.2, 0.0)),
+    ((-0.45, -0.7), 0.2, -0.6, 0.85, 18, (-0.5, -0.3)),
+]
+
+
+def _line_at(x):
+    """Point on the hose line above x."""
+    t = (x - LINE_REAR[0]) / (LINE_FRONT[0] - LINE_REAR[0])
+    return tuple(LINE_REAR[i] + t * (LINE_FRONT[i] - LINE_REAR[i]) for i in range(3))
+
+
+def _add(p, q, k=1.0):
+    return (p[0] + q[0] * k, p[1] + q[1] * k, p[2] + q[2] * k)
+
+
+def _firefighter(b, y, feet, z, hip_x, hip_y, lean, hands):
+    l = math.radians(lean)
+    up = (math.sin(l), math.cos(l), 0.0)       # along the body
+    fwd = (math.cos(l), -math.sin(l), 0.0)     # the way the figure faces
+    hip = (hip_x, y + hip_y, z)
+    for i, fx in enumerate(feet):
+        fz = z + (0.09 if i == 0 else -0.09) * (1 if z < 0 else -1)
+        b.box("bronze", (fx - 0.1, y, fz - 0.06), (fx + 0.13, y + 0.11, fz + 0.06))        # boot
+        knee_end = (hip[0], hip[1], (hip[2] + fz) / 2)
+        b.cone("bronze", (fx, y + 0.08, fz), (knee_end[0] - fx, knee_end[1] - y - 0.08, knee_end[2] - fz),
+               0.085, 0.1, segs=8)                                                      # leg
+    b.cone("bronze", _add(hip, up, -0.12), _add((0, 0, 0), up, 0.7), 0.23, 0.18, segs=10)  # coat
+    b.cone("bronze_hi", _add(hip, up, 0.02), _add((0, 0, 0), up, 0.04), 0.245, 0.245, segs=10)  # band
+    sh = _add(hip, up, 0.55)
+    b.cone("bronze", _add(_add(hip, up, 0.18), fwd, -0.16), _add((0, 0, 0), up, 0.4), 0.08, 0.08, segs=8)  # tank
+    b.cone("bronze", sh, _add((0, 0, 0), up, 0.14), 0.06, 0.06, segs=8)                # neck
+    head = _add(sh, up, 0.23)
+    b.ell("bronze", head, (0.095, 0.11, 0.1), segs=10, rings=6)
+    top = _add(head, up, 0.08)
+    b.ell("bronze_hi", top, (0.14, 0.09, 0.12), segs=12, rings=6)                       # helmet dome
+    b.ell("bronze_hi", _add(_add(head, fwd, -0.05), up, 0.03), (0.22, 0.02, 0.15), segs=12, rings=4)  # brim
+    sc = _add(_add(top, fwd, 0.12), up, 0.02)
+    b.box("bronze_hi", (sc[0] - 0.015, sc[1] - 0.06, sc[2] - 0.05), (sc[0] + 0.015, sc[1] + 0.06, sc[2] + 0.05))
+    for side, hx in zip((-1, 1), hands):
+        s0 = (sh[0], sh[1], z + side * 0.2)
+        hand = _add(_line_at(hx), (0, y, z * 0.12))         # gripping just off the line, on its own side
+        out = 1 if s0[2] > hand[2] else -1
+        elbow = ((s0[0] + hand[0]) / 2, (s0[1] + hand[1]) / 2 - 0.08, (s0[2] + hand[2]) / 2 + out * 0.07)
+        for p0, p1 in ((s0, elbow), (elbow, hand)):
+            b.cone("bronze", p0, (p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]), 0.06, 0.05, segs=8)
+        b.ell("bronze", hand, (0.05, 0.05, 0.05), segs=8, rings=4)
+
+
+def statue(coll):
+    b = Builder("statue")
+    b.box("stone_dk", (-0.85, 0.0, -0.5), (0.85, 0.15, 0.5))     # base step
+    b.box("stone", (-0.78, 0.15, -0.43), (0.78, 0.7, 0.43))       # plinth
+    b.box("stone_dk", (-0.82, 0.7, -0.47), (0.82, 0.8, 0.47))     # cap
+    b.box("plaque", (-0.3, 0.3, -0.445), (0.3, 0.55, -0.425))     # name plate
+    y = 0.8
+    b.box("bronze", (-0.75, y, -0.4), (0.75, y + 0.04, 0.4))      # rough ground slab
+    y += 0.04
+    for crew in STATUE_CREW:
+        _firefighter(b, y, *crew)
+    rear, front = _add(LINE_REAR, (0, y, 0)), _add(LINE_FRONT, (0, y, 0))
+    b.cone("bronze", rear, (front[0] - rear[0], front[1] - rear[1], front[2] - rear[2]), 0.05, 0.05, segs=10)
+    d = (front[0] - rear[0], front[1] - rear[1], 0.0)
+    n = math.hypot(d[0], d[1])
+    b.cone("bronze_hi", front, (d[0] / n * 0.28, d[1] / n * 0.28, 0.0), 0.065, 0.035, segs=10)  # nozzle
+    b.ell("bronze", rear, (0.05, 0.05, 0.05), segs=8, rings=4)
+    tail = [rear, (-0.82, y + 0.45, 0.08), (-0.7, y + 0.05, 0.25), (-0.2, y + 0.05, 0.32)]  # down to the slab
+    for p0, p1 in zip(tail, tail[1:]):
+        b.cone("bronze", p0, (p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]), 0.05, 0.05, segs=8)
+        b.ell("bronze", p1, (0.05, 0.05, 0.05), segs=8, rings=4)
+    return b.finish(coll)
+
+
 # ---------------------------------------------------------------- preview
 
 def render_preview(objs, path):
@@ -408,10 +500,10 @@ def render_preview(objs, path):
     scene = bpy.context.scene
     cam_data = bpy.data.cameras.new("cam")
     cam_data.type = "ORTHO"
-    cam_data.ortho_scale = 1.0
+    cam_data.ortho_scale = 2.0
     cam = bpy.data.objects.new("cam", cam_data)
     scene.collection.objects.link(cam)
-    target = Vector((0, 0, 0.22))
+    target = Vector((0, 0, 0.8))
     cam.location = target + Vector((-2.0, -1.2, 0.8))
     cam.rotation_euler = (target - cam.location).to_track_quat("-Z", "Y").to_euler()
     scene.camera = cam
@@ -436,7 +528,7 @@ def main():
             dog_leg(coll, "dog_fleg_up", True), dog_leg(coll, "dog_fleg_lo", True),
             dog_leg(coll, "dog_hleg_up", False), dog_leg(coll, "dog_hleg_lo", False),
             bbq_grill(coll), bbq_table(coll), bbq_parasol(coll), bbq_deck(coll), bbq_balcony(coll),
-            hydrant_old(coll)]
+            hydrant_old(coll), statue(coll)]
     if OUT_GLB:
         bpy.ops.object.select_all(action="DESELECT")
         for ob in objs:

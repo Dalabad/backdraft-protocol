@@ -129,6 +129,9 @@ func build() -> void:
 		wp.setup(game, wp_info.cell, wp_info.kind)
 		game.water_points.append(wp)
 		avoid[wp_info.cell] = true
+	var statue_at: Vector2i = StationDecoScript.statue_cell(game)
+	if statue_at.x >= 0:
+		avoid[statue_at] = true  # kept clear for the statue (Decoration tree), bought or not
 	game.vegetation = VegetationScript.new()
 	game.world.add_child(game.vegetation)
 	game.vegetation.setup(game, avoid)

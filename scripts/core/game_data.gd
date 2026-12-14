@@ -639,7 +639,7 @@ const TREES := [
 		{"id": "uniforms", "icon": "t_uniform", "name": "Uniforms", "desc": "Pick how your crews are dressed.", "ready": true},
 		{"id": "bbq", "icon": "t_bbq", "name": "Station BBQ", "desc": "Crews with nothing to do grill at the station, up on the roof or on a balcony.", "ready": true},
 		{"id": "hydrant", "icon": "t_hydrant", "name": "Hydrant fountain", "desc": "An old fire hydrant sprays water. Kids splash in it, and the dog comes to play.", "ready": true},
-		{"id": "statue", "icon": "t_statue", "name": "Firefighter statue", "desc": "A statue of a firefighter with a hose stands by the station.", "ready": false},
+		{"id": "statue", "icon": "t_statue", "name": "Firefighter statue", "desc": "Four bronze firefighters raise a hose together on the street corner by the station.", "ready": true},
 		{"id": "lights", "icon": "t_lights", "name": "Seasonal lights", "desc": "Coloured lights on the station.", "ready": false},
 		{"id": "fireworks", "icon": "t_fireworks", "name": "Fireworks", "desc": "Fireworks over the station after a 4-star shift.", "ready": false},
 	]},
