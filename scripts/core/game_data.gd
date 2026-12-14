@@ -95,16 +95,18 @@ const BAY_BUILD_TIME := 45.0
 ## VEHICLE_RESALE of its price. kind: "engine" or "carrier" (how it works); model: its
 ## kit model; lock: the big bar mark that puts it in the shop (none: always there).
 ## Engines (PLAN.md P11): tank = seconds of spray (0: none, it sprays only once hooked
-## up); deck_gun; gun_flow / gun_range: deck gun strength and extra reach in tiles;
+## up); deck_gun; gun_flow / gun_range: deck gun strength and extra reach in tiles; gun_arc:
+## how far the deck gun swivels, in degrees round its pedestal (360: all the way round; a
+## target outside it turns the engine);
 ## speed: driving speed multiplier; crews: attack crews aboard (hand lines); hose:
 ## extra supply-line tiles. card: what the shop card shows (name, type tag, special icon).
 ## Carriers: speed multiplies TRANSPORT_SPEED; the crew is the same aboard every one (no
 ## special: the other carriers differ in price, speed and looks only).
 const VEHICLE_INFO := {
 	"engine": {"name": "Fire Engine", "short": "Today's", "tag": "HLF 20", "kind": "engine", "model": "engine", "cost": 400,
-		"tank": 20.0, "deck_gun": true, "gun_flow": 1.0, "gun_range": 0.0, "speed": 1.0, "crews": 1, "hose": 0, "special": ""},
+		"tank": 20.0, "deck_gun": true, "gun_flow": 1.0, "gun_range": 0.0, "gun_arc": 360.0, "speed": 1.0, "crews": 1, "hose": 0, "special": ""},
 	"engine_gtlf": {"name": "Big City Engine", "short": "Big city", "tag": "GTLF", "kind": "engine", "model": "engine_gtlf", "cost": 650,
-		"lock": "engine_models", "tank": 40.0, "deck_gun": true, "gun_flow": 1.4, "gun_range": 1.5, "speed": 0.85, "crews": 1, "hose": 0,
+		"lock": "engine_models", "tank": 40.0, "deck_gun": true, "gun_flow": 1.4, "gun_range": 1.5, "gun_arc": 360.0, "speed": 0.85, "crews": 1, "hose": 0,
 		"special": "big_tank"},
 	"engine_lf8": {"name": "1990s Engine", "short": "1990s", "tag": "LF 8/6", "kind": "engine", "model": "engine_lf8", "cost": 250,
 		"lock": "engine_models", "tank": 12.0, "deck_gun": false, "gun_flow": 1.0, "gun_range": 0.0, "speed": 1.15, "crews": 2, "hose": 0,
@@ -300,6 +302,12 @@ const ATTACK_HOSE_REACH := 5
 const HANDLINE_RANGE := 3.5
 const HANDLINE_FLOW := 0.2   # heat knocked down per second (a fully burning tile takes ~5s)
 const ENGINE_RANGE := 5.5  # deck gun: reaches further than a hand line
+## Deck gun turret: how fast it swivels (degrees a second), how close to the target it must
+## point before it sprays (degrees), and its barrel tilt (degrees, up from the drawn barrel)
+## for the nearest and the furthest target in reach.
+const DECK_GUN_TURN_RATE := 150.0
+const DECK_GUN_AIMED := 8.0
+const DECK_GUN_TILT := Vector2(-6.0, 10.0)
 ## An incident counts as "near" a tile within this many tiles (deck gun + hose reach):
 ## engines run with beacons on only toward one, and stand down once none is left.
 const INCIDENT_RADIUS := 8
@@ -416,6 +424,7 @@ const SPIN_SHIFT_SPEED := 6.0   # u/s: how fast the body slides back onto the no
 const STEER_MAX_LAG := 2.0      # rad: the body further than this off the heading (a U-turn) swings round instead of steering
 const PASS_CLEARANCE := 0.4     # metres kept between a fire service vehicle and a car at the kerb
 const PASS_SHIFT_MAX := 1.0     # it swings out at most this far (toward the centre line; real scale: a 2.5 m engine straddles it)
+const FIRE_PARK_SHIFT := 0.6    # toward the kerb when a fire service vehicle parks on a road (mobile_unit.park_shift)
 const CAR_PASS_SHIFT := 0.5     # toward the centre line when passing a parked car (real widths: 1.1 u cars, 0.7 u onto the kerb)
 const MAX_PARKED := 16         # cars standing at the kerb at most (more go into garages)
 const MIN_PARKED_SHARE := 0.4  # parked cars only pull away while more than this share of MAX_PARKED stay

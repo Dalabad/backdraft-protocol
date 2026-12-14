@@ -45,6 +45,12 @@ var light_bar: Node3D
 var beacons: Array = []        # [MeshInstance3D red, MeshInstance3D blue]
 var beacon_lights: Array = []  # [OmniLight3D red, OmniLight3D blue]
 var spray_fx: Node3D
+## Deck gun turret (kit model "<model>_gun", on the body at its swivel pivot): it swivels and
+## tilts toward the target while the engine stays put. null on engines without a deck gun.
+var gun: Node3D = null
+var gun_yaw := 0.0    # radians, left of straight ahead (the body's -Z)
+var gun_pitch := 0.0  # radians, up from the drawn barrel
+var _gun_tip := Vector3.ZERO  # nozzle in the turret's own space
 var feeding: Node3D = null  # a ladder truck drawing on this engine's tank (ladder_job.gd): no own spraying meanwhile
 ## Small name tag over the icon of a vehicle that has a nickname (D.VEHICLE_NICKNAME); null for the others.
 var nickname_tag: Label3D = null
@@ -122,6 +128,13 @@ func _setup_extra() -> void:
 		nickname_tag.modulate = Color(1, 1, 1, 0.85)
 		nickname_tag.position.y = label.position.y + 1.45  # above the agent icon
 		add_child(nickname_tag)
+	if has_deck_gun():
+		var gun_model := str(stat("model")) + "_gun"
+		gun = UnitKit.make(gun_model, game.make_mat(D.GEAR_COLOR))
+		gun.name = "DeckGun"
+		gun.position = UnitKit.origin(gun_model)
+		model.add_child(gun)  # body space: the engine parks, the turret aims
+		_gun_tip = D.deck_gun_tip(size_id(), DECK_GUN_TIP) - gun.position
 	reel = UnitKit.make(size_id() + "_reel", game.make_mat(D.GEAR_COLOR))  # drawn for this engine's size
 	reel.name = "Reel"
 	model.add_child(reel)  # engine space, turns with the body
@@ -131,6 +144,8 @@ func _setup_extra() -> void:
 func _frame() -> void:
 	light_bar.flash()
 	sync_reel()
+	if gun and (target.x < 0 or not path.is_empty()):
+		_turn_gun(0.0, 0.0, get_process_delta_time())  # nothing to spray at, or driving: back to straight ahead
 
 
 func sync_reel() -> void:
@@ -139,6 +154,10 @@ func sync_reel() -> void:
 
 
 func drives() -> bool:
+	return true
+
+
+func parks_along_road() -> bool:
 	return true
 
 
@@ -749,15 +768,41 @@ func _fire(delta: float) -> bool:
 				game.callout("Engine holding: %s would make the %s fire worse. Switch to %s (C)." % [
 					D.AGENT_NAMES[agent], D.FIRE_NAMES[ft].to_lower(), D.AGENT_NAMES[ft]])
 			return false
-	var dir: Vector3 = game.cell_to_world(target) - position
-	dir.y = 0
-	if dir.length() > 0.05:
-		look_at(position + dir, Vector3.UP)
-	var nozzle := to_global(D.deck_gun_tip(size_id(), DECK_GUN_TIP))
+	var impact: Vector3 = game.impact_point(target, cell)
+	if not _aim_gun(game.cell_to_world(target), delta):
+		return false  # still swivelling toward it
+	var nozzle := gun.to_global(_gun_tip)
 	if spray_fx:
-		spray_fx.aim(nozzle, game.impact_point(target, cell))
+		spray_fx.aim(nozzle, impact)
 	game.spray(nozzle, target, agent, D.ENGINE_FLOW * float(stat("gun_flow")) * game.career.mult("pump") * delta)
 	return true
+
+
+## Swivel and tilt the deck gun toward world point `at`; the engine itself turns only when
+## `at` lies outside the gun's arc (gun_arc). True once the gun points at it.
+func _aim_gun(at: Vector3, delta: float) -> bool:
+	var local := model.to_local(at) - gun.position
+	var yaw := atan2(-local.x, -local.z)
+	var half := deg_to_rad(float(stat("gun_arc"))) * 0.5
+	if absf(yaw) > half + 0.001:
+		var dir := at - position
+		dir.y = 0.0
+		if dir.length() > 0.05:
+			look_at(position + dir, Vector3.UP)  # outside the arc: the vehicle turns instead
+		yaw = clampf(yaw, -half, half)
+	var reach: float = gun_range() * game.tile_size
+	var t := clampf(Vector2(local.x, local.z).length() / maxf(reach, 0.001), 0.0, 1.0)
+	var pitch := deg_to_rad(lerpf(D.DECK_GUN_TILT.x, D.DECK_GUN_TILT.y, t))
+	_turn_gun(yaw, pitch, delta)
+	return absf(angle_difference(gun_yaw, yaw)) <= deg_to_rad(D.DECK_GUN_AIMED)
+
+
+## Move the turret toward yaw / pitch at no more than D.DECK_GUN_TURN_RATE.
+func _turn_gun(yaw: float, pitch: float, delta: float) -> void:
+	var step := deg_to_rad(D.DECK_GUN_TURN_RATE) * delta
+	gun_yaw = rotate_toward(gun_yaw, yaw, step)
+	gun_pitch = move_toward(gun_pitch, pitch, step)
+	gun.rotation = Vector3(gun_pitch, gun_yaw, 0.0)
 
 
 ## How far the deck gun reaches, in tiles.

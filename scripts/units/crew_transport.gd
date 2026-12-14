@@ -170,6 +170,15 @@ func drives() -> bool:
 	return true
 
 
+func parks_along_road() -> bool:
+	return true
+
+
+## The ladder truck stays in the middle of its lane: its outriggers need the room both sides.
+func park_shift() -> float:
+	return 0.0 if is_ladder() else D.FIRE_PARK_SHIFT
+
+
 ## Driving units take part in traffic; once it has pulled over it is out of the way.
 func in_traffic() -> bool:
 	return (st == St.TO_DROP or st == St.RETURNING or st == St.UNLOADING or st == St.PICKUP) \

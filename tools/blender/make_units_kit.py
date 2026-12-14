@@ -24,6 +24,8 @@ Models:
                   ladder_crew, ladder_beam, ladder_leg, ladder_turntable, ladder_sec1/2/3, ladder_ram_body,
                   ladder_ram_rod, ladder_basket, ladder_rails, ladder_flap, ladder_gun_riser and ladder_gun_head
                   (see "Ladder truck (DLK)" below)
+  engine_gun      the engine's deck gun turret, drawn around its swivel pivot and placed there (engine_gtlf_gun:
+                  the GTLF's); the engines keep only the pedestal
   engine_reel     the engine's hose reel, in engine space (add it to the engine; hidden while the crew is out)
   hose_crew       three firefighters and a hose-reel cart (cart at z = +0.45, like the old layout)  [rigged]
   hose_nozzle     hose line from the origin to z = -1 with a branch pipe (scaled to 0 when rolled up)
@@ -2054,8 +2056,9 @@ def hose_nozzle(coll):
 
 # ---------------------------------------------------------------- engine
 
-def engine(coll, name="engine"):
-    """Fire engine facing -Z: cab at the front, pump body with roll-up lockers, ladder and deck gun."""
+def engine(coll, name="engine", with_gun=True):
+    """Fire engine facing -Z: cab at the front, pump body with roll-up lockers, ladder and deck gun
+    pedestal; with_gun also draws the turret into the body (only for measuring: see vehicles())."""
     b = Builder(name)
     w = 0.52
     # Wheels with inner sidewall, chrome rim and center axle hub.
@@ -2204,20 +2207,44 @@ def engine(coll, name="engine"):
     for z in (-0.3, 0.9):
         for sx in (-1, 1):
             b.box("metal", sx * 0.24 - 0.018, sx * 0.24 + 0.018, 0.88, 0.98, z - 0.02, z + 0.02)
-    # Deck gun (monitor) behind the cab: articulated turret, handwheel, positively tilted barrel & nozzle.
+    # Deck gun (monitor) behind the cab: the fixed pedestal; the turret that swivels on it is
+    # engine_gun (drawn into the body as well only when measuring, so the stretch keeps its size).
     b.cyl("chrome", (0, 0.91, -0.22), 0.10, 0.06, "y", 12)
     b.cyl("metal", (0, 0.99, -0.22), 0.065, 0.10, "y", 10)
-    b.box("metal", -0.055, 0.055, 1.02, 1.11, -0.28, -0.17)  # swivel elbow
-    b.box("red", -0.06, 0.06, 1.04, 1.09, -0.25, -0.19)      # valve housing accent
-    b.cyl("chrome", (0.075, 1.07, -0.22), 0.04, 0.015, "x", 10)  # elevation handwheel
-    b.box("metal", -0.04, 0.04, 1.085, 1.155, -0.52, -0.22, rx=11.5)  # barrel tilted up toward -Z
-    b.cyl("chrome", (0, 1.17, -0.555), 0.04, 0.11, "z", 12, r2=0.028)  # nozzle (top y = 1.21)
-    b.cyl("dark", (0, 1.17, -0.595), 0.034, 0.025, "z", 12)  # nozzle rubber bumper
+    if with_gun:
+        _engine_gun_parts(b)
     # Bracket for the hose reel on the back (the reel itself is engine_reel: it goes with the crew).
     for sx in (-1, 1):
         b.box("metal", sx * 0.3 - 0.025, sx * 0.3 + 0.025, 0.55, 0.61, 0.98, 1.16)
         b.cyl("chrome", (sx * 0.3, 0.58, 1.14), 0.035, 0.06, "x", 10)
     return b.finish(coll)
+
+
+# Swivel pivot of the engine's deck gun in its base drawing: the top of the pedestal, on its axis.
+ENGINE_GUN_PIVOT = (0.0, 1.04, -0.22)
+
+
+def _engine_gun_parts(b):
+    """The engine's deck gun turret in base-drawing coordinates: swivel elbow, valve housing,
+    handwheel, barrel tilted up toward -Z and nozzle (top y = 1.21)."""
+    b.box("metal", -0.055, 0.055, 1.02, 1.11, -0.28, -0.17)  # swivel elbow
+    b.box("red", -0.06, 0.06, 1.04, 1.09, -0.25, -0.19)      # valve housing accent
+    b.cyl("chrome", (0.075, 1.07, -0.22), 0.04, 0.015, "x", 10)  # elevation handwheel
+    b.box("metal", -0.04, 0.04, 1.085, 1.155, -0.52, -0.22, rx=11.5)  # barrel tilted up toward -Z
+    b.cyl("chrome", (0, 1.17, -0.555), 0.04, 0.11, "z", 12, r2=0.028)  # nozzle
+    b.cyl("dark", (0, 1.17, -0.595), 0.034, 0.025, "z", 12)  # nozzle rubber bumper
+
+
+def engine_gun(coll, name="engine_gun"):
+    """The engine's deck gun turret, drawn around its swivel pivot (ENGINE_GUN_PIVOT, stretched
+    like the engine) and placed there: fire_engine.gd turns and tilts it toward the target."""
+    b = Builder(name)
+    piv = Vector(b._s(ENGINE_GUN_PIVOT))
+    b.offset = -piv
+    _engine_gun_parts(b)
+    ob = b.finish(coll)
+    ob.location = bl(piv)
+    return ob
 
 
 def engine_reel(coll, name="engine_reel"):
@@ -2381,11 +2408,9 @@ def engine_gtlf(coll, name="engine_gtlf"):
     for a in (0.85, 2.45):
         for l in (-0.65, 0.65):
             g.box("metal", a - 0.04, a + 0.04, l - 0.04, l + 0.04, 3.05, 3.25)
-    # Deck gun: base, pedestal, barrel rising toward the nose, nozzle top at the 3.4 m roof line.
+    # Deck gun: base and pedestal; the barrel that swivels on it is engine_gtlf_gun.
     g.box("white", 3.0, 3.5, -0.25, 0.25, 3.0, 3.16)
     g.cyl("metal", 3.25, 0.0, 3.2, 0.12, 0.12, "y", 12)
-    g.box("metal", 3.2, 4.2, -0.08, 0.08, 3.18, 3.3, rx=7.0)  # barrel tilted up toward -Z
-    g.cyl("chrome", 4.28, 0.0, GT_DECK_GUN_TIP[1] / GT_UH, 0.058 / GT_U, 0.16, "z", 12, r2=0.043 / GT_U)  # nozzle
     # Rear: tail panel with the shutter, chevrons (yellow with red stripes, none past the panel
     # edges), tail lights, plate and bumper.
     g.box("chrome", 0.04, 0.05, -1.0, 1.0, 1.55, 2.75)
@@ -2405,6 +2430,29 @@ def engine_gtlf(coll, name="engine_gtlf"):
     g.box("white", 0.0, 0.01, -0.3, 0.3, 0.68, 0.86)      # plate
     g.sides("amber", -0.03, 0.01, 0.6, 0.85, 0.66, 0.89)
     return b.finish(coll)
+
+
+# Swivel pivot of the GTLF's deck gun (metres a, l, h): the top of its pedestal.
+GT_GUN_PIVOT = (3.25, 0.0, 3.26)
+
+
+def engine_gtlf_gun(coll, name="engine_gtlf_gun"):
+    """The GTLF's deck gun, drawn around its swivel pivot (GT_GUN_PIVOT) and placed there: swivel
+    head, barrel rising toward the nose, nozzle top at the 3.4 m roof line (GT_DECK_GUN_TIP).
+    fire_engine.gd turns and tilts it toward the target."""
+    global STRETCH
+    STRETCH = None
+    b = Builder(name)
+    g = GtlfDraw(b)
+    a, l, h = GT_GUN_PIVOT
+    piv = Vector((l * GT_U, h * GT_UH, g.z(a)))
+    b.offset = -piv
+    g.cyl("chrome", 3.25, 0.0, 3.27, 0.09, 0.08, "y", 12)    # swivel head
+    g.box("metal", 3.2, 4.2, -0.08, 0.08, 3.18, 3.3, rx=7.0)  # barrel tilted up toward -Z
+    g.cyl("chrome", 4.28, 0.0, GT_DECK_GUN_TIP[1] / GT_UH, 0.058 / GT_U, 0.16, "z", 12, r2=0.043 / GT_U)  # nozzle
+    ob = b.finish(coll)
+    ob.location = bl(piv)
+    return ob
 
 
 def engine_gtlf_reel(coll, name="engine_gtlf_reel"):
@@ -3152,15 +3200,15 @@ def vehicles(coll):
     for t in ("engine", "engine_gtlf", "engine_lf8", "engine_lf16"):
         if t == "engine_gtlf":  # drawn at real size, not stretched
             print("VEHICLE_STRETCH %s [%.4f, %.4f, %.4f, %.4f] (fit, see GT_FIT)" % ((t,) + GT_FIT))
-            out += [engine_gtlf(coll), engine_gtlf_reel(coll)]
+            out += [engine_gtlf(coll), engine_gtlf_reel(coll), engine_gtlf_gun(coll)]
             continue
         if t in ("engine_lf8", "engine_lf16"):  # drawn at real size, not stretched
             fit, make, reel = (LF8_FIT, engine_lf8, engine_lf8_reel) if t == "engine_lf8" else (LF16_FIT, engine_lf16, engine_lf16_reel)
             print("VEHICLE_STRETCH %s [%.4f, %.4f, %.4f, %.4f] (fit, see LF8_FIT / LF16_FIT)" % ((t,) + fit))
             out += [make(coll), reel(coll)]
             continue
-        sized(t, lambda c, t=t: engine(c, t))
-        out += [engine(coll, t), engine_reel(coll, t + "_reel")]
+        sized(t, lambda c, t=t: engine(c, t))  # measured with the turret, so the stretch is the same as before it swivelled
+        out += [engine(coll, t, with_gun=False), engine_reel(coll, t + "_reel"), engine_gun(coll, t + "_gun")]
     sized("carrier", crew_van)
     out += [crew_van(coll), crew_van_crew(coll)]
     for make, crew_make in ((carrier_4x4, carrier_4x4_crew), (carrier_mzf, carrier_mzf_crew), (carrier_mtf, carrier_mtf_crew)):

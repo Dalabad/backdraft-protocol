@@ -659,6 +659,8 @@ func advance(delta: float) -> void:
 	if backing > 0:
 		_back_in(delta)
 	elif path.is_empty():
+		if parks_along_road() and not at_home:
+			_line_up_with_road()
 		_idle(delta)
 	else:
 		if _move_along(delta):
@@ -910,12 +912,63 @@ func snap_model() -> void:
 		model.rotation.y = 0.0
 
 
+## Fire service vehicles park along the road, pulled over to its kerb, never across it
+## (user, 2026-12-14): their guns and ladders turn toward the fire instead.
+func parks_along_road() -> bool:
+	return false
+
+
+## How far (u) a vehicle parked on a road eases its body sideways toward the kerb.
+func park_shift() -> float:
+	return D.FIRE_PARK_SHIFT
+
+
+## Parked on a road tile between junctions: turn the node to run along the road (whichever
+## way along it is nearer its heading); the body eases round after it (_steer_model).
+func _line_up_with_road() -> void:
+	var g = game.grid
+	if backing > 0 or not g.in_bounds(cell) or g.mat[g.idx(cell)] != D.Mat.ROAD or g.is_junction(cell):
+		return
+	var ax: Vector2i = g.lane_dir(cell)
+	if ax == Vector2i.ZERO:
+		return
+	var along := Vector3(ax.x, 0.0, ax.y)
+	var fwd := -global_transform.basis.z
+	if fwd.dot(along) < 0.0:
+		along = -along
+	if fwd.dot(along) < 0.999:
+		look_at(position + along, Vector3.UP)
+
+
+## Which way the kerb lies from a vehicle parked on its road tile, along its body's +X: 1 or
+## -1 toward the side where the road ends (verge, yard or map edge); on a road with no other
+## lane beside it, its right (+X); 0 off the road, on a junction or between two lanes.
+func _kerb_sign() -> float:
+	var g = game.grid
+	if not g.in_bounds(cell) or g.mat[g.idx(cell)] != D.Mat.ROAD or g.is_junction(cell):
+		return 0.0
+	var ax: Vector2i = g.lane_dir(cell)
+	if ax == Vector2i.ZERO:
+		return 0.0
+	var across := Vector2i(-ax.y, ax.x)
+	var road_a: bool = g.in_bounds(cell + across) and g.mat[g.idx(cell + across)] == D.Mat.ROAD
+	var road_b: bool = g.in_bounds(cell - across) and g.mat[g.idx(cell - across)] == D.Mat.ROAD
+	if road_a and road_b:
+		return 0.0
+	if not road_a and not road_b:
+		return 1.0
+	var kerb := across if not road_a else -across
+	return signf(Vector3(kerb.x, 0.0, kerb.y).dot(global_transform.basis.x))
+
+
 ## A car parked or pulled over at the kerb on this tile or the next: ease the body
 ## sideways, away from it, far enough to keep D.PASS_CLEARANCE; back into line after.
 func _pass_kerb_cars(delta: float) -> void:
 	var want := 0.0
 	var tr = game.traffic
-	if tr != null and (not path.is_empty() or pass_side != 0.0):
+	if path.is_empty() and parks_along_road() and not at_home and backing == 0:
+		want = _kerb_sign() * park_shift()  # parked: pulled over to the kerb
+	elif tr != null and (not path.is_empty() or pass_side != 0.0):
 		var car: Node3D = tr.kerb_car_near(cell)
 		if car == null and not path.is_empty():
 			car = tr.kerb_car_near(path[0])

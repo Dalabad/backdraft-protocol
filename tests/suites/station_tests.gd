@@ -363,6 +363,23 @@ func _crew_tests() -> void:
 	var a: Node3D = eng.attack
 	check("attack crew can be moved within hose reach of the engine", a.order_move(spot + Vector2i(0, -1)) or a.cell == spot + Vector2i(0, -1))
 	check("... but not out of it", not a.order_move(Vector2i(40, 40)))
+	# FIREGAME-21: the deck gun turret swivels toward the fire; the engine stays as it parked.
+	var parked_yaw := eng.rotation.y
+	var gun_on_target := func() -> bool:
+		if eng.target.x < 0:
+			return false
+		var fwd: Vector3 = -eng.gun.global_transform.basis.z
+		var to: Vector3 = game.cell_to_world(eng.target) - eng.gun.global_position
+		return absf(Vector2(fwd.x, fwd.z).angle_to(Vector2(to.x, to.z))) < deg_to_rad(D.DECK_GUN_AIMED + 2.0)
+	check("the deck gun turret swivels onto the fire, the engine does not turn", run_until(gun_on_target, 20.0)
+		and eng.gun.get_parent() == eng.model and is_equal_approx(eng.rotation.y, parked_yaw),
+		"gun yaw %.2f, engine %.2f -> %.2f" % [eng.gun_yaw, parked_yaw, eng.rotation.y])
+	var lane: Vector2i = g.lane_dir(eng.cell)
+	var heading: Vector3 = -eng.global_transform.basis.z
+	check("parked along the road, never across it, pulled over to the kerb",
+		absf(heading.dot(Vector3(lane.x, 0.0, lane.y))) > 0.99
+		and (eng._kerb_sign() == 0.0 or absf(eng.pass_side) > 0.3),
+		"lane %s heading %s side %.2f" % [lane, heading, eng.pass_side])
 	check("deck gun and hand line put the fire out", run_until(func():
 		return g.building_tiles[g.bld[g.idx(fire_c)]].all(func(bt): return not g.is_burning(bt)), 90.0))
 	for i in g.intensity.size():
