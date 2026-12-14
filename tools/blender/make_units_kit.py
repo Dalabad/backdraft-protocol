@@ -18,7 +18,7 @@ Models:
                   four roller shutters a side, roof deck gun and tank hatch; engine_gtlf_reel is its roof hose reel
   engine_lf8      the 1990s engine (LF 8/6), drawn at real size 7.5 x 2.5 x 3.0 m: flat-front crew cab with two round blue
                   beacons, three roller shutters a side, orange roof box; engine_lf8_reel is its roof hose reel
-  engine_lf16     the oldtimer engine (LF 16-TS), drawn at real size 7.0 x 2.4 x 2.8 m: round bonnet nose, wings, hinged
+  engine_lf16     the oldtimer engine (LF 16-TS), drawn at real size 7.0 x 2.4 x 2.8 m (3.03 m to its beacon): round bonnet nose, wings, hinged
                   locker flaps, wooden roof ladder, one blue dome; engine_lf16_reel is its roof hose reel
   ladder          the ladder truck (DLK), real size 10.5 x 2.5 x 3.4 m, without its moving parts; they are the models
                   ladder_crew, ladder_beam, ladder_leg, ladder_turntable, ladder_sec1/2/3, ladder_ram_body,
@@ -760,6 +760,9 @@ def ambulance(coll):
     b.box("dark", -0.34, 0.34, 0.98, 1.0, -0.7, -0.6)
     b.box("light", -0.32, -0.03, 1.0, 1.06, -0.69, -0.61)
     b.box("ems", 0.03, 0.32, 1.0, 1.06, -0.69, -0.61)
+    # Electronic siren loudspeaker behind the light bar, grille facing forward.
+    b.box("dark", -0.1, 0.1, 1.0, 1.06, -0.58, -0.44)
+    b.box("metal", -0.08, 0.08, 1.012, 1.05, -0.588, -0.58)
     for sx in (-1, 1):
         b.box("light", sx * 0.44 - 0.05, sx * 0.44 + 0.05, 1.22, 1.28, -0.4, -0.32)
     return b.finish(coll)
@@ -828,6 +831,9 @@ def crew_van(coll):
     for z in (0.12, 0.6):
         b.box("dark", -0.25, 0.25, 1.2, 1.258, z - 0.02, z + 0.02)
     b.box("dark", -0.36, 0.36, 1.14, 1.16, -0.66, -0.54)
+    # Electronic siren loudspeaker behind the light bar, grille facing forward.
+    b.box("dark", -0.1, 0.1, 1.14, 1.21, -0.52, -0.36)
+    b.box("metal", -0.08, 0.08, 1.155, 1.2, -0.528, -0.52)
     b.box("light", -0.34, -0.03, 1.16, 1.22, -0.65, -0.55)
     b.box("light", 0.03, 0.34, 1.16, 1.22, -0.65, -0.55)
     return b.finish(coll)
@@ -953,6 +959,24 @@ def carrier_lamps(b, fit, part="ems"):
         b.box(part, lo[0] * sx, hi[0] * sx, lo[1] * sy, hi[1] * sy, lo[2] * sz + dz, hi[2] * sz + dz)
 
 
+def air_horns(g, a, l, roof, length=0.42, r_back=0.03, r_bell=0.075, lift=0.02):
+    """Compressed-air horns (Martinhorn): two chrome trumpets side by side at +-l metres across,
+    bells facing forward and ending at `a` metres from the tail, each on a dark bracket standing on
+    the roof at height `roof`, the bells `lift` metres clear of it (more to show over a tall light
+    bar). `g` is a metre drawing helper (MetreDraw, GtlfDraw or EngineDraw)."""
+    h = roof + r_bell + lift
+    for s in (-1, 1):
+        g.cyl("chrome", a - length / 2, s * l, h, r_bell, length, "z", 12, r2=r_back)
+        g.box("dark", a - length * 0.75, a - length * 0.25, s * l - 0.025, s * l + 0.025, roof, h - r_back * 0.5)
+
+
+def siren_speaker(g, a, roof, width=0.34, height=0.13, depth=0.24):
+    """Electronic siren loudspeaker on the roof: a dark box on the centre line, `depth` metres
+    long ending at `a`, with its grille facing forward. `g` is a metre drawing helper."""
+    g.box("dark", a - depth, a, -width / 2, width / 2, roof, roof + height)
+    g.box("metal", a, a + 0.012, -width / 2 + 0.03, width / 2 - 0.03, roof + 0.025, roof + height - 0.025)
+
+
 def _carrier_crew(coll, name, length, windows_a, h, half):
     """Helmets of the crew (one each side) in the window centred at `windows_a`, height h m;
     half is the body's half width in metres."""
@@ -1031,6 +1055,7 @@ def carrier_4x4(coll, name="carrier_4x4"):
     CARRIER_FIT[name] = fit
     m.box("dark", 4.5, 5.0, -0.6, 0.6, 2.4, 2.46)
     carrier_lamps(b, fit)
+    siren_speaker(m, 4.45, 2.4)  # behind the light bar
     _carrier_driver(m, 4.75, 2.05, H)
     return b.finish(coll)
 
@@ -1088,6 +1113,7 @@ def carrier_mzf(coll, name="carrier_mzf"):
     CARRIER_FIT[name] = fit
     m.box("dark", 2.95, 3.5, -0.5, 0.5, 2.1, 2.19)
     carrier_lamps(b, fit)
+    siren_speaker(m, 2.9, 2.1, height=0.09)  # behind the light bar, on the cab roof
     _carrier_driver(m, 3.8, 1.78, H)
     return b.finish(coll)
 
@@ -1140,12 +1166,15 @@ def carrier_mtf(coll, name="carrier_mtf"):
     m.box("dark", ab - 0.012, ab, -0.75, 0.75, 1.74, 2.2)
     m.box("glass", ab - 0.02, ab - 0.012, -0.7, 0.7, 1.78, 2.15)
     m.box("chrome", 0.0, ab, -0.98, 0.98, 0.5, 0.85)
-    # One blue dome on the roof over the cab: lamp pair on a dark base, a dome over them.
+    # One blue beacon on the roof over the cab: chrome foot, blue glass and a chrome cap (the fit
+    # only places the rear axle; Beacons.DOMES lays the turning lamp over the glass), and the
+    # compressed-air horns on the roof beside it, bells facing forward.
     fit = carrier_fit(5.8, 1.1, 5.25, 2.4, 0.2)
     CARRIER_FIT[name] = fit
-    m.cyl("dark", 5.085, 0.0, 2.4, 0.2, 0.02, "y", 14)
-    carrier_lamps(b, fit)
-    m.cyl("ems", 5.085, 0.0, 2.52, 0.12, 0.16, "y", 14, r2=0.07)
+    m.cyl("chrome", 5.085, 0.0, 2.415, 0.12, 0.03, "y", 16)
+    m.cyl("ems", 5.085, 0.0, 2.505, 0.09, 0.15, "y", 16, r2=0.08)
+    m.cyl("chrome", 5.085, 0.0, 2.59, 0.075, 0.02, "y", 16)
+    air_horns(m, 5.3, 0.32, 2.4, length=0.36, r_back=0.025, r_bell=0.055)
     _carrier_driver(m, 4.425, 1.98, H)
     return b.finish(coll)
 
@@ -2397,6 +2426,7 @@ def engine_gtlf(coll, name="engine_gtlf"):
     g.box("ems", 8.12, 8.42, -0.85, -0.1, 3.1, 3.28)
     g.box("ems", 8.12, 8.42, 0.1, 0.85, 3.1, 3.28)
     g.box("accent", 8.12, 8.42, -0.1, 0.1, 3.1, 3.24)  # centre lamp (gear colour)
+    air_horns(g, 8.05, 0.3, 3.0, lift=0.14)             # compressed-air horns behind the light bar, raised over it
     g.box("chrome", 4.2, 5.4, -0.5, 0.5, 3.0, 3.12)    # big tank hatch
     g.box("white", 4.3, 5.3, -0.4, 0.4, 3.12, 3.14)
     g.box("dark", 4.7, 4.9, -0.12, 0.12, 3.14, 3.19)   # hatch handle
@@ -2478,7 +2508,8 @@ def engine_gtlf_reel(coll, name="engine_gtlf_reel"):
 # vehicle from the tail, l = across from the centre line, h = height), not stretched from the
 # generic engine. 0.6 u per metre in every direction, so the sheet's 7.5 x 2.5 x 3.0 m (LF 8/6)
 # and 7.0 x 2.4 x 2.8 m (LF 16-TS) are exactly VEHICLE_SIZE. Wherever the sheet is wider or
-# taller than that, the model keeps inside the size (body and wings narrower, roof gear lower).
+# taller than that, the model keeps inside the size (body and wings narrower, roof gear lower);
+# only the LF 16-TS's tall beacon rises above its 2.8 m, to 3.03 m (VEHICLE_SIZE height 1.82 u).
 EN_U = 0.6
 # Game code places things on these models with D.vehicle_point(): the base-drawing points of the
 # beacon lamps and the rear axle map through a fit [sx, sy, sz, dz] instead of a stretch
@@ -2486,10 +2517,11 @@ EN_U = 0.6
 # LF 8/6: two beacons side by side on the cab roof (a 5.60..5.84 m, h 2.82..2.99 m, 0.09..0.75 m
 # off centre); rear axle at a 1.5 m.
 LF8_FIT = (1.32, 1.675, 1.8282, 1.5805)
-# The LF 8/6's two beacons are round domes centred on those lamp boxes: a along the vehicle, l across.
-LF8_DOME_A, LF8_DOME_L = 5.72, 0.418
-# LF 16-TS: one dome on the cab roof (a 5.07 m, 0.28 m across; the two lamps are its halves);
-# rear axle at a 1.4 m.
+# The LF 8/6's two beacons are round domes at the front corners of the cab roof: a along the vehicle,
+# l across (the fit's lamp boxes now only place the rear axle).
+LF8_DOME_A, LF8_DOME_L = 7.12, 0.9
+# LF 16-TS: one tall beacon on the cab roof (a 5.07 m; the fit's lamp boxes only place the rear
+# axle); rear axle at a 1.4 m.
 LF16_FIT = (0.25, 1.585, 1.5899, 1.4799)
 # The base drawing's lamp boxes (Beacons.LAMPS["engine"]): [left min, left max, right min, right max].
 ENGINE_BASE_LAMPS = ((-0.34, 1.01, -0.84), (-0.04, 1.07, -0.76), (0.04, 1.01, -0.84), (0.34, 1.07, -0.76))
@@ -2633,17 +2665,13 @@ def engine_lf8(coll, name="engine_lf8"):
     for a in (3.3, 4.75):
         for l in (-0.74, 0.74):
             g.box("metal", a - 0.04, a + 0.04, l - 0.04, l + 0.04, 2.86, 2.99)  # corner posts
-    la = fit_point(LF8_FIT, ENGINE_BASE_LAMPS[0])[2]
-    lb = fit_point(LF8_FIT, ENGINE_BASE_LAMPS[1])[2]
-    a_hi = 7.5 - (la + VEHICLE_NOSE) / EN_U
-    a_lo = 7.5 - (lb + VEHICLE_NOSE) / EN_U
-    g.box("dark", a_lo - 0.1, a_hi + 0.1, -0.8, 0.8, 2.82, 2.86)  # beacon bar under the lamps
-    g.box("dark", a_lo, a_hi, -0.09, 0.09, 2.82, 2.94)            # bridge between them
-    # Two round turning beacons, each centred on its lamp box (LF8_DOME_*; Beacons.DOMES lays the
-    # turning lamps over them): a dark foot and a blue dome narrowing to the top.
+    # Two round turning beacons at the front corners of the cab roof (LF8_DOME_*; Beacons.DOMES lays
+    # the turning lamps over them): a dark foot and a blue dome narrowing to the top. Between them
+    # the compressed-air horns, bells facing forward.
     for s in (-1, 1):
-        g.cyl("dark", LF8_DOME_A, s * LF8_DOME_L, 2.87, 0.13, 0.02, "y", 16)
-        g.cyl("ems", LF8_DOME_A, s * LF8_DOME_L, 2.935, 0.11, 0.11, "y", 16, r2=0.07)
+        g.cyl("dark", LF8_DOME_A, s * LF8_DOME_L, 2.83, 0.13, 0.02, "y", 16)
+        g.cyl("ems", LF8_DOME_A, s * LF8_DOME_L, 2.895, 0.11, 0.11, "y", 16, r2=0.07)
+    air_horns(g, 7.25, 0.16, 2.82, length=0.4, r_back=0.028, r_bell=0.065)
     # Rear: roller shutter, yellow stripe, white bumper, tail lights, plate.
     g.box("chrome", 0.0, 0.04, -1.0, 1.0, 1.3, 2.5)
     for i in range(11):
@@ -2744,7 +2772,11 @@ def engine_lf16(coll, name="engine_lf16"):
     g.box("metal", 1.2, 2.2, -0.9, -0.4, 2.7, 2.76)             # equipment tray
     g.box("dark", 1.2, 2.2, 0.4, 0.95, 2.7, 2.73)               # reel mount plate
     g.box("dark", 4.9, 5.24, -0.14, 0.14, 2.7, 2.72)
-    g.sphere("ems", 5.07, 0.0, 2.72, 0.14, 0.8)                  # blue dome
+    # Tall blue beacon: chrome foot, blue glass and a chrome cap; the compressed-air horns beside it.
+    g.cyl("chrome", 5.07, 0.0, 2.74, 0.12, 0.04, "y", 16)
+    g.cyl("ems", 5.07, 0.0, 2.88, 0.1, 0.24, "y", 16, r2=0.085)
+    g.cyl("chrome", 5.07, 0.0, 3.015, 0.09, 0.03, "y", 16)
+    air_horns(g, 5.3, 0.36, 2.72, length=0.36, r_back=0.025, r_bell=0.055)
     # Rear: hinged flap, white bumper, tail lights.
     g.box("chrome", 0.0, 0.04, -0.9, 0.9, 1.2, 2.2)
     g.box("dark", 0.0, 0.045, -0.9, 0.9, 1.2, 1.235)
@@ -2949,6 +2981,8 @@ def ladder_truck(coll, name="ladder"):
     m.box("dark", 8.65, 9.75, -0.55, 0.55, 2.6, 2.75)            # block under the folded basket
     m.box("dark", LD_LAMP_FRONT_A - 0.4, LD_LAMP_FRONT_A, -0.95, 0.95, 2.6, 2.62)
     _ld_lamps(b)
+    # Compressed-air horns behind the light bar, beside the block under the basket (clear of its floor).
+    air_horns(m, LD_LAMP_FRONT_A - 0.42, 0.78, 2.6, length=0.36, r_back=0.025, r_bell=0.05)
     return b.finish(coll)
 
 
