@@ -1853,10 +1853,20 @@ func _ladder_job_tests() -> void:
 			and van.path.is_empty() and (rig.busy() or absf(rig.turn - turn0) < 0.5),
 			"job %d tgt %s busy %s" % [job.job, job.target, rig.busy()])
 		run_until(func(): return not rig.busy(), 30.0)
-	# Sent elsewhere: crew off the basket, ladder in, hose back, then it drives.
+	# Set up, a tap never packs it up: out of reach it is refused and the crew stays in the basket.
 	job.pick_source(hyd)
 	run_until(func(): return job.hose_st == LJ.Hose.ON, 5.0)
-	check("ladder job: driving off waits for the pack-up", van.order_move(game.grid.station_bays[0] + Vector2i(6, 2)) and not job.ready_to_drive())
+	var away: Vector2i = game.grid.station_bays[0] + Vector2i(6, 2)
+	check("ladder job: set up, a tap outside the reach is refused (no pack-up)", not job.can_reach(away)
+		and not van.order_move(away) and job.job != LJ.Job.LEAVING and job.crew_aboard() and rig.is_deployed())
+	game._set_selected(van)
+	check("ladder job: on Easy the Legs and Board buttons show once set up (to pack up)",
+		game.station_mgr.selection_actions().get("legs", false) and game.station_mgr.selection_actions().get("crew", false))
+	# Crew off the basket (Board): the truck packs up, then it can be sent elsewhere.
+	game.station_mgr.ladder_board()
+	check("ladder job: Board with the crew aboard packs up", job.job == LJ.Job.LEAVING and not job.ready_to_drive())
+	ok = run_until(func(): return job.ready_to_drive(), 240.0)
+	check("ladder job: packed up, it drives off", ok and van.order_move(away))
 	ok = run_until(func(): return not van.path.is_empty() or van.st == van.St.RETURNING, 240.0)
 	check("ladder job: packed up (stowed, crew in the cab, hose in) and on its way", ok and rig.is_stowed() and not rig.crew_out
 		and job.hose_st == LJ.Hose.NONE and game.outlets_used(hyd) == 0)

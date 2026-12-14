@@ -538,18 +538,19 @@ func tick(dt: float) -> void:
 	if game.practice_yard:
 		game.practice_yard.advance(dt)
 
-## Legs button / key G (Normal and harder): the selected ladder truck puts its legs down, or packs up.
+## Legs button / key G: the selected ladder truck puts its legs down (Normal and harder), or packs up.
 func ladder_legs() -> void:
 	var s: Node3D = game.selected
-	if s != null and is_instance_valid(s) and s.get("ladder") != null and s.job.manual():
-		s.job.toggle_legs()
+	if s != null and is_instance_valid(s) and s.get("ladder") != null and (s.job.manual() or s.job.legs_down()):
+		s.job.toggle_legs()  # Easy sets up by itself: there the button only packs up
 
 
-## Board button / key B (Normal and harder): the selected ladder truck's crew steps into the basket.
+## Board button / key B: the selected ladder truck's crew steps into the basket (Normal and harder), or
+## comes off it, and the truck packs up.
 func ladder_board() -> void:
 	var s: Node3D = game.selected
-	if s != null and is_instance_valid(s) and s.get("ladder") != null and s.job.manual():
-		s.job.board_crew()
+	if s != null and is_instance_valid(s) and s.get("ladder") != null and (s.job.manual() or s.job.crew_aboard()):
+		s.job.board_crew()  # Easy boards by itself: there the button only takes the crew off (and packs up)
 
 
 ## The ladder truck's mode (board Ladder 4): "rescue" folds the deck gun, "attack" raises it once

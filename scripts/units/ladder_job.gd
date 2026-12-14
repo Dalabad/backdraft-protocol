@@ -144,11 +144,18 @@ func order(c: Vector2i, v: Node3D, drive: Callable) -> bool:
 		game.callout("Ladder truck: someone is in the basket. Wait until they are down.")
 		return false
 	var aim: Vector2i = v.cell if v != null else c
-	if not van.at_home and van.path.is_empty() and legs_down() and job != Job.LEAVING:
+	# Legs down: a tap only ever directs the ladder. Packing up is the player's call (Legs, or the crew
+	# off the basket with Board); the autopilot of the demo still moves the truck on.
+	if not van.at_home and van.path.is_empty() and legs_down() and job != Job.LEAVING and not game.demo:
 		if manual():
 			return aim_at(aim)
-		if job == Job.WORK and crew_aboard() and not rig.busy() and can_reach(aim):
-			return _reach_from_here(aim)  # set up and in reach: the ladder turns there instead of packing up
+		if job != Job.WORK or not crew_aboard():
+			game.callout("Ladder truck: still setting up or on a rescue. Wait a moment.")
+			return false
+		if not can_reach(aim):
+			game.callout("Ladder truck: that is outside the ring it reaches. To move, pack up first (Legs).")
+			return false
+		return _reach_from_here(aim)
 	var b: int = game.grid.bld[game.grid.idx(v.cell if v != null else c)]
 	if ready_to_drive():
 		_set_work(b, v)
@@ -156,10 +163,7 @@ func order(c: Vector2i, v: Node3D, drive: Callable) -> bool:
 	leave(func() -> void:
 		_set_work(b, v)
 		drive.call(c, v))
-	if legs_down() and not can_reach(aim):
-		game.callout("Ladder truck: that is outside the ring it reaches. Packing up, then it drives there.")
-	else:
-		game.callout("Ladder truck: packing up (crew off the basket, ladder in, hose back), then it drives.")
+	game.callout("Ladder truck: packing up (crew off the basket, ladder in, hose back), then it drives.")
 	return true
 
 
@@ -235,8 +239,11 @@ func toggle_legs() -> bool:
 	return true
 
 
-## Board button / key B: the two basket crew climb out of the cab and step into the basket.
+## Board button / key B: the two basket crew climb out of the cab and step into the basket. Pressed with
+## the crew aboard, they come off the basket and the truck packs up (the same as Legs).
 func board_crew() -> bool:
+	if crew_aboard() and legs_down():
+		return toggle_legs()
 	if not _stands() or not rig.is_deployed() or rig.busy() or job == Job.LEAVING:
 		game.callout("Ladder truck: put the legs down first (G).")
 		return false

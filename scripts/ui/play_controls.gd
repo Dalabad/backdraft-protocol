@@ -320,8 +320,9 @@ func refresh_actions() -> void:
 	ring(mode_buttons[0], act.role == "rescue")
 	ring(mode_buttons[1], act.role == "attack")
 	water_icon.texture = Icons.tex("pipe" if act.get("water", "") == "wet" else "pipe_dry", 52)
-	legs_button.visible = act.get("manual", false)
-	board_button.visible = act.get("manual", false)
+	# Easy sets up by itself: Legs and Board show once they are down / aboard, to pack up.
+	legs_button.visible = act.get("manual", false) or act.get("legs", false)
+	board_button.visible = act.get("manual", false) or act.get("crew", false)
 	ring(legs_button, act.get("legs", false))
 	ring(board_button, act.get("crew", false))
 	# Board waits for the legs: dimmed (still tappable, the callout says why) until they are down.
