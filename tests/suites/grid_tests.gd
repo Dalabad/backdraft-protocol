@@ -275,12 +275,16 @@ func _district_tests() -> void:
 		if g.station_bays.size() != elm.station_bays.size() or g.hospital_bays.size() != elm.hospital_bays.size():
 			bad.append("%d bays" % sd)
 		# Same roads, but for those the station park took (a one-way may be dropped near the
-		# station; where a crossing road is gone, a junction becomes a plain road).
+		# station; where a crossing road is gone, a junction becomes a plain road, and the
+		# houses round the park may stand on it).
 		for i in g.lane_x.size():
 			var c := g.cell_of(i)
 			var had := elm.lane_x[i] != 0 or elm.lane_y[i] != 0
 			var has := g.lane_x[i] != 0 or g.lane_y[i] != 0
-			if has != had and not (had and (g.green_set.has(c) or g.path_set.has(c) or g.lot_set.has(c) or g.water_at.has(c))):
+			var ch: String = g.map[c.y][c.x]
+			var took := g.green_set.has(c) or g.path_set.has(c) or g.lot_set.has(c) or g.water_at.has(c) \
+				or (ch >= "a" and ch <= "z")
+			if has != had and not (had and took):
 				bad.append("%d lanes at %s" % [sd, c])
 				break
 		var hyd := 0

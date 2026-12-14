@@ -107,8 +107,21 @@ func _build_pond() -> void:
 	var half: float = game.TILE * 0.5
 	var lo := Vector2(-half, -half)
 	var hi := Vector2(half, half)
+	# Pond tiles side by side make one pool, built by the group's first tile (top left).
+	var group := _pond_group()
+	if group.size() > 1:
+		var first := group[0]
+		var last := group[0]
+		for t in group:
+			first = Vector2i(mini(first.x, t.x), mini(first.y, t.y))
+			last = Vector2i(maxi(last.x, t.x), maxi(last.y, t.y))
+		lo = Vector2(first - cell) * game.TILE - Vector2(half, half)
+		hi = Vector2(last - cell) * game.TILE + Vector2(half, half)
+		if cell != first:
+			pond_offset = Vector3((lo.x + hi.x) * 0.5, 0, (lo.y + hi.y) * 0.5)
+			return  # (its water point stays: engines hook up at any of its tiles)
 	var walk := D.SIDEWALK_W + 0.08
-	for k in game.grid.walk_sides(cell):
+	for k in (game.grid.walk_sides(cell) if group.size() == 1 else []):
 		var d: Vector2i = game.grid.DIRS[k]
 		if d.x > 0: hi.x = half - walk
 		if d.x < 0: lo.x = -half + walk
@@ -116,7 +129,7 @@ func _build_pond() -> void:
 		if d.y < 0: lo.y = -half + walk
 	var mid := (lo + hi) * 0.5
 	var fit := Vector2((hi.x - lo.x) * 0.5 / 0.98, (hi.y - lo.y) * 0.5 / 0.98)  # rim outer radius 0.98
-	fit = fit.clamp(Vector2(0.3, 0.3), Vector2(1.0, 1.0))
+	fit = fit.clamp(Vector2(0.3, 0.3), Vector2(1.0, 1.0) * maxf(1.0, (hi - lo).length() / game.TILE))
 	pond_offset = Vector3(mid.x, 0, mid.y)
 	var pond := Node3D.new()
 	pond.position = pond_offset
@@ -235,3 +248,18 @@ func _build_lake() -> void:
 				r.rotation = Vector3(rng.randf_range(-0.15, 0.15), 0, rng.randf_range(-0.15, 0.15))
 				r.material_override = reed_mat
 				add_child(r)
+
+
+## The pond tiles joined to this one (4-neighbours), this one included.
+func _pond_group() -> Array[Vector2i]:
+	var grid = game.grid
+	var out: Array[Vector2i] = [cell]
+	var k := 0
+	while k < out.size():
+		var c := out[k]
+		k += 1
+		for d: Vector2i in grid.DIRS:
+			var n: Vector2i = c + d
+			if not out.has(n) and grid.water_at.get(n, -1) == D.Src.POND:
+				out.append(n)
+	return out

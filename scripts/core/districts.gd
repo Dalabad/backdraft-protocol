@@ -357,10 +357,14 @@ static func station_park(rows: Array) -> Array:
 			var ch: String = g[y][x]
 			var ring_d := mini(mini(x - x0, x1 - x), mini(y - y0, y1 - y))
 			if ch == "G":
-				var by_kept: bool = on_ring.call(c)
+				# A garage stays by its kept house only on the outer ring (or two deep, behind
+				# the half on it), its door to the road; one further in would open onto the park.
+				var by_kept := false
+				var to_road: bool = on_ring.call(c)
 				for d in FireGrid.DIRS:
 					by_kept = by_kept or keep.has(c + d)
-				if not by_kept:
+					to_road = to_road or (on_ring.call(c + d) and g[y + d.y][x + d.x] == "G")
+				if not (by_kept and to_road):
 					g[y][x] = "p"
 			elif _is_building(ch):
 				if not keep.has(c):
@@ -382,15 +386,66 @@ static func station_park(rows: Array) -> Array:
 		g[sy1 + 1][x] = "k"
 	for y in range(sy0 - 1, sy1 + 2):
 		g[y][sx0 - 2] = "k"
-	# A pond in the park behind the station.
-	var pond := Vector2i(x0 + 2, (sy0 + sy1) / 2)
-	if g[pond.y][pond.x] == "p" and g[pond.y][pond.x + 1] == "p":
-		g[pond.y][pond.x] = "W"
-		g[pond.y][pond.x + 1] = "W"
+	_fill_ring(g, x0, x1, y0, y1)
+	# A pond (2 x 2 tiles, one pool) in the park behind the station.
+	var pond := Vector2i(x0 + 3, (sy0 + sy1) / 2 - 1)
+	var quad: Array[Vector2i] = [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]
+	if quad.all(func(t: Vector2i) -> bool: return g[pond.y + t.y][pond.x + t.x] == "p"):
+		for t in quad:
+			g[pond.y + t.y][pond.x + t.x] = "W"
 	var out: Array = []
 	for r: PackedStringArray in g:
 		out.append("".join(r))
 	return out
+
+
+## Houses (2 x 2 tiles) in the gaps along the station park's outer roads, so the streets
+## round it keep their row of houses: one wherever two tiles of yard or park side by side,
+## two deep from the road, are clear and a tile clear of the next building either side.
+static func _fill_ring(g: Array, x0: int, x1: int, y0: int, y1: int) -> void:
+	# [first edge tile, along the edge, into the block, edge length]
+	var sides := [
+		[Vector2i(x0, y0), Vector2i(1, 0), Vector2i(0, 1), x1 - x0 + 1],
+		[Vector2i(x0, y1), Vector2i(1, 0), Vector2i(0, -1), x1 - x0 + 1],
+		[Vector2i(x0, y0), Vector2i(0, 1), Vector2i(1, 0), y1 - y0 + 1],
+		[Vector2i(x1, y0), Vector2i(0, 1), Vector2i(-1, 0), y1 - y0 + 1],
+	]
+	var at := func(c: Vector2i) -> String:
+		if c.y < 0 or c.y >= g.size() or c.x < 0 or c.x >= (g[c.y] as PackedStringArray).size():
+			return "."
+		return g[c.y][c.x]
+	var open := func(c: Vector2i) -> bool:
+		return c.x >= x0 and c.x <= x1 and c.y >= y0 and c.y <= y1 and at.call(c) in [",", ";", "p"]
+	var solid := func(c: Vector2i) -> bool:
+		var ch: String = at.call(c)
+		return _is_building(ch) or ch == "G"
+	for sd: Array in sides:
+		var o: Vector2i = sd[0]
+		var a: Vector2i = sd[1]
+		var inw: Vector2i = sd[2]
+		var t := 0
+		while t + 1 < int(sd[3]):
+			var c: Vector2i = o + a * t
+			var foot: Array[Vector2i] = [c, c + a, c + inw, c + a + inw]
+			var fits: bool = not solid.call(c - a) and not solid.call(c + a * 2) \
+				and not solid.call(c - a + inw) and not solid.call(c + a * 2 + inw)
+			for f in foot:
+				fits = fits and open.call(f)
+			if not fits:
+				t += 1
+				continue
+			var used := {}
+			for f in foot:
+				for d in FireGrid.DIRS:
+					used[at.call(f + d)] = true
+			var letter := ""
+			for l in "abcdefghijlmnoqrstuvwxyz":
+				if not used.has(l):
+					letter = l
+					break
+			for f in foot:
+				g[f.y][f.x] = letter
+			t += 3
 
 
 ## A building tile in the MAP format: a letter or digit that is not one of the map's marks.
