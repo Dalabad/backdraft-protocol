@@ -96,8 +96,11 @@ const BBQ_COOKS := 2
 ## its lane, as far as the dog sits from the near one); the spray's reach along +X.
 const HYDRANT_AT := Vector3(4.5, 0, 0.9)
 const SPRAY_REACH := 1.5
+const KID_LOOP_CENTRE := Vector3(1.1, 0, 0)  # the kids' running loop round the spray
+const KID_LOOP := Vector2(0.7, 0.3)             # its half-length (out to the street) and half-width
+const KID_LAP_SPEED := 1.7                       # radians a second round the loop
 const KID_SCALE := 0.62          # a kid next to a grown-up (1.8 m)
-const KIDS := [["civ_b", Color(1.0, 0.55, 0.1), 1.05], ["civ_c", Color(0.25, 0.7, 0.95), 1.6]]  # model, shirt, x
+const KIDS := [["civ_b", Color(1.0, 0.55, 0.1), 0.0], ["civ_c", Color(0.25, 0.7, 0.95), PI]]  # model, shirt, start angle on the loop
 const TRIP_SPEED := DOG_SPEED * 3.0  # the dog runs to the water
 const TRIP_SHARE := 0.5              # share of quiet strolls that go to the water instead
 const PLAY_TIME := 6.0
@@ -789,9 +792,8 @@ func _build_fountain() -> void:
 	for k in KIDS:
 		var kid := UnitKit.make_rigged(k[0], game.make_mat(k[1]))
 		kid.scale = Vector3.ONE * KID_SCALE
-		kid.position = Vector3(k[2], 0, 0)
-		kid.rotation.y = PI * 0.5 if k[2] < 1.3 else -PI * 0.5  # facing each other in the water
-		UnitKit.play(kid, "wave" if kids.is_empty() else "run", 0.8)
+		kid.set_meta("phase", k[2])
+		UnitKit.play(kid, "run", 0.8)
 		fountain.add_child(kid)
 		kids.append(kid)
 	_update_fountain()
@@ -826,12 +828,19 @@ func _spray() -> GPUParticles3D:
 	return p
 
 
-## The kids are out by day only; they hop in the water.
+## The kids are out by day only; they chase each other round a loop through the spray,
+## half a lap apart, and skip as they run.
 func _update_fountain() -> void:
 	var day: bool = game.daylight == null or game.daylight.night < 0.5
 	for i in kids.size():
-		kids[i].visible = day
-		kids[i].position.y = absf(sin(_t * 5.0 + i * 1.3)) * 0.08
+		var kid := kids[i]
+		kid.visible = day
+		var a: float = _t * KID_LAP_SPEED + float(kid.get_meta("phase"))
+		var at := KID_LOOP_CENTRE + Vector3(cos(a) * KID_LOOP.x, 0, sin(a) * KID_LOOP.y)
+		at.y = absf(sin(_t * 9.0 + i * 1.3)) * 0.04
+		kid.position = at
+		var v := Vector3(-sin(a) * KID_LOOP.x, 0, cos(a) * KID_LOOP.y)  # direction of travel
+		kid.rotation.y = atan2(v.x, v.z)
 
 
 ## Nothing in the dog's way across the yard: every door shut and no vehicle on the yard.
