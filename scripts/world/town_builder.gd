@@ -638,6 +638,29 @@ func squeezed_sides(c: Vector2i) -> Array[int]:
 	return out
 
 
+## The path round the station is as wide as a sidewalk and runs along the station's lot
+## and yard, meeting the street's sidewalk where it reaches a road: walk_edges for path
+## tile c. At an inside bend (no lot beside it, only across the corner) just that corner.
+func _path_edges(c: Vector2i) -> Vector4:
+	var grid: FireGrid = game.grid
+	var by_lot := func(t: Vector2i) -> bool:
+		return grid.lot_set.has(t) or grid.station_set.has(t) or grid.yard_set.has(t)
+	var we := Vector4.ZERO
+	for k in FireGrid.DIRS.size():
+		var n: Vector2i = c + FireGrid.DIRS[k]
+		if by_lot.call(n) or grid.is_street(n):
+			we[k] = 1.0
+	if we != Vector4.ZERO:
+		return we
+	for kx in [0, 1]:
+		for ky in [2, 3]:
+			if by_lot.call(c + FireGrid.DIRS[kx] + FireGrid.DIRS[ky]):
+				we[kx] = 2.0
+				we[ky] = 2.0
+				return we
+	return Vector4.ONE
+
+
 ## Road markings for tile c (drawn by ground.gdshader): a dashed centre line
 ## between the two lanes, solid edge lines along the kerb, and zebra crossings
 ## on the road tiles that lead into a junction. Junctions stay plain.
@@ -650,7 +673,7 @@ func _paint_road(i: int, c: Vector2i) -> void:
 			we[k] = 1.0
 		game.ground.set_tile(i, "walk_edges", we)
 	if grid.path_set.has(c):
-		game.ground.set_tile(i, "walk_edges", Vector4.ONE)  # paved all over: the path round the station
+		game.ground.set_tile(i, "walk_edges", _path_edges(c))
 		return
 	if grid.yard_set.has(c):
 		# The station's practice yard: concrete, with a keep-clear band where it meets the road,

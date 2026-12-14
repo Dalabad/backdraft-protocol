@@ -16,7 +16,8 @@
 //               yz: a lane arrow's direction (0,0 none). The road looks come from
 //               style_map (road_style.gd), so they blend across tiles.
 //   walk_edges  1 on each edge (same order as road_edges) where a 1 m sidewalk runs
-//               along the road this yard / building tile fronts
+//               along the road this yard / building tile fronts (or, on the path round
+//               the station, along the station's lot); 2 on two edges: only their corner
 shader_type spatial;
 
 // 0 = road, 1 = grass yard, 2 = building lot
@@ -139,13 +140,21 @@ float n(vec2 p) {
 }
 
 // Distance (metres) from the nearest road edge that carries a sidewalk; large if none.
+// Edges marked 2 pave only the corner where they meet (the inside bend of a path).
 float walk_dist(vec2 l, vec4 walk_edges) {
-	float d = 1e3;
 	float half_t = tile_size * 0.5;
-	if (walk_edges.x > 0.5) d = min(d, half_t - l.x);
-	if (walk_edges.y > 0.5) d = min(d, half_t + l.x);
-	if (walk_edges.z > 0.5) d = min(d, half_t - l.y);
-	if (walk_edges.w > 0.5) d = min(d, half_t + l.y);
+	vec4 e = vec4(half_t - l.x, half_t + l.x, half_t - l.y, half_t + l.y);
+	if (max(max(walk_edges.x, walk_edges.y), max(walk_edges.z, walk_edges.w)) > 1.5) {
+		float c = 0.0;
+		for (int k = 0; k < 4; k++) {
+			if (walk_edges[k] > 0.5) c = max(c, e[k]);
+		}
+		return c;
+	}
+	float d = 1e3;
+	for (int k = 0; k < 4; k++) {
+		if (walk_edges[k] > 0.5) d = min(d, e[k]);
+	}
 	return d;
 }
 
