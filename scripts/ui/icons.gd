@@ -29,7 +29,7 @@ const MENU := ["badge", "play", "new", "station", "help", "sound", "muted", "qui
 	"pause", "slow", "fast", "coin", "radio", "info", "menu", "hospital", "wrench", "bay",
 	"retry", "lost", "saved", "house", "burnt", "fires_out", "star", "star_empty", "bug",
 	"heart", "clock", "next", "tree", "map", "ladder", "mode_rescue", "mode_attack", "pipe", "pipe_dry", "ladder_legs", "ladder_board", "engine_gold", "check", "cross", "lock",
-	"t_cat", "t_bin", "t_fallen", "t_grass", "t_gas", "t_chem", "t_storm", "t_hose", "t_pump", "t_flag", "t_paint", "t_flower", "t_dog", "t_uniform", "t_bbq", "t_sign", "t_lights", "t_fireworks", "back", "tree_incidents", "tree_crew", "tree_decoration",
+	"t_cat", "t_bin", "t_fallen", "t_grass", "t_gas", "t_chem", "t_storm", "t_hose", "t_pump", "t_flag", "t_paint", "t_flower", "t_dog", "t_uniform", "t_bbq", "t_hydrant", "t_statue", "t_lights", "t_fireworks", "back", "tree_incidents", "tree_crew", "tree_decoration",
 	"looks", "u_black", "u_beige", "u_red", "u_navy", "s_today", "s_old_brick", "s_village", "s_modern"]
 const MENU_ORANGE := Color(1.0, 0.54, 0.12)
 ## Save slot colours (badges, card borders): red, blue, green.
@@ -1269,13 +1269,30 @@ static func _shapes(name: String) -> Array:
 				["circle", _v(0.6, 0.38), 0.07, Color(0.75, 0.35, 0.2)],
 				["circle", _v(0.5, 0.12), 0.06, Color(0.85, 0.87, 0.9)],
 			]
-		"t_sign":  # a sign board on two posts
+		"t_hydrant":  # a red hydrant spraying blue water arcs
+			var hred := Color(0.85, 0.16, 0.11)
+			var water := Color(0.29, 0.66, 1.0)
 			return [
-				["seg", _v(0.24, 0.5), _v(0.24, 0.92), 0.03, Color(0.55, 0.35, 0.2)],
-				["seg", _v(0.76, 0.5), _v(0.76, 0.92), 0.03, Color(0.55, 0.35, 0.2)],
-				["box", _v(0.5, 0.4), _v(0.42, 0.2), 0.04, Color(0.85, 0.16, 0.11)],
-				["box", _v(0.5, 0.36), _v(0.28, 0.03), 0.0, Color(1, 1, 1)],
-				["box", _v(0.5, 0.46), _v(0.2, 0.03), 0.0, Color(1, 1, 1)],
+				["seg", _v(0.62, 0.5), _v(0.78, 0.34), 0.03, water],
+				["seg", _v(0.78, 0.34), _v(0.9, 0.42), 0.03, water],
+				["seg", _v(0.38, 0.5), _v(0.22, 0.34), 0.03, water],
+				["seg", _v(0.22, 0.34), _v(0.1, 0.42), 0.03, water],
+				["circle", _v(0.5, 0.36), 0.14, hred],
+				["box", _v(0.5, 0.62), _v(0.14, 0.26), 0.03, hred],
+				["box", _v(0.5, 0.5), _v(0.24, 0.05), 0.02, hred],
+				["box", _v(0.5, 0.9), _v(0.22, 0.04), 0.02, Color(0.55, 0.12, 0.08)],
+				["circle", _v(0.5, 0.22), 0.05, Color(0.75, 0.77, 0.8)],
+			]
+		"t_statue":  # a grey firefighter statue with a hose on a plinth
+			var sstone := Color(0.7, 0.72, 0.76)
+			var sdark := Color(0.5, 0.52, 0.56)
+			return [
+				["box", _v(0.5, 0.86), _v(0.3, 0.08), 0.02, sdark],
+				["box", _v(0.5, 0.56), _v(0.12, 0.22), 0.04, sstone],
+				["circle", _v(0.5, 0.24), 0.09, sstone],
+				["poly", _pts([0.36, 0.2, 0.64, 0.2, 0.6, 0.13, 0.4, 0.13]), Color(1.0, 0.82, 0.23)],
+				["seg", _v(0.56, 0.44), _v(0.86, 0.3), 0.04, sdark],
+				["seg", _v(0.86, 0.3), _v(0.94, 0.26), 0.025, Color(0.29, 0.66, 1.0)],
 			]
 		"t_lights":  # a string of coloured bulbs
 			return [
