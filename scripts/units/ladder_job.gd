@@ -37,8 +37,10 @@ const HYDRANT_REACH := 3.0      # tiles from an intake (board Ladder 5, rule 2)
 const ENGINE_REACH := 5.0       # tiles from an intake to the engine (board Ladder 6, rule 2)
 const HOOK_TIME := 0.8
 const ROLL_TIME := 1.0
-const REACH := 6.0              # tiles from the turntable: the farthest fire the basket crew can put out
-const JET_REACH := 3.0          # tiles around the basket the jet carries
+const JET_REACH := 3.5          # tiles around the basket the jet carries
+## Tiles from the turntable: the farthest fire the basket crew can put out, the fully extended ladder
+## (basket middle) plus the jet.
+const REACH := (LT.PACK + 2.0 * LT.OFF + LT.BASKET_MID) * LT.U / D.TILE_M + JET_REACH
 const ENGINE_FEED_SECS := 40.0  # a full engine tank lasts this long feeding the gun
 const RETARGET := 0.6
 const STEP_TIME := 1.4          # a person stepping between a window and the basket
@@ -149,9 +151,13 @@ func order(c: Vector2i, v: Node3D, drive: Callable) -> bool:
 	if not van.at_home and van.path.is_empty() and legs_down() and job != Job.LEAVING and not game.demo:
 		if manual():
 			return aim_at(aim)
-		if job != Job.WORK or not crew_aboard():
-			game.callout("Ladder truck: still setting up or on a rescue. Wait a moment.")
+		if person != null or job in [Job.UP, Job.STEP_IN, Job.DOWN, Job.STEP_OUT]:
+			game.callout("Ladder truck: busy with a rescue. Wait until they are down.")
 			return false
+		if not crew_aboard() or rig.crew_walking():
+			game.callout("Ladder truck: the crew is getting into the basket. Wait a moment.")
+			return false
+		job = Job.WORK  # set up with the crew aboard: whatever the job was doing, the player's tap leads
 		if not can_reach(aim):
 			game.callout("Ladder truck: that is outside the ring it reaches. To move, pack up first (Legs).")
 			return false

@@ -182,6 +182,7 @@ func _station_tests() -> void:
 	_ladder_truck_tests()
 	_ladder_job_tests()
 	_ladder_manual_tests()
+	_ladder_test_map_reach()
 
 
 ## Kit-mesh vertices of the lamp parts within 3 cm of box [lo, hi]: their AABB.
@@ -1878,6 +1879,34 @@ func _ladder_job_tests() -> void:
 		and job.hose_st == LJ.Hose.NONE and game.outlets_used(hyd) == 0)
 	game.station_vehicles.erase("ladder")
 	game.career.lifetime = stars
+
+
+## Test map: parked on the road between the two near houses, the ladder reaches every burning tile
+## of both.
+func _ladder_test_map_reach() -> void:
+	game.tmap.start()
+	var van: Node3D = null
+	for k in D.BAY_KEYS:
+		var b = game.station_mgr.bay_vehicle(k)
+		if b != null and b.get("ladder") != null:
+			van = b
+	if van == null:
+		return
+	var hy: int = game.tmap.road_row()
+	van.order_move(Vector2i(15, hy))
+	var ok := run_until(func(): return van.is_parked() and van.path.is_empty() and not van.at_home, 120.0)
+	var reached := {}
+	var missed: Array = []
+	for c in game.grid.pinned:
+		var b: int = game.grid.bld[game.grid.idx(c)]
+		if van.job.from_truck(c) > 10.0:
+			continue  # the far house down the branch
+		reached[b] = true
+		if not van.job.can_reach(c):
+			missed.append(c)
+	check("ladder: on the test map both near houses are fully in reach", ok and reached.size() == 2 and missed.is_empty(),
+		"houses %d missed %s" % [reached.size(), missed])
+	game.coach.end_practice()  # back to the player's own station
 
 
 ## Normal and harder (P12d): the truck only parks; the player puts the legs down, boards the crew and
