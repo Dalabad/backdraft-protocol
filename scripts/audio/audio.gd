@@ -1,7 +1,7 @@
 extends Node
 ## Sound manager. Everything is synthesised (synth.gd). A listener over the middle of
 ## the view, a pool of 3D players for one-shots (play_at), a 2D player for UI chimes
-## (play_ui), loops attached to units (set_loop: siren, diesel, spray, cutter, tow
+## (play_ui), loops attached to units (set_loop: siren by vehicle age, diesel, spray, cutter, tow
 ## beeper) and the city ambience, day and night crossfaded by the clock.
 ## update() decides each unit's loops from its state; main.gd calls it every frame
 ## and from step(), so tests see the same decisions.
@@ -308,8 +308,11 @@ func update(_dt: float) -> void:
 			continue
 		var moving: bool = u.alive and u.riding == null and (not u.path.is_empty() or u.backing > 0)
 		var lb = u.get("light_bar")
-		var siren: bool = moving and lb != null and lb.active
-		set_loop(u, "siren", siren, 1.0, -6.0)
+		# Never a siren in the city behind the main menu (its sound is muted too: _apply_mute).
+		var siren: bool = moving and lb != null and lb.active and not game.demo
+		var siren_name := D.vehicle_siren(str(u.get("vtype")) if u.get("vtype") != null else "")
+		for sn in D.ERA_SIREN.values():  # the vehicle's own siren, by its age
+			set_loop(u, sn, siren and sn == siren_name, 1.0, -6.0)
 		set_loop(u, "diesel", moving, 0.85 + 0.25 * minf(1.0, u._move_speed() / 3.0), -10.0)
 		_spray_loops(u)
 	for c in game.crews:

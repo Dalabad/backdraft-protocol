@@ -5,7 +5,7 @@ extends RefCounted
 ## into the head); the rest are one-shots.
 
 const RATE := 22050
-const LOOPS := ["siren", "diesel", "spray_water", "spray_foam", "spray_co2", "cutter", "tow_beeper",
+const LOOPS := ["siren", "siren_horn", "siren_bell", "diesel", "spray_water", "spray_foam", "spray_co2", "cutter", "tow_beeper",
 	"rotor", "amb_day", "amb_night"]
 const SHOTS := ["door", "crash", "collapse", "steam", "radio", "alarm", "saved", "lost", "ui",
 	"bird_a", "bird_b", "bird_c"]
@@ -55,6 +55,10 @@ static func _render(name: String, rng: RandomNumberGenerator) -> PackedFloat32Ar
 	match name:
 		"siren":  # two-tone, 0.55 s each
 			return _tones([[466.0, 0.55], [622.0, 0.55]], 0.4, 0.06, true)
+		"siren_horn":  # 1990s air horn: deeper and slower two-tone (tatü-tata), 0.8 s each
+			return _horn([[330.0, 0.8], [440.0, 0.8]], 0.32)
+		"siren_bell":  # oldtimer: wind-up siren wailing up and down under a ringing bell
+			return _wail_bell()
 		"diesel":
 			return _diesel(rng)
 		"spray_water":
@@ -122,6 +126,45 @@ static func _tones(notes: Array, amp: float, ramp: float, square: bool) -> Packe
 			out.append(v * amp * env)
 	return out
 
+
+## Air horn notes [[hz, seconds], ...]: a buzzy reed tone (eight harmonics falling off as 1/k) that
+## bends up into pitch at the start of each note, with soft ramps between them.
+static func _horn(notes: Array, amp: float) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	var ph := 0.0
+	for nt in notes:
+		var hz: float = nt[0]
+		var n := int(RATE * float(nt[1]))
+		var r := int(RATE * 0.04)
+		for i in n:
+			var env := minf(1.0, minf(float(i) / r, float(n - i) / r))
+			ph += hz * (1.0 - 0.06 * exp(-float(i) / (RATE * 0.05))) / RATE
+			var v := 0.0
+			for k in range(1, 9):
+				v += sin(TAU * ph * k) / k
+			out.append(v * 0.55 * amp * env)
+	return out
+
+
+## Wind-up siren and bell, 4 s: the siren's pitch winds up from 300 Hz to 700 Hz, holds and winds
+## back down to where it started (so the loop is seamless); a bell rings four strikes a second.
+static func _wail_bell() -> PackedFloat32Array:
+	var secs := 4.0
+	var out := PackedFloat32Array()
+	var ph := 0.0
+	for i in int(RATE * secs):
+		var t := float(i) / RATE
+		var k := 0.5 - 0.5 * cos(TAU * t / secs)  # 0 at both ends, 1 in the middle
+		var hz := lerpf(300.0, 700.0, pow(k, 0.6))
+		ph += hz / RATE
+		out.append((sin(TAU * ph) + 0.35 * sin(TAU * ph * 2.0) + 0.15 * sin(TAU * ph * 3.0)) * 0.22)
+	var strikes := []
+	for s in int(secs * 4.0):
+		strikes.append(s * 0.25)
+	var bell := _bell(strikes, 1250.0, secs)
+	for i in out.size():
+		out[i] += bell[i] * 0.8
+	return out
 
 ## Filtered noise for `secs`: lp / hp in 0..1 (one-pole coefficients), `bubble` Hz of
 ## random amplitude blips (foam), `amp` loudness.

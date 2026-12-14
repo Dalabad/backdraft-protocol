@@ -213,6 +213,29 @@ func _audio_tests() -> void:
 	eng.light_bar.active = false
 	au.update(0.0)
 	check("siren stops with the beacons", not ("siren" in au.active_loops()))
+	# Each vehicle age has its own siren: the 1990s engine an air horn, the oldtimers bell and wind-up siren.
+	var vt0: String = eng.vtype
+	eng.light_bar.active = true
+	var by_age := {}
+	for vt in ["engine", "engine_lf8", "engine_lf16", "carrier_mtf"]:
+		eng.vtype = vt
+		au.update(0.0)
+		var on: Array = au.active_loops().filter(func(n): return n in D.ERA_SIREN.values())
+		by_age[vt] = str(on[0]) if on.size() == 1 else str(on)  # exactly one siren, the vehicle's own
+	check("siren by age: two-tone today, air horn on the 1990s engine, bell and wail on the oldtimers",
+		by_age["engine"] == "siren" and by_age["engine_lf8"] == "siren_horn" and by_age["engine_lf16"] == "siren_bell"
+		and by_age["carrier_mtf"] == "siren_bell", str(by_age))
+	check("the older sirens are slower: horn notes and the wind-up cycle outlast the two-tone",
+		Synth.length("siren_horn") > Synth.length("siren") and Synth.length("siren_bell") > Synth.length("siren_horn")
+		and Synth.make("siren_horn").loop_mode == AudioStreamWAV.LOOP_FORWARD and Synth.make("siren_bell").loop_mode == AudioStreamWAV.LOOP_FORWARD)
+	eng.vtype = vt0
+	var demo0: bool = game.demo
+	game.demo = true
+	au.update(0.0)
+	check("no siren in the city behind the main menu", au.active_loops().filter(func(n): return n in D.ERA_SIREN.values()).is_empty())
+	game.demo = demo0
+	eng.light_bar.active = false
+	au.update(0.0)
 	eng.path.clear()
 	eng.light_bar.active = was
 	au.update(0.0)
@@ -227,11 +250,12 @@ func _audio_tests() -> void:
 	game.toggle_mute()
 
 
-## Light bars sit on the lamps baked into the kit models, and both lamps flash.
+## Light bars sit on the lamps baked into the kit models, and both lamps flash; the older vehicles'
+## turning lamps sit on the kit's round domes, and every lamp lights up within one cycle or turn.
 func _beacon_tests() -> void:
 	var Beacons = load("res://scripts/fx/beacons.gd")
-	for pair in [["engine", "engine"], ["engine", "engine_gtlf"], ["engine", "engine_lf16"], ["crew_van", "carrier"],
-			["crew_van", "carrier_4x4"], ["crew_van", "carrier_mzf"], ["crew_van", "carrier_mtf"],
+	for pair in [["engine", "engine"], ["engine", "engine_gtlf"], ["engine", "engine_lf8"], ["engine", "engine_lf16"],
+			["crew_van", "carrier"], ["crew_van", "carrier_4x4"], ["crew_van", "carrier_mzf"], ["crew_van", "carrier_mtf"],
 			["ambulance", "ambulance"], ["tow_truck", "tow_truck"]]:
 		var name: String = pair[0]  # whose lamp boxes (Beacons.LAMPS key) the bar uses
 		var sid: String = pair[1]  # the real-scale model it sits on (D.VEHICLE_STRETCH key)
@@ -239,20 +263,61 @@ func _beacon_tests() -> void:
 		var model := UnitKitScript.make(mid, StandardMaterial3D.new())
 		var bar: Node3D = Beacons.new()
 		bar.setup(model, name, sid)
-		var worst := 0.0
-		for k in 2:
-			var box: Array = Beacons.LAMPS[name]
-			var kit := _lamp_aabb(model.mesh, D.vehicle_point(sid, box[k * 2]), D.vehicle_point(sid, box[k * 2 + 1]))
+		var domes: Array = Beacons.DOMES.get(sid, []) if bar.turn > 0.0 else []
+		var worst := 0.0 if bar.beacons.size() == (domes.size() if bar.turn > 0.0 else 2) else 9.0
+		for k in bar.beacons.size():
+			var kit: AABB
+			if domes.is_empty():
+				var box: Array = Beacons.LAMPS[name]
+				kit = _lamp_aabb(model.mesh, D.vehicle_point(sid, box[k * 2]), D.vehicle_point(sid, box[k * 2 + 1]))
+			else:
+				var dome: Array = domes[k]
+				var half := Vector3(dome[1], float(dome[3]) * 0.5, dome[1])
+				kit = _lamp_aabb(model.mesh, dome[0] - half, dome[0] + half)
 			var d: float = (bar.beacons[k] as MeshInstance3D).position.distance_to(kit.get_center()) if kit.size != Vector3.ZERO else 9.0
 			worst = maxf(worst, d)
-		check("%s: both beacons within 2 cm of the kit's lamps" % sid, worst <= 0.02, "%.3f m" % worst)
-		var seen := [false, false]
+		check("%s: every lamp within 2 cm of the kit's lamp or dome" % sid, worst <= 0.02, "%.3f m" % worst)
+		var period: float = bar.turn if bar.turn > 0.0 else Beacons.CYCLE
+		var seen := []
+		seen.resize(bar.beacons.size())
+		seen.fill(false)
 		for i in 16:
-			var lit: Array = bar.lit_at(i * Beacons.CYCLE / 16.0)
-			seen[0] = seen[0] or lit[0]
-			seen[1] = seen[1] or lit[1]
-		check("%s: both lamps light up within one cycle" % name, seen[0] and seen[1])
+			var lit: Array = bar.lit_at(i * period / 16.0)
+			for k in lit.size():
+				seen[k] = seen[k] or lit[k]
+		check("%s: every lamp lights up within one cycle" % sid, not seen.is_empty() and not (false in seen))
 		model.free()
+	# Lights by vehicle age: today's LED bar flashes red and blue; the 1990s engine's two blue domes
+	# turn half a turn apart; an oldtimer's one blue dome turns slower. A spot light turns with each.
+	var styles := {}
+	for pair in [["engine", "engine"], ["engine", "engine_lf8"], ["engine", "engine_lf16"], ["crew_van", "carrier_mtf"]]:
+		var host := Node3D.new()
+		root.add_child(host)
+		var bar: Node3D = Beacons.new()
+		bar.setup(host, pair[0], pair[1])
+		var cols := []
+		for m in bar.mats:
+			cols.append((m[0] as StandardMaterial3D).emission)
+		var spins := false
+		if bar.turn > 0.0:
+			bar.flash(0.0)
+			var a0: float = (bar.lights[0] as SpotLight3D).rotation.y
+			bar.flash(bar.turn * 0.25)
+			spins = absf(angle_difference(a0, (bar.lights[0] as SpotLight3D).rotation.y)) > 1.0
+		styles[pair[1]] = {"era": bar.era, "lamps": bar.beacons.size(), "turn": bar.turn, "cols": cols, "spins": spins,
+			"spot": bar.lights.all(func(l): return l is SpotLight3D)}
+		host.free()
+	var e: Dictionary = styles["engine"]
+	check("lights by age: today's engine flashes its red/blue LED bar", e.era == "modern" and e.turn == 0.0
+		and e.cols == [Beacons.RED, Beacons.BLUE] and not e.spot, str(e))
+	var n: Dictionary = styles["engine_lf8"]
+	check("lights by age: the 1990s engine turns two blue domes with a spot beam each", n.era == "1990s" and n.lamps == 2
+		and n.cols == [Beacons.BLUE, Beacons.BLUE] and n.spot and n.spins, str(n))
+	var o1: Dictionary = styles["engine_lf16"]
+	var o2: Dictionary = styles["carrier_mtf"]
+	check("lights by age: the oldtimers turn one blue dome, slower than the 1990s pair", o1.era == "oldtimer" and o2.era == "oldtimer"
+		and o1.lamps == 1 and o2.lamps == 1 and o1.cols == [Beacons.BLUE] and o1.spins and o2.spins
+		and o1.turn > n.turn, "%s / %s" % [o1, o2])
 	var eng: Node3D = game.station_mgr.bay_vehicle(0)
 	check("engine light bar rides on the model (turns with it)", eng != null and eng.light_bar.get_parent() == eng.model)
 	var tow: Node3D = game.traffic._new_car(game.grid.station_bays[0] + Vector2i(3, 0), "tow_truck")

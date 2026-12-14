@@ -126,6 +126,13 @@ const VEHICLE_INFO := {
 		"lock": "ladder", "speed": 0.8, "tank": 0.0, "deck_gun": false, "reach": 5},
 }
 
+## Lights and sirens by vehicle age: today's vehicles carry the LED light bar (red/blue double flash)
+## and the two-tone siren; the 1990s engine two turning blue domes and a deeper, slower air horn; the
+## oldtimers one slower turning blue dome, a ringing bell and a wind-up siren (scripts/fx/beacons.gd,
+## scripts/audio/synth.gd). Vehicle types not listed here are "modern".
+const VEHICLE_ERA := {"engine_lf8": "1990s", "engine_lf16": "oldtimer", "carrier_mtf": "oldtimer"}
+## The siren loop (synth.gd LOOPS) of each era.
+const ERA_SIREN := {"modern": "siren", "1990s": "siren_horn", "oldtimer": "siren_bell"}
 
 ## Tall buildings (real scale, 3 m storeys): from LADDER_STOREYS up, people on the upper
 ## floors can only be reached with the ladder truck. Only a few apartment blocks are that
@@ -235,6 +242,15 @@ const HOSPITAL_PAD := Vector2(0.0, -2.0)
 static func vehicle_size(id: String) -> Array:
 	return VEHICLE_SIZE.get(id, [0.0, 0.0, 0.0])
 
+
+## Age of vehicle type `id` (VEHICLE_ERA): "modern", "1990s" or "oldtimer".
+static func vehicle_era(id: String) -> String:
+	return VEHICLE_ERA.get(id, "modern")
+
+
+## The siren loop of vehicle type `id` (by its age).
+static func vehicle_siren(id: String) -> String:
+	return ERA_SIREN[vehicle_era(id)]
 
 ## Base-drawing point p of vehicle `id` (VEHICLE_STRETCH key) in its real-scale model.
 static func vehicle_point(id: String, p: Vector3) -> Vector3:
