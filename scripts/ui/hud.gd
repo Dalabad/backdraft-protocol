@@ -171,7 +171,7 @@ var confirm_ms := 0
 const CONFIRM_MS := 4000
 ## Touch targets: no button smaller than this (px at the 1600x900 base size).
 const TOUCH_MIN := 52.0
-var end_shift_button: Button  # endless mode only
+var end_shift_button: Button  # on the menu sheet in every shift
 var callouts: Array[String] = []
 var info_expanded := false       # I: full details (unit hints, tile fuel, legend)
 var callout_ms: Array[int] = []  # real time each callout arrived
@@ -745,7 +745,6 @@ func show_game() -> void:
 	fail_panel.visible = false
 	top_bar.visible = true
 	_set_game_ui(true)
-	end_shift_button.visible = game.endless or game.test_map
 
 
 func show_end(victory: bool, reason: String, score: int, best: int, lines: Array[String]) -> void:

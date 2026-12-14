@@ -569,13 +569,15 @@ func next_agent(a: int) -> int:
 	return n
 
 
-## Endless mode: the player calls it a day; scored like a finished shift.
+## The player calls it a day. Endless: scored like a finished shift. Any other shift
+## (normal, practice, test map) has no result to show early: straight back to the menu.
 func end_shift() -> void:
-	if state == State.PLAYING and test_map:
-		hud.show_menu()  # the test map has no result card: straight back to the menu
+	if state != State.PLAYING or demo:
 		return
-	if state == State.PLAYING and endless:
+	if endless and not test_map:
 		_end_mission(true, "Shift ended. %d alarms answered." % alarms_run)
+		return
+	hud.show_menu()
 
 
 

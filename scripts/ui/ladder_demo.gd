@@ -5,7 +5,7 @@ extends PanelContainer
 ##   N  reach out and turn 90 degrees, extended     J  one full 360 degree turn
 ##   K  rescue / attack mode (deck gun)              H  sweep the gun: left, right, ahead
 ## (G and B are the game's own Legs and Board keys, so the demo stays off them.)
-## Shown only while the test map runs and a ladder truck is selected.
+## Shown only while the test map runs and a ladder truck is selected, and the menu sheet is shut.
 
 const D = preload("res://scripts/core/game_data.gd")
 const Icons = preload("res://scripts/ui/icons.gd")
@@ -70,7 +70,8 @@ func truck() -> Node3D:
 
 func _process(_delta: float) -> void:
 	var t := truck()
-	visible = game.test_map and t != null and game.state == game.State.PLAYING
+	# Stands down while the menu sheet is open: both sit on the left edge.
+	visible = game.test_map and t != null and game.state == game.State.PLAYING and not hud.hud_menu.visible
 	if not visible:
 		return
 	var rig: Node3D = t.ladder

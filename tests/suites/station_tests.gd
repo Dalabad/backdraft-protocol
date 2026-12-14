@@ -1761,6 +1761,14 @@ func _test_map_tests() -> void:
 	game.end_shift()
 	check("End shift leaves the test map for the menu", not game.test_map and not game.practice and game.state == game.State.MENU
 		and game.bank == 777 and game.station_vehicles.size() == 2)
+	# A normal shift: End shift is on the menu sheet too and leaves for the menu.
+	var was_endless: bool = game.endless
+	game.endless = false
+	game.start_mission(1, 5)
+	check("End shift is on the menu sheet in a normal shift", game.hud.end_shift_button.visible)
+	game.end_shift()
+	check("End shift leaves a normal shift for the menu", game.state == game.State.MENU)
+	game.endless = was_endless
 	game.station_vehicles.assign(["engine", "carrier", "engine_gtlf", "engine_lf8", "engine_lf16"])
 	game.start_mission(1, 5)
 	var real_keys := true
