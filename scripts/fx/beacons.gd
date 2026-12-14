@@ -4,6 +4,10 @@ extends Node3D
 ## of a 0.8 s cycle, each with a coloured glow. Added as a child of the model, so it turns with it.
 ## The big engines (HLF, GTLF) and the ladder truck also carry a pair of round beacons on the rear
 ## corners of the roof, flashing with the bar's lamp on the same side (REAR, built here, not baked).
+## Older vehicles (D.vehicle_era) carry turning beacons instead of the LED bar, laid over the kit's
+## round domes (DOMES): the 1990s engine's two blue domes each sweep a beam round, half a turn apart;
+## an oldtimer's one blue dome turns slower. A turning lamp glows while on and flares once a turn, as its
+## mirror faces the front; a spot light turns with it and sweeps the street.
 
 const D = preload("res://scripts/core/game_data.gd")
 
@@ -31,15 +35,38 @@ const REAR := {
 const REAR_R := 0.07      # dome radius (u)
 const REAR_H := 0.1       # dome height
 const REAR_BASE_H := 0.03 # dark base under it
+## Seconds per turn of a turning beacon, by era (D.VEHICLE_ERA); the modern LED bar does not turn.
+const TURN := {"1990s": 0.5, "oldtimer": 1.1}
+## The round turning beacons of the older vehicles, copied from the kit (model space, already real
+## size), left before right: centre, the radius at the foot, the radius at the top (-1: a squashed
+## sphere, not a cone) and the height.
+## engine_lf8: two cones on the cab's beacon bar (a 5.72 m, 0.418 m off centre, h 2.88..2.99 m,
+## r 0.11 m to 0.07 m; LF8_DOME_* in the script); engine_lf16: the sphere on the cab roof (a 5.07 m,
+## h 2.72 m, r 0.14 m, squashed 0.8); carrier_mtf: the cone over the cab (a 5.085 m, h 2.52 m,
+## r 0.12 m to 0.07 m, 0.16 m tall).
+const DOMES := {
+	"engine_lf8": [[Vector3(-0.2508, 1.761, 0.118), 0.066, 0.042, 0.066],
+		[Vector3(0.2508, 1.761, 0.118), 0.066, 0.042, 0.066]],
+	"engine_lf16": [[Vector3(0.0, 1.632, 0.208), 0.084, -1.0, 0.1344]],
+	"carrier_mtf": [[Vector3(0.0, 1.512, -0.521), 0.072, 0.042, 0.096]],
+}
+const TURN_GLOW := 1.5      # emission of a turning lamp that is on, between flares
+const TURN_FLARE := 7.0     # extra emission at the flare, when the mirror faces the front
+const TURN_LIT := 0.7       # cos of the half-arc around the front in which a turning lamp counts as lit
+const SPOT_RANGE := 6.0
+const SPOT_ANGLE := 22.0    # degrees, half the beam's width
+const SPOT_DIP := -0.12     # the beam dips this much (radians) toward the street
 const RED := Color(1.0, 0.08, 0.05)
 const BLUE := Color(0.1, 0.3, 1.0)
 const AMBER := Color(1.0, 0.55, 0.05)
 const CYCLE := 0.8
 const GROW := 0.01  # the flashing box covers the baked lamp by this much on every side
 
-var beacons: Array = []        # [MeshInstance3D left, MeshInstance3D right]
-var lights: Array = []         # [OmniLight3D left, OmniLight3D right]
+var beacons: Array = []        # [MeshInstance3D left, MeshInstance3D right]; [dome] on an oldtimer
+var lights: Array = []         # one per lamp: OmniLight3D on the LED bar, a turning SpotLight3D otherwise
 var mats: Array = []           # [[on, off] left, [on, off] right]
+var era := "modern"            # D.vehicle_era of the vehicle: "modern", "1990s" or "oldtimer"
+var turn := 0.0                # seconds per turn of a turning lamp (0: the LED bar flashes)
 var rear: Array = []           # rear roof beacon domes [left, right] (empty when the vehicle has none)
 var flash_offset := 0.0
 var active := true
@@ -57,37 +84,76 @@ func setup(model: Node3D, model_name: String, size_id := "") -> void:
 		model.add_child(self)
 	transform = Transform3D.IDENTITY
 	flash_offset = randf() * 2.0
-	var cols := [AMBER, AMBER] if model_name == "tow_truck" else [RED, BLUE]
+	era = D.vehicle_era(size_id) if model_name in ["engine", "crew_van"] else "modern"
+	turn = TURN.get(era, 0.0)
+	if DOMES.has(size_id) and turn > 0.0:
+		for d in DOMES[size_id]:
+			_add_dome(d)
+		return
+	var cols := [AMBER, AMBER] if model_name == "tow_truck" else ([BLUE, BLUE] if turn > 0.0 else [RED, BLUE])
 	var box: Array = LAMPS[model_name]
 	for k in 2:
 		var lo: Vector3 = D.vehicle_point(size_id, box[k * 2]) - Vector3.ONE * GROW
 		var hi: Vector3 = D.vehicle_point(size_id, box[k * 2 + 1]) + Vector3.ONE * GROW
-		var on := StandardMaterial3D.new()
-		on.albedo_color = cols[k]
-		on.emission_enabled = true
-		on.emission = cols[k]
-		on.emission_energy_multiplier = 6.0
-		var off := StandardMaterial3D.new()
-		off.albedo_color = (cols[k] as Color).darkened(0.85)  # near-black when off: a dimmer colour still reads as "lit"
-		mats.append([on, off])
-		var m := MeshInstance3D.new()
 		var bm := BoxMesh.new()
 		bm.size = hi - lo
-		m.mesh = bm
-		m.position = (lo + hi) * 0.5
-		m.material_override = off
-		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(m)
-		beacons.append(m)
-		var l := OmniLight3D.new()
-		l.light_color = cols[k]
-		l.omni_range = 4.5
-		l.light_energy = 0.0
-		l.position = m.position + Vector3(0, 0.2, 0)
-		add_child(l)
-		lights.append(l)
+		_add_lamp(bm, (lo + hi) * 0.5, cols[k])
 	if REAR.has(size_id):
 		_add_rear(REAR[size_id])
+
+
+## One lamp: `mesh` at `at`, an on and an off material in colour `col`, and its light (a glow
+## over the LED bar, a spot light that turns with a turning lamp).
+func _add_lamp(mesh: Mesh, at: Vector3, col: Color) -> void:
+	var on := StandardMaterial3D.new()
+	on.albedo_color = col
+	on.emission_enabled = true
+	on.emission = col
+	on.emission_energy_multiplier = 6.0 if turn <= 0.0 else TURN_GLOW
+	var off := StandardMaterial3D.new()
+	off.albedo_color = col.darkened(0.85)  # near-black when off: a dimmer colour still reads as "lit"
+	mats.append([on, off])
+	var m := MeshInstance3D.new()
+	m.mesh = mesh
+	m.position = at
+	m.material_override = off
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(m)
+	beacons.append(m)
+	if turn > 0.0:
+		var s := SpotLight3D.new()
+		s.light_color = col
+		s.spot_range = SPOT_RANGE
+		s.spot_angle = SPOT_ANGLE
+		s.light_energy = 0.0
+		s.position = at
+		add_child(s)
+		lights.append(s)
+		return
+	var l := OmniLight3D.new()
+	l.light_color = col
+	l.omni_range = 4.5
+	l.light_energy = 0.0
+	l.position = at + Vector3(0, 0.2, 0)
+	add_child(l)
+	lights.append(l)
+
+
+## A turning dome laid over the kit's (`d`: one dome of a DOMES entry), GROW bigger all round.
+func _add_dome(d: Array) -> void:
+	var mesh: Mesh
+	if float(d[2]) < 0.0:
+		var sm := SphereMesh.new()
+		sm.radius = float(d[1]) + GROW
+		sm.height = float(d[3]) + GROW * 2.0
+		mesh = sm
+	else:
+		var cm := CylinderMesh.new()
+		cm.bottom_radius = float(d[1]) + GROW
+		cm.top_radius = float(d[2]) + GROW
+		cm.height = float(d[3]) + GROW * 2.0
+		mesh = cm
+	_add_lamp(mesh, d[0], BLUE)
 
 
 ## Two round beacons on the rear roof corners: a dark base and a dome that flashes like the bar.
@@ -118,15 +184,32 @@ func _add_rear(right: Vector3) -> void:
 		rear.append(dome)
 
 
-## Which lamps are lit at time t (s): [left, right].
+## Which lamps are lit at time t (s), one entry per lamp: [left, right] on a bar or a 1990s engine,
+## [dome] on an oldtimer. A turning lamp counts as lit while its beam faces the front.
 func lit_at(t: float) -> Array:
+	if turn > 0.0:
+		var out := []
+		for k in beacons.size():
+			out.append(active and cos(beam_angle(k, t)) > TURN_LIT)
+		return out
 	var slot := int(fmod(t + flash_offset, CYCLE) / CYCLE * 8.0)  # left on 0,2 / right on 4,6
 	return [active and (slot == 0 or slot == 2), active and (slot == 4 or slot == 6)]
+
+
+## Where turning lamp k's beam points at time t: radians about the model's up axis, 0 = to the
+## front (-Z). A pair turns half a turn apart, so their flares alternate.
+func beam_angle(k: int, t: float) -> float:
+	if turn <= 0.0:
+		return 0.0
+	return fposmod(TAU * (t + flash_offset) / turn + PI * k, TAU)
 
 
 func flash(t := -1.0) -> void:
 	if t < 0.0:
 		t = Time.get_ticks_msec() / 1000.0
+	if turn > 0.0:
+		_turn(t)
+		return
 	var lit := lit_at(t)
 	for k in beacons.size():
 		var on: bool = lit[k]
@@ -134,3 +217,16 @@ func flash(t := -1.0) -> void:
 		(lights[k] as OmniLight3D).light_energy = 3.0 if on else 0.0
 		if k < rear.size():
 			(rear[k] as MeshInstance3D).material_override = mats[k][0] if on else mats[k][1]
+
+
+## Turning lamps: each glows while on, flares as its beam passes the front, and its spot light
+## points along the beam.
+func _turn(t: float) -> void:
+	for k in beacons.size():
+		var a := beam_angle(k, t)
+		var on: StandardMaterial3D = mats[k][0]
+		on.emission_energy_multiplier = TURN_GLOW + TURN_FLARE * pow(maxf(0.0, cos(a)), 4.0)
+		(beacons[k] as MeshInstance3D).material_override = on if active else mats[k][1]
+		var s := lights[k] as SpotLight3D
+		s.rotation = Vector3(SPOT_DIP, a, 0.0)
+		s.light_energy = 4.0 if active else 0.0

@@ -16,8 +16,8 @@ Models:
   engine          fire engine, ~1.1 x 1.2 x 2.0, deck gun nozzle at about y = 1.2, empty reel bracket at the back
   engine_gtlf     the Big city engine (GTLF), drawn at real size 10.5 x 2.5 x 3.4 m (not stretched), three axles,
                   four roller shutters a side, roof deck gun and tank hatch; engine_gtlf_reel is its roof hose reel
-  engine_lf8      the 1990s engine (LF 8/6), drawn at real size 7.5 x 2.5 x 3.0 m: flat-front crew cab with two blue beacons,
-                  three roller shutters a side, orange roof box; engine_lf8_reel is its roof hose reel
+  engine_lf8      the 1990s engine (LF 8/6), drawn at real size 7.5 x 2.5 x 3.0 m: flat-front crew cab with two round blue
+                  beacons, three roller shutters a side, orange roof box; engine_lf8_reel is its roof hose reel
   engine_lf16     the oldtimer engine (LF 16-TS), drawn at real size 7.0 x 2.4 x 2.8 m: round bonnet nose, wings, hinged
                   locker flaps, wooden roof ladder, one blue dome; engine_lf16_reel is its roof hose reel
   ladder          the ladder truck (DLK), real size 10.5 x 2.5 x 3.4 m, without its moving parts; they are the models
@@ -2486,6 +2486,8 @@ EN_U = 0.6
 # LF 8/6: two beacons side by side on the cab roof (a 5.60..5.84 m, h 2.82..2.99 m, 0.09..0.75 m
 # off centre); rear axle at a 1.5 m.
 LF8_FIT = (1.32, 1.675, 1.8282, 1.5805)
+# The LF 8/6's two beacons are round domes centred on those lamp boxes: a along the vehicle, l across.
+LF8_DOME_A, LF8_DOME_L = 5.72, 0.418
 # LF 16-TS: one dome on the cab roof (a 5.07 m, 0.28 m across; the two lamps are its halves);
 # rear axle at a 1.4 m.
 LF16_FIT = (0.25, 1.585, 1.5899, 1.4799)
@@ -2631,13 +2633,17 @@ def engine_lf8(coll, name="engine_lf8"):
     for a in (3.3, 4.75):
         for l in (-0.74, 0.74):
             g.box("metal", a - 0.04, a + 0.04, l - 0.04, l + 0.04, 2.86, 2.99)  # corner posts
-    g.lamps(LF8_FIT)
     la = fit_point(LF8_FIT, ENGINE_BASE_LAMPS[0])[2]
     lb = fit_point(LF8_FIT, ENGINE_BASE_LAMPS[1])[2]
     a_hi = 7.5 - (la + VEHICLE_NOSE) / EN_U
     a_lo = 7.5 - (lb + VEHICLE_NOSE) / EN_U
     g.box("dark", a_lo - 0.1, a_hi + 0.1, -0.8, 0.8, 2.82, 2.86)  # beacon bar under the lamps
     g.box("dark", a_lo, a_hi, -0.09, 0.09, 2.82, 2.94)            # bridge between them
+    # Two round turning beacons, each centred on its lamp box (LF8_DOME_*; Beacons.DOMES lays the
+    # turning lamps over them): a dark foot and a blue dome narrowing to the top.
+    for s in (-1, 1):
+        g.cyl("dark", LF8_DOME_A, s * LF8_DOME_L, 2.87, 0.13, 0.02, "y", 16)
+        g.cyl("ems", LF8_DOME_A, s * LF8_DOME_L, 2.935, 0.11, 0.11, "y", 16, r2=0.07)
     # Rear: roller shutter, yellow stripe, white bumper, tail lights, plate.
     g.box("chrome", 0.0, 0.04, -1.0, 1.0, 1.3, 2.5)
     for i in range(11):
