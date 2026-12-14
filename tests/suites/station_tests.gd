@@ -1178,11 +1178,17 @@ func _career_tests() -> void:
 		check("a truck coming back: the dog wags its tail", d1._wag_left > 0.0 and d1._lap_left == 0.0)
 		d1._lap_left = d1.LAP_TIME * 0.5
 		d1._process(0.1)
-		check("a lap: the dog stands and its legs step", d1._dog_stand.visible and not d1._dog_sit.visible
-			and absf(d1._legs[0].rotation.x) + absf(d1._legs[1].rotation.x) > 0.0 and d1.dog.position.y == d1.dog_home.y)
+		check("leaving for a lap: the dog stands up first, in place", d1._sit < 1.0 and d1.dog.position.is_equal_approx(d1.dog_home))
+		for i in 5:
+			d1._process(0.1)
+		check("a lap: the dog walks with its body level and its legs stepping", d1._sit == 0.0 and d1._stride > 0.0
+			and absf(d1._legs[0].rotation.x - d1._legs[2].rotation.x) > 0.01 and d1._dog_root.rotation.x == 0.0
+			and d1.dog.position.y == d1.dog_home.y and not d1.dog.position.is_equal_approx(d1.dog_home))
 		d1._lap_left = 0.01
-		d1._process(0.1)
-		check("... and sits again at its spot", d1._dog_sit.visible and not d1._dog_stand.visible and d1.dog.position.is_equal_approx(d1.dog_home))
+		for i in 10:
+			d1._process(0.1)
+		check("... and sits again at its spot once it has stopped", d1._sit == 1.0 and d1._stride == 0.0
+			and d1.dog.position.is_equal_approx(d1.dog_home))
 		d1.queue_free()
 		c.nodes.clear()
 	# Crew training: every Crew node changes its number.

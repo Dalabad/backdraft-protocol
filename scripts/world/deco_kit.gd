@@ -1,0 +1,59 @@
+extends RefCounted
+## Station decoration models made in Blender (tools/blender/make_deco_kit.py -> assets/deco/deco_kit.glb):
+## the station dog's rigid parts (dog_body, dog_head, dog_tail, dog_fleg_up/lo, dog_hleg_up/lo), each
+## drawn around its pivot. Colours are set here per part (the Blender material name).
+
+const KIT_PATH := "res://assets/deco/deco_kit.glb"
+const PART_COLORS := {
+	"coat": Color(0.05, 0.05, 0.065), "coat_hi": Color(0.2, 0.2, 0.24),
+	"white": Color(0.95, 0.95, 0.92), "cream": Color(0.84, 0.82, 0.76),
+	"nose": Color(0.02, 0.02, 0.025), "eye": Color(0.42, 0.2, 0.07), "eye_hi": Color(1.0, 1.0, 1.0),
+	"tongue": Color(0.93, 0.45, 0.55), "collar": Color(0.8, 0.1, 0.08), "tag": Color(0.95, 0.75, 0.2),
+}
+## Glossy parts (wet nose, eyes, the metal tag) and the eyes' catch lights, which glow a little so
+## they still read at the game camera's distance.
+const GLOSSY := ["nose", "eye", "tag"]
+const GLOWING := ["eye_hi"]
+
+static var _meshes := {}  # model name -> Mesh
+static var _mats := {}    # part -> Material
+
+
+static func _load() -> void:
+	if not _meshes.is_empty():
+		return
+	var root := (load(KIT_PATH) as PackedScene).instantiate()
+	for mi in root.find_children("*", "MeshInstance3D", true, false):
+		_meshes[String(mi.name)] = (mi as MeshInstance3D).mesh
+	root.free()
+
+
+static func _part_mat(part: String) -> Material:
+	if _mats.has(part):
+		return _mats[part]
+	var m := StandardMaterial3D.new()
+	m.albedo_color = PART_COLORS.get(part, Color(1, 0, 1))
+	m.roughness = 0.85
+	if part in GLOSSY:
+		m.roughness = 0.25
+		m.metallic_specular = 0.8
+	if part == "tag":
+		m.metallic = 0.6
+	if part in GLOWING:
+		m.emission_enabled = true
+		m.emission = m.albedo_color
+		m.emission_energy_multiplier = 0.6
+	_mats[part] = m
+	return m
+
+
+## New MeshInstance3D of a kit model, coloured per part. Its origin is the part's pivot.
+static func make(model: String) -> MeshInstance3D:
+	_load()
+	var mi := MeshInstance3D.new()
+	mi.name = model
+	mi.mesh = _meshes[model]
+	for s in mi.mesh.get_surface_count():
+		var mat := mi.mesh.surface_get_material(s)
+		mi.set_surface_override_material(s, _part_mat(mat.resource_name if mat else ""))
+	return mi
