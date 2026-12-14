@@ -140,8 +140,12 @@ func order(c: Vector2i, v: Node3D, drive: Callable) -> bool:
 	if person != null:
 		game.callout("Ladder truck: someone is in the basket. Wait until they are down.")
 		return false
-	if manual() and not van.at_home and van.path.is_empty() and legs_down() and job != Job.LEAVING:
-		return aim_at(v.cell if v != null else c)
+	var aim: Vector2i = v.cell if v != null else c
+	if not van.at_home and van.path.is_empty() and legs_down() and job != Job.LEAVING:
+		if manual():
+			return aim_at(aim)
+		if job == Job.WORK and crew_aboard() and not rig.busy() and can_reach(aim):
+			return _reach_from_here(aim)  # set up and in reach: the ladder turns there instead of packing up
 	var b: int = game.grid.bld[game.grid.idx(v.cell if v != null else c)]
 	if ready_to_drive():
 		_set_work(b, v)
@@ -150,6 +154,23 @@ func order(c: Vector2i, v: Node3D, drive: Callable) -> bool:
 		_set_work(b, v)
 		drive.call(c, v))
 	game.callout("Ladder truck: packing up (crew off the basket, ladder in, hose back), then it drives.")
+	return true
+
+
+## Easy (the job runs by itself): a tap on tile c within reach of the set-up ladder. Rescue mode fetches
+## a person waiting high up there; otherwise the basket swings toward c and the gun takes that fire first.
+func _reach_from_here(c: Vector2i) -> bool:
+	if rig.mode == LT.Mode.RESCUE:
+		var hv := _high_victim_at(c)
+		if hv != null:
+			return _fetch(hv)
+	work_bld = game.grid.bld[game.grid.idx(c)]
+	_brought_for = Vector2i(-1, -1)
+	if game.grid.is_burning(c):
+		target = c
+		_retarget = RETARGET
+	_repos = REPOSITION  # keep the player's reach a while before the job moves the basket on its own
+	_reach_toward(c)
 	return true
 
 

@@ -14,7 +14,7 @@ var ride_dest := Vector2i(-1, -1)  # where to go once the transport drops them o
 
 func _init() -> void:
 	kind = Kind.CREW
-	speed = 2.0
+	speed = D.CREW_WALK_SPEED
 
 
 func _make_model() -> Node3D:
@@ -22,9 +22,9 @@ func _make_model() -> Node3D:
 	return UnitKit.make_rigged(model_name, game.make_mat(Color(0.95, 0.95, 0.95)))
 
 
-## Walks like the other crews (training), quicker with a stretcher once trained.
+## Walks like the other crews (training); slower with a stretcher, less so once trained.
 func _move_speed() -> float:
-	return speed * game.career.mult("walk") * (game.career.mult("stretcher") if carrying else 1.0)
+	return speed * game.career.mult("walk") * (D.STRETCHER_PACE * game.career.mult("stretcher") if carrying else 1.0)
 
 
 func _setup_extra() -> void:

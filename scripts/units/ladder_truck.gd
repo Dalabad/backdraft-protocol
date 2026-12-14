@@ -88,9 +88,9 @@ const GUN_PITCH_MIN := -35.0    # barrel tilt: down to the street, up over a roo
 const GUN_PITCH_MAX := 45.0
 const GUN_PITCH_READY := 12.0   # tilt when raised: nozzle tip 1.5 m above the floor
 const CREW := 2                 # firefighters who work from the basket (the two in the crew cab)
-## Their pace between the cab and the basket, tiles per second: they carry nothing, so they go well
-## above the rescue crew's stretcher pace (2.0), both boarding and getting off.
-const CREW_WALK := 3.0
+## Their pace between the cab and the basket, tiles per second: the brisk walk of every crew on foot,
+## above the rescue crew's stretcher pace, both boarding and getting off.
+const CREW_WALK := D.CREW_WALK_SPEED
 const CREW_DOOR_A := 8.3        # where they climb out: the crew door, from the tail
 const CREW_PATH_L := 2.9        # they walk round the outside of the outrigger pads
 const CREW_SLOTS := [Vector2(0.95, -0.3), Vector2(0.55, 0.0)]  # standing spots: along the basket from the tip, across
@@ -128,6 +128,7 @@ var crew_out := false    ## someone of the crew is out of the cab (walking or in
 var helmets: Node3D = null  ## the crew's helmets in the cab windows (hidden while they are out)
 var _walkers: Array = []    # {node, path: Array[Vector3] (rig space), i, slot, home: bool}
 var _crew_nodes: Array = [] # the figures standing in the basket
+var _basket_landed := true  # false while go_ground brings the basket down: boarding crew wait behind the truck
 var _accent: Material
 
 var beams: Array[Node3D] = []   # [front right, front left, rear right, rear left] (beam_slot)
@@ -565,9 +566,12 @@ func go_ground() -> bool:
 		return false
 	_steps.clear()
 	_cur = {}
-	_steps.append_array(_ground_steps())
+	_basket_landed = false
 	if crew_in_basket < CREW:
-		_steps.append({"then": _crew_board})
+		_crew_board()  # they set off now and wait behind the truck until the basket is down
+	_steps.append_array(_ground_steps())
+	_steps.append({"then": func() -> void: _basket_landed = true})
+	if crew_in_basket < CREW:
 		_steps.append({"until": func() -> bool: return crew_in_basket >= CREW})
 	_steps.append({"then": _ground_done})
 	return true
@@ -768,9 +772,9 @@ func _crew_board() -> void:
 		add_child(fig)
 		var path: Array = [pt(CREW_DOOR_A, side * (HALF_W + 0.35), 0.0), pt(CREW_DOOR_A - 1.2, side * CREW_PATH_L, 0.0),
 			pt(-0.6, side * CREW_PATH_L, 0.0)]
-		path.append_array(_basket_way_in(i))
 		fig.position = path[0]
-		_walkers.append({"node": fig, "path": path, "i": 1, "slot": i, "home": false})
+		# The way into the basket is added once it has landed (its spot is only known then).
+		_walkers.append({"node": fig, "path": path, "i": 1, "slot": i, "home": false, "gate": true})
 
 
 ## The crew in the basket steps out over the flap and walks back to the cab doors.
@@ -807,6 +811,12 @@ func _slot_point(slot: int) -> Vector3:
 func _move_walkers(delta: float) -> void:
 	for w in _walkers.duplicate():
 		var fig: Node3D = w.node
+		if w.get("gate", false) and w.i >= w.path.size():
+			if not _basket_landed:
+				UnitKit.play(fig, "idle")  # behind the truck, waiting for the basket to touch down
+				continue
+			w.gate = false
+			w.path.append_array(_basket_way_in(w.slot))
 		var mps := CREW_WALK * D.TILE_M
 		var step := mps * delta
 		while step > 0.0 and w.i < w.path.size():
@@ -822,8 +832,8 @@ func _move_walkers(delta: float) -> void:
 			else:
 				fig.position += (to - fig.position) / d * step
 				step = 0.0
-		UnitKit.move_anim(fig, "run", mps)
-		if w.i >= w.path.size():
+		UnitKit.move_anim(fig, "walk", mps)
+		if w.i >= w.path.size() and not w.get("gate", false):
 			_walkers.erase(w)
 			_arrive(w)
 
@@ -859,6 +869,7 @@ func _clear_crew() -> void:
 	_crew_nodes.clear()
 	crew_in_basket = 0
 	crew_out = false
+	_basket_landed = true
 	_sync_helmets()
 
 

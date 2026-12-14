@@ -319,7 +319,7 @@ func _spot(d: Dictionary, i := 0) -> Vector3:
 func _walk_to(runner: Node3D, anim: AnimationPlayer, target: Vector3, dt: float) -> bool:
 	var to := target - runner.position
 	to.y = 0.0
-	var go: float = D.CREW_WALK_SPEED * game.TILE * 0.6 * dt  # a brisk walk
+	var go: float = D.CREW_WALK_SPEED * game.TILE * dt  # a brisk walk
 	if to.length() <= maxf(go, 0.05):
 		runner.position = Vector3(target.x, runner.position.y, target.z)
 		return true

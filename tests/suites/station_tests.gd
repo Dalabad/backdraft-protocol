@@ -1843,6 +1843,16 @@ func _ladder_job_tests() -> void:
 		check("ladder job: the engine drives off, the hose rolls back (the hydrant hooks up again)", ok and eng.feeding == null
 			and van.supply != eng,
 			"sent %s hose %d path %d packing %s feeding %s" % [sent, job.hose_st, eng.path.size(), eng.is_packing(), eng.feeding])
+	# A tap on a burning tile in reach turns the ladder there instead of packing up.
+	if fire.x >= 0:
+		run_until(func(): return not rig.busy(), 30.0)
+		g.ignite(fire, -1, 0.6, false, false, true)
+		var turn0: float = rig.turn
+		check("ladder job: a tap on a fire in reach keeps it set up and swings the ladder there",
+			van.order_move(fire) and job.job == LJ.Job.WORK and job.target == fire and rig.is_deployed()
+			and van.path.is_empty() and (rig.busy() or absf(rig.turn - turn0) < 0.5),
+			"job %d tgt %s busy %s" % [job.job, job.target, rig.busy()])
+		run_until(func(): return not rig.busy(), 30.0)
 	# Sent elsewhere: crew off the basket, ladder in, hose back, then it drives.
 	job.pick_source(hyd)
 	run_until(func(): return job.hose_st == LJ.Hose.ON, 5.0)

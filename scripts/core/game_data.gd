@@ -316,7 +316,7 @@ const RETARGET_TIME := 0.25
 enum Src { HYDRANT, POND, LAKE }
 const SRC_NAMES := ["Hydrant", "Pond", "Lake"]
 const HOSE_REACH := 8            # max supply-line length in tiles (walked around buildings)
-const HOSE_LAY_SPEED := 1.2      # tiles per second while walking back paying out hose
+const HOSE_LAY_SPEED := 0.8      # tiles per second while walking back paying out hose (below CREW_WALK_SPEED)
 const HOSE_CHARGE_TIME := 1.5    # seconds to charge a freshly laid line
 ## Practice yard (practice_yard.gd): now and then a crew drills while its vehicle is home.
 ## The drill meter fills in DRILL_TIME seconds of drilling and empties in DRILL_FADE with
@@ -337,7 +337,9 @@ const OUTLETS_LINE := 2          # wye taps on a charged crew line
 
 const CREW_PACK_TIME := 1.0
 const CREW_DEPLOY_TIME := 1.0
-const CREW_WALK_SPEED := 1.8  # tiles per second
+## Crews on foot walk briskly, well above a pedestrian (PED_SPEED) but never running: tiles per second.
+const CREW_WALK_SPEED := 1.1
+const STRETCHER_PACE := 0.8  # a rescue crew carrying a stretcher goes at this share of CREW_WALK_SPEED
 ## Minimum gap between alarms, so a deferred backlog doesn't land all at once.
 const MIN_EVENT_GAP := 20.0
 ## A flare-up relights only a spot put out at most this long ago (s); with none, a fresh
