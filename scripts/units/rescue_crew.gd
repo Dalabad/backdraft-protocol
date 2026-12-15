@@ -322,16 +322,23 @@ func _walk_to_grass() -> void:
 	var f := _grass_job()
 	if f == null or f.beat_target(cell).x >= 0:
 		return
-	var s: Vector2i = f.stand_tile(cell)
-	if s.x >= 0 and s != cell:
-		_path_to({s: true}, true)
+	var tries := 0
+	for s: Vector2i in f.stand_tiles(cell):
+		if s == cell or tries >= 6:
+			return
+		tries += 1
+		if _path_to({s: true}, true):
+			return  # (the next best when this one is cut off by the flames)
 
 
-## Beat out the burning grass next to them; false (beaters put away) when there is none in reach.
+## Beat out the burning grass next to them (the two rescuers each a tile, the front first); false (beaters
+## put away) when there is none in reach.
 func _beat(delta: float) -> bool:
 	var f := _grass_job()
-	var t: Vector2i = f.beat_target(cell) if f != null else Vector2i(-1, -1)
-	if t.x < 0:
+	var ts: Array[Vector2i] = []
+	if f != null:
+		ts.assign(f.beat_targets(cell))
+	if ts.is_empty():
 		for b in beaters:
 			b.visible = false
 		if label.text == "Beating out":
@@ -344,14 +351,15 @@ func _beat(delta: float) -> bool:
 			bt.position = Vector3(x + 0.08, 0.9, -0.1)  # held in both hands at chest height
 			add_child(bt)
 			beaters.append(bt)
-	_face(game.cell_to_world(t))
+	_face(game.cell_to_world(ts[0]))
 	_beat_t += delta
 	for k in beaters.size():
 		var b: Node3D = beaters[k]
 		b.visible = true
 		b.rotation = Vector3(-0.5 - 0.45 * (0.5 + 0.5 * sin(_beat_t * 7.0 + k * PI)), 0.0, 0.0)  # flap up, slap down
 	label.text = "Beating out"
-	game.spray(global_position + Vector3(0.0, 0.3, 0.0), t, D.Agent.WATER, D.GRASS_BEATER_FLOW * delta)
+	for k in mini(2, ts.size()):  # each of the two beats a tile of their own
+		game.spray(global_position + Vector3(0.0, 0.3, 0.0), ts[k], D.Agent.WATER, D.GRASS_BEATER_FLOW * delta, false)
 	return true
 
 

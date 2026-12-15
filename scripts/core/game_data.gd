@@ -772,15 +772,19 @@ const ENDLESS_FALLEN_EVERY := 13
 ## (GRASS_GROWTH, GRASS_BURN): a ring of flames moves outward over the grass and leaves it black behind;
 ## past the lawn it burns as any fire and lights the houses. A troop carrier's rescue crew beats the
 ## flames out with fire beaters (GRASS_BEATER_FLOW, standing next to the burning tile on grass that is not
-## burning); engines, hose crews and the ladder truck fight it as any fire. Once no lawn tile burns the call
+## burning); engines, hose crews and the ladder truck fight it as any fire, aiming at the front first,
+## their water GRASS_WATER_MULT times as strong on the grass and leaving it wet (GRASS_WET). Once no lawn tile burns the call
 ## pays MONEY_GRASS; GRASS_REGROW_TIME seconds later the burnt lawn is green again (charred trees stay).
 ## Endless mode: every ENDLESS_GRASS_EVERY-th alarm is a grass fire (unless an earlier rule takes the turn).
 const GRASS_LAWN_TILES := 40
 const GRASS_LAWN_RADIUS := 5
-const GRASS_SPREAD := 2.0         # next tile alight in about 14 s on Easy, 8 s on Hard
+const GRASS_SPREAD := 1.4         # next tile alight in about 20 s on Easy, 12 s on Hard
 const GRASS_GROWTH := 3.0         # times the usual growth: a grass tile is fully alight in seconds
-const GRASS_BURN := 2.5           # times the usual burn rate: burnt out after about 25 s
-const GRASS_BEATER_FLOW := 0.8    # intensity a crew beats down per second
+const GRASS_BURN := 2.0           # times the usual burn rate: burnt out after about 30 s
+const GRASS_BEATER_FLOW := 1.5    # intensity each of a crew's two beaters knocks down per second
+const GRASS_WATER_MULT := 1.5     # water on burning grass knocks it down this many times as fast
+const GRASS_WET := 1.0            # heat put-out wet grass soaks up before it lights again
+const GRASS_BEATEN := 1.0         # the same for grass a crew has beaten out
 const GRASS_CREW_NEAR := 4.0      # tiles: an idle rescue crew this near a burning lawn joins in
 const GRASS_REGROW_TIME := 120.0
 const MONEY_GRASS := 80

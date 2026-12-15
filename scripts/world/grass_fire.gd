@@ -62,43 +62,51 @@ func centre() -> Vector3:
 
 
 ## A burning lawn tile a crew on tile `at` can reach with its beaters (next to it, corners too) and
-## that a beater puts out (not burning oil), the hottest first; (-1, -1) if none.
+## that a beater puts out (not burning oil), the front first (the most grass left); (-1, -1) if none.
 func beat_target(at: Vector2i) -> Vector2i:
-	var best := Vector2i(-1, -1)
-	var heat := -1.0
+	var t := beat_targets(at)
+	return t[0] if not t.is_empty() else Vector2i(-1, -1)
+
+
+## Every such tile, the front first.
+func beat_targets(at: Vector2i) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
 	for dy in range(-1, 2):
 		for dx in range(-1, 2):
 			var c := at + Vector2i(dx, dy)
 			if c == at or not grid.lawn_set.has(c) or grid.lawn_set[c] != self or not grid.is_burning(c):
 				continue
-			if not grid.agent_helps(c, D.Agent.WATER):
-				continue
-			var h: float = grid.heat(c)
-			if h > heat:
-				heat = h
-				best = c
-	return best
+			if grid.agent_helps(c, D.Agent.WATER):
+				out.append(c)
+	out.sort_custom(func(a: Vector2i, b: Vector2i): return grid.fuel[grid.idx(a)] > grid.fuel[grid.idx(b)])
+	return out
 
 
 ## The tile from which a crew on tile `from` best beats the flames: next to a burning lawn tile, not
 ## burning itself and cool enough to stand on; burnt-out grass first (it cannot light again), then the
 ## nearest. (-1, -1) if there is none.
 func stand_tile(from: Vector2i) -> Vector2i:
-	var best := Vector2i(-1, -1)
-	var best_d := INF
+	var all := stand_tiles(from)
+	return all[0] if not all.is_empty() else Vector2i(-1, -1)
+
+
+## Every such tile, best first (a crew walks to the first it can reach: one inside the ring may be cut off).
+func stand_tiles(from: Vector2i) -> Array[Vector2i]:
+	var score := {}
 	for b in burning_tiles():
 		for dy in range(-1, 2):
 			for dx in range(-1, 2):
 				var c := b + Vector2i(dx, dy)
-				if not _can_stand(c):
+				if score.has(c) or not _can_stand(c):
 					continue
 				var d: float = Vector2(c - from).length()
 				if grid.fuel[grid.idx(c)] > 0.0:
 					d += 3.0  # unburnt grass: the fire may come to it
-				if d < best_d:
-					best_d = d
-					best = c
-	return best
+				score[c] = d
+	var out: Array[Vector2i] = []
+	out.assign(score.keys())
+	out.sort_custom(func(a: Vector2i, b: Vector2i): return score[a] < score[b])
+	return out
 
 
 func _can_stand(c: Vector2i) -> bool:

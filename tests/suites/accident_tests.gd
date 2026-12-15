@@ -931,13 +931,26 @@ func _grass_tests() -> void:
 	check("... and the crew puts the beaters away", not crew.beaters[0].visible)
 	var burnt_c := Vector2i(-1, -1)
 	for c in f.lawn:
-		if g.fuel[g.idx(c)] <= 0.0:
+		if g.ever_burned[g.idx(c)] == 1:
 			burnt_c = c
 	check("the shift may end with the burnt grass still black", not f.burning() and game.grass_fires.has(f))
 	game.step(D.GRASS_REGROW_TIME + 1.0)
 	check("after a while the burnt grass is green again, the call is gone", game.grass_fires.is_empty() and burnt_c.x >= 0
-		and g.fuel[g.idx(burnt_c)] > 0.0 and g.ever_burned[g.idx(burnt_c)] == 0)
+		and is_equal_approx(g.fuel[g.idx(burnt_c)], D.START_FUEL[D.Mat.YARD]) and g.ever_burned[g.idx(burnt_c)] == 0)
 	if game.vegetation and game.vegetation.tuft_index.has(burnt_c):
 		game.vegetation.refresh()
 		check("... its grass tufts too", not game.vegetation.tuft_burnt.get(burnt_c, false))
+
+	print("  --- an engine")
+	_quiet_start()
+	g = game.grid
+	f = _new_grass()
+	game.step(15.0)  # the alarm, then it sets off
+	var eng: Node3D = game.station_mgr.bay_vehicle(0)
+	eng.order_move(f.van_spot())
+	var t1: float = game.mission_time
+	ok = run_until(func(): return f.st != f.St.BURNING, 120.0)
+	left = f.lawn.filter(func(c): return g.fuel[g.idx(c)] > 0.0).size()
+	check("an engine parked by it puts it out in good time, most of the grass saved", ok and left * 2 > f.lawn.size(),
+		"%.0f s, %d of %d left" % [game.mission_time - t1, left, f.lawn.size()])
 	game.career.nodes = nodes0

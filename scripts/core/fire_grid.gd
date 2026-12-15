@@ -1223,6 +1223,9 @@ func find_target(center: Vector2i, radius: float, agent := -1) -> Vector2i:
 			if dist > radius:
 				continue
 			var score := v * 10.0 - dist
+			if lawn_set.has(n):
+				# Burning grass: the front first (the most grass left), not the black middle burning out.
+				score = 10.0 * fuel[idx(n)] / D.START_FUEL[D.Mat.YARD] - dist
 			if spill:
 				score = -1.0 + 0.001 / (1.0 + dist)  # after any fire, nearest spill first
 			if score > best_score:

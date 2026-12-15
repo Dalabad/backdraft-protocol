@@ -1101,12 +1101,20 @@ func callout(text: String) -> void:
 
 
 ## Called by crews and engines.
-func spray(from: Vector3, target: Vector2i, agent: int, power: float) -> void:
+## `soak`: the stream wets what it hits (a hose; not a crew's fire beater): water on burning grass of a
+## grass fire (grid.lawn_set) knocks it down D.GRASS_WATER_MULT times as fast and leaves it wet, so it
+## needs D.GRASS_WET more heat before it lights again (beaten-out grass, smothered, D.GRASS_BEATEN).
+func spray(from: Vector3, target: Vector2i, agent: int, power: float, soak := true) -> void:
 	if demo:
 		power *= DEMO_SPRAY_MULT
+	var wet_grass := soak and agent == D.Agent.WATER and grid.lawn_set.has(target)
+	if wet_grass:
+		power *= D.GRASS_WATER_MULT
 	var r := grid.apply_agent(target, agent, power)
 	if not r.hit:
 		return
+	if r.extinguished and grid.lawn_set.has(target):
+		grid.exposure[grid.idx(target)] = -(D.GRASS_WET if wet_grass else D.GRASS_BEATEN)
 	if r.extinguished:
 		tiles_extinguished += 1
 		out_at[target] = mission_time
