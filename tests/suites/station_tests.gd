@@ -1139,7 +1139,7 @@ func _career_tests() -> void:
 	c.nodes.clear()
 	c.lifetime = 3
 	c.spent = 0
-	check("a node not in the game yet can't be bought", c.unlock_block("bin") == "soon" and not c.unlock("bin"))
+	check("a node not in the game yet can't be bought", c.unlock_block("fallen") == "soon" and not c.unlock("fallen"))
 	c.ready_override = {"walk": true, "hookup": true, "hose": true}  # (as if they were built)
 	check("a node needs the one before it", c.unlock_block("hookup") == "before")
 	check("buying a node spends its stars", c.unlock("walk") and c.has("walk") and c.wallet() == 2)
@@ -2118,10 +2118,12 @@ func _test_map_incidents() -> void:
 		game.step(1.0)  # the cars park in the lot
 	dm.open()
 	var ib: Dictionary = dm.incident_buttons
-	check("debug modal: a button with a picture for each incident kind", ib.size() == 5 and ib.values().all(
+	check("debug modal: a button with a picture for each incident kind", ib.size() == 6 and ib.values().all(
 		func(b: Button): return b.icon != null and not b.disabled and b.custom_minimum_size.y >= game.hud.TOUCH_MIN))
 	ib.car_fire.pressed.emit()  # first: a fire at the shop would keep the lot's cars from burning
 	check("Car fire: a car in the shop's lot burns", game.car_fires.size() == 1, "%d cars in the lot" % game.traffic.lot_parked_count())
+	ib.bin.pressed.emit()
+	check("Bin fire: a bin burns by a house", game.bin_fires.size() == 1)
 	var burning := g.burning_count()
 	ib.house_fire.pressed.emit()
 	check("House fire: a building alight, one person trapped", not dm.visible and g.burning_count() > burning

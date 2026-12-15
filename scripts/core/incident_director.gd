@@ -2,7 +2,7 @@ extends RefCounted
 ## Alarms and incidents for main.gd: runs the alarm schedule (endless mode keeps it
 ## topped up), starts outbreaks, car crashes, parked-car fires and flare-ups, and caps
 ## how many incidents and burning tiles the station can be asked to handle at once.
-## Holds main as `game`; the incident lists (accidents, car_fires, cat_calls, schedule) stay on main.
+## Holds main as `game`; the incident lists (accidents, car_fires, cat_calls, bin_fires, schedule) stay on main.
 
 const D = preload("res://scripts/core/game_data.gd")
 const FireGrid = preload("res://scripts/core/fire_grid.gd")
@@ -11,6 +11,7 @@ const VictimScript = preload("res://scripts/units/victim.gd")
 const WreckScript = preload("res://scripts/world/wreck.gd")
 const CarFireScript = preload("res://scripts/world/car_fire.gd")
 const CatCallScript = preload("res://scripts/world/cat_call.gd")
+const BinFireScript = preload("res://scripts/world/bin_fire.gd")
 
 var game: Node
 
@@ -19,10 +20,12 @@ func _init(g: Node) -> void:
 	game = g
 
 
-## Incidents going on now: fire sites plus car crashes plus car fires (until towed) plus cats up trees.
+## Incidents going on now: fire sites plus car crashes plus car fires (until towed) plus cats up trees
+## plus bin fires (until the burnt bin is gone).
 func incidents() -> int:
 	var grid: FireGrid = game.grid
-	return grid.fire_sites() + game.accidents.size() + game.car_fires.size() + game.cat_calls.size()
+	return grid.fire_sites() + game.accidents.size() + game.car_fires.size() + game.cat_calls.size() \
+		+ game.bin_fires.size()
 
 
 ## How many incidents may run at once: the difficulty's base, plus one for every
@@ -108,6 +111,9 @@ func dispatch(ev: Dictionary) -> void:
 	elif ev.kind == "cat":
 		if not game.incident_on("cat") or not cat_call():
 			flareup()  # no tree near a road clear of fire
+	elif ev.kind == "bin":
+		if not game.incident_on("bin") or not bin_fire():
+			flareup()  # no house front clear of fire
 	else:
 		flareup()
 
@@ -296,6 +302,76 @@ func cat_call() -> bool:
 	return true
 
 
+## A wheelie bin catches fire on the sidewalk in front of a house, away from any fire (Incidents
+## node 2). False if no yard tile fronts both a street and a standing building.
+func bin_fire() -> bool:
+	var grid: FireGrid = game.grid
+	var cands: Array = []
+	for y in grid.h:
+		for x in grid.w:
+			var c := Vector2i(x, y)
+			var i := grid.idx(c)
+			if grid.mat[i] != D.Mat.YARD or grid.lot_set.has(c) or grid.station_set.has(c) or grid.water_at.has(c) \
+					or grid.lake_set.has(c) or grid.bin_fire_set.has(c) or grid.fuel[i] <= 0.0 or grid.pinned.has(c):
+				continue
+			if game.vegetation and game.vegetation.trees.has(c):
+				continue  # a tree on the tile: its crown would sit in the flames
+			var road := Vector2i(-1, -1)
+			var house := Vector2i(-1, -1)
+			for d in FireGrid.DIRS:
+				var n: Vector2i = c + d
+				if not grid.in_bounds(n):
+					continue
+				if road.x < 0 and grid.is_street(n) and not grid.is_junction(n) and not grid.water_at.has(n):
+					road = n
+				var b: int = grid.bld[grid.idx(n)]
+				if house.x < 0 and b >= 0 and not grid.building_destroyed[b] and grid.fuel[grid.idx(n)] > 0.0 \
+						and not grid.lot_set.has(n):
+					house = n
+			if road.x < 0 or house.x < 0 or (house - c) != (c - road):
+				continue  # the bin stands between its street and the house's front wall
+			# Away from other incidents; the test map's houses burn for good, so there only its own tile counts.
+			if grid.is_burning(c) or (not game.test_map and (_fire_within(c, 3) or game.incident_near(c))):
+				continue
+			cands.append([c, road, house])
+	if cands.is_empty():
+		return false
+	var pick: Array = cands[game.rng.randi_range(0, cands.size() - 1)]
+	var f := BinFireScript.new()
+	game.world.add_child(f)
+	f.setup(game, pick[0], pick[1], pick[2])
+	game.bin_fires.append(f)
+	game.callout("Dispatch: A bin is on fire by a house! Send a troop carrier with a fire extinguisher, or an engine.")
+	game.visuals_dirty = true
+	return true
+
+
+## Bin fire f is out: put out by a crew (pays), or burnt out by itself.
+func on_bin_fire_out(f: Node3D) -> void:
+	if f.put_out:
+		game.money += D.MONEY_BIN
+		game.callout("Bin fire out. +$%s" % D.num(D.MONEY_BIN))
+	else:
+		game.callout("The bin burnt out.")
+	game.visuals_dirty = true
+
+
+## Bin fire f burnt too long: it lights the house behind it.
+func on_bin_fire_spread(f: Node3D) -> void:
+	var grid: FireGrid = game.grid
+	if grid.ignite(f.house, D.Fire.NORMAL, 0.25, false, false, true):
+		var b := grid.bld[grid.idx(f.house)]
+		game.callout("Radio: The bin fire has spread to Building %s!" % grid.building_names[b])
+		game.visuals_dirty = true
+
+
+## The burnt bin is gone: the call is over.
+func on_bin_fire_cleared(f: Node3D) -> void:
+	game.bin_fires.erase(f)
+	f.queue_free()
+	game.visuals_dirty = true
+
+
 ## The nearest road tile (not a junction) within 2 tiles of c, or (-1, -1).
 func _road_beside(c: Vector2i) -> Vector2i:
 	var grid: FireGrid = game.grid
@@ -387,6 +463,8 @@ func extend_endless() -> void:
 			ev.kind = "car_fire"
 		elif game.endless_wave % D.ENDLESS_CAT_EVERY == 0 and game.incident_on("cat"):
 			ev.kind = "cat"
+		elif game.endless_wave % D.ENDLESS_BIN_EVERY == 0 and game.incident_on("bin"):
+			ev.kind = "bin"
 		else:
 			ev.kind = "outbreak"
 			ev.mobile = mini(D.ENDLESS_MAX_MOBILE, game.rng.randi_range(0, 1) + game.endless_wave / 6)

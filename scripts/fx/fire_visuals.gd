@@ -62,7 +62,8 @@ func refresh() -> void:
 				_set_fx_slot(game.side_fx, game.side_fx_keys, i * 4 + k, "", Vector3.ZERO)
 			continue
 		var t := grid.ftype[i]
-		var base_pos: Vector3 = game.cell_to_world(grid.cell_of(i)) + Vector3(0, top, 0)
+		var base_pos: Vector3 = game.cell_to_world(grid.cell_of(i)) + Vector3(0, top, 0) \
+			+ grid.bin_spot.get(grid.cell_of(i), Vector3.ZERO)
 		# The fire type is read from the effect itself, no labels:
 		#   normal = clean flames, oil = heavy black smoke, electrical = blue sparks.
 		var on_roof := grid.bld[i] >= 0 and not burnt
@@ -189,11 +190,13 @@ func _window_y(i: int, top: float) -> float:
 	return minf(top, (storeys - 1) * game.FLOOR_HEIGHT + game.FLOOR_HEIGHT * 0.55)
 
 
-## Which fire effect tile i burns with: "roof", "car" (a wreck) or "ground".
+## Which fire effect tile i burns with: "roof", "car" (a wreck), "bin" or "ground".
 func variant_of(i: int) -> String:
 	var grid: FireGrid = game.grid
 	if grid.bld[i] >= 0 and grid.fuel[i] > 0.0:
 		return "roof"
+	if grid.bin_fire_set.has(grid.cell_of(i)):
+		return "bin"
 	return "car" if grid.blocked_set.has(grid.cell_of(i)) else "ground"
 
 
@@ -202,7 +205,7 @@ func variant_of(i: int) -> String:
 func _link(i: int, variant: String, top: float) -> void:
 	var grid: FireGrid = game.grid
 	var fx = game.fire_fx[i]
-	if fx == null or variant == "car":
+	if fx == null or variant == "car" or variant == "bin":
 		return
 	var c := grid.cell_of(i)
 	var linked: Array[bool] = []

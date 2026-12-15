@@ -74,6 +74,7 @@ func _run_all() -> void:
 		var at := AccidentTests.new(self)
 		_suite("car accidents", at._accident_tests)
 		_suite("cat in a tree", at._cat_tests)
+		_suite("bin fire", at._bin_tests)
 	if "mission" in suites:
 		_suite("mission", MissionTests.new(self)._mission_tests)
 	if "balance" in suites:

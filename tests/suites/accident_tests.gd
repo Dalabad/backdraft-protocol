@@ -1,5 +1,6 @@
 extends "res://tests/test_base.gd"
 ## Car accidents: crashes, trapped people, fuel spills, foam, tow trucks. Cats up trees (cat_call.gd).
+## Bin fires (bin_fire.gd).
 
 
 # ------------------------------------------------------------------ accidents
@@ -476,4 +477,121 @@ func _cat_tests() -> void:
 	_new_cat()
 	game.step(1.0)
 	check("no victory while a cat is up a tree", game.is_playing())
+	game.career.nodes = nodes0
+
+
+# ------------------------------------------------------------------ bin fire
+
+## A bin fire started now (Incidents node 2 on), or null.
+func _new_bin() -> Node3D:
+	if not game.incident_dir.bin_fire():
+		return null
+	return game.bin_fires.back()
+
+
+## Run until cond, holding bin f's clock under BIN_SPREAD_TIME (the drive there doesn't count).
+func _run_held(f: Node3D, cond: Callable, max_seconds: float) -> bool:
+	return run_until(func():
+		if is_instance_valid(f):
+			f.burn_time = minf(f.burn_time, 1.0)
+		return cond.call(), max_seconds)
+
+
+func _bin_tests() -> void:
+	game.station_mgr.reset_station()
+	var nodes0: Array = game.career.nodes.duplicate()
+	var g: FireGrid
+	print("  --- only with Incidents node 2")
+	game.career.nodes.erase("bin")
+	game.start_mission(1, 5)
+	check("the shift schedule has no bin fire without node 2", not game.schedule.any(func(ev): return ev.kind == "bin")
+		and D.SCHEDULE.any(func(ev): return ev.kind == "bin"))
+	game.career.nodes.append("bin")
+	game.start_mission(1, 5)
+	check("... and one with it", game.schedule.any(func(ev): return ev.kind == "bin"))
+	var bin_ev := [false]
+	for i in 40:
+		game.endless_wave = i
+		game.schedule.clear()
+		game.endless = true
+		game.incident_dir.extend_endless()
+		bin_ev[0] = bin_ev[0] or game.schedule.any(func(ev): return ev.kind == "bin")
+	game.endless = false
+	check("... endless shifts bring bin fires too", bin_ev[0])
+
+	print("  --- the call")
+	_quiet_start()
+	g = game.grid
+	var f := _new_bin()
+	check("a bin catches fire", f != null and game.bin_fires.size() == 1 and f.burning())
+	if f == null:
+		game.career.nodes = nodes0
+		return
+	check("... on the sidewalk between a street and a house", g.is_street(f.road) and g.mat[g.idx(f.tile)] == D.Mat.YARD
+		and g.bld[g.idx(f.house)] >= 0 and f.house - f.tile == f.tile - f.road
+		and Vector2(f.position.x, f.position.z).distance_to(Vector2(game.cell_to_world(f.road).x, game.cell_to_world(f.road).z)) < game.TILE)
+	check("... it is an incident (the cap, beacons)", game.incident_dir.incidents() >= 1 and game.incident_near(f.tile))
+	var jobs: Array = game.hud.job_bar._find_jobs() if game.hud and game.hud.get("job_bar") else []
+	check("... the job bar shows it with the bin picture", jobs.is_empty() or jobs.any(func(j): return j.icon == "t_bin"),
+		"%d jobs" % jobs.size())
+
+	print("  --- a carrier's crew and the extinguisher")
+	var e: Node3D = game.station_mgr.bay_vehicle(0)
+	var tap: Vector2 = game.camera.unproject_position(f.position + Vector3(0.0, 0.5, 0.0))
+	check("a tap on the bin finds it", game.view.bin_under(tap) == f)
+	check("... an engine's tap is an ordinary order on the fire", not game.view.send_to_bin(e, tap))
+	var van: Node3D = game.station_mgr.spawn_vehicle("carrier")
+	check("tapping the bin with a carrier sends it with its crew", game.view.send_to_bin(van, tap) and van.target == f.van_spot()
+		and van.dropped.ride_dest == f.stand_tile())
+	var crew: Node3D = van.dropped
+	var money0: float = game.money
+	var t0: float = game.mission_time
+	var seen := [false]
+	var ok := _run_held(f, func():
+		seen[0] = seen[0] or (crew.extinguisher != null and crew.extinguisher.visible)
+		return f.st != f.St.BURNING, 240.0)
+	check("the crew gets out and puts it out with the extinguisher", ok and seen[0] and f.put_out
+		and Vector2(f.tile - crew.cell).length() <= D.EXTINGUISHER_RANGE,
+		"%.0f s, crew at %s bin %s seen %s out %s" % [game.mission_time - t0, crew.cell, f.tile, seen[0], f.put_out])
+	check("... before it reached the house", not f.spread and not g.is_burning(f.house))
+	check("... that pays", game.money >= money0 + D.MONEY_BIN - 0.01)
+	game.step(1.0)
+	check("... and the crew puts the extinguisher away", not crew.extinguisher.visible)
+	var tile: Vector2i = f.tile
+	ok = run_until(func(): return not game.bin_fires.has(f), D.BIN_CLEAR_DELAY + 3.0)
+	check("the burnt bin is cleared and the call is over", ok and not g.bin_fire_set.has(tile) and not g.bin_spot.has(tile))
+
+	print("  --- left alone")
+	_quiet_start()
+	g = game.grid
+	var f2 := _new_bin()
+	if f2 != null:
+		var house: Vector2i = f2.house
+		var t2: Vector2i = f2.tile
+		ok = run_until(func(): return f2.spread, D.BIN_SPREAD_TIME + 2.0)
+		check("left burning, it lights the house behind it", ok and g.is_burning(house))
+		var side := Vector2i(house.y - t2.y, t2.x - house.x)
+		check("... but nothing else: the tiles beside it stay unlit", not g.is_burning(t2 + side) and not g.is_burning(t2 - side))
+		ok = run_until(func(): return f2.st != f2.St.BURNING, 200.0)
+		check("... it burns out by itself, unpaid", ok and not f2.put_out,
+			"st %d fuel %.2f heat %.2f" % [f2.st, g.fuel[g.idx(t2)], g.intensity[g.idx(t2)]])
+
+	print("  --- an engine's water")
+	_quiet_start()
+	g = game.grid
+	var f3 := _new_bin()
+	if f3 != null:
+		var e3: Node3D = _engine_to(f3.road)
+		ok = e3 != null and _run_held(f3, func(): return f3.st != f3.St.BURNING, 240.0)
+		check("an engine puts it out too", ok and f3.put_out and not f3.spread, "engine %s at %s bin %s heat %.2f" % [e3 != null,
+			e3.cell if e3 else Vector2i.ZERO, f3.tile, game.grid.intensity[game.grid.idx(f3.tile)]])
+
+	print("  --- the shift waits for the bin")
+	_quiet_start()
+	game.schedule = []
+	var f4 := _new_bin()
+	if f4 != null:
+		game.grid.intensity[game.grid.idx(f4.tile)] = 0.0
+		game.step(1.0)
+		check("no victory while the burnt bin still stands", game.is_playing() and game.bin_fires.has(f4))
 	game.career.nodes = nodes0

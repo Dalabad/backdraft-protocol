@@ -234,6 +234,9 @@ func _find_jobs() -> Array:
 		if gr.car:
 			name = "Car fire"
 			icon = "car_fire"
+		elif gr.bin:
+			name = "Bin fire"
+			icon = "t_bin"
 		peak[key] = maxi(int(_peak.get(key, 0)), int(gr.n))
 		out.append({"key": key, "pos": gr.sum / gr.n, "name": name, "icon": icon,
 			"crash": false, "n": gr.n, "b": gr.b})

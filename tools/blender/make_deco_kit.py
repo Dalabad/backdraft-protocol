@@ -1,6 +1,6 @@
 """Generate the station decoration models for Backdraft Protocol: the station dog (a border collie)
 and the station BBQ (grill, picnic table, parasol, deck), the old hydrant fountain and
-the firefighter statue, and the cat for the cat-in-a-tree call.
+the firefighter statue, the cat for the cat-in-a-tree call and the wheelie bin of the bin fire call.
 
 Run (from WSL):
   "/mnt/c/Program Files/Blender Foundation/Blender 5.3/blender.exe" --background --factory-startup \
@@ -23,6 +23,8 @@ Material NAMES are part ids read by scripts/world/deco_kit.gd, which assigns the
                                                 edges (helmets, coat bands, nozzle), the name plate
   cat_fur, cat_dk, cat_white, cat_eye, cat_nose    the ginger tabby: fur, its darker stripes, white
                                                    chest and paws, green eyes, pink nose and inner ears
+  bin, bin_dk, bin_in, tyre    the wheelie bin: green plastic, its darker rim, lid and handle, the
+                               rubbish inside, the black wheels
 
 The dog is a set of rigid parts, each drawn around its pivot (the glTF node translation), in the
 standing rest pose with the legs straight down, facing -Z (approved preview: design canvas Round 25,
@@ -48,6 +50,9 @@ The BBQ props stand on their own origin on the floor they stand on (y = 0):
                     from -Z, where the name plate is
   cat               a ginger tabby sitting upright, 0.3 m to the ear tips, facing -Z, tail curled round
                     its right side; origin under its haunches (it sits on whatever it is put on)
+  wheelie_bin       a 240 l wheelie bin, 1.07 m tall, front facing -Z, wheels and handle at the back
+                    (+Z), the lid flung open backwards (the bin fire burns out of its top); origin on
+                    the ground under its middle
 """
 import math
 import os
@@ -92,6 +97,10 @@ PARTS = {
     "cat_white": (0.97, 0.94, 0.88, 1),
     "cat_eye": (0.45, 0.78, 0.2, 1),
     "cat_nose": (0.95, 0.55, 0.6, 1),
+    "bin": (0.2, 0.45, 0.22, 1),
+    "bin_dk": (0.12, 0.3, 0.14, 1),
+    "bin_in": (0.08, 0.07, 0.06, 1),
+    "tyre": (0.06, 0.06, 0.07, 1),
 }
 
 argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
@@ -196,6 +205,25 @@ class Builder:
         c = [(lo[i] + hi[i]) / 2 for i in range(3)]
         mat = Matrix.Translation(self._p(c)) @ Matrix.Diagonal(
             ((hi[0] - lo[0]) * U, (hi[2] - lo[2]) * U, (hi[1] - lo[1]) * U, 1.0))
+        res = bmesh.ops.create_cube(self.bm, size=1.0, matrix=mat)
+        self._tag(res["verts"], part)
+
+    def tbox(self, part, y0, y1, lo, hi, z=0.0):
+        """Tapered box standing along Y from y0 to y1: half-sizes lo = (x, z) at the bottom and
+        hi = (x, z) at the top, centred on (0, z)."""
+        verts = []
+        for y, (hx, hz) in ((y0, lo), (y1, hi)):
+            for sx, sz in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
+                verts.append(self.bm.verts.new(self._p((sx * hx, y, z + sz * hz))))
+        quads = [(0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)]
+        faces = [self.bm.faces.new([verts[i] for i in q]) for q in quads]
+        bmesh.ops.recalc_face_normals(self.bm, faces=faces)
+        self._tag(verts, part)
+
+    def plate(self, part, c, size, tilt):
+        """Box of size (x, y, z) centred on c, turned about X by tilt degrees (positive tips -Z up)."""
+        mat = (Matrix.Translation(self._p(c)) @ _rot_x(tilt)
+               @ Matrix.Diagonal((size[0] * U, size[2] * U, size[1] * U, 1.0)))
         res = bmesh.ops.create_cube(self.bm, size=1.0, matrix=mat)
         self._tag(res["verts"], part)
 
@@ -525,6 +553,34 @@ def cat(coll):
     return b.finish(coll)
 
 
+def wheelie_bin(coll):
+    """240 l wheelie bin (metres, real scale): body widening to the top, a rim round the mouth with
+    rubbish just under it, the handle and the two wheels at the back, the lid flung open past upright."""
+    b = Builder("wheelie_bin")
+    b.tbox("bin", 0.04, 0.9, (0.25, 0.3), (0.285, 0.355), z=-0.01)
+    b.tbox("bin", 0.9, 0.96, (0.285, 0.355), (0.29, 0.36), z=-0.01)
+    b.tbox("bin_in", 0.96, 0.97, (0.27, 0.34), (0.26, 0.33), z=-0.01)  # rubbish up to the mouth
+    for x in (-0.3, 0.3):  # the rim's four sides, open in the middle
+        b.box("bin_dk", (x - 0.015, 0.94, -0.39), (x + 0.015, 0.99, 0.38))
+    for z in (-0.39, 0.38):
+        b.box("bin_dk", (-0.3, 0.94, z - 0.015), (0.3, 0.99, z + 0.015))
+    b.box("bin_dk", (-0.2, 0.62, -0.37), (0.2, 0.7, -0.33))  # the moulded front lip
+    b.box("bin_dk", (-0.24, 0.99, 0.39), (0.24, 1.04, 0.45))  # handle bar along the back
+    for x in (-0.2, 0.2):
+        b.box("bin_dk", (x - 0.025, 0.9, 0.35), (x + 0.025, 1.04, 0.43))
+    # Lid: hinged at the back of the rim, opened 120 degrees, so it leans back over the handle.
+    hinge = (0.0, 1.03, 0.42)
+    ang = math.radians(120)
+    d = (0.0, math.sin(ang), -math.cos(ang))
+    b.plate("bin_dk", (0.0, hinge[1] + d[1] * 0.38, hinge[2] + d[2] * 0.38), (0.62, 0.035, 0.78), 120)
+    # Wheels and their axle at the back foot.
+    b.cone("tyre", (-0.33, 0.11, 0.3), (0.66, 0, 0), 0.008, 0.008, segs=6)
+    for x in (-1, 1):
+        b.cone("tyre", (x * 0.26, 0.11, 0.3), (x * 0.06, 0, 0), 0.11, 0.11, segs=12)
+    b.box("bin_dk", (-0.24, 0.0, -0.33), (0.24, 0.05, -0.27))  # front foot
+    return b.finish(coll)
+
+
 def render_preview(objs, path):
     """Assembled dog in its rest pose, side and three-quarter, for a quick look."""
     scene = bpy.context.scene
@@ -558,7 +614,7 @@ def main():
             dog_leg(coll, "dog_fleg_up", True), dog_leg(coll, "dog_fleg_lo", True),
             dog_leg(coll, "dog_hleg_up", False), dog_leg(coll, "dog_hleg_lo", False),
             bbq_grill(coll), bbq_table(coll), bbq_parasol(coll), bbq_deck(coll),
-            hydrant_old(coll), statue(coll), cat(coll)]
+            hydrant_old(coll), statue(coll), cat(coll), wheelie_bin(coll)]
     if OUT_GLB:
         bpy.ops.object.select_all(action="DESELECT")
         for ob in objs:

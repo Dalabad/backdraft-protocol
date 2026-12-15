@@ -7,7 +7,8 @@ extends Node3D
 ##   electrical: blue-white flames and sparks, pale smoke
 ## Variants: "roof" (a burning building tile), "ground" (yard, road, a car), "side"
 ## (flames out of an exterior wall: no smoke, smaller), "car" (a burning wreck: flames
-## from inside the body, set at its centre).
+## from inside the body, set at its centre), "bin" (a burning wheelie bin: a small fire
+## out of its open top).
 ## Ultra low quality (simple): one glowing cone instead (shared mesh, one shared material
 ## per fire type, unshaded, no particles, no lights), sized by the heat and stretched over
 ## linked tiles. shaders/fire_cone.gdshader makes it sway, pulse and flicker; CONE_LOOK
@@ -57,6 +58,7 @@ const SHAPE := {
 	"ground": {"flames": 12, "size": 1.3, "spread": 0.55, "smoke": 12, "embers": 6},
 	"car": {"flames": 12, "size": 1.6, "spread": 0.45, "smoke": 12, "embers": 6, "lift": 0.45},
 	"side": {"flames": 6, "size": 0.9, "spread": 0.25, "smoke": 0, "embers": 3},
+	"bin": {"flames": 8, "size": 1.0, "spread": 0.22, "smoke": 10, "embers": 5, "lift": 0.8},
 }
 
 var variant := "roof"

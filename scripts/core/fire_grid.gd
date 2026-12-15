@@ -152,6 +152,11 @@ var apron_of := {}
 var park_lot_of := {}
 ## Spot tiles with a car burning (or burnt out) on them: they burn although they are paving.
 var car_fire_set := {}
+## Yard tiles with a burning (or burnt) wheelie bin at their kerb (bin_fire.gd): the fire is the
+## bin's, so it never spreads to or from the tile (the bin lights its house itself), and its
+## flames stand at bin_spot[c] (world offset from the tile centre) instead of the tile centre.
+var bin_fire_set := {}
+var bin_spot := {}
 ## Car accidents (wreck.gd): wreck tiles nobody drives or walks through (only to), and
 ## fuel spills: road tiles that catch fire from any flame or spark next to them and burn
 ## as oil. Value: foam still needed to cover the spill (D.SPILL_FOAM when fresh).
@@ -1002,7 +1007,7 @@ func burning_count() -> int:
 
 
 ## Number of separate fire sites: burning buildings, plus loose fire outside buildings.
-## (A burning parked car is a call of its own: main.gd counts those.)
+## (A burning parked car or bin is a call of its own: main.gd counts those.)
 func fire_sites() -> int:
 	var seen := {}
 	var outside := false
@@ -1010,7 +1015,7 @@ func fire_sites() -> int:
 		if intensity[i] > 0.0:
 			if bld[i] >= 0:
 				seen[bld[i]] = true
-			elif car_fire_set.has(cell_of(i)):
+			elif car_fire_set.has(cell_of(i)) or bin_fire_set.has(cell_of(i)):
 				pass
 			else:
 				outside = true
@@ -1059,8 +1064,8 @@ func spread_factor(n: Vector2i, type: int) -> float:
 	var f: float = D.FLAMMABILITY[m]
 	if spill_set.has(n):
 		return D.SPILL_SPREAD
-	if car_fire_set.has(n):
-		return 0.0  # a parked car lights only by itself (a new call), never from next door
+	if car_fire_set.has(n) or bin_fire_set.has(n):
+		return 0.0  # a parked car or a bin lights only by itself (a new call), never from next door
 	if m == D.Mat.ROAD:
 		f = D.OIL_ROAD_SPREAD
 	return f * D.TYPE_SPREAD[type]
@@ -1090,6 +1095,8 @@ func tick() -> Dictionary:
 			spill_set.erase(c)  # burnt off
 			burnt.append(c)
 			continue
+		if bin_fire_set.has(c):
+			continue  # a burning bin lights its house itself (bin_fire.gd), nothing else
 		# Spread is a steady heat build-up, not a dice roll, so its pace is predictable.
 		for d in DIRS:
 			var n: Vector2i = c + d

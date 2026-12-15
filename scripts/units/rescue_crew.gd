@@ -2,13 +2,16 @@ extends "res://scripts/units/mobile_unit.gd"
 ## Rescue crew: two rescuers on foot. They only enter the building their victim
 ## is in, pick up trapped or cut-off victims, carry them out on a stretcher to
 ## the nearest safe kerb, and put them down there for the ambulance from the
-## fire station to pick up.
+## fire station to pick up. Standing free next to a burning wheelie bin (bin_fire.gd)
+## they put it out with their fire extinguisher (a powder cloud, D.EXTINGUISHER_FLOW).
 
 var target_victim: Node3D = null
 var carrying: Node3D = null
 var model_name := ""
 var cutting: Node3D = null  # victim being cut free from a wreck (they work on the spot)
 var scene := {}  # where the victim on the stretcher came from (main.victim_scene): back for the next one there
+var extinguisher: MeshInstance3D = null  # the red extinguisher in their hands while they use it
+var ext_fx: Node3D = null  # its powder cloud (spray_fx, null in tests)
 var ride_dest := Vector2i(-1, -1)  # where to go once the transport drops them off  # rescue_crew, or rescue_carry while carrying the stretcher
 
 
@@ -49,7 +52,7 @@ func display_name() -> String:
 
 
 func order_hint() -> String:
-	return "Tap (right-click) a victim to rescue, or a tile to move. Only enters a building to reach a victim. Tap (right-click) their van to get in. R: back to the station (with their troop carrier)."
+	return "Tap (right-click) a victim to rescue, a burning bin to put it out, or a tile to move. Only enters a building to reach a victim. Tap (right-click) their van to get in. R: back to the station (with their troop carrier)."
 
 
 func passable(c: Vector2i) -> bool:
@@ -237,8 +240,11 @@ func _arrived() -> void:
 
 
 ## Cutting a victim free from a wreck: work on the spot until they come loose, then lift them out.
+## With nothing else to do, a burning bin in reach gets the extinguisher.
 func _idle(delta: float) -> void:
 	if cutting == null:
+		if carrying == null and target_victim == null:
+			_extinguish(delta)
 		return
 	if not is_instance_valid(cutting) or not cutting.is_active() or cutting.cell != cell:
 		cutting = null
@@ -250,6 +256,43 @@ func _idle(delta: float) -> void:
 		cutting = null
 		label.text = "Crew"
 		_arrived()
+
+
+## A burning bin within D.EXTINGUISHER_RANGE tiles: aim the extinguisher at it, else put it away.
+func _extinguish(delta: float) -> void:
+	var f := _bin_in_reach()
+	if f == null:
+		if extinguisher and extinguisher.visible:
+			extinguisher.visible = false
+			label.text = "Crew"
+		return
+	_face(f.position)
+	if extinguisher == null:
+		extinguisher = MeshInstance3D.new()
+		var cyl := CylinderMesh.new()
+		cyl.top_radius = 0.07
+		cyl.bottom_radius = 0.07
+		cyl.height = 0.3
+		cyl.radial_segments = 8
+		extinguisher.mesh = cyl
+		extinguisher.material_override = game.make_mat(Color(0.85, 0.08, 0.06))
+		extinguisher.position = Vector3(0.12, 0.5, -0.22)  # held in front at hip height
+		add_child(extinguisher)
+		ext_fx = game.make_spray_fx(self, D.Agent.CO2)
+	extinguisher.visible = true
+	label.text = "Extinguishing"
+	var nozzle: Vector3 = to_global(Vector3(0.12, 0.62, -0.35))
+	if ext_fx:
+		ext_fx.aim(nozzle, f.position + Vector3(0.0, 0.8, 0.0))
+	game.spray(nozzle, f.tile, D.Agent.CO2, D.EXTINGUISHER_FLOW * delta)
+
+
+## The nearest burning bin in the extinguisher's reach, or null.
+func _bin_in_reach() -> Node3D:
+	for f in game.bin_fires:
+		if is_instance_valid(f) and f.burning() and Vector2(f.tile - cell).length() <= D.EXTINGUISHER_RANGE:
+			return f
+	return null
 
 
 func die() -> void:

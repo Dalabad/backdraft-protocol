@@ -74,6 +74,7 @@ var accidents: Array = []   # open car accidents (wreck.gd), until the tow truck
 var accidents_cleared := 0
 var car_fires: Array = []   # parked cars on fire in a lot (car_fire.gd), until towed away
 var cat_calls: Array = []   # cats up trees (cat_call.gd), until the child has walked off with the cat
+var bin_fires: Array = []   # wheelie bins on fire (bin_fire.gd), until the burnt bin is gone
 var ambulances: Array = []
 var transports: Array = []  # crew transport vans (CrewTransportScript)
 var _parked_body := {}    # tile -> vehicles whose body (tail included) stands still there
@@ -475,8 +476,9 @@ func start_mission(diff: int, seed_value := -1, demo_run := false) -> void:
 	manual_slow = false
 	fast_forward = false
 	paused = false
-	# A cat alarm only comes once Incidents node 1 is bought.
-	schedule = D.SCHEDULE.duplicate(true).filter(func(ev): return ev.kind != "cat" or incident_on("cat"))
+	# A cat alarm only comes once Incidents node 1 is bought, a bin fire once node 2 is.
+	schedule = D.SCHEDULE.duplicate(true).filter(func(ev): return (ev.kind != "cat" or incident_on("cat")) \
+		and (ev.kind != "bin" or incident_on("bin")))
 	alarms_run = 0
 	endless_wave = 0
 	incident_dir.extend_endless()
@@ -517,6 +519,7 @@ func _clear_mission() -> void:
 	accidents.clear()  # their nodes go with the world
 	car_fires.clear()
 	cat_calls.clear()  # their nodes go with the world
+	bin_fires.clear()
 	ambulances.clear()
 	hospital_parked.clear()  # their nodes go with the world
 	next_ambulance_bay = 0
@@ -541,7 +544,7 @@ func load_endless() -> bool:
 
 
 
-## Incidents tree: kind id ("cat", "electric", "car_fire", "fuel_leak") happens in this save.
+## Incidents tree: kind id ("cat", "bin", "electric", "car_fire", "fuel_leak") happens in this save.
 ## The menu's demo city shows everything.
 func incident_on(id: String) -> bool:
 	return demo or test_map or career.has(id)
@@ -1774,6 +1777,8 @@ func _tick_mission(delta: float) -> void:
 			w.on_sim_tick(SIM_TICK)
 		for f in car_fires.duplicate():
 			f.on_sim_tick(SIM_TICK)
+		for f in bin_fires.duplicate():
+			f.on_sim_tick(SIM_TICK)
 		for u in units.duplicate():
 			if is_instance_valid(u):
 				u.on_sim_tick()
@@ -1801,7 +1806,8 @@ func _check_end() -> void:
 		_end_mission(false, "Too many victims lost.")
 	elif buildings_lost >= int(cfg.max_buildings_lost):
 		_end_mission(false, "Too many buildings destroyed.")
-	elif not endless and schedule.is_empty() and grid.burning_count() == 0 and accidents.is_empty() and cat_calls.is_empty():
+	elif not endless and schedule.is_empty() and grid.burning_count() == 0 and accidents.is_empty() and cat_calls.is_empty() \
+			and bin_fires.is_empty():
 		# All clear: anyone still inside walks out, anyone outside gets to hospital.
 		for v in victims.duplicate():
 			if v.st != VictimScript.St.SAVED and v.st != VictimScript.St.LOST:

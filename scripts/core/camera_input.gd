@@ -224,7 +224,7 @@ func tap(screen: Vector2) -> void:
 		return
 	game.hover = pick_cell(screen)  # no hover on touch: the tapped tile fills the info panel
 	var sel: Node3D = game.selected if game.selected != null and is_instance_valid(game.selected) else null
-	if send_to_wreck(sel, screen) or send_to_cat(sel, screen):
+	if send_to_wreck(sel, screen) or send_to_cat(sel, screen) or send_to_bin(sel, screen):
 		return
 	var pick := unit_under(screen)
 	if sel == null:
@@ -291,7 +291,8 @@ func right_click(screen: Vector2) -> void:
 	var grid: FireGrid = game.grid
 	if game.selected == null or not is_instance_valid(game.selected):
 		return
-	if send_to_wreck(game.selected, screen) or send_to_cat(game.selected, screen):
+	if send_to_wreck(game.selected, screen) or send_to_cat(game.selected, screen) \
+			or send_to_bin(game.selected, screen):
 		return
 	var c := pick_cell(screen)
 	if not grid.in_bounds(c):
@@ -429,6 +430,53 @@ func cat_under(screen: Vector2) -> Node3D:
 				best_d = d
 				best = k
 	return best
+
+
+## A tap on a burning bin (or its tile) with a troop carrier or a rescue crew selected: the crew goes
+## to stand beside it and puts it out with their fire extinguisher (a carrier drives them, parking
+## clear of the bin). Anything else (an engine, a hose crew) is not handled here: the tap is an
+## ordinary order on a burning tile. False when it is not handled.
+func send_to_bin(sel: Node3D, screen: Vector2) -> bool:
+	if sel == null or sel.get("ladder") != null:
+		return false
+	var f := bin_under(screen)
+	if f == null:
+		return false
+	if sel.kind == MobileUnitScript.Kind.TRANSPORT:
+		var rc := van_rescue_crew(sel)
+		if rc == null or rc is HoseCrewScript:
+			return false  # an attack crew fights it with its hose like any fire
+		if not sel.loaded:
+			if rc.order_move(f.stand_tile()):
+				game.callout("Crew going over to put out the bin with the extinguisher.")
+			return true
+		if sel.order_move(f.van_spot()):
+			rc.ride_to(f.stand_tile())
+			game.callout("Troop carrier taking its crew to the bin fire.")
+		return true
+	if sel.kind == MobileUnitScript.Kind.CREW and not (sel is HoseCrewScript) and sel.get("carrying") == null:
+		if sel.order_move(f.stand_tile()):
+			game.callout("Crew going over to put out the bin with the extinguisher.")
+		return true
+	return false
+
+
+## The burning bin whose bin or tile is under screen point `screen`, or null.
+func bin_under(screen: Vector2) -> Node3D:
+	var c := pick_cell(screen)
+	var side: Vector3 = game.camera.global_transform.basis.x
+	for f in game.bin_fires:
+		if not is_instance_valid(f) or not f.burning():
+			continue
+		if f.tile == c:
+			return f
+		var p: Vector3 = f.position + Vector3(0.0, 0.5, 0.0)
+		if game.camera.is_position_behind(p):
+			continue
+		var sp: Vector2 = game.camera.unproject_position(p)
+		if sp.distance_to(screen) < (game.camera.unproject_position(p + side * TILE * 0.4) - sp).length():
+			return f
+	return null
 
 
 ## Transport van's rescue crew: on board, or out on foot (a carrier's own crew), else null.

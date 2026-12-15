@@ -96,10 +96,13 @@ func _process(_delta: float) -> void:
 			name = "Cat"
 		elif gr.get("car", false):
 			name = "Car fire"
+		elif gr.get("bin", false):
+			name = "Bin fire"
 		elif gr.b >= 0:
 			name = "Bldg %s" % grid.building_names[gr.b]
 		var metres := Vector2(pos.x, pos.z).distance_to(Vector2(game.cam_target.x, game.cam_target.z))
 		sites.append({"pos": pos, "type": gr.type, "name": name, "screen": at, "car": gr.get("car", false), "cat": gr.get("cat", false),
+			"bin": gr.get("bin", false),
 			"angle": dir.angle(), "dist": int(round(metres)), "key": key, "born": _seen[key],
 			"victims": _trapped_at(gr, pos)})
 	for k in _seen.keys():
@@ -111,25 +114,28 @@ func _process(_delta: float) -> void:
 
 ## Burning tiles as fire sites: one per building, or per patch of yard within MERGE_TILES.
 ## Each: {sum: Vector3, n: int, heat: float, type: int (hottest tile's fire type), b: building or -1,
-## car: a parked car burning in a lot (a site of its own, shown with the car fire picture)}.
+## car: a parked car burning in a lot (a site of its own, shown with the car fire picture),
+## bin: a wheelie bin burning at the kerb (the same, with the bin picture)}.
 static func group_fires(game: Node) -> Array:
 	var grid = game.grid
 	var groups: Array = []
 	for i in grid.intensity.size():
 		if grid.intensity[i] <= 0.0:
 			continue
-		var p: Vector3 = game.cell_to_world(grid.cell_of(i))
+		var c: Vector2i = grid.cell_of(i)
+		var bin: bool = grid.bin_fire_set.has(c)
+		var p: Vector3 = game.cell_to_world(c) + grid.bin_spot.get(c, Vector3.ZERO)
 		var b: int = grid.bld[i]
-		var car: bool = grid.car_fire_set.has(grid.cell_of(i))
+		var car: bool = grid.car_fire_set.has(c)
 		var grp = null
 		for gr in groups:
-			if gr.car != car:
+			if gr.car != car or gr.bin != bin:
 				continue
 			if (b >= 0 and gr.b == b) or (gr.sum / gr.n).distance_to(p) <= MERGE_TILES * game.TILE:
 				grp = gr
 				break
 		if grp == null:
-			grp = {"sum": Vector3.ZERO, "n": 0, "heat": 0.0, "type": grid.ftype[i], "b": b, "car": car}
+			grp = {"sum": Vector3.ZERO, "n": 0, "heat": 0.0, "type": grid.ftype[i], "b": b, "car": car, "bin": bin}
 			groups.append(grp)
 		grp.sum += p
 		grp.n += 1
@@ -146,6 +152,8 @@ static func fire_key(game: Node, gr: Dictionary) -> String:
 	var pos: Vector3 = gr.sum / gr.n
 	if gr.get("car", false):
 		return "car%d,%d" % [roundi(pos.x / game.TILE), roundi(pos.z / game.TILE)]
+	if gr.get("bin", false):
+		return "bin%d,%d" % [floori(pos.x / game.TILE), floori(pos.z / game.TILE)]
 	return ("b%d" % gr.b) if gr.b >= 0 else "y%d,%d" % [roundi(pos.x / (game.TILE * 4.0)), roundi(pos.z / (game.TILE * 4.0))]
 
 
@@ -230,7 +238,7 @@ func _draw() -> void:
 		draw_circle(at, r, Color(0.05, 0.05, 0.07, 0.8))
 		draw_arc(at, r, 0.0, TAU, 32, Color(col.r, col.g, col.b, pulse), 4.0)
 		draw_arc(at, r + 2.5, 0.0, TAU, 32, Color(1, 1, 1, 0.9), 2.0)
-		var icon_name: String = "t_cat" if cat else ("crash" if crash else ("car_fire" if s.get("car", false) else Icons.fire(s.type)))
+		var icon_name: String = "t_cat" if cat else ("crash" if crash else ("car_fire" if s.get("car", false) else ("t_bin" if s.get("bin", false) else Icons.fire(s.type))))
 		var icon := Icons.tex(icon_name, int(ARROW_SIZE))
 		if icon:
 			draw_texture_rect(icon, Rect2(at - Vector2.ONE * ARROW_SIZE * 0.45, Vector2.ONE * ARROW_SIZE * 0.9), false)

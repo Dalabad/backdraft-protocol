@@ -2,8 +2,8 @@ extends RefCounted
 ## Station decoration models made in Blender (tools/blender/make_deco_kit.py -> assets/deco/deco_kit.glb):
 ## the station dog's rigid parts (dog_body, dog_head, dog_tail, dog_fleg_up/lo, dog_hleg_up/lo), each
 ## drawn around its pivot, the BBQ props (bbq_grill, bbq_table, bbq_parasol, bbq_deck) and the old
-## hydrant of the fountain (hydrant_old), the firefighter statue (statue) and the cat of the cat-in-a-tree
-## call (cat). Colours are set here per part (the Blender material name).
+## hydrant of the fountain (hydrant_old), the firefighter statue (statue), the cat of the cat-in-a-tree
+## call (cat) and the wheelie bin of the bin fire call (wheelie_bin). Colours are set here per part (the Blender material name).
 
 const KIT_PATH := "res://assets/deco/deco_kit.glb"
 const PART_COLORS := {
@@ -19,6 +19,8 @@ const PART_COLORS := {
 	"bronze": Color(0.62, 0.43, 0.22), "bronze_hi": Color(0.92, 0.74, 0.4), "plaque": Color(0.88, 0.7, 0.26),
 	"cat_fur": Color(0.95, 0.55, 0.18), "cat_dk": Color(0.7, 0.32, 0.08), "cat_white": Color(0.97, 0.94, 0.88),
 	"cat_eye": Color(0.45, 0.78, 0.2), "cat_nose": Color(0.95, 0.55, 0.6),
+	"bin": Color(0.2, 0.45, 0.22), "bin_dk": Color(0.12, 0.3, 0.14), "bin_in": Color(0.08, 0.07, 0.06),
+	"tyre": Color(0.06, 0.06, 0.07),
 }
 ## Glossy parts (wet nose, eyes, the metal tag, the grill's enamel) and the parts that glow a
 ## little: the eyes' catch lights, so they still read at the game camera's distance, and the

@@ -502,6 +502,7 @@ const SCHEDULE := [
 	{"t": 100.0, "kind": "flareup"},
 	{"t": 115.0, "kind": "cat"},  # only with Incidents node 1 (main.gd drops it otherwise)
 	{"t": 130.0, "kind": "outbreak", "mobile": 0, "trapped": 1},
+	{"t": 142.0, "kind": "bin"},  # only with Incidents node 2 (main.gd drops it otherwise)
 	{"t": 155.0, "kind": "accident", "trapped": 2, "fire": true},
 	{"t": 175.0, "kind": "flareup"},
 	{"t": 200.0, "kind": "outbreak", "mobile": 1, "trapped": 1},
@@ -610,7 +611,7 @@ const VETERAN_MULT := 1.05      # Veteran crews: every trained stat a bit better
 const TREES := [
 	{"id": "incidents", "name": "Incidents", "color": Color(0.77, 0.12, 0.09), "icon": "tree_incidents", "nodes": [
 		{"id": "cat", "icon": "t_cat", "name": "Cat in a tree", "desc": "A new call: a cat is stuck up a tree. Bring a ladder and get it down.", "ready": true},
-		{"id": "bin", "icon": "t_bin", "name": "Bin fire", "desc": "A new call: a bin burns at the kerb. Small and quick.", "ready": false},
+		{"id": "bin", "icon": "t_bin", "name": "Bin fire", "desc": "A new call: a bin burns at the kerb. Small and quick: a crew's fire extinguisher puts it out.", "ready": true},
 		{"id": "fallen", "icon": "t_fallen", "name": "Fallen tree", "desc": "A new call: a tree blocks the road. Cut it up and clear it.", "ready": false},
 		{"id": "grass", "icon": "t_grass", "name": "Grass fire", "desc": "A new call: the park grass burns and spreads fast. Stop it before the houses.", "ready": false},
 		{"id": "gas", "icon": "t_gas", "name": "Gas leak", "desc": "A new call: gas in a building. Keep sparks away and get everyone out.", "ready": false},
@@ -719,6 +720,22 @@ const MONEY_CAT := 80
 const CAT_SCALE := 1.6
 const CAT_COLOR := Color(1.0, 0.6, 0.2)
 const ENDLESS_CAT_EVERY := 7
+
+## Bin fire (bin_fire.gd, a "bin" alarm; Incidents node 2): a wheelie bin burns at the kerb in front of
+## a house. It burns as a normal fire with BIN_FIRE_FUEL and never spreads on its own, but left burning
+## for BIN_SPREAD_TIME seconds it lights the house behind it. An engine's water puts it out, and so
+## does a rescue crew's fire extinguisher (EXTINGUISHER_FLOW, within EXTINGUISHER_RANGE tiles; only on
+## bins). Put out in time it pays MONEY_BIN; BIN_CLEAR_DELAY seconds after it is out the burnt bin is
+## gone. BIN_SCALE: the kit's real-scale bin drawn larger, so it reads at the game camera's distance.
+## Endless mode: every ENDLESS_BIN_EVERY-th alarm is a bin fire (unless an earlier rule takes the turn).
+const BIN_FIRE_FUEL := 0.45
+const BIN_SPREAD_TIME := 45.0
+const BIN_CLEAR_DELAY := 8.0
+const MONEY_BIN := 50
+const BIN_SCALE := 1.3
+const EXTINGUISHER_FLOW := 0.5
+const EXTINGUISHER_RANGE := 1.5
+const ENDLESS_BIN_EVERY := 11
 
 ## Flames out of exterior walls of burning buildings (fire_fx.gd "side") from this heat up.
 const SIDE_FIRE_MIN_HEAT := 0.4
