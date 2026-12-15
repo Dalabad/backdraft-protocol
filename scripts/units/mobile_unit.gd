@@ -75,6 +75,9 @@ var ring: MeshInstance3D
 var label: Label3D
 var world_icon: Sprite3D = null  # picture above the unit (agent or crew role), for players who can't read
 var world_icon_name := ""
+## Crews: [icon, text] while a call's work site holds this crew at a job there (site_tasks.gd,
+## fallen_tree.gd); the site sets and clears it. Shown by crew_status ahead of the crew's own work.
+var site_job: Array = []
 
 
 ## Start at tile c (a fire station bay), facing out of the bay.
@@ -108,11 +111,13 @@ func setup(g: Node, c: Vector2i) -> void:
 	_setup_extra()
 
 
-## Show icon `name` (scripts/ui/icons.gd) above the unit, above its label; "" hides it.
-func set_world_icon(name: String) -> void:
-	if name == world_icon_name:
+## Show icon `name` (scripts/ui/icons.gd) above the unit, above its label; "" hides it. With `small`
+## the icon carries that icon as a round badge in its bottom-right corner (Icons.badge).
+func set_world_icon(name: String, small := "") -> void:
+	var key := name if small == "" or name == "" else name + "+" + small
+	if key == world_icon_name:
 		return
-	world_icon_name = name
+	world_icon_name = key
 	if world_icon == null:
 		world_icon = Sprite3D.new()
 		world_icon.layers = D.LABEL_LAYER  # hidden in the menu city
@@ -122,8 +127,47 @@ func set_world_icon(name: String) -> void:
 		world_icon.pixel_size = 0.009
 		world_icon.position.y = (label.position.y if label else 2.0) + 0.8
 		add_child(world_icon)
-	world_icon.texture = Icons.tex(name, 64) if name != "" else null
+	if name == "":
+		world_icon.texture = null
+	else:
+		world_icon.texture = Icons.tex(name, 64) if small == "" else Icons.badge(name, small, 64)
 	sync_world_icon()
+
+
+## Crews on foot: what the crew is doing right now, as [icon, text, badge, colour] (see show_status);
+## [] keeps the label as the unit sets it itself (vehicles).
+func crew_status() -> Array:
+	return []
+
+
+## Show crew_status above the crew: the picture first (with the crew's badge), the short text under it.
+func refresh_status() -> void:
+	var s := crew_status()
+	if s.is_empty() or label == null:
+		return
+	set_world_icon(s[0], s[2])
+	if label.text != s[1]:
+		label.text = s[1]
+	label.modulate = s[3]
+
+
+## Status entry for crew_status: icon, short text, the crew's badge icon and the text colour.
+static func status(icon: String, text: String, badge := "", col := Color(1, 1, 1)) -> Array:
+	return [icon, text, badge, col]
+
+
+## "Spraying water", "Spraying foam", "Spraying CO2".
+static func spray_text(a: int) -> String:
+	var n: String = D.AGENT_NAMES[a]
+	return "Spraying " + (n if a == D.Agent.CO2 else n.to_lower())
+
+
+## Standing at a flood whose pumps run: the crew minds the pumps.
+func _minding_pumps() -> bool:
+	for f in game.floods:
+		if is_instance_valid(f) and f.open() and f.pumps_running() > 0 and f.near(cell):
+			return true
+	return false
 
 
 ## The icon floats over units out on the map; parked in a bay it would poke out of the roof.
@@ -676,11 +720,12 @@ func _check_route_ahead() -> void:
 
 
 func _process(delta: float) -> void:
-	sync_world_icon()
 	if not game.manual_step:
 		advance(delta)
 		_frame()
 		_animate_walk(delta)
+	refresh_status()
+	sync_world_icon()
 
 
 ## Walkers play their walk cycle in step with how fast they move, idle otherwise.

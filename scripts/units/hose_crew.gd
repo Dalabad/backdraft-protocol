@@ -384,34 +384,31 @@ func _can_drag_to(c: Vector2i) -> bool:
 
 
 func _update_label() -> void:
-	if van != null:
-		set_world_icon(Icons.agent(agent))  # a troop carrier's attack crew (engine crews: the engine shows it)
-	var txt: String = D.AGENT_NAMES[agent]
+	refresh_status()
+
+
+## What the crew is doing, most specific first (see mobile_unit.crew_status); its agent is the badge.
+func crew_status() -> Array:
+	var ag := Icons.agent(agent)
+	var warn := Color(1, 0.85, 0.3)
+	if returning:
+		return status("home", "Going home", ag)
 	if dragging:
-		label.text = txt + "\nmoving with hose"
-		label.modulate = Color(1, 0.85, 0.3)
-		return
+		return status("t_hose", "Moving hose", ag, warn)
 	match st:
-		St.PACKING: txt += "\nrolling up"
-		St.MOVING: txt += "\nmoving"
-		St.DEPLOYING: txt += "\nsetting up"
-		St.TO_SOURCE: txt += "\nfetching water"
-		St.LAYING: txt += "\nlaying hose"
-		St.CHARGING: txt += "\ncharging"
-		_:
-			if not wet:
-				txt += "\nNO WATER"
-			elif holding:
-				txt += "\nwrong agent"
-			elif idle_time > 2.0:
-				txt += "\nidle"
-	label.text = txt
-	if st == St.DEPLOYED and not wet:
-		label.modulate = Color(1, 0.4, 0.3)
-	elif st != St.DEPLOYED or idle_time > 2.0:
-		label.modulate = Color(1, 0.85, 0.3)
-	else:
-		label.modulate = Color(1, 1, 1)
+		St.PACKING: return status("t_hose", "Rolling up", ag, warn)
+		St.MOVING: return status("do_walk", "Walking", ag, warn)
+		St.DEPLOYING: return status("t_hose", "Setting up", ag, warn)
+		St.TO_SOURCE: return status("hydrant", "Fetching water", ag, warn)
+		St.LAYING: return status("t_hose", "Laying hose", ag, warn)
+		St.CHARGING: return status("pump", "Pumping", ag, warn)
+	if not wet:
+		return status("pipe_dry", "No water", ag, Color(1, 0.4, 0.3))
+	if holding:
+		return status("cross", "Wrong agent", ag, warn)
+	if target.x >= 0:
+		return status("attack", spray_text(agent), ag)
+	return status("clock", "Standing by", ag, warn if idle_time > 2.0 else Color(1, 1, 1))
 
 
 ## No super(): a crew overrun by fire is handled by the game (it drops the crew).

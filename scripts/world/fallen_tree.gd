@@ -432,6 +432,7 @@ func _end_crew_job() -> void:
 	chips = null
 	if crew != null and is_instance_valid(crew):
 		crew.remove_meta(SiteTasks.BUSY_META)
+		crew.site_job = []
 		if crew.model:
 			crew.model.visible = true
 	crew = null
@@ -441,8 +442,10 @@ func _work(dt: float) -> void:
 	if st != St.DOWN and st != St.CUT:
 		_end_crew_job()
 	elif sawn < saw_need:
+		crew.site_job = ["do_saw", "Sawing"]
 		_saw_step(dt)
 	else:
+		crew.site_job = ["t_fallen", "Clearing road"]
 		_carry_step(dt)
 
 

@@ -7,6 +7,8 @@ extends "res://scripts/units/mobile_unit.gd"
 ## (grass_fire.gd), or idle within D.GRASS_CREW_NEAR tiles of one, they beat the flames out with fire
 ## beaters tile by tile, walking along the edge of the fire on grass that is not burning.
 
+const BADGE := "st_rescue"  # the rescue crew's badge on its status picture (crew_status)
+
 var target_victim: Node3D = null
 var carrying: Node3D = null
 var model_name := ""
@@ -36,8 +38,30 @@ func _move_speed() -> float:
 
 
 func _setup_extra() -> void:
-	label.text = "Crew"
-	set_world_icon("rescue")
+	refresh_status()
+
+
+## What the crew is doing, most specific first (see mobile_unit.crew_status).
+func crew_status() -> Array:
+	if returning:
+		return status("home", "Going home", BADGE)
+	if carrying != null:
+		return status("do_carry", "Carrying out", BADGE)
+	if cutting != null:
+		return status("do_cut", "Cutting free", BADGE)
+	if not site_job.is_empty():
+		return status(site_job[0], site_job[1], BADGE)
+	if target_victim != null:
+		return status("rescue", "Saving victim", BADGE)
+	if not beaters.is_empty() and beaters[0].visible:
+		return status("t_grass", "Beating fire", BADGE)
+	if extinguisher != null and extinguisher.visible:
+		return status("attack", "Extinguishing", Icons.agent(D.Agent.CO2))
+	if not path.is_empty():
+		return status("do_walk", "Walking", BADGE)
+	if _minding_pumps():
+		return status("pump", "Pumping", BADGE)
+	return status("clock", "Standing by", BADGE)
 
 
 ## The stretcher team while carrying a victim, the plain crew otherwise.
@@ -224,7 +248,6 @@ func _arrived() -> void:
 	if carrying:
 		var v := carrying
 		carrying = null
-		label.text = "Crew"
 		_set_crew_model(false)
 		game.on_victim_out(v)
 		# More people at the same crash or building: straight back in for the next one.
@@ -238,7 +261,6 @@ func _arrived() -> void:
 	if target_victim and is_instance_valid(target_victim) and target_victim.is_active() and target_victim.cell == cell:
 		if target_victim.pinned > 0.0:
 			cutting = target_victim
-			label.text = "Cutting free"
 			game.callout("Crew is cutting the victim free from the wreck (%ds)." % int(ceil(target_victim.pinned)))
 			return
 		carrying = target_victim
@@ -246,7 +268,6 @@ func _arrived() -> void:
 		target_victim = null
 		_set_crew_model(true)
 		carrying.pick_up(self)
-		label.text = "Carrying"
 		game.callout("Crew has the victim on a stretcher. Carrying them out to the kerb.")
 		if not _path_to(game.drop_tiles()):
 			game.callout("Crew is boxed in! Clear a route.")
@@ -261,13 +282,11 @@ func _idle(delta: float) -> void:
 		return
 	if not is_instance_valid(cutting) or not cutting.is_active() or cutting.cell != cell:
 		cutting = null
-		label.text = "Crew"
 		return
 	cutting.pinned -= delta
 	if cutting.pinned <= 0.0:
 		target_victim = cutting
 		cutting = null
-		label.text = "Crew"
 		_arrived()
 
 
@@ -277,7 +296,6 @@ func _extinguish(delta: float) -> void:
 	if f == null:
 		if extinguisher and extinguisher.visible:
 			extinguisher.visible = false
-			label.text = "Crew"
 		return
 	_face(f.position)
 	if extinguisher == null:
@@ -293,7 +311,6 @@ func _extinguish(delta: float) -> void:
 		add_child(extinguisher)
 		ext_fx = game.make_spray_fx(self, D.Agent.CO2)
 	extinguisher.visible = true
-	label.text = "Extinguishing"
 	var nozzle: Vector3 = to_global(Vector3(0.12, 0.62, -0.35))
 	if ext_fx:
 		ext_fx.aim(nozzle, f.top())
@@ -341,8 +358,6 @@ func _beat(delta: float) -> bool:
 	if ts.is_empty():
 		for b in beaters:
 			b.visible = false
-		if label.text == "Beating out":
-			label.text = "Crew"
 		return false
 	if beaters.is_empty():
 		var mat: Material = game.make_mat(Color(0.2, 0.2, 0.2))
@@ -357,7 +372,6 @@ func _beat(delta: float) -> bool:
 		var b: Node3D = beaters[k]
 		b.visible = true
 		b.rotation = Vector3(-0.5 - 0.45 * (0.5 + 0.5 * sin(_beat_t * 7.0 + k * PI)), 0.0, 0.0)  # flap up, slap down
-	label.text = "Beating out"
 	for k in mini(2, ts.size()):  # each of the two beats a tile of their own
 		game.spray(global_position + Vector3(0.0, 0.3, 0.0), ts[k], D.Agent.WATER, D.GRASS_BEATER_FLOW * delta, false)
 	return true

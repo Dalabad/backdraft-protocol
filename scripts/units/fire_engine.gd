@@ -58,6 +58,8 @@ var nickname_tag: Label3D = null
 var reel: MeshInstance3D
 ## Crew member on foot laying the supply line while the engine sprays from its tank.
 var layer: Node3D = null
+var layer_icon: Sprite3D = null  # the supply-line crew's status picture and text (see _layer_status)
+var layer_label: Label3D = null
 var lay_phase: int = Lay.OUT
 var lay_pos := 0.0                # position along hose_path in tiles (0 = engine)
 var lay_end := 0                  # hose_path index where they couple up
@@ -305,7 +307,41 @@ func layer_ready() -> bool:
 		layer = UnitKit.make_rigged("hose_crew", game.make_mat(D.GEAR_COLOR))
 		layer.top_level = true
 		add_child(layer)
+		# What the hose crew is doing, above it like every crew's status (mobile_unit.refresh_status).
+		layer_icon = Sprite3D.new()
+		layer_icon.layers = D.LABEL_LAYER
+		layer_icon.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		layer_icon.no_depth_test = true
+		layer_icon.render_priority = 10
+		layer_icon.pixel_size = 0.009
+		layer_icon.position.y = 2.8
+		layer.add_child(layer_icon)
+		layer_label = Label3D.new()
+		layer_label.layers = D.LABEL_LAYER
+		layer_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		layer_label.no_depth_test = true
+		layer_label.pixel_size = 0.008
+		layer_label.font_size = 40
+		layer_label.outline_size = 12
+		layer_label.position.y = 2.0
+		layer.add_child(layer_label)
+		_layer_status()
 	return true
+
+
+## The supply-line crew's picture and text: walking out to the source, laying the line back, rolling it up.
+func _layer_status() -> void:
+	if layer_icon == null:
+		return
+	var icon := "t_hose"
+	var txt := "Laying hose"
+	if run == Run.PACKING:
+		txt = "Rolling up"
+	elif run == Run.CREW_LAYING and lay_phase == Lay.OUT:
+		icon = "hydrant"
+		txt = "Fetching water"
+	layer_icon.texture = Icons.badge(icon, Icons.agent(agent), 64)
+	layer_label.text = txt
 
 
 ## Packing: roll the line up; once both crews are aboard, carry on.
@@ -337,6 +373,7 @@ func _pack_step(delta: float) -> void:
 
 func _update_label() -> void:
 	set_world_icon(Icons.agent(agent))
+	_layer_status()
 	var txt: String = D.AGENT_NAMES[agent]
 	if at_home:
 		txt += "\nin bay"
@@ -649,10 +686,7 @@ func _crew_lay(r: Dictionary) -> void:
 	lay_phase = Lay.OUT
 	lay_pos = 0.0
 	lay_end = maxi(hose_path.find(game.couple_tile(r)), 0)
-	if layer == null:
-		layer = UnitKit.make_rigged("hose_crew", game.make_mat(D.GEAR_COLOR))
-		layer.top_level = true
-		add_child(layer)
+	layer_ready()
 	layer.global_position = global_position
 	layer.visible = true
 	game.callout("Engine spraying from its tank: crew laying %d tiles of hose from the %s." % [hose_path.size() - 1, _supply_name()])

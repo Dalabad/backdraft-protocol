@@ -91,13 +91,19 @@ func _accident_tests() -> void:
 	var gap: int = maxi(absi(van.drop.x - first.cell.x), absi(van.drop.y - first.cell.y))
 	check("carrier parks a bit away from the victim (never on top of them)", gap >= D.PARK_CLEARANCE,
 		"%d tiles" % gap)
+	var said := {}  # status pictures shown above the crew (mobile_unit.crew_status)
 	check("crew cuts them free before lifting them out", run_until(func():
 		if crew.cutting != null:
 			cut_time[0] += DT
+		said[crew.crew_status()[0]] = true
 		return first.st != first.St.ALIVE, 150.0) and first.st == first.St.CARRIED and cut_time[0] >= D.EXTRICATE_TIME - 0.6,
 		"cut for %.1fs, st %d" % [cut_time[0], first.st])
 	check("the stretcher shows them", first.body.visible)
-	run_until(func(): return crew.carrying == null, 60.0)
+	run_until(func():
+		said[crew.crew_status()[0]] = true
+		return crew.carrying == null, 60.0)
+	check("the crew's picture shows the cutter, then the stretcher", said.has("do_cut") and said.has("do_carry"),
+		"%s" % [said.keys()])
 	var laid: Vector2i = game.world_to_cell(first.position)
 	check("the rescued person lies on the sidewalk, not in the road", first.is_out()
 		and not g.is_street(laid) and not g.walk_sides(laid).is_empty(), "at %s (crew %s)" % [laid, crew.cell])
@@ -713,7 +719,12 @@ func _fallen_tests() -> void:
 	var crew: Node3D = van.dropped
 	check("... two cone rows to put out, none out yet", f.tasks.tasks.size() == 2 and not f.coned()
 		and f.tasks.tasks.all(func(tk): return tk.props.size() >= 2 and tk.props.all(func(c): return not c.visible)))
-	var ok := _run_fallen(f, func(): return f.crew != null, 240.0)
+	var said := {}  # status texts shown above the crew (mobile_unit.crew_status)
+	var ok := _run_fallen(f, func():
+		said[crew.crew_status()[1]] = true
+		return f.crew != null, 240.0)
+	check("the crew's status says it walks there and sets cones", said.has("Walking") and said.has("Setting cones"),
+		"%s" % [said.keys()])
 	check("a crew alone puts both cone rows out before it saws", ok and f.coned() and f.sawn == 0.0
 		and f.tasks.tasks.all(func(tk): return tk.props.all(func(c): return c.visible)),
 		"sawn %.1f tasks %s crew at %s blocked %s" % [f.sawn, f.tasks.tasks.map(func(tk): return "%s %s t%.1f done %s" % [tk.id, tk.cell, tk.t, tk.done]),
@@ -725,6 +736,7 @@ func _fallen_tests() -> void:
 		if f.saw != null and is_instance_valid(f.saw) and f.saw.visible:
 			sawing[0] = true
 		return f.st == f.St.CUT, 60.0)
+	check("... its status shows the saw", crew.crew_status()[0] == "do_saw", "%s" % [crew.crew_status()])
 	check("one saws it through, the tree turns into logs and brush", ok and sawing[0] and f.tree == null
 		and f.pieces.size() == f.PIECES.size() and f.pieces.any(func(p): return p.road), "st %d sawn %.1f" % [f.st, f.sawn])
 	var money0: float = game.money
@@ -738,6 +750,8 @@ func _fallen_tests() -> void:
 	check("... the pieces lie off the road", f.pieces.all(func(p): return not g.is_street(game.world_to_cell(p.node.global_position))))
 	check("... that pays", game.money >= money0 + D.MONEY_FALLEN - 0.01)
 	check("... the crew shows again", crew.model.visible and f.sawyer == null)
+	check("... and its status is its own again", crew.site_job.is_empty() and crew.crew_status()[1] != "Clearing road",
+		"%s" % [crew.crew_status()])
 	check("... the cones are packed up", f.tasks.tasks.all(func(tk): return tk.props.is_empty()))
 	ok = run_until(func(): return not game.fallen_trees.has(f), D.FALLEN_CLEAR_DELAY + 3.0)
 	check("a moment later the pieces are gone, the call is over", ok)

@@ -332,17 +332,31 @@ func _set_holding(v: bool) -> void:
 
 
 func _update_label() -> void:
-	var txt := "Attack"
+	refresh_status()
+
+
+## What the crew is doing, most specific first (see mobile_unit.crew_status); the engine's agent is the
+## badge.
+func crew_status() -> Array:
+	var ag := Icons.agent(_agent())
+	var warn := Color(1, 0.85, 0.3)
 	if st == St.TO_ENGINE:
-		txt += "\nback to engine"
-	elif st == St.OUT and not path.is_empty():
-		txt += "\nmoving"
-	elif st == St.OUT and not _has_water():
-		txt += "\nNO WATER"
-	elif holding:
-		txt += "\nwrong agent"
-	label.text = txt
-	label.modulate = Color(1, 0.85, 0.3) if (holding or (st == St.OUT and not _has_water())) else Color(1, 1, 1)
+		return status("engine", "Back to truck", ag)
+	if st != St.OUT:
+		return status("engine", "On the truck", ag)
+	if not path.is_empty():
+		return status("do_walk", "Walking", ag)
+	if not site_job.is_empty():
+		return status(site_job[0], site_job[1], ag)
+	if not _has_water():
+		return status("pipe_dry", "No water", ag, warn)
+	if holding:
+		return status("cross", "Wrong agent", ag, warn)
+	if target.x >= 0:
+		return status("attack", spray_text(_agent()), ag)
+	if _minding_pumps():
+		return status("pump", "Pumping", ag)
+	return status("clock", "Standing by", ag)
 
 
 func die() -> void:

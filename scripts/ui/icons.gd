@@ -36,7 +36,11 @@ const MENU_ORANGE := Color(1.0, 0.54, 0.12)
 const SLOT_COLORS := [Color(0.85, 0.15, 0.1), Color(0.18, 0.49, 0.88), Color(0.2, 0.65, 0.3)]
 ## Job bar status badges: ready, no crew aboard, driving, coming back, spraying, at the rescue.
 const STATUS := ["st_ready", "st_nocrew", "st_drive", "st_back", "st_spray", "st_rescue"]
-const NAMES := AGENTS + FIRES + VEHICLES + ENGINE_TYPES + CARRIER_TYPES + SHOP + VEHICLE_STATES + STATUS + ROLES + ACTIONS + MENU
+## What a crew on foot is doing (its status picture, mobile_unit.crew_status): walking to a job, carrying
+## a stretcher, cutting someone free, sawing.
+const CREW_DOING := ["do_walk", "do_carry", "do_cut", "do_saw"]
+const NAMES := AGENTS + FIRES + VEHICLES + ENGINE_TYPES + CARRIER_TYPES + SHOP + VEHICLE_STATES + STATUS + ROLES + ACTIONS \
+	+ CREW_DOING + MENU
 
 const OUTLINE := Color(0.06, 0.06, 0.08)
 const OUTLINE_W := 0.035  # outline width, icon units
@@ -785,6 +789,67 @@ static func _shapes(name: String) -> Array:
 				["circle", _v(0.64, 0.24), 0.19, white],
 				["box", _v(0.64, 0.24), _v(0.13, 0.045), 0.0, red],
 				["box", _v(0.64, 0.24), _v(0.045, 0.13), 0.0, red],
+			]
+		"do_walk":  # a firefighter striding ahead, with speed lines behind
+			var navy := Color(0.16, 0.2, 0.36)
+			return [
+				["seg", _v(0.08, 0.38), _v(0.24, 0.38), 0.025, white],
+				["seg", _v(0.04, 0.52), _v(0.22, 0.52), 0.025, white],
+				["seg", _v(0.1, 0.66), _v(0.24, 0.66), 0.025, white],
+				["seg", _v(0.5, 0.58), _v(0.32, 0.88), 0.06, Color(0.12, 0.12, 0.16)],
+				["seg", _v(0.5, 0.58), _v(0.7, 0.86), 0.06, Color(0.12, 0.12, 0.16)],
+				["seg", _v(0.54, 0.34), _v(0.36, 0.52), 0.045, navy],
+				["seg", _v(0.54, 0.34), _v(0.74, 0.5), 0.045, navy],
+				["seg", _v(0.54, 0.32), _v(0.5, 0.58), 0.1, navy],
+				["box", _v(0.52, 0.5), _v(0.11, 0.02), 0.0, Color(1.0, 0.85, 0.2)],
+				["circle", _v(0.56, 0.17), 0.1, Color(1.0, 0.84, 0.66)],
+				["box", _v(0.56, 0.1), _v(0.12, 0.045), 0.03, red],
+			]
+		"do_carry":  # two rescuers carrying a person on a stretcher
+			var navy := Color(0.16, 0.2, 0.36)
+			var skin := Color(1.0, 0.84, 0.66)
+			var out: Array = []
+			for x in [0.12, 0.88]:
+				out += [
+					["seg", _v(x, 0.62), _v(x - 0.06, 0.9), 0.045, Color(0.12, 0.12, 0.16)],
+					["seg", _v(x, 0.62), _v(x + 0.06, 0.9), 0.045, Color(0.12, 0.12, 0.16)],
+					["seg", _v(x, 0.34), _v(x, 0.62), 0.07, navy],
+					["seg", _v(x, 0.38), _v(x + (0.1 if x < 0.5 else -0.1), 0.54), 0.035, navy],
+					["circle", _v(x, 0.2), 0.08, skin],
+					["box", _v(x, 0.14), _v(0.09, 0.035), 0.025, red],
+				]
+			out += [
+				["seg", _v(0.18, 0.56), _v(0.82, 0.56), 0.03, Color(0.55, 0.56, 0.6)],
+				["box", _v(0.5, 0.52), _v(0.3, 0.035), 0.01, white],
+				["circle", _v(0.3, 0.42), 0.07, skin],
+				["box", _v(0.56, 0.44), _v(0.2, 0.06), 0.04, Color(0.3, 0.5, 0.9)],
+				["box", _v(0.58, 0.44), _v(0.05, 0.015), 0.0, white],
+				["box", _v(0.58, 0.44), _v(0.015, 0.045), 0.0, white],
+			]
+			return out
+		"do_cut":  # the rescue cutter: two open steel jaws on a yellow hydraulic tool
+			var steel := Color(0.75, 0.77, 0.8)
+			return [
+				["poly", _pts([0.47, 0.47, 0.1, 0.32, 0.12, 0.24, 0.54, 0.43]), steel],
+				["poly", _pts([0.47, 0.47, 0.32, 0.1, 0.24, 0.12, 0.43, 0.54]), steel],
+				["seg", _v(0.5, 0.5), _v(0.78, 0.78), 0.1, Color(1.0, 0.78, 0.1)],
+				["seg", _v(0.74, 0.74), _v(0.9, 0.9), 0.08, Color(0.12, 0.12, 0.14)],
+				["circle", _v(0.48, 0.48), 0.08, Color(0.3, 0.3, 0.34)],
+				["circle", _v(0.48, 0.48), 0.03, white],
+			]
+		"do_saw":  # an orange chainsaw, its bar raised to the top right, sawdust flying off the tip
+			var steel := Color(0.75, 0.77, 0.8)
+			var dust := Color(0.86, 0.7, 0.47)
+			return [
+				["seg", _v(0.42, 0.5), _v(0.8, 0.2), 0.075, steel],
+				["seg", _v(0.46, 0.47), _v(0.78, 0.22), 0.02, Color(0.4, 0.4, 0.44)],
+				["seg", _v(0.12, 0.5), _v(0.34, 0.34), 0.035, Color(0.12, 0.12, 0.14)],
+				["box", _v(0.3, 0.6), _v(0.2, 0.14), 0.05, Color(1.0, 0.45, 0.05)],
+				["box", _v(0.3, 0.56), _v(0.1, 0.03), 0.0, white],
+				["seg", _v(0.08, 0.64), _v(0.12, 0.8), 0.035, Color(0.12, 0.12, 0.14)],
+				["circle", _v(0.9, 0.12), 0.035, dust],
+				["circle", _v(0.94, 0.26), 0.03, dust],
+				["circle", _v(0.8, 0.06), 0.025, dust],
 			]
 		"attack":
 			var spray: Color = D.AGENT_COLORS[0]

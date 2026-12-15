@@ -28,6 +28,9 @@ const ICON_PIXEL := 0.0075
 const CONE_EDGE := 0.42             # a cone row stands this far out from the middle of its end tiles, in tiles
 const CONE_ACROSS := [-0.28, 0.28]  # two cones across each tile, at these offsets, in tiles
 const LAMP_STEP := 0.14  # share of a flash cycle between one cone's warning lamp and the next one's
+## The worker's status text (mobile_unit.site_job) for a task, by the task's icon.
+const WORK_TEXT := {"cone": "Setting cones", "pump": "Placing pump", "w_valve": "Water off", "valve": "Gas off",
+	"person": "Getting people out"}
 const TOOL_SWEEP := 0.35  # radians a work tool turns each way about work_at (make_units_kit.py "wrench")
 
 
@@ -54,6 +57,7 @@ class Task extends RefCounted:
 	var tool := ""              # kit model of the tool at work_at ("" for none)
 	var figures: Array = []     # [worker, helper, tool] while a crew is at work on it
 	var hidden: Node3D = null   # the crew whose own model is hidden meanwhile
+	var shown_on: Node3D = null # the crew whose site_job shows this task (see _show_job)
 
 	func open() -> bool:
 		return not done and not cancelled
@@ -107,6 +111,7 @@ func cancel(id: String) -> void:
 	tk.cancelled = true
 	_release(tk)
 	_end_work(tk)
+	_show_job(tk)
 	if tk.sprite:
 		tk.sprite.visible = false
 
@@ -242,8 +247,22 @@ func step(dt: float, near: Callable) -> Array:
 		for k in tk.props.size():
 			tk.props[k].visible = k < shown
 		_work_looks(tk)
+		_show_job(tk)
 	_place_icons()
 	return finished
+
+
+## The crew at work on task tk shows it above itself (mobile_unit.site_job); it goes once they stop.
+func _show_job(tk: Task) -> void:
+	var u: Node3D = tk.by if tk.open() and tk.working() else null
+	if u == tk.shown_on:
+		return
+	var old := tk.shown_on
+	if old != null and is_instance_valid(old) and not old.site_job.is_empty() and old.site_job[0] == tk.icon:
+		old.site_job = []
+	tk.shown_on = u
+	if u != null:
+		u.site_job = [tk.icon, WORK_TEXT.get(tk.icon, "Working")]
 
 
 # ---------------------------------------------------------------- the work figures
@@ -393,9 +412,17 @@ func _sprite(icon: String, px: float) -> Sprite3D:
 	return s
 
 
+## Show or hide the pictures over the site. Hidden, the call is over: a crew still shown at a task's work
+## shows its own work again.
 func show_icons(on: bool) -> void:
 	if _icons:
 		_icons.visible = on
+	if not on:
+		for tk: Task in tasks:
+			if tk.shown_on != null and is_instance_valid(tk.shown_on) and not tk.shown_on.site_job.is_empty() \
+					and tk.shown_on.site_job[0] == tk.icon:
+				tk.shown_on.site_job = []
+			tk.shown_on = null
 
 
 ## Lay the open and done tasks out in a row facing the camera; a task being worked on pulses.
