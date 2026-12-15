@@ -205,7 +205,8 @@ func _build_lake() -> void:
 	# Water and bank: one tile-sized sheet; the shader draws the bank on the shore sides.
 	var water := MeshInstance3D.new()
 	var wm := BoxMesh.new()
-	wm.size = Vector3(game.TILE, 0.04, game.TILE)
+	var grow := 1.0 if inner != Vector4.ZERO else 0.0  # room for the bank's fillets round inner corners
+	wm.size = Vector3(game.TILE + grow, 0.04, game.TILE + grow)
 	water.mesh = wm
 	water.position = Vector3(0, 0.02, 0)
 	water.material_override = _get_water_mat()

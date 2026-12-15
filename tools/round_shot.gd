@@ -58,7 +58,7 @@ func _run() -> void:
 				break
 		for wp in game.water_points:
 			if wp.kind == D.Src.LAKE and wp.shore_dir.length() > 0.9 and absf(wp.shore_dir.x) > 0.3 and absf(wp.shore_dir.z) > 0.3:
-				await _shot("m%d_lake" % i, 4.0, wp.global_position)
+				await _shot("m%d_lake" % i, 8.0, wp.global_position)
 				break
 		var b = _corner(true)
 		if b != null:

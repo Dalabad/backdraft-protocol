@@ -5,8 +5,11 @@
 // `radius`), or a lake tile's box (half_size) with a shore on the sides flagged in `shore` (+X, -X, +Z,
 // -Z); lake tiles side by side join seamlessly (world-space waves, no shore between them). A lake
 // tile draws its own sandy bank (`bank` wide) along its shore sides. Where two shore sides meet the
-// water's corner is rounded (corner_r); a corner flagged in `inner` (+X+Z, -X+Z, +X-Z, -X-Z: land
-// only across the corner) gets a round tip of bank, so the banks of its neighbours join smoothly.
+// water's corner is rounded (corner_r) and the bank's outer edge with it, the grass showing where
+// the tile's corner is cut off. A corner flagged in `inner` (+X+Z, -X+Z, +X-Z, -X-Z: land only
+// across the corner) gets a round tip of bank, so the banks of its neighbours join smoothly, and
+// the bank reaches round it into the land across the corner (the mesh is bigger by inner_fillet
+// on every side; outside its own tile only those fillets are drawn).
 shader_type spatial;
 render_mode blend_mix, cull_back, specular_schlick_ggx;
 
@@ -18,6 +21,7 @@ uniform vec3 deep_col : source_color = vec3(0.04, 0.17, 0.32);
 uniform float shore_width = 0.45;  // metres from the shore to full depth
 uniform vec3 sand_col : source_color = vec3(0.78, 0.7, 0.52);
 uniform float corner_r = 0.9;      // radius of a lake's outer corner (metres)
+uniform float inner_fillet = 0.5;  // radius the bank rounds an inner corner's land with (metres)
 
 instance uniform float disc = 0.0;
 instance uniform float radius = 1.0;
@@ -62,9 +66,49 @@ float shore_dist() {
 	return d;
 }
 
+// A lake tile's own shape: below zero outside its rounded outer corners (and off the tile, but
+// in a fillet round an inner corner's land, where it returns 0).
+float bank_shape() {
+	vec2 l = local_pos.xz;
+	vec2 off = abs(l) - half_size;
+	if (off.x > 0.01 || off.y > 0.01) {  // (a hair of overlap: no seam between lake tiles)
+		for (int k = 0; k < 4; k++) {
+			if (inner[k] > 0.5) {
+				vec2 dir = vec2(k % 2 == 0 ? 1.0 : -1.0, k < 2 ? 1.0 : -1.0);
+				vec2 u = (l - dir * half_size) * dir;  // + into the land across the corner
+				if (u.x > 0.0 && u.y > 0.0 && u.x < inner_fillet && u.y < inner_fillet
+						&& length(vec2(inner_fillet) - u) > inner_fillet) {
+					return 0.0;
+				}
+			}
+		}
+		return -1.0;
+	}
+	vec4 e = vec4(half_size.x - l.x, half_size.x + l.x, half_size.y - l.y, half_size.y + l.y);
+	float r = corner_r + bank;
+	for (int k = 0; k < 4; k++) {
+		int kx = k % 2;
+		int kz = 2 + k / 2;
+		if (shore[kx] > 0.5 && shore[kz] > 0.5) {
+			vec2 v = vec2(r) - vec2(e[kx], e[kz]);
+			if (v.x > 0.0 && v.y > 0.0 && length(v) > r) return -1.0;
+		}
+	}
+	return 1.0;
+}
+
 void fragment() {
 	vec2 p = world_pos.xz;
 	float sd = shore_dist();
+	if (disc < 0.5) {
+		float shape = bank_shape();
+		if (shape < 0.0) {
+			discard;  // the grass under the lake tile shows
+		}
+		if (shape < 0.5) {
+			sd = -1.0;  // dry bank round an inner corner's land
+		}
+	}
 	float wet = smoothstep(-fwidth(sd), fwidth(sd), sd);  // 0 on the bank
 
 	float wander = (texture(noise_texture, p * 0.6 + 1.3).r - 0.5) * 0.12;
