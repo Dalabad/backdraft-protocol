@@ -21,6 +21,9 @@ const StreetPropsScript = preload("res://scripts/world/street_props.gd")
 const PracticeYardScript = preload("res://scripts/world/practice_yard.gd")
 const AmbientFxScript = preload("res://scripts/fx/ambient_fx.gd")
 const CloudFxScript = preload("res://scripts/fx/cloud_fx.gd")
+## Radius (metres) of a street corner's kerb: where a block meets a junction and round the outer
+## side of a bend. Turning circles round theirs a whole tile.
+const KERB_ROUND := 1.5
 const StationDecoScript = preload("res://scripts/world/station_deco.gd")
 const NoiseTex = preload("res://scripts/fx/noise_tex.gd")
 
@@ -69,6 +72,7 @@ func build() -> void:
 	game.ground = GroundLayerScript.new()
 	game.world.add_child(game.ground)
 	game.ground.build(grid.w, grid.h, TILE, PackedInt32Array(grid.mat), game.ground_mats)
+	_round_corners()
 	for i in grid.mat.size():
 		var c := grid.cell_of(i)
 		var pos: Vector3 = game.cell_to_world(c)
@@ -669,6 +673,75 @@ func _path_edges(c: Vector2i) -> Vector4:
 				we[ky] = 2.0
 				return we
 	return Vector4.ONE
+
+
+## Rounded kerbs (ground.gdshader): at every point where four tiles meet and the kerb turns a
+## corner, each of the four tiles gets that corner's code (ground "corners", one channel per
+## tile corner: +X+Z, -X+Z, +X-Z, -X-Z). The whole part is 1..4 when the street is the one tile
+## of the four (the outer side of a bend: the sidewalk rounds the road's corner) and 5..8 when
+## it takes three (a block's corner at a junction, a turning circle's island: the road rounds
+## into it); minus 1 or 5 it is that odd tile's quadrant from the point, in the same order.
+## The fraction times 4 is the kerb's radius in metres.
+func _round_corners() -> void:
+	var grid: FireGrid = game.grid
+	var island_r := {}
+	for ci in grid.circles:
+		var isl: Array = ci.island
+		if isl.is_empty():
+			continue
+		var lo: Vector2i = isl[0]
+		var hi: Vector2i = isl[0]
+		for t: Vector2i in isl:
+			lo = Vector2i(mini(lo.x, t.x), mini(lo.y, t.y))
+			hi = Vector2i(maxi(hi.x, t.x), maxi(hi.y, t.y))
+		var size := hi - lo + Vector2i.ONE
+		for t: Vector2i in isl:
+			island_r[t] = minf(mini(size.x, size.y) * TILE * 0.5, TILE)
+	# The four tiles round a point, by quadrant: +X+Z, -X+Z, +X-Z, -X-Z.
+	var quad: Array[Vector2i] = [Vector2i(0, 0), Vector2i(-1, 0), Vector2i(0, -1), Vector2i(-1, -1)]
+	var codes := {}
+	for y in grid.h + 1:
+		for x in grid.w + 1:
+			var at := Vector2i(x, y)
+			var odd := -1
+			var streets := 0
+			for q in 4:
+				if grid.is_street(at + quad[q]):
+					streets += 1
+			if streets != 1 and streets != 3:
+				continue
+			for q in 4:
+				if grid.is_street(at + quad[q]) == (streets == 1):
+					odd = q
+			var o: Vector2i = at + quad[odd]
+			var code := 0.0
+			if streets == 1:
+				# The two tiles beside the street's corner must have its sidewalks, and the one
+				# across the corner be no paved ground (a lot's driveway) for the sidewalk to round onto.
+				var across: Vector2i = at + quad[odd ^ 3]
+				var ok := not grid.in_bounds(across) or grid.mat[grid.idx(across)] != D.Mat.ROAD
+				for nq in [odd ^ 1, odd ^ 2]:
+					var n: Vector2i = at + quad[nq]
+					if not grid.in_bounds(n) or not grid.walk_sides(n).has(FireGrid.DIRS.find(o - n)):
+						ok = false
+				if not ok:
+					continue
+				code = 1 + odd + (TILE if grid.circle_set.has(o) else KERB_ROUND) * 0.25
+			elif island_r.has(o):
+				code = 5 + odd + island_r[o] * 0.25
+			else:
+				var sides := grid.walk_sides(o)
+				if not (sides.has(FireGrid.DIRS.find(at + quad[odd ^ 1] - o)) and sides.has(FireGrid.DIRS.find(at + quad[odd ^ 2] - o))):
+					continue
+				code = 5 + odd + KERB_ROUND * 0.25
+			for q in 4:
+				var t: Vector2i = at + quad[q]
+				if grid.in_bounds(t):
+					var v: Vector4 = codes.get(t, Vector4.ZERO)
+					v[3 - q] = code  # the point is the tile's opposite corner
+					codes[t] = v
+	for t: Vector2i in codes:
+		game.ground.set_tile(grid.idx(t), "corners", codes[t])
 
 
 ## Road markings for tile c (drawn by ground.gdshader): a dashed centre line

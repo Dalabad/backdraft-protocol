@@ -8,10 +8,12 @@ extends Node3D
 const LAYOUT := {
 	"char_amount": ["dyn", 0], "heat": ["dyn", 1], "oil": ["dyn", 2], "zebra": ["dyn", 3],
 	"road_edges": ["road", -1], "stop_edges": ["stop", -1], "deco": ["deco", -1], "walk_edges": ["walk", -1],
+	"corners": ["corner", -1],
 }
-const TEXTURES := ["dyn", "road", "stop", "deco", "walk"]
+const TEXTURES := ["dyn", "road", "stop", "deco", "walk", "corner"]
 ## Shader uniform per data texture.
-const UNIFORM := {"dyn": "tile_dyn", "road": "tile_road", "stop": "tile_stop", "deco": "tile_deco", "walk": "tile_walk"}
+const UNIFORM := {"dyn": "tile_dyn", "road": "tile_road", "stop": "tile_stop", "deco": "tile_deco", "walk": "tile_walk",
+		"corner": "tile_corner"}
 
 var w := 0
 var h := 0

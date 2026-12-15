@@ -21,6 +21,12 @@
 //   walk_edges  1 on each edge (same order as road_edges) where a 1 m sidewalk runs
 //               along the road this yard / building tile fronts (or, on the path round
 //               the station, along the station's lot); 2 on two edges: only their corner
+//   corners     rounded kerbs, one code per tile corner (x=+X+Z, y=-X+Z, z=+X-Z, w=-X-Z;
+//               town_builder.gd _round_corners): whole part 1..4 where the street is the one
+//               tile of the four round that point (a sidewalk rounds the road's corner), 5..8
+//               where it takes three (the road rounds into a block's corner or an island);
+//               minus 1 or 5 it is that odd tile's quadrant, in the same order. Fraction x 4:
+//               the kerb's radius in metres.
 shader_type spatial;
 
 // 0 = road, 1 = grass yard, 2 = building lot
@@ -42,6 +48,7 @@ uniform sampler2D tile_road : hint_default_black, filter_nearest;
 uniform sampler2D tile_stop : hint_default_black, filter_nearest;
 uniform sampler2D tile_deco : hint_default_black, filter_nearest;
 uniform sampler2D tile_walk : hint_default_black, filter_nearest;
+uniform sampler2D tile_corner : hint_default_black, filter_nearest;
 // Road looks per tile, blurred (road_style.gd): r suburb share, g old-town share; city is
 // the rest. One texel per tile; map_tiles = the map's size in tiles.
 uniform sampler2D style_map : hint_default_black, filter_linear, repeat_disable;
@@ -153,6 +160,27 @@ float walk_dist(vec2 l, vec4 walk_edges) {
 	return d;
 }
 
+// Kerb distance (metres, + on the sidewalk side) set by corner k's rounded kerb (code: see
+// "corners" above), or 1e3 outside its bend, where the straight kerb holds. street_odd: the
+// street is the one tile of the four (the sidewalk side is outside the street's rounded corner).
+float round_kerb(vec2 p, vec2 tile_centre, int k, float code, out bool street_odd) {
+	street_odd = false;
+	if (code < 0.5) {
+		return 1e3;
+	}
+	float base = floor(code);
+	float r = fract(code) * 4.0;
+	int q = (int(base) - 1) % 4;
+	street_odd = base < 4.5;
+	vec2 at = tile_centre + vec2(k % 2 == 0 ? 1.0 : -1.0, k < 2 ? 1.0 : -1.0) * tile_size * 0.5;
+	vec2 u = (p - at) * vec2(q % 2 == 0 ? 1.0 : -1.0, q < 2 ? 1.0 : -1.0);  // + into the odd tile
+	if (u.x >= r || u.y >= r) {
+		return 1e3;
+	}
+	float d = length(vec2(r) - u) - r;  // + outside the odd tile's rounded corner
+	return street_odd ? d : -d;
+}
+
 void fragment() {
 	vec2 p = world_pos.xz;
 	// This point's tile, and its data (zero off the map, e.g. the outskirts' roads).
@@ -168,15 +196,44 @@ void fragment() {
 	vec4 stop_edges = on_map ? texelFetch(tile_stop, cell, 0) : vec4(0.0);
 	vec4 deco = on_map ? texelFetch(tile_deco, cell, 0) : vec4(0.0);
 	vec4 walk_edges = on_map ? texelFetch(tile_walk, cell, 0) : vec4(0.0);
+	vec4 corners = on_map ? texelFetch(tile_corner, cell, 0) : vec4(0.0);
+	// Distance from the kerb (metres, + on the sidewalk side): the straight sidewalk edges, then
+	// the rounded corners. Below zero on a yard or lot tile: the road rounds into its corner.
+	bool walks = dot(walk_edges, vec4(1.0)) > 0.5;
+	float wd = walks ? walk_dist(p - tile_centre, walk_edges) : 1e3;
+	bool round_walk = false;  // the sidewalk round a bend's outer side reaches in here
+	bool in_bend = false;     // near a rounded kerb: its edge line follows the curve
+	vec4 drop_lines = vec4(0.0);  // this tile's straight edge lines the curve replaces
+	for (int k = 0; k < 4; k++) {
+		bool so;
+		float c = round_kerb(p, tile_centre, k, corners[k], so);
+		if (c < 1e2) {
+			in_bend = true;
+			drop_lines[k % 2 == 0 ? 0 : 1] = 1.0;
+			drop_lines[k < 2 ? 2 : 3] = 1.0;
+			if (so) {
+				wd = round_walk ? min(wd, c) : c;
+				round_walk = true;
+			}
+		}
+	}
+	for (int k = 0; k < 4; k++) {
+		bool so;
+		float c = round_kerb(p, tile_centre, k, corners[k], so);
+		if (c < 1e2 && !so) {
+			wd = min(wd, c);
+		}
+	}
+	int look = (wd < 0.0) ? 0 : kind;
 	vec3 col;
 	float rough = 0.9;
-	if (kind == 1) {
+	if (look == 1) {
 		// Grass: soft large-scale colour variation only; detail comes from the tufts and trees.
 		float patches = n(p * 0.04);
 		float mid = n(p * 0.15 + 1.7);
 		col = mix(grass_a, grass_b, smoothstep(0.35, 0.65, patches));
 		col *= 0.93 + 0.1 * mid;
-	} else if (kind == 0 && deco.w > 0.5 && deco.w < 2.5) {
+	} else if (look == 0 && deco.w > 0.5 && deco.w < 2.5) {
 		// The station's practice yard: pale concrete slabs (1 m), hosed-down damp patches.
 		vec2 l = (p - tile_centre) / tile_size;
 		float grain = n(p * 2.2);
@@ -196,7 +253,7 @@ void fragment() {
 			vec3 hatch = mix(srgb(vec3(0.12)), srgb(vec3(0.95, 0.75, 0.1)), stripe);
 			col = mix(col, hatch, band * (0.85 + 0.15 * grain));
 		}
-	} else if (kind == 0) {
+	} else if (look == 0) {
 		// Road looks blend into each other: style_map (road_style.gd, blurred, one texel per
 		// tile) gives each point its suburb (r) and old-town (g) share. City is dark and
 		// crisp; suburb warmer with patches, cracks, faded paint and leaves; old town is
@@ -249,10 +306,15 @@ void fragment() {
 		}
 		// Road markings, worn by the asphalt grain (old town: only the junction marks).
 		float m = 0.0;
-		m = max(m, edge_mark(road_edges.x, 0.5 - l.x, p.y));
-		m = max(m, edge_mark(road_edges.y, 0.5 + l.x, p.y));
-		m = max(m, edge_mark(road_edges.z, 0.5 - l.y, p.x));
-		m = max(m, edge_mark(road_edges.w, 0.5 + l.y, p.x));
+		// Round a rounded kerb the edge line follows the curve instead of the tile's edges.
+		vec4 re = road_edges * (vec4(1.0) - drop_lines * step(1.5, road_edges) * step(road_edges, vec4(2.5)));
+		m = max(m, edge_mark(re.x, 0.5 - l.x, p.y));
+		m = max(m, edge_mark(re.y, 0.5 + l.x, p.y));
+		m = max(m, edge_mark(re.z, 0.5 - l.y, p.x));
+		m = max(m, edge_mark(re.w, 0.5 + l.y, p.x));
+		if (in_bend && park < 0.5) {
+			m = max(m, smoothstep(0.09, 0.08, abs(wd + 0.14)));
+		}
 		m *= 1.0 - ob;  // no lane paint on cobbles
 		m = max(m, stop_mark(stop_edges.x, 0.5 - l.x, p.y));
 		m = max(m, stop_mark(stop_edges.y, 0.5 + l.x, p.y));
@@ -292,8 +354,7 @@ void fragment() {
 	// Sidewalk: square paving slabs, a pale kerb stone at the road and a soft edge to the yard.
 	float on_walk = 0.0;
 	// (The station's practice yard has one too, across its mouth.)
-	if ((kind != 0 || (deco.w > 0.5 && deco.w < 2.5)) && dot(walk_edges, vec4(1.0)) > 0.5) {
-		float wd = walk_dist(p - tile_centre, walk_edges);
+	if ((((look != 0 || (deco.w > 0.5 && deco.w < 2.5)) && walks) || round_walk) && wd >= 0.0) {
 		on_walk = 1.0 - smoothstep(sidewalk_w, sidewalk_w + 0.08, wd);  // kerb up: oil stays off it
 		if (wd < sidewalk_w) {
 			vec2 slab = abs(fract(p * 1.0) - 0.5);
@@ -332,7 +393,7 @@ void fragment() {
 	}
 	// Rain: soaked ground is darker; hard ground turns glossy and holds puddles.
 	if (ground_wet > 0.001) {
-		bool hard = kind != 1 || on_walk > 0.5;
+		bool hard = look != 1 || on_walk > 0.5;
 		col *= mix(1.0, hard ? 0.62 : 0.8, ground_wet);
 		if (hard) {
 			rough = mix(rough, 0.32, ground_wet);
@@ -340,7 +401,7 @@ void fragment() {
 			vec2 l = (p - tile_centre) / tile_size;
 			float kerb_d = min(0.5 - abs(l.x), 0.5 - abs(l.y));
 			float dip = n(p * 0.06 + 5.3) * 0.9 + n(p * 0.3 + 1.9) * 0.1;
-			dip += (kind == 0 && on_walk < 0.5) ? 0.08 * smoothstep(0.25, 0.0, kerb_d) : -0.1;
+			dip += (look == 0 && on_walk < 0.5) ? 0.08 * smoothstep(0.25, 0.0, kerb_d) : -0.1;
 			float th = mix(1.0, 0.74, smoothstep(0.15, 1.0, ground_wet));
 			// Water depth 0..1: no hard edge; the road just gets wetter towards the middle, where the
 			// water is deep enough to mirror the sky. The road (and its paint) shows through it.

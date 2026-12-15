@@ -3,7 +3,10 @@
 // at the shore, and raindrop rings while it rains (rain_now). Opaque: it covers what lies under it.
 // Shore distance per mesh (instance uniforms): a round pond (disc = 1, the mesh's local xz radius
 // `radius`), or a lake tile's box (half_size) with a shore on the sides flagged in `shore` (+X, -X, +Z,
-// -Z); lake tiles side by side join seamlessly (world-space waves, no shore between them).
+// -Z); lake tiles side by side join seamlessly (world-space waves, no shore between them). A lake
+// tile draws its own sandy bank (`bank` wide) along its shore sides. Where two shore sides meet the
+// water's corner is rounded (corner_r); a corner flagged in `inner` (+X+Z, -X+Z, +X-Z, -X-Z: land
+// only across the corner) gets a round tip of bank, so the banks of its neighbours join smoothly.
 shader_type spatial;
 render_mode blend_mix, cull_back, specular_schlick_ggx;
 
@@ -13,11 +16,15 @@ uniform sampler2D noise_texture : hint_default_white, filter_linear_mipmap, repe
 uniform vec3 shallow_col : source_color = vec3(0.2, 0.46, 0.5);
 uniform vec3 deep_col : source_color = vec3(0.04, 0.17, 0.32);
 uniform float shore_width = 0.45;  // metres from the shore to full depth
+uniform vec3 sand_col : source_color = vec3(0.78, 0.7, 0.52);
+uniform float corner_r = 0.9;      // radius of a lake's outer corner (metres)
 
 instance uniform float disc = 0.0;
 instance uniform float radius = 1.0;
 instance uniform vec2 half_size = vec2(1.0);
 instance uniform vec4 shore = vec4(0.0);
+instance uniform float bank = 0.0;
+instance uniform vec4 inner = vec4(0.0);
 
 global uniform float rain_now;
 global uniform vec4 sky_tint;
@@ -30,15 +37,27 @@ void vertex() {
 	local_pos = VERTEX;
 }
 
-// Metres (in mesh units) from this point to the nearest shore.
+// Metres (in mesh units) from this point to the nearest shore; below zero on a lake's bank.
 float shore_dist() {
 	if (disc > 0.5) {
 		return max(radius - length(local_pos.xz), 0.0);
 	}
-	vec4 e = vec4(half_size.x - local_pos.x, half_size.x + local_pos.x, half_size.y - local_pos.z, half_size.y + local_pos.z);
+	vec4 e = vec4(half_size.x - local_pos.x, half_size.x + local_pos.x, half_size.y - local_pos.z, half_size.y + local_pos.z) - bank;
 	float d = 1e3;
 	for (int k = 0; k < 4; k++) {
 		if (shore[k] > 0.5) d = min(d, e[k]);
+	}
+	for (int k = 0; k < 4; k++) {
+		int kx = k % 2;      // the corner's X side: 0 = +X, 1 = -X
+		int kz = 2 + k / 2;  // its Z side: 2 = +Z, 3 = -Z
+		if (shore[kx] > 0.5 && shore[kz] > 0.5) {
+			vec2 v = vec2(corner_r) - vec2(e[kx], e[kz]);
+			if (v.x > 0.0 && v.y > 0.0) d = min(d, corner_r - length(v));
+		}
+		if (inner[k] > 0.5) {
+			vec2 at = vec2(kx == 0 ? half_size.x : -half_size.x, kz == 2 ? half_size.y : -half_size.y);
+			d = min(d, length(local_pos.xz - at) - bank);
+		}
 	}
 	return d;
 }
@@ -46,6 +65,8 @@ float shore_dist() {
 void fragment() {
 	vec2 p = world_pos.xz;
 	float sd = shore_dist();
+	float wet = smoothstep(-fwidth(sd), fwidth(sd), sd);  // 0 on the bank
+
 	float wander = (texture(noise_texture, p * 0.6 + 1.3).r - 0.5) * 0.12;
 	float deep = smoothstep(0.0, shore_width, sd + wander);
 	vec2 slope = water_waves(noise_texture, p, 0.3);
@@ -58,8 +79,11 @@ void fragment() {
 	float lap = smoothstep(0.1, 0.0, sd + wander * 0.5 - 0.03 * sin(TIME * 1.3 + p.x * 2.0 + p.y));
 	col = mix(col, vec3(0.7, 0.78, 0.8), lap * 0.55);
 	col += vec3(0.1) * rp.z;
-	ALBEDO = col;
-	ROUGHNESS = mix(0.12, 0.03, deep);
-	SPECULAR = 0.7;
-	EMISSION = sky_tint.rgb * (0.06 + 0.6 * fres) * (1.0 - lap);
+	// The bank: sand, darker where the water wets it.
+	vec3 sand = sand_col * (0.9 + 0.15 * texture(noise_texture, p * 1.7).r) * mix(1.0, 0.72, smoothstep(-0.08, 0.0, sd));
+	ALBEDO = mix(sand, col, wet);
+	ROUGHNESS = mix(0.95, mix(0.12, 0.03, deep), wet);
+	SPECULAR = mix(0.3, 0.7, wet);
+	NORMAL = normalize(mix(VIEW_MATRIX[1].xyz, NORMAL, wet));
+	EMISSION = sky_tint.rgb * (0.06 + 0.6 * fres) * (1.0 - lap) * wet;
 }

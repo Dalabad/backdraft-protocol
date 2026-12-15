@@ -146,7 +146,7 @@ func _build_pond() -> void:
 	wm.top_radius = 0.85
 	wm.bottom_radius = 0.85
 	wm.height = 0.04
-	wm.radial_segments = 16
+	wm.radial_segments = 48
 	water.mesh = wm
 	water.position.y = 0.03
 	water.material_override = _get_water_mat()
@@ -158,7 +158,7 @@ func _build_pond() -> void:
 	var tm := TorusMesh.new()
 	tm.inner_radius = 0.82
 	tm.outer_radius = 0.98
-	tm.rings = 16
+	tm.rings = 48
 	tm.ring_segments = 5
 	rim.mesh = tm
 	rim.position.y = 0.04
@@ -180,7 +180,8 @@ static func _get_water_mat() -> ShaderMaterial:
 
 
 ## One tile of a lake: open water that joins its lake neighbours seamlessly,
-## a sandy bank with stones along the shore sides, reeds here and there.
+## a sandy bank with stones along the shore sides (drawn by the water's shader, with
+## rounded corners), reeds here and there.
 func _build_lake() -> void:
 	var g = game.grid
 	var half: float = game.TILE * 0.5
@@ -192,36 +193,36 @@ func _build_lake() -> void:
 			shore_dir += Vector3(d.x, 0, d.y)
 	if shore_dir.length() > 0.01:
 		shore_dir = shore_dir.normalized()
-	# Water: the tile minus a bank strip on each shore side.
-	var x0 := -half + (bank if shore.has(Vector2i(-1, 0)) else 0.0)
-	var x1 := half - (bank if shore.has(Vector2i(1, 0)) else 0.0)
-	var z0 := -half + (bank if shore.has(Vector2i(0, -1)) else 0.0)
-	var z1 := half - (bank if shore.has(Vector2i(0, 1)) else 0.0)
+	# Corners with land only across them (both sides lake): a round tip of bank there.
+	var inner := Vector4.ZERO
+	var corner := 0
+	for dz in [1, -1]:
+		for dx in [1, -1]:
+			if g.lake_set.has(cell + Vector2i(dx, 0)) and g.lake_set.has(cell + Vector2i(0, dz)) \
+					and not g.lake_set.has(cell + Vector2i(dx, dz)):
+				inner[corner] = 1.0
+			corner += 1
+	# Water and bank: one tile-sized sheet; the shader draws the bank on the shore sides.
 	var water := MeshInstance3D.new()
 	var wm := BoxMesh.new()
-	wm.size = Vector3(x1 - x0, 0.04, z1 - z0)
+	wm.size = Vector3(game.TILE, 0.04, game.TILE)
 	water.mesh = wm
-	water.position = Vector3((x0 + x1) * 0.5, 0.02, (z0 + z1) * 0.5)
+	water.position = Vector3(0, 0.02, 0)
 	water.material_override = _get_water_mat()
-	water.set_instance_shader_parameter("half_size", Vector2(x1 - x0, z1 - z0) * 0.5)
+	water.set_instance_shader_parameter("half_size", Vector2(half, half))
+	water.set_instance_shader_parameter("bank", bank)
+	water.set_instance_shader_parameter("inner", inner)
 	water.set_instance_shader_parameter("shore", Vector4(
 		1.0 if shore.has(Vector2i(1, 0)) else 0.0, 1.0 if shore.has(Vector2i(-1, 0)) else 0.0,
 		1.0 if shore.has(Vector2i(0, 1)) else 0.0, 1.0 if shore.has(Vector2i(0, -1)) else 0.0))
 	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(water)
-	var sand: StandardMaterial3D = game.make_mat(Color(0.78, 0.7, 0.52))
 	var stone: StandardMaterial3D = game.make_mat(Color(0.55, 0.55, 0.52))
 	var rng := RandomNumberGenerator.new()
 	rng.seed = cell.x * 7919 + cell.y * 104729
 	for d in shore:
-		var strip := MeshInstance3D.new()
-		var sm := BoxMesh.new()
 		var along_x := d.y != 0
-		sm.size = Vector3(game.TILE if along_x else bank, 0.05, bank if along_x else game.TILE)
-		strip.mesh = sm
-		strip.position = Vector3(d.x, 0, d.y) * (half - bank * 0.5) + Vector3(0, 0.025, 0)
-		strip.material_override = sand
-		add_child(strip)
+		var strip_at := Vector3(d.x, 0, d.y) * (half - bank * 0.5) + Vector3(0, 0.025, 0)
 		# A few stones along the bank.
 		for k in rng.randi_range(1, 3):
 			var st := MeshInstance3D.new()
@@ -232,7 +233,7 @@ func _build_lake() -> void:
 			sp.rings = 3
 			st.mesh = sp
 			var t := rng.randf_range(-0.85, 0.85) * half
-			st.position = strip.position + (Vector3(t, 0.03, 0) if along_x else Vector3(0, 0.03, t))
+			st.position = strip_at + (Vector3(t, 0.03, 0) if along_x else Vector3(0, 0.03, t))
 			st.material_override = stone
 			add_child(st)
 		# Reeds on some banks.
