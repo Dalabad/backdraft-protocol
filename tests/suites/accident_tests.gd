@@ -1,6 +1,6 @@
 extends "res://tests/test_base.gd"
 ## Car accidents: crashes, trapped people, fuel spills, foam, tow trucks. Cats up trees (cat_call.gd).
-## Bin fires (bin_fire.gd).
+## Bin fires (bin_fire.gd). Fallen trees (fallen_tree.gd).
 
 
 # ------------------------------------------------------------------ accidents
@@ -626,4 +626,161 @@ func _bin_tests() -> void:
 		game.grid.intensity[game.grid.idx(f4.tile)] = 0.0
 		game.step(1.0)
 		check("no victory while the burnt bin still stands", game.is_playing() and game.bin_fires.has(f4))
+	game.career.nodes = nodes0
+
+
+# ------------------------------------------------------------------ fallen tree
+
+## A fallen tree call started now (Incidents node 3 on), already lying across the road; null if no tree fits.
+func _new_fallen() -> Node3D:
+	if not game.incident_dir.fallen_tree():
+		return null
+	var f: Node3D = game.fallen_trees.back()
+	run_until(func(): return f.st != f.St.FALLING, D.FALLEN_FALL_TIME + 1.0)
+	return f
+
+
+## Run until cond, holding fallen tree f's crash clock (the drive there doesn't count).
+func _run_fallen(f: Node3D, cond: Callable, max_seconds: float) -> bool:
+	return run_until(func():
+		if is_instance_valid(f):
+			f.waited = 0.0
+		return cond.call(), max_seconds)
+
+
+func _fallen_tests() -> void:
+	game.station_mgr.reset_station()
+	var nodes0: Array = game.career.nodes.duplicate()
+	print("  --- only with Incidents node 3")
+	game.career.nodes.erase("fallen")
+	game.start_mission(1, 5)
+	check("the shift schedule has no fallen tree without node 3", not game.schedule.any(func(ev): return ev.kind == "fallen")
+		and D.SCHEDULE.any(func(ev): return ev.kind == "fallen"))
+	game.career.nodes.append("fallen")
+	game.start_mission(1, 5)
+	check("... and one with it", game.schedule.any(func(ev): return ev.kind == "fallen"))
+	var ev_seen := [false]
+	for i in 60:
+		game.endless_wave = i
+		game.schedule.clear()
+		game.endless = true
+		game.incident_dir.extend_endless()
+		ev_seen[0] = ev_seen[0] or game.schedule.any(func(ev): return ev.kind == "fallen")
+	game.endless = false
+	check("... endless shifts bring fallen trees too", ev_seen[0])
+
+	print("  --- the call")
+	_quiet_start()
+	var g: FireGrid = game.grid
+	var veg = game.vegetation
+	var f := _new_fallen()
+	check("a tree falls across a road", f != null and game.fallen_trees.size() == 1)
+	if f == null:
+		game.career.nodes = nodes0
+		return
+	var closed_ok: bool = f.blocked.all(func(c): return g.blocked_set.has(c) and g.is_street(c))
+	check("... the road under it is closed", not f.blocked.is_empty() and closed_ok, "%s" % [f.blocked])
+	check("... the tree left the vegetation, lying down", not veg.trees.has(f.tile) and f.tree != null
+		and absf(f.tree.basis.y.normalized().dot(Vector3.UP)) < 0.2)
+	check("... it is an incident (the cap, beacons)", game.incident_dir.incidents() >= 1 and game.incident_near(f.tile))
+	var jobs: Array = game.hud.job_bar._find_jobs() if game.hud and game.hud.get("job_bar") else []
+	check("... the job bar shows it with the fallen tree picture", jobs.is_empty() or jobs.any(func(j): return j.icon == "t_fallen"),
+		"%d jobs" % jobs.size())
+	var on_tree := [0]
+	run_until(func():
+		for car in game.traffic.cars:
+			if f.blocked.has(car.cell) and not car.service:
+				on_tree[0] += 1
+		f.waited = 0.0
+		return false, 10.0)
+	check("traffic never drives into the tree", on_tree[0] == 0, "%d" % on_tree[0])
+
+	print("  --- who can clear it")
+	var e: Node3D = game.station_mgr.bay_vehicle(0)
+	var tap: Vector2 = game.camera.unproject_position(f.centre())
+	check("a tap on the tree finds the call", game.view.fallen_under(tap) == f)
+	var e_cell: Vector2i = e.cell
+	check("an engine is not sent (a callout says who can)", game.view.send_to_fallen(e, tap) and e.path.is_empty() and e.cell == e_cell)
+
+	print("  --- a carrier's crew saws it up and carries it off")
+	var van: Node3D = game.station_mgr.spawn_vehicle("carrier")
+	check("tapping the tree with a carrier sends it with its crew", game.view.send_to_fallen(van, tap)
+		and van.target == f.van_spot() and van.dropped.ride_dest == f.tile)
+	var crew: Node3D = van.dropped
+	var ok := _run_fallen(f, func(): return f.crew != null, 240.0)
+	check("the crew gets out, walks to the tree and gets to work", ok and not crew.model.visible and f.sawyer != null,
+		"st %d crew at %s tree %s" % [f.st, crew.cell, f.tile])
+	var sawing := [false]
+	ok = _run_fallen(f, func():
+		if f.saw != null and is_instance_valid(f.saw) and f.saw.visible:
+			sawing[0] = true
+		return f.st == f.St.CUT, 60.0)
+	check("one saws it through, the tree turns into logs and brush", ok and sawing[0] and f.tree == null
+		and f.pieces.size() == f.PIECES.size() and f.pieces.any(func(p): return p.road), "st %d sawn %.1f" % [f.st, f.sawn])
+	var money0: float = game.money
+	var carried := [false]
+	ok = _run_fallen(f, func():
+		if f._carry != null and f._phase == 2:
+			carried[0] = true
+		return f.st == f.St.OPEN, 120.0)
+	check("both carry the pieces to the sidewalk, the road opens", ok and carried[0]
+		and f.blocked.all(func(c): return not g.blocked_set.has(c)), "st %d" % f.st)
+	check("... the pieces lie off the road", f.pieces.all(func(p): return not g.is_street(game.world_to_cell(p.node.global_position))))
+	check("... that pays", game.money >= money0 + D.MONEY_FALLEN - 0.01)
+	check("... the crew shows again", crew.model.visible and f.sawyer == null)
+	ok = run_until(func(): return not game.fallen_trees.has(f), D.FALLEN_CLEAR_DELAY + 3.0)
+	check("a moment later the pieces are gone, the call is over", ok)
+
+	print("  --- left alone")
+	_quiet_start()
+	g = game.grid
+	var f2 := _new_fallen()
+	if f2 != null:
+		var crashes: int = game.accidents.size()
+		ok = run_until(func(): return f2.crashed, D.FALLEN_CRASH_TIME + 3.0)
+		check("after a while a car drives into the tree", ok and game.accidents.size() == crashes + 1)
+		if game.accidents.size() > crashes:
+			var w: Node3D = game.accidents.back()
+			var next_to: bool = f2.blocked.any(func(b): return Vector2(b - w.tiles[0]).length() <= 1.01)
+			check("... the crash is right in front of it, someone trapped", next_to and w.victims.size() == 1,
+				"%s vs %s" % [w.tiles, f2.blocked])
+		check("... the tree still closes the road", f2.open() and f2.blocked.all(func(c): return g.blocked_set.has(c)))
+
+	print("  --- the ladder truck")
+	game.career.lifetime = 16
+	_quiet_start()
+	g = game.grid
+	game.difficulty = 0  # Easy: the truck runs the job by itself
+	game.bank = 5000
+	var f3 := _new_fallen()
+	var lad: Node3D = game.station_mgr.spawn_vehicle("ladder")
+	if f3 != null and lad != null:
+		var tap3: Vector2 = game.camera.unproject_position(f3.centre())
+		check("a ladder truck can be sent to the tree", game.view.send_to_fallen(lad, tap3) and lad.job.work_fallen == f3)
+		ok = _run_fallen(f3, func(): return lad.job.crew_aboard() and not lad.ladder.busy() and lad.job.job == lad.job.Job.WORK, 300.0)
+		_run_fallen(f3, func(): return false, 10.0)
+		check("... on its own it can't saw: the tree stays as it is", ok and f3.st == f3.St.DOWN, "st %d job %d" % [f3.st, lad.job.job])
+		f3._cut_up()  # a carrier's crew has sawn it
+		var slung := [false]
+		ok = _run_fallen(f3, func():
+			if lad.job.job == lad.job.Job.LIFT_CARRY:
+				slung[0] = true
+			return f3.st == f3.St.OPEN, 300.0)
+		check("... its sling lifts the pieces onto the sidewalk, the road opens", ok and slung[0]
+			and f3.blocked.all(func(c): return not g.blocked_set.has(c)), "st %d job %d mode %d aboard %s deployed %s busy %s liftable %d heights %s" % [f3.st,
+			lad.job.job, lad.ladder.mode, lad.job.crew_aboard(), lad.ladder.is_deployed(), lad.ladder.busy(), f3.liftable().size(),
+			f3.liftable().map(func(p): return lad.job._lift_height(p))])
+		check("... the pieces lie off the road", f3.pieces.all(func(p): return not g.is_street(game.world_to_cell(p.node.global_position))))
+		var at3: Vector3 = lad.position
+		ok = run_until(func(): return lad.ladder.is_stowed() and lad.job.job == lad.job.Job.IDLE, 120.0)
+		check("... then the truck packs up and stays where it is", ok and lad.is_parked() and lad.position.distance_to(at3) < 0.05,
+			"job %d" % lad.job.job)
+
+	print("  --- the shift waits for the tree")
+	_quiet_start()
+	game.schedule = []
+	var f4 := _new_fallen()
+	if f4 != null:
+		game.step(1.0)
+		check("no victory while a fallen tree closes a road", game.is_playing())
 	game.career.nodes = nodes0

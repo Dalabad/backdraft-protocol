@@ -31,6 +31,7 @@ const FLOWER_COLORS := [Color(0.95, 0.45, 0.6), Color(0.98, 0.85, 0.3), Color(0.
 const PART_COLORS := {
 	"trunk": Color(0.36, 0.24, 0.15), "bark_white": Color(0.88, 0.86, 0.8), "bark_mark": Color(0.12, 0.11, 0.1),
 	"rock": Color(0.55, 0.54, 0.5), "char": Color(0.08, 0.07, 0.06), "ember": Color(0.9, 0.3, 0.05),
+	"wood": Color(0.86, 0.7, 0.47),
 }
 
 static var _meshes := {}  # model name -> Mesh
@@ -385,6 +386,33 @@ func _swap(mi: MeshInstance3D, model: String) -> void:
 			_:
 				m = _mat(part, PART_COLORS.get(part, Color(1, 0, 1)))
 		mi.set_surface_override_material(s, m)
+
+
+## Fallen tree (fallen_tree.gd): tree c snaps in a storm. It leaves the vegetation (no more burnt swap,
+## no hiding under crews) and is handed over, still in this node, for the caller to reparent; a stump
+## stands where it grew. Null if there is no tree on c.
+func fell(c: Vector2i) -> MeshInstance3D:
+	var t: MeshInstance3D = trees.get(c)
+	if t == null:
+		return null
+	trees.erase(c)
+	tree_state.erase(c)
+	var st := piece("stump", t)
+	st.position = t.position
+	st.rotation.y = t.rotation.y
+	st.scale = Vector3.ONE * clampf(t.scale.x, 0.8, 1.2)
+	add_child(st)
+	return t
+
+
+## A new instance of kit model `model` (log, brush, stump) with the leaf colours of tree `like`.
+func piece(model: String, like: Node3D) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.set_meta("model", model)
+	mi.set_meta("leaf", like.get_meta("leaf", 0) if like else 0)
+	mi.set_meta("flower", 0)
+	_swap(mi, model)
+	return mi
 
 
 ## The tuft model merged into one surface, tinted by the MultiMesh instance colour.

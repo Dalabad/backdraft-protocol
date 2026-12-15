@@ -8,6 +8,7 @@ const FireGrid = preload("res://scripts/core/fire_grid.gd")
 const HoseCrewScript = preload("res://scripts/units/hose_crew.gd")
 const MobileUnitScript = preload("res://scripts/units/mobile_unit.gd")
 const CrewTransportScript = preload("res://scripts/units/crew_transport.gd")
+const RescueCrewScript = preload("res://scripts/units/rescue_crew.gd")
 const TILE := D.TILE_M
 
 const TOUCH_DRAG_PX := 14.0     # a finger moving further than this pans instead of tapping
@@ -224,7 +225,8 @@ func tap(screen: Vector2) -> void:
 		return
 	game.hover = pick_cell(screen)  # no hover on touch: the tapped tile fills the info panel
 	var sel: Node3D = game.selected if game.selected != null and is_instance_valid(game.selected) else null
-	if send_to_wreck(sel, screen) or send_to_cat(sel, screen) or send_to_bin(sel, screen):
+	if send_to_wreck(sel, screen) or send_to_cat(sel, screen) or send_to_bin(sel, screen) \
+			or send_to_fallen(sel, screen):
 		return
 	var pick := unit_under(screen)
 	if sel == null:
@@ -292,7 +294,7 @@ func right_click(screen: Vector2) -> void:
 	if game.selected == null or not is_instance_valid(game.selected):
 		return
 	if send_to_wreck(game.selected, screen) or send_to_cat(game.selected, screen) \
-			or send_to_bin(game.selected, screen):
+			or send_to_bin(game.selected, screen) or send_to_fallen(game.selected, screen):
 		return
 	var c := pick_cell(screen)
 	if not grid.in_bounds(c):
@@ -475,6 +477,65 @@ func bin_under(screen: Vector2) -> Node3D:
 			continue
 		var sp: Vector2 = game.camera.unproject_position(p)
 		if sp.distance_to(screen) < (game.camera.unproject_position(p + side * TILE * 0.4) - sp).length():
+			return f
+	return null
+
+
+## A tap on a fallen tree across a road (or its closed road) with a unit selected. A troop carrier drives
+## its crew there (an attack crew switches to rescue first) and they saw it up and carry it off; a rescue
+## crew on foot walks there; the ladder truck parks beside it and lifts the cut pieces off with its
+## sling. Engines and hose crews can't help: a callout says who can. False when the tap is not on a
+## fallen tree that still closes its road.
+func send_to_fallen(sel: Node3D, screen: Vector2) -> bool:
+	if sel == null:
+		return false
+	var f := fallen_under(screen)
+	if f == null:
+		return false
+	if sel.get("ladder") != null:
+		if sel.order_move(f.ladder_spot()):
+			sel.job.work_fallen = f
+			game.callout("Ladder truck: going to lift the tree off the road." if f.st == f.St.CUT
+				else "Ladder truck: going to the fallen tree. It lifts the pieces once a carrier's crew has sawn it up.")
+		return true
+	if sel.kind == MobileUnitScript.Kind.TRANSPORT:
+		if game.station_mgr.carrier_role(sel) == "attack" and not game.station_mgr.set_carrier_role(sel, "rescue"):
+			return true  # set_carrier_role said why not
+		var rc := van_rescue_crew(sel)
+		if rc == null:
+			game.callout("This carrier has no crew to saw up the tree.")
+			return true
+		if not sel.loaded:
+			if rc.order_move(f.tile):
+				game.callout("Crew going over to saw up the fallen tree.")
+			return true
+		if sel.order_move(f.van_spot()):
+			rc.ride_to(f.tile)  # parked short of the tree, the crew walks over to it
+			game.callout("Troop carrier taking its crew to the fallen tree.")
+		return true
+	if sel is RescueCrewScript:
+		if sel.order_move(f.tile):
+			game.callout("Crew walking over to saw up the fallen tree.")
+		return true
+	game.callout("A fallen tree needs chainsaws: send a troop carrier, or the ladder truck to lift it.")
+	return true
+
+
+## The fallen tree still closing its road under screen point `screen` (its tile, a closed tile, or near
+## its middle on screen), or null.
+func fallen_under(screen: Vector2) -> Node3D:
+	var c := pick_cell(screen)
+	var side: Vector3 = game.camera.global_transform.basis.x
+	for f in game.fallen_trees:
+		if not is_instance_valid(f) or not f.open():
+			continue
+		if f.tile == c or f.blocked.has(c):
+			return f
+		var p: Vector3 = f.centre() + Vector3(0.0, 0.4, 0.0)
+		if game.camera.is_position_behind(p):
+			continue
+		var sp: Vector2 = game.camera.unproject_position(p)
+		if sp.distance_to(screen) < (game.camera.unproject_position(p + side * TILE * 0.6) - sp).length():
 			return f
 	return null
 

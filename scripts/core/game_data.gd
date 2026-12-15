@@ -504,6 +504,7 @@ const SCHEDULE := [
 	{"t": 130.0, "kind": "outbreak", "mobile": 0, "trapped": 1},
 	{"t": 142.0, "kind": "bin"},  # only with Incidents node 2 (main.gd drops it otherwise)
 	{"t": 155.0, "kind": "accident", "trapped": 2, "fire": true},
+	{"t": 165.0, "kind": "fallen"},  # only with Incidents node 3 (main.gd drops it otherwise)
 	{"t": 175.0, "kind": "flareup"},
 	{"t": 200.0, "kind": "outbreak", "mobile": 1, "trapped": 1},
 	{"t": 225.0, "kind": "car_fire"},
@@ -612,7 +613,7 @@ const TREES := [
 	{"id": "incidents", "name": "Incidents", "color": Color(0.77, 0.12, 0.09), "icon": "tree_incidents", "nodes": [
 		{"id": "cat", "icon": "t_cat", "name": "Cat in a tree", "desc": "A new call: a cat is stuck up a tree. Bring a ladder and get it down.", "ready": true},
 		{"id": "bin", "icon": "t_bin", "name": "Bin fire", "desc": "A new call: a bin burns at the kerb. Small and quick: a crew's fire extinguisher puts it out.", "ready": true},
-		{"id": "fallen", "icon": "t_fallen", "name": "Fallen tree", "desc": "A new call: a tree blocks the road. Cut it up and clear it.", "ready": false},
+		{"id": "fallen", "icon": "t_fallen", "name": "Fallen tree", "desc": "A new call: a tree blocks the road. Cut it up and clear it.", "ready": true},
 		{"id": "grass", "icon": "t_grass", "name": "Grass fire", "desc": "A new call: the park grass burns and spreads fast. Stop it before the houses.", "ready": false},
 		{"id": "gas", "icon": "t_gas", "name": "Gas leak", "desc": "A new call: gas in a building. Keep sparks away and get everyone out.", "ready": false},
 		{"id": "electric", "icon": "fire_electric", "name": "Electric fire", "desc": "Fires with blue sparks, and CO2 to put them out.", "ready": true},
@@ -736,6 +737,24 @@ const BIN_SCALE := 1.3
 const EXTINGUISHER_FLOW := 0.5
 const EXTINGUISHER_RANGE := 1.5
 const ENDLESS_BIN_EVERY := 11
+
+## Fallen tree (fallen_tree.gd, a "fallen" alarm; Incidents node 3): a roadside tree snaps in the wind
+## and falls across the street; the road tiles under it are closed (grid.blocked_set) and a stump stays.
+## A troop carrier's rescue crew saws it into pieces (FALLEN_SAW_TIME, faster with the cutting
+## training) and carries them to the sidewalk; a ladder truck lifts cut pieces off with a sling from its
+## basket (FALLEN_LIFT_TIME a piece). Once no piece lies on the road it opens again and the call pays
+## MONEY_FALLEN; the pieces are gone FALLEN_CLEAR_DELAY seconds later. Left for FALLEN_CRASH_TIME
+## seconds with nobody at work on it, a car drives into the tree (a crash call starts there).
+## Endless mode: every ENDLESS_FALLEN_EVERY-th alarm is a fallen tree (unless an earlier rule takes the turn).
+const FALLEN_SAW_TIME := 8.0
+const FALLEN_FALL_TIME := 1.6
+const FALLEN_CARRY_SPEED := 0.8   # units per second, two crew carrying a piece between them
+const FALLEN_LIFT_TIME := 1.0     # seconds the sling takes to lift a piece off the ground (and to set it down)
+const FALLEN_CRASH_TIME := 90.0
+const FALLEN_CLEAR_DELAY := 6.0
+const MONEY_FALLEN := 70
+const FALLEN_COLOR := Color(0.55, 0.85, 0.3)
+const ENDLESS_FALLEN_EVERY := 13
 
 ## Flames out of exterior walls of burning buildings (fire_fx.gd "side") from this heat up.
 const SIDE_FIRE_MIN_HEAT := 0.4

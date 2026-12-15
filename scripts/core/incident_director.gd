@@ -2,7 +2,8 @@ extends RefCounted
 ## Alarms and incidents for main.gd: runs the alarm schedule (endless mode keeps it
 ## topped up), starts outbreaks, car crashes, parked-car fires and flare-ups, and caps
 ## how many incidents and burning tiles the station can be asked to handle at once.
-## Holds main as `game`; the incident lists (accidents, car_fires, cat_calls, bin_fires, schedule) stay on main.
+## Holds main as `game`; the incident lists (accidents, car_fires, cat_calls, bin_fires, fallen_trees,
+## schedule) stay on main.
 
 const D = preload("res://scripts/core/game_data.gd")
 const FireGrid = preload("res://scripts/core/fire_grid.gd")
@@ -12,6 +13,7 @@ const WreckScript = preload("res://scripts/world/wreck.gd")
 const CarFireScript = preload("res://scripts/world/car_fire.gd")
 const CatCallScript = preload("res://scripts/world/cat_call.gd")
 const BinFireScript = preload("res://scripts/world/bin_fire.gd")
+const FallenTreeScript = preload("res://scripts/world/fallen_tree.gd")
 
 var game: Node
 
@@ -21,11 +23,11 @@ func _init(g: Node) -> void:
 
 
 ## Incidents going on now: fire sites plus car crashes plus car fires (until towed) plus cats up trees
-## plus bin fires (until the burnt bin is gone).
+## plus bin fires (until the burnt bin is gone) plus fallen trees (until the pieces are gone).
 func incidents() -> int:
 	var grid: FireGrid = game.grid
 	return grid.fire_sites() + game.accidents.size() + game.car_fires.size() + game.cat_calls.size() \
-		+ game.bin_fires.size()
+		+ game.bin_fires.size() + game.fallen_trees.size()
 
 
 ## How many incidents may run at once: the difficulty's base, plus one for every
@@ -114,6 +116,9 @@ func dispatch(ev: Dictionary) -> void:
 	elif ev.kind == "bin":
 		if not game.incident_on("bin") or not bin_fire():
 			flareup()  # no house front clear of fire
+	elif ev.kind == "fallen":
+		if not game.incident_on("fallen") or not fallen_tree():
+			flareup()  # no tree beside a street clear of fire and traffic
 	else:
 		flareup()
 
@@ -404,6 +409,133 @@ func on_bin_fire_cleared(f: Node3D) -> void:
 	game.visuals_dirty = true
 
 
+## A healthy tree right beside a street snaps and falls across it (Incidents node 3), away from fire,
+## other incidents and traffic. False if there is no such tree.
+func fallen_tree() -> bool:
+	var grid: FireGrid = game.grid
+	var veg = game.vegetation
+	if veg == null:
+		return false
+	var taken := {}
+	for k in game.cat_calls:
+		taken[k.tile] = true  # never the tree a cat sits in
+	var cands: Array = []  # [tile, tree, road, closed tiles]
+	for c: Vector2i in veg.trees:
+		var tr: MeshInstance3D = veg.trees[c]
+		if int(veg.tree_state.get(c, 1)) != 0 or not tr.visible or taken.has(c) or grid.station_set.has(c) \
+				or grid.lot_set.has(c):
+			continue
+		if _fire_within(c, 3) or game.incident_near(c):
+			continue
+		for d in FireGrid.DIRS:
+			var road: Vector2i = c + d
+			if not grid.in_bounds(road) or not grid.is_street(road) or grid.is_junction(road):
+				continue
+			var lane: Vector2i = grid.lane_dir(road)
+			if lane.x * d.x + lane.y * d.y != 0:
+				continue  # the road runs away from the tree: it would fall along it
+			var closed := _fall_tiles(c, tr, Vector2(d))
+			if not closed.is_empty() and _tree_crash_tile(closed).x >= 0:  # room for the crash if it is left
+				cands.append([c, tr, road, closed])
+			break
+	if cands.is_empty():
+		return false
+	var pick: Array = cands[game.rng.randi_range(0, cands.size() - 1)]
+	var c: Vector2i = pick[0]
+	var f := FallenTreeScript.new()
+	game.world.add_child(f)
+	var tr: MeshInstance3D = veg.fell(c)
+	f.setup(game, c, tr, pick[2], pick[3])
+	game.fallen_trees.append(f)
+	game.callout("Dispatch: A tree has fallen across the road! Send a troop carrier to saw it up; the ladder truck can lift the pieces.")
+	game.visuals_dirty = true
+	return true
+
+
+## The road tiles tree tr on tile c would close, falling in direction d: every street tile under its length.
+## Empty when any of them may not be closed: a junction, a crossing, the turning circle, a lot, the edge
+## road, a hydrant, already closed, or a vehicle on it.
+func _fall_tiles(c: Vector2i, tr: MeshInstance3D, d: Vector2) -> Array[Vector2i]:
+	var grid: FireGrid = game.grid
+	var out: Array[Vector2i] = []
+	var h := 3.6
+	if tr.mesh:
+		h = tr.mesh.get_aabb().end.y * tr.scale.y
+	var foot := Vector3(tr.global_position.x, 0.0, tr.global_position.z)
+	var dir := Vector3(d.x, 0.0, d.y)
+	var s := 0.0
+	while s <= h:
+		var n: Vector2i = game.world_to_cell(foot + dir * s)
+		s += 0.25
+		if not grid.in_bounds(n) or not grid.is_street(n) or out.has(n):
+			continue
+		if grid.is_junction(n) or grid.crossing(n) != 0 or grid.circle_set.has(n) or grid.lot_set.has(n) \
+				or grid.blocked_set.has(n) or grid.water_at.has(n) or grid.station_set.has(n):
+			return [] as Array[Vector2i]
+		if n.x < 3 or n.y < 3 or n.x >= grid.w - 3 or n.y >= grid.h - 3:
+			return [] as Array[Vector2i]  # the edge road: tow trucks and traffic come in over it
+		if game.vehicle_on(n) or (game.traffic and game.traffic.no_stop.has(n)):
+			return [] as Array[Vector2i]
+		out.append(n)
+	return out
+
+
+## Fallen tree f was left too long: a car drives into it. A crash (one trapped) on the lane tile just
+## before a closed tile, the car nosed into the tree. Nothing happens if no such tile is free.
+func crash_into_tree(f: Node3D) -> bool:
+	var grid: FireGrid = game.grid
+	var c := _tree_crash_tile(f.blocked, true)
+	if c.x >= 0:
+		var lane: Vector2i = grid.lane_dir(c)
+		var w := WreckScript.new()
+		game.world.add_child(w)
+		game.audio.play_at("crash", game.cell_to_world(c))
+		var at: Array[Vector2i] = [c]
+		w.setup(game, at, 1, false)
+		if not w.models.is_empty():  # the car stands nosed into the tree
+			var m: Node3D = w.models[0]
+			var yaw: float = atan2(-float(lane.x), -float(lane.y)) + game.rng.randf_range(-0.25, 0.25)
+			m.global_transform = Transform3D(Basis(Vector3.UP, yaw), game.cell_to_world(c) + Vector3(lane.x, 0.0, lane.y) * 0.35)
+		game.accidents.append(w)
+		game.callout("Dispatch: A car crashed into the fallen tree! 1 trapped: send a rescue crew to cut them free.")
+		game.visuals_dirty = true
+		return true
+	return false
+
+
+## The lane tile a car comes from before running into closed tiles `closed`: just before one of them
+## along its lane, a plain road tile (no junction, turning circle, hydrant, closed tile; with
+## `free_now`, no vehicle of the station on it). (-1, -1) if there is none.
+func _tree_crash_tile(closed: Array[Vector2i], free_now := false) -> Vector2i:
+	var grid: FireGrid = game.grid
+	for b in closed:
+		var lane: Vector2i = grid.lane_dir(b)
+		if lane == Vector2i.ZERO:
+			continue
+		var c: Vector2i = b - lane
+		if not grid.in_bounds(c) or not grid.is_street(c) or grid.is_junction(c) or grid.blocked_set.has(c) \
+				or closed.has(c) or grid.circle_set.has(c) or grid.water_at.has(c) or grid.lane_dir(c) != lane:
+			continue
+		if free_now and game.vehicle_on(c):
+			continue
+		return c
+	return Vector2i(-1, -1)
+
+
+## Fallen tree f is off the road: it is open again (pays).
+func on_fallen_cleared(_f: Node3D) -> void:
+	game.money += D.MONEY_FALLEN
+	game.callout("Road clear: fallen tree moved aside. +$%s" % D.num(D.MONEY_FALLEN))
+	game.visuals_dirty = true
+
+
+## The pieces of fallen tree f are gone: the call is over.
+func on_fallen_done(f: Node3D) -> void:
+	game.fallen_trees.erase(f)
+	f.queue_free()
+	game.visuals_dirty = true
+
+
 ## The nearest road tile (not a junction) within 2 tiles of c, or (-1, -1).
 func _road_beside(c: Vector2i) -> Vector2i:
 	var grid: FireGrid = game.grid
@@ -497,6 +629,9 @@ func extend_endless() -> void:
 			ev.kind = "cat"
 		elif game.endless_wave % D.ENDLESS_BIN_EVERY == 0 and game.incident_on("bin"):
 			ev.kind = "bin"
+		elif game.endless_wave % D.ENDLESS_FALLEN_EVERY == 0 and game.incident_on("fallen") and not game.demo:
+			# (not behind the menu: the autopilot doesn't clear trees, the road would stay shut)
+			ev.kind = "fallen"
 		else:
 			ev.kind = "outbreak"
 			ev.mobile = mini(D.ENDLESS_MAX_MOBILE, game.rng.randi_range(0, 1) + game.endless_wave / 6)

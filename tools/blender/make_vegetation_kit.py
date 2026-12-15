@@ -12,7 +12,7 @@ buildings); bushes, rocks and grass keep their drawn size.
 
 Material NAMES are part ids read by scripts/world/vegetation.gd:
   leaf / leaf_hi   foliage (recoloured per plant; leaf_hi is the sunlit top, a lighter shade)
-  trunk, bark_white, bark_mark, flower, rock, char, ember
+  trunk, bark_white, bark_mark, flower, rock, char, ember, wood (fresh cut wood)
 Models:
   tree_round_a, tree_round_b, tree_pine, tree_birch   healthy trees: 6, 8, 9 and 8 m (3.6-5.4 units), each with a
                                                       clear trunk below the crown (about 2 m), so they stand close
@@ -23,6 +23,11 @@ Models:
   rock_a, rock_b                                      decoration, does not burn
   tree_dead, pine_dead, column_dead, bush_dead        after the tile burns out (dead trees as tall as live ones)
   tuft                                                grass tuft (one MultiMesh instance)
+  stump                                               what a storm leaves of a snapped tree: a short trunk with a
+                                                      splintered top and roots spreading over the ground
+  log                                                 a sawn trunk piece lying along X, 1 unit long, cut ends in
+                                                      fresh wood, origin under its middle
+  brush                                               a pile of sawn-off leafy branches (about 1.1 x 0.8 units)
 """
 import math
 import os
@@ -46,6 +51,7 @@ PARTS = {
     "rock": (0.55, 0.54, 0.5, 1),
     "char": (0.08, 0.07, 0.06, 1),
     "ember": (0.9, 0.3, 0.05, 1),
+    "wood": (0.86, 0.7, 0.47, 1),
 }
 
 ## Drawn size -> real size per tree model (heights 6, 8, 9, 8 m; dead trees match the live ones).
@@ -276,6 +282,46 @@ def tuft(coll):
     return b.finish(coll)
 
 
+# ---------------------------------------------------------------- fallen tree (storm damage)
+
+def stump(coll):
+    """The stump a snapped tree leaves: bark sides, a light splintered break on top, three roots."""
+    b = Builder("stump", 21)
+    b.cone("trunk", (0, 0, 0), 0.17, 0.15, 0.3, segs=7)
+    b.cone("wood", (0, 0.3, 0), 0.14, 0.12, 0.02, segs=7)
+    for k in range(5):  # splinters standing up from the break
+        a = k * 1.3 + b.rng.uniform(-0.2, 0.2)
+        r = b.rng.uniform(0.03, 0.1)
+        b.cone("wood", (math.cos(a) * r, 0.31, math.sin(a) * r), 0.03, 0.0, b.rng.uniform(0.1, 0.22),
+               tilt_x=b.rng.uniform(-12, 12), tilt_z=b.rng.uniform(-12, 12), segs=4)
+    for k in range(3):  # roots spreading out over the ground
+        b.cone("trunk", (0, 0.06, 0), 0.06, 0.015, 0.34, tilt_x=72, segs=5, spin=k * 120 + 20)
+    return b.finish(coll)
+
+
+def log(coll):
+    """A sawn trunk piece lying along X: bark all round, fresh wood at both cut ends, a stub of a branch."""
+    b = Builder("log", 22)
+    r = 0.15
+    b.cone("trunk", (-0.48, r, 0), r, r * 0.92, 0.96, tilt_z=-90, segs=8)
+    b.cone("wood", (-0.5, r, 0), r * 0.92, r * 0.92, 0.02, tilt_z=-90, segs=8)
+    b.cone("wood", (0.48, r, 0), r * 0.86, r * 0.86, 0.02, tilt_z=-90, segs=8)
+    b.cone("trunk", (0.1, r * 1.7, 0), 0.04, 0.03, 0.14, tilt_x=10, segs=5)
+    return b.finish(coll)
+
+
+def brush(coll):
+    """Sawn-off branches with their leaves, heaped up: a few sticks under leafy clumps."""
+    b = Builder("brush", 23)
+    for k in range(4):
+        b.cone("trunk", (-0.45 + k * 0.08, 0.06, -0.2 + k * 0.13), 0.035, 0.012, 0.9, tilt_z=-82,
+               spin=b.rng.uniform(-25, 25), segs=5)
+    for k, (x, z, r) in enumerate(((-0.1, 0.0, 0.3), (0.25, 0.1, 0.26), (0.05, -0.25, 0.24), (-0.35, 0.18, 0.22),
+                                   (0.38, -0.18, 0.2))):
+        b.blob("leaf_hi" if k == 0 else "leaf", (x, 0.17, z), r, sy=0.6, jitter=0.22)
+    return b.finish(coll)
+
+
 # ---------------------------------------------------------------- preview
 
 def render_preview(objs, path):
@@ -318,7 +364,8 @@ def main():
     objs = [tree_round(coll, "tree_round_a", 1, False), tree_round(coll, "tree_round_b", 2, True),
             tree_pine(coll), tree_birch(coll), bush(coll, "bush_a", False), bush(coll, "bush_flower", True),
             rock(coll, "rock_a", 12), tree_dead(coll, "tree_dead", False), tree_dead(coll, "pine_dead", True),
-            bush_dead(coll), rock(coll, "rock_b", 13), tuft(coll), tree_column(coll), column_dead(coll)]
+            bush_dead(coll), rock(coll, "rock_b", 13), tuft(coll), tree_column(coll), column_dead(coll),
+            stump(coll), log(coll), brush(coll)]
     if OUT_GLB:
         bpy.ops.object.select_all(action="DESELECT")
         for ob in objs:

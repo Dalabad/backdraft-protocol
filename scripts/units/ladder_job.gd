@@ -24,6 +24,10 @@ extends Node3D
 ## fetches a person waiting high up there. Tiles out of reach are refused with a callout. With the
 ## legs down a tap directs the ladder instead of driving; Legs again (or R) packs up completely,
 ## hose included, so the truck can drive off at once.
+## Fallen tree (fallen_tree.gd): sent to one (work_fallen), it sets up there like at a cat, and the basket
+## lifts each cut piece still on the road off with a sling (LIFT_UP, LIFT_HOOK, LIFT_CARRY, LIFT_SET) and
+## sets it on the sidewalk; on Normal the player taps the tree. It cannot saw: an uncut tree waits for a
+## troop carrier's crew. Once the road is open it packs up and stays.
 
 const D = preload("res://scripts/core/game_data.gd")
 const UnitKit = preload("res://scripts/world/unit_kit.gd")
@@ -51,9 +55,10 @@ const INTAKE_H := 1.13
 const TREE_MARGIN := 0.12       # u kept between the ladder and a tree's crown
 const SWEEP_STEP := 5.0         # degrees between the headings checked along a turn
 const SWEEP_ELEV_STEP := 5.0    # degrees between the elevations tried for a turn
+const SLING_CLEAR := 0.6        # u a lifted piece hangs over the ground
 
 enum Hose { NONE, OUT, ON, BACK }
-enum Job { IDLE, SETUP, BOARD, WORK, UP, STEP_IN, DOWN, STEP_OUT, LEAVING }
+enum Job { IDLE, SETUP, BOARD, WORK, UP, STEP_IN, DOWN, STEP_OUT, LEAVING, LIFT_UP, LIFT_HOOK, LIFT_CARRY, LIFT_SET }
 
 var van: Node3D
 var game: Node
@@ -84,6 +89,14 @@ var _reach_ring: MeshInstance3D = null  # the reach shown on the ground (_show_r
 var _glows: Array = []       # rings over the sources in reach while the truck is selected
 var aim_cell := Vector2i(-1, -1)  # manual control: the tile the player pointed the ladder at
 var _packed := false         # packed up after the job by itself: stays parked, no hose, until a new order
+var work_fallen: Node3D = null  # the fallen tree it was sent to (fallen_tree.gd)
+var lift = null              # the piece of a fallen tree on the sling (fallen_tree.gd Piece)
+var lift_tree: Node3D = null # the tree it belongs to
+var _lift_y := 0.0           # the basket floor's height for the lift (world)
+var _lift_t := 0.0
+var _lift_from := Vector3.ZERO
+var _sling: MeshInstance3D = null
+var _told_saw := false       # said once that the tree needs sawing first
 
 
 func setup(v: Node3D) -> void:
@@ -115,7 +128,7 @@ func wet() -> bool:
 
 ## The truck may drive: folded, the crew in the cab, the hose rolled in.
 func ready_to_drive() -> bool:
-	return rig.is_stowed() and not rig.blocks_driving() and hose_st == Hose.NONE and person == null
+	return rig.is_stowed() and not rig.blocks_driving() and hose_st == Hose.NONE and person == null and lift == null
 
 
 func busy_rescuing() -> bool:
@@ -149,6 +162,9 @@ func order(c: Vector2i, v: Node3D, drive: Callable) -> bool:
 			return pick_source(src)
 	if person != null:
 		game.callout("Ladder truck: someone is in the basket. Wait until they are down.")
+		return false
+	if lift != null:
+		game.callout("Ladder truck: a piece of the tree is on the sling. Wait until it is down.")
 		return false
 	var aim: Vector2i = v.cell if v != null else c
 	# Legs down: a tap only ever directs the ladder. Packing up is the player's call (Legs, or the crew
@@ -197,6 +213,7 @@ func _reach_from_here(c: Vector2i) -> bool:
 
 func _set_work(b: int, v: Node3D) -> void:
 	_packed = false
+	_told_saw = false
 	work_bld = b
 	work_victim = v
 	_skip.clear()
@@ -206,9 +223,11 @@ func _set_work(b: int, v: Node3D) -> void:
 ## Pack up, then call `then`: crew out of the basket, ladder stowed, hose rolled back.
 func leave(then: Callable) -> void:
 	_then = then
+	_drop_lift()
 	job = Job.LEAVING
 	work_bld = -1
 	work_victim = null
+	work_fallen = null
 	aim_cell = Vector2i(-1, -1)
 
 
@@ -218,7 +237,7 @@ func on_parked() -> void:
 	aim_cell = Vector2i(-1, -1)
 	if manual():
 		job = Job.IDLE  # the player deploys the legs and boards the crew
-	elif work_bld >= 0 or work_victim != null:
+	elif work_bld >= 0 or work_victim != null or work_fallen != null:
 		job = Job.SETUP
 
 
@@ -287,6 +306,15 @@ func aim_at(c: Vector2i) -> bool:
 		var v := _high_victim_at(c)
 		if v != null:
 			return _fetch(v)
+	var tree := _fallen_at(c)
+	if tree != null:
+		if tree.st != tree.St.CUT:
+			game.callout("Ladder truck: the tree must be sawn up first. Send a troop carrier.")
+			return false
+		if _try_lift(tree):
+			return true
+		game.callout("Ladder truck: no piece of the tree in reach from here. Park closer.")
+		return false
 	if not can_reach(c):
 		game.callout("Ladder truck: that is outside the ring it reaches. Park closer.")
 		return false
@@ -715,6 +743,8 @@ func _job_step(delta: float) -> void:
 		Job.DOWN:
 			if not rig.busy() and not rig.crew_walking():
 				_start_step_out()
+		Job.LIFT_UP, Job.LIFT_HOOK, Job.LIFT_CARRY, Job.LIFT_SET:
+			_lift_step(delta)
 		Job.STEP_OUT:
 			if _is_cat(person):
 				if person.picked_up():  # the child came to the basket and took it
@@ -740,12 +770,15 @@ func _work(delta: float) -> void:
 			rig.move_to(g.turn, g.elev, g.ext)
 			job = Job.UP
 			return
+		_fallen_work()
 		return
 	# Attack: the player's tapped fire holds the basket while it burns.
 	if aim_cell.x >= 0:
 		if game.grid.is_burning(aim_cell):
 			return
 		aim_cell = Vector2i(-1, -1)
+	if find_gun_target().x < 0 and _fallen_work():
+		return
 	# No fire in the gun's reach: move the basket toward the nearest one (now and then).
 	_repos -= delta
 	if _repos > 0.0 or not rig.gun_ready() or find_gun_target().x >= 0:
@@ -792,6 +825,166 @@ func _cat_point(v: Node3D) -> Vector3:
 					break
 				p.y += 0.1
 	return best
+
+
+# ---------------------------------------------------------------- fallen tree: the sling
+
+## Easy: the next piece of a fallen tree in reach goes on the sling. The tree it was sent to: says once
+## that it needs sawing first, and packs up (staying parked) once the road is open. True when busy with it.
+func _fallen_work() -> bool:
+	if _try_lift(null):
+		return true
+	if work_fallen == null:
+		return false
+	if not is_instance_valid(work_fallen) or not work_fallen.open():
+		work_fallen = null
+		if not game.demo:
+			leave(Callable())
+			game.callout("Ladder truck: the road is clear. Packing up; it stays here.")
+		return true
+	if work_fallen.st != work_fallen.St.CUT and not _told_saw:
+		_told_saw = true
+		game.callout("Ladder truck: waiting for a troop carrier's crew to saw up the tree.")
+	return false
+
+
+## The open fallen tree on (or closing) tile c, or null.
+func _fallen_at(c: Vector2i) -> Node3D:
+	for f in game.fallen_trees:
+		if is_instance_valid(f) and f.open() and (f.tile == c or f.blocked.has(c)):
+			return f
+	return null
+
+
+## Put the nearest cut piece on the road in reach (of `only`, else of any fallen tree) on the sling: the
+## basket swings over it. False if there is none.
+func _try_lift(only: Node3D) -> bool:
+	if lift != null or not rig.is_deployed() or rig.busy() or rig.crew_walking() or rig.crew_in_basket < LT.CREW:
+		return false
+	var best = null
+	var best_tree: Node3D = null
+	var best_y := 0.0
+	var best_d := INF
+	for f in game.fallen_trees:
+		if not is_instance_valid(f) or (only != null and f != only):
+			continue
+		for pc in f.liftable():
+			var y := _lift_height(pc)
+			if y < 0.0:
+				continue
+			var d: float = axis_point().distance_to(pc.at)
+			if d < best_d:
+				best_d = d
+				best = pc
+				best_tree = f
+				best_y = y
+	if best == null or not best_tree.take(best, van):
+		return false
+	lift = best
+	lift_tree = best_tree
+	_lift_y = best_y
+	var g: Dictionary = LT.pose_for(rig.to_local(Vector3(best.at.x, best_y, best.at.z)))
+	rig.move_to(g.turn, g.elev, g.ext)
+	aim_cell = Vector2i(-1, -1)
+	job = Job.LIFT_UP
+	return true
+
+
+## The lowest basket floor height (world) from which the sling reaches piece pc where it lies and its spot
+## on the sidewalk, or -1 when either is out of reach.
+func _lift_height(pc) -> float:
+	var y := maxf(LT.HINGE_H * LT.U * 0.6, SLING_CLEAR + 0.4)
+	for k in 30:
+		if LT.pose_for(rig.to_local(Vector3(pc.at.x, y, pc.at.z))).ok \
+				and LT.pose_for(rig.to_local(Vector3(pc.drop.x, y, pc.drop.z))).ok:
+			return y
+		y += 0.1
+	return -1.0
+
+
+## The basket floor's middle (world): where the sling hangs from.
+func _basket_world() -> Vector3:
+	return rig.get_parent().to_global(rig.basket_point())
+
+
+func _lift_step(delta: float) -> void:
+	if lift == null or lift_tree == null or not is_instance_valid(lift_tree) or lift.st != lift_tree.P.LIFTED:
+		_drop_lift()
+		job = Job.WORK
+		return
+	var node: Node3D = lift.node
+	match job:
+		Job.LIFT_UP:  # the basket swings over the piece; then the sling goes down
+			if rig.busy():
+				return
+			job = Job.LIFT_HOOK
+			_lift_t = 0.0
+			_lift_from = node.global_position
+		Job.LIFT_HOOK:  # the piece comes up off the road
+			_lift_t += delta
+			var k := clampf(_lift_t / D.FALLEN_LIFT_TIME, 0.0, 1.0)
+			node.global_position = _lift_from.lerp(_hang_point(), smoothstep(0.0, 1.0, k))
+			if k >= 1.0:
+				var g: Dictionary = LT.pose_for(rig.to_local(Vector3(lift.drop.x, _lift_y, lift.drop.z)))
+				rig.move_to(g.turn, g.elev, g.ext)
+				job = Job.LIFT_CARRY
+		Job.LIFT_CARRY:  # swinging over to the sidewalk, the piece hanging under the basket
+			node.global_position = _hang_point()
+			if not rig.busy():
+				job = Job.LIFT_SET
+				_lift_t = 0.0
+				_lift_from = node.global_position
+		Job.LIFT_SET:  # set down on the sidewalk, along the kerb
+			_lift_t += delta
+			var k := clampf(_lift_t / D.FALLEN_LIFT_TIME, 0.0, 1.0)
+			node.global_position = _lift_from.lerp(lift.drop, smoothstep(0.0, 1.0, k))
+			if k >= 1.0:
+				node.basis = lift.drop_basis.scaled(node.scale)
+				var pc = lift
+				var tr := lift_tree
+				lift = null
+				lift_tree = null
+				_show_sling(false)
+				job = Job.WORK
+				tr.set_down(pc)
+				return
+	_show_sling(true)
+
+
+## Where a lifted piece hangs: under the basket, SLING_CLEAR over the ground once it is up.
+func _hang_point() -> Vector3:
+	var b := _basket_world()
+	return Vector3(b.x, SLING_CLEAR, b.z)
+
+
+## The sling: a dark strap from the basket floor down to the piece.
+func _show_sling(on: bool) -> void:
+	if not on or lift == null:
+		if _sling != null:
+			_sling.visible = false
+		return
+	if _sling == null:
+		_sling = MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.04, 1.0, 0.04)
+		_sling.mesh = bm
+		_sling.material_override = game.make_mat(Color(0.15, 0.15, 0.17))
+		_sling.top_level = true
+		add_child(_sling)
+	var top := _basket_world()
+	var bot: Vector3 = (lift.node as Node3D).global_position + Vector3(0.0, 0.25, 0.0)
+	var h := maxf(0.05, top.y - bot.y)
+	_sling.visible = true
+	_sling.global_transform = Transform3D(Basis.from_scale(Vector3(1.0, h, 1.0)), Vector3(bot.x, bot.y + h * 0.5, bot.z))
+
+
+## Let go of a piece on the sling (the job was dropped): it lands where it hangs.
+func _drop_lift() -> void:
+	if lift != null and lift_tree != null and is_instance_valid(lift_tree):
+		lift_tree.release(lift)
+	lift = null
+	lift_tree = null
+	_show_sling(false)
 
 
 # ---------------------------------------------------------------- trees in the ladder's way

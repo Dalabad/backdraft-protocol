@@ -33,7 +33,9 @@ Models:
   attack_crew     two firefighters on a hand line, one behind the other, both gripping the hose
                   (runtime adds hose_nozzle at (0, 0.6, 0.25): its branch pipe sits in the front hands)  [rigged]
   ladder_hand     one firefighter for the practice yard's ladder drill: raises, foots and
-                  climbs the ladder (anims idle, walk, raise, brace, climb)  [rigged]
+                  climbs the ladder (anims idle, walk, raise, brace, climb); also the crew clearing
+                  a fallen tree (anims saw, carry)  [rigged]
+  chainsaw        chainsaw held by its rear handle (origin), guide bar toward -Z
   civilian        standing civilian (mobile victim)
   civilian_wave   civilian with both arms up, calling for help
   victim_down     injured civilian lying on their back, head bandaged, soot on the clothes (needs rescue;
@@ -360,7 +362,8 @@ WALK_FRAMES = 24   # one cycle = two steps
 IDLE_FRAMES = 48
 ANIM_FRAMES = {"idle": IDLE_FRAMES, "walk": WALK_FRAMES, "run": WALK_FRAMES, "wait": IDLE_FRAMES,
                "wave": WALK_FRAMES, "cough": WALK_FRAMES, "down": IDLE_FRAMES,
-               "raise": WALK_FRAMES, "brace": IDLE_FRAMES, "climb": WALK_FRAMES}
+               "raise": WALK_FRAMES, "brace": IDLE_FRAMES, "climb": WALK_FRAMES, "saw": WALK_FRAMES,
+               "carry": WALK_FRAMES}
 
 
 def make_rig(ob, bones, figures, collection, anims=("idle", "walk")):
@@ -450,6 +453,23 @@ def _pose(anim, ph, fig, k):
         v[p + "leg.R"] = (-0.12, 0.0, 0.0, 0.0)
         v[p + "arm.L"] = (1.45 + 0.03 * s1, 0.0, 0.12, 0.0)
         v[p + "arm.R"] = (1.45 + 0.03 * s1, 0.0, -0.12, 0.0)
+    elif anim == "saw":
+        # Sawing a fallen trunk: bent over it, feet apart, both hands low in front on the saw, which
+        # shakes a little.
+        jig = 0.04 * math.sin(ph * 4.0)
+        v[p + "body"] = (0.38, 0.0, 0.02 * s1, 0.006 * abs(s1))
+        v[p + "leg.L"] = (0.3, 0.0, 0.08, 0.0)
+        v[p + "leg.R"] = (-0.2, 0.0, -0.08, 0.0)
+        v[p + "arm.L"] = (0.75 + jig, 0.0, 0.18, 0.0)
+        v[p + "arm.R"] = (0.75 + jig, 0.0, -0.18, 0.0)
+    elif anim == "carry":
+        # Walking with a log or a bundle of branches held low in front with both hands.
+        leg = 0.4 * s1
+        v[p + "body"] = (-0.04, 0.05 * s1, 0.0, 0.02 * abs(s1))
+        v[p + "leg.L"] = (leg, 0.0, 0.0, 0.0)
+        v[p + "leg.R"] = (-leg, 0.0, 0.0, 0.0)
+        v[p + "arm.L"] = (0.9, 0.0, 0.15, 0.0)
+        v[p + "arm.R"] = (0.9, 0.0, -0.15, 0.0)
     elif anim == "climb":
         # Hand over hand up the rails, one knee up then the other.
         v[p + "body"] = (0.08, 0.0, 0.03 * s1, 0.02 * abs(s1))
@@ -2043,10 +2063,25 @@ def ladder_hand(coll):
     """One firefighter for the ladder drill on the practice yard (two of them in the game:
     one walks the ladder up from its top end, the other foots it and then climbs).
     raise: arms up over the head, walking slowly. brace: leaning in, both hands on the
-    rails, a foot on the bottom rung. climb: hand over hand, knees up in turn."""
+    rails, a foot on the bottom rung. climb: hand over hand, knees up in turn.
+    Also the crew clearing a fallen tree: saw (bent over the trunk, hands low on the chainsaw) and carry
+    (walking with a log held low in front)."""
     b = Builder("ladder_hand")
     figure(b, (0.0, 0, 0.0), pose="stand", rig=True)
-    b.anims = ["idle", "walk", "raise", "brace", "climb"]
+    b.anims = ["idle", "walk", "raise", "brace", "climb", "saw", "carry"]
+    return b.finish(coll)
+
+
+def chainsaw(coll):
+    """Chainsaw for the crew clearing a fallen tree: held in front by its handles, the guide bar
+    pointing forward (-Z). Origin at the rear handle's grip; about 0.55 m long."""
+    b = Builder("chainsaw")
+    b.box("board", -0.05, 0.05, 0.0, 0.11, -0.16, 0.0)       # orange motor housing
+    b.box("dark", -0.035, 0.035, 0.11, 0.14, -0.14, -0.02)    # top cover
+    b.box("dark", -0.015, 0.015, 0.03, 0.12, 0.0, 0.07)       # rear handle
+    b.box("dark", -0.06, 0.06, 0.13, 0.15, -0.13, -0.11)      # front handle bar over the housing
+    b.box("metal", -0.008, 0.008, 0.02, 0.07, -0.5, -0.15)    # guide bar
+    b.box("dark", -0.01, 0.01, 0.015, 0.075, -0.52, -0.49)    # bar nose
     return b.finish(coll)
 
 
@@ -3275,7 +3310,7 @@ def main():
     reset_scene()
     coll = bpy.data.collections.new("units")
     bpy.context.scene.collection.children.link(coll)
-    objs = [*vehicles(coll), hose_crew(coll), rescue_crew(coll), attack_crew(coll), ladder_hand(coll), civilian(coll, False),
+    objs = [*vehicles(coll), hose_crew(coll), rescue_crew(coll), attack_crew(coll), ladder_hand(coll), chainsaw(coll), civilian(coll, False),
             civilian(coll, True), hose_nozzle(coll), victim_down(coll), rescue_carry(coll),
             station_bay(coll), street_lamp(coll), hospital(coll),
             roller_door(coll), station_office(coll), station_tower(coll), construction_site(coll),
