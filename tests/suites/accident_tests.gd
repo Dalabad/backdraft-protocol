@@ -737,13 +737,26 @@ func _fallen_tests() -> void:
 	var f2 := _new_fallen()
 	if f2 != null:
 		var crashes: int = game.accidents.size()
-		ok = run_until(func(): return f2.crashed, D.FALLEN_CRASH_TIME + 3.0)
-		check("after a while a car drives into the tree", ok and game.accidents.size() == crashes + 1)
+		game.career.nodes.erase("fuel_leak")
+		run_until(func(): return f2.crashed, D.FALLEN_CRASH_TIME + 15.0)
+		check("without the Car crash node no car drives into it", not f2.crashed and game.accidents.size() == crashes
+			and f2.crash_car == null)
+		game.career.nodes.append("fuel_leak")
+		var sent := [null, null]  # the car, its body material
+		ok = run_until(func():
+			if sent[0] == null and f2.crash_car != null:
+				sent[0] = f2.crash_car
+				sent[1] = f2.crash_car.body_mat
+			return f2.crashed, 120.0)
+		check("with it, a car from traffic drives into the tree", ok and sent[0] != null and game.accidents.size() == crashes + 1)
 		if game.accidents.size() > crashes:
 			var w: Node3D = game.accidents.back()
 			var next_to: bool = f2.blocked.any(func(b): return Vector2(b - w.tiles[0]).length() <= 1.01)
 			check("... the crash is right in front of it, someone trapped", next_to and w.victims.size() == 1,
 				"%s vs %s" % [w.tiles, f2.blocked])
+			var m0: MeshInstance3D = w.models[0]
+			var same: bool = range(m0.mesh.get_surface_count()).any(func(i): return m0.get_surface_override_material(i) == sent[1])
+			check("... the wreck is that car (its colour), the car left traffic", same and not game.traffic.cars.has(sent[0]))
 		check("... the tree still closes the road", f2.open() and f2.blocked.all(func(c): return g.blocked_set.has(c)))
 
 	print("  --- the ladder truck")

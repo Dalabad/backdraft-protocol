@@ -480,27 +480,40 @@ func _fall_tiles(c: Vector2i, tr: MeshInstance3D, d: Vector2) -> Array[Vector2i]
 	return out
 
 
-## Fallen tree f was left too long: a car drives into it. A crash (one trapped) on the lane tile just
-## before a closed tile, the car nosed into the tree. Nothing happens if no such tile is free.
-func crash_into_tree(f: Node3D) -> bool:
-	var grid: FireGrid = game.grid
+## Fallen tree f was left too long: a car in traffic is sent to drive into it (Car crash node bought).
+## The car, or null if there is none now (try again later).
+func send_car_into_tree(f: Node3D) -> Node3D:
+	if not game.incident_on("fuel_leak") or game.traffic == null:
+		return null
 	var c := _tree_crash_tile(f.blocked, true)
-	if c.x >= 0:
-		var lane: Vector2i = grid.lane_dir(c)
-		var w := WreckScript.new()
-		game.world.add_child(w)
-		game.audio.play_at("crash", game.cell_to_world(c))
-		var at: Array[Vector2i] = [c]
-		w.setup(game, at, 1, false)
-		if not w.models.is_empty():  # the car stands nosed into the tree
-			var m: Node3D = w.models[0]
-			var yaw: float = atan2(-float(lane.x), -float(lane.y)) + game.rng.randf_range(-0.25, 0.25)
-			m.global_transform = Transform3D(Basis(Vector3.UP, yaw), game.cell_to_world(c) + Vector3(lane.x, 0.0, lane.y) * 0.35)
-		game.accidents.append(w)
-		game.callout("Dispatch: A car crashed into the fallen tree! 1 trapped: send a rescue crew to cut them free.")
-		game.visuals_dirty = true
-		return true
-	return false
+	if c.x < 0:
+		return null
+	return game.traffic.send_into_tree(f, c)
+
+
+## Car `car` from traffic has driven up to fallen tree f: it becomes a crash (one trapped) on its tile,
+## nosed into the tree, in its own model and colour. False if its tile is no place for one now.
+func crash_at_tree(f: Node3D, car: Node3D) -> bool:
+	var grid: FireGrid = game.grid
+	var c: Vector2i = car.cell
+	var lane: Vector2i = grid.lane_dir(c)
+	if lane == Vector2i.ZERO or not f.blocked.has(c + lane) or grid.blocked_set.has(c) or grid.is_junction(c) \
+			or game.vehicle_on(c):
+		return false
+	var w := WreckScript.new()
+	game.world.add_child(w)
+	game.audio.play_at("crash", game.cell_to_world(c))
+	var at: Array[Vector2i] = [c]
+	w.setup(game, at, 1, false, {"model": car.model_name, "mat": car.body_mat})  # (clears the car off the tile)
+	if not w.models.is_empty():  # the car stands nosed into the tree
+		var m: Node3D = w.models[0]
+		var yaw: float = atan2(-float(lane.x), -float(lane.y)) + game.rng.randf_range(-0.25, 0.25)
+		m.global_transform = Transform3D(Basis(Vector3.UP, yaw), game.cell_to_world(c) + Vector3(lane.x, 0.0, lane.y) * 0.35)
+	game.accidents.append(w)
+	f.crashed = true
+	game.callout("Dispatch: A car crashed into the fallen tree! 1 trapped: send a rescue crew to cut them free.")
+	game.visuals_dirty = true
+	return true
 
 
 ## The lane tile a car comes from before running into closed tiles `closed`: just before one of them

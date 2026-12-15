@@ -31,7 +31,8 @@ var _tow_wait := 0.0
 var _rng := RandomNumberGenerator.new()
 
 
-func setup(g: Node, at: Array[Vector2i], trapped: int, leaking: bool) -> void:
+## look: the first car's model and body material ({"model", "mat"}) when a car from traffic crashed.
+func setup(g: Node, at: Array[Vector2i], trapped: int, leaking: bool, look := {}) -> void:
 	game = g
 	grid = g.grid
 	tiles = at
@@ -42,8 +43,12 @@ func setup(g: Node, at: Array[Vector2i], trapped: int, leaking: bool) -> void:
 		grid.blocked_set[t] = true
 		if tr:
 			tr.clear_tile(t)
-		var m: MeshInstance3D = UnitKit.make("car_hatch" if _rng.randf() < 0.4 else "car_sedan",
-			game.make_mat((tr.COLORS[_rng.randi() % tr.COLORS.size()] as Color).darkened(0.15) if tr else Color.GRAY))
+		var m: MeshInstance3D
+		if k == 0 and look.has("model"):
+			m = UnitKit.make(look.model, look.mat)
+		else:
+			m = UnitKit.make("car_hatch" if _rng.randf() < 0.4 else "car_sedan",
+				game.make_mat((tr.COLORS[_rng.randi() % tr.COLORS.size()] as Color).darkened(0.15) if tr else Color.GRAY))
 		add_child(m)
 		m.top_level = true
 		var lane: Vector2i = tr.lane_dir(t) if tr else Vector2i(1, 0)

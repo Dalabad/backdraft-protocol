@@ -14,7 +14,8 @@ extends Node3D
 ##   carrier's crew.
 ## Once no piece lies on the road the road opens and the call pays MONEY_FALLEN; FALLEN_CLEAR_DELAY
 ## seconds later the pieces are gone (the stump stays). Left FALLEN_CRASH_TIME seconds with nobody at
-## work on it, a car drives into the tree (incident_director.crash_into_tree; once per call).
+## work on it, a car from traffic is sent to drive into the tree (incident_director.send_car_into_tree,
+## only with the Car crash node; once per call).
 ## advance(dt) runs it every step.
 
 const D = preload("res://scripts/core/game_data.gd")
@@ -59,6 +60,8 @@ var sawn := 0.0                 # seconds of sawing done
 var saw_need := 8.0             # seconds of sawing it takes
 var waited := 0.0               # seconds with nobody at work on it (the crash clock)
 var crashed := false            # a car drove into it
+var crash_car: Node3D = null    # the car from traffic on its way to drive into it
+var _car_retry := 0.0           # seconds until the next look for such a car
 var paid := false
 var badge: Sprite3D             # the fallen tree picture over it while the road is shut
 var crew: Node3D = null         # the rescue crew at work on it
@@ -254,16 +257,34 @@ func advance(dt: float) -> void:
 				game.callout("The crew left the fallen tree: the road is still shut.")
 			if crew != null:
 				_work(dt)
-			if crew == null and not _lifting() and not crashed:
-				waited += dt
-				if waited >= D.FALLEN_CRASH_TIME:
-					crashed = true
-					game.incident_dir.crash_into_tree(self)
+			_crash_step(dt)
 		St.OPEN:
 			if t >= D.FALLEN_CLEAR_DELAY:
 				st = St.DONE
 				game.incident_dir.on_fallen_done(self)
 	_place_badge()
+
+
+## The crash clock: runs while nobody is at work on the tree; once it is up, a car from traffic is sent to
+## drive into it (looked for again every 2 s until one goes). Work starting calls the car off.
+func _crash_step(dt: float) -> void:
+	var car_on_way: bool = crash_car != null and is_instance_valid(crash_car) and not crash_car.done \
+		and crash_car.end_kind == "crash"
+	if crashed:
+		return
+	if crew != null or _lifting():
+		if car_on_way:  # the crew is here: the driver sees them and drives on
+			crash_car.remove_meta("tree")
+			game.traffic.plan_trip(crash_car, false)
+		crash_car = null
+		return
+	waited += dt
+	if waited < D.FALLEN_CRASH_TIME or car_on_way:
+		return
+	_car_retry -= dt
+	if _car_retry <= 0.0:
+		_car_retry = 2.0
+		crash_car = game.incident_dir.send_car_into_tree(self)
 
 
 # ---------------------------------------------------------------- falling

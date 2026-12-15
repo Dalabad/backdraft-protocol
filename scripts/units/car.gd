@@ -318,6 +318,9 @@ func _arrive() -> void:
 			garage.user = self
 			start_glide(garage.pts.duplicate(), false, "gone", garage.get("door"))
 			stepping_to = Vector2i(-1, -1)
+		"crash":  # sent into a fallen tree (traffic.send_into_tree): it hits it here
+			stepping_to = Vector2i(-1, -1)
+			mgr.crashed_into_tree(self)
 		"tow":
 			if not is_instance_valid(tow_wreck):
 				mgr.plan_exit(self)

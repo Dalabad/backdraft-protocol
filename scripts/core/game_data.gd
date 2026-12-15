@@ -745,7 +745,8 @@ const ENDLESS_BIN_EVERY := 11
 ## only slowly (FALLEN_LOG_PACE of their pace); a ladder truck lifts the pieces off with a sling from its
 ## basket (FALLEN_LIFT_TIME a piece), and the crew leaves the logs it can reach to it. Once no piece lies on the road it opens again and the call pays
 ## MONEY_FALLEN; the pieces are gone FALLEN_CLEAR_DELAY seconds later. Left for FALLEN_CRASH_TIME
-## seconds with nobody at work on it, a car drives into the tree (a crash call starts there).
+## seconds with nobody at work on it, a car in traffic within FALLEN_CAR_REACH tiles drives
+## into the tree (a crash call starts there; only once the Car crash node, "fuel_leak", is bought).
 ## Endless mode: every ENDLESS_FALLEN_EVERY-th alarm is a fallen tree (unless an earlier rule takes the turn).
 const FALLEN_SAW_TIME := 8.0
 const FALLEN_FALL_TIME := 1.6
@@ -753,6 +754,7 @@ const FALLEN_CARRY_SPEED := 0.8   # units per second, two crew carrying a piece 
 const FALLEN_LOG_PACE := 0.4      # share of that pace with a heavy log
 const FALLEN_LIFT_TIME := 1.0     # seconds the sling takes to lift a piece off the ground (and to set it down)
 const FALLEN_CRASH_TIME := 90.0
+const FALLEN_CAR_REACH := 12
 const FALLEN_CLEAR_DELAY := 6.0
 const MONEY_FALLEN := 70
 const FALLEN_COLOR := Color(0.55, 0.85, 0.3)

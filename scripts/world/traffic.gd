@@ -498,6 +498,40 @@ func _route_service(car: Node3D, goals: Dictionary, how: String) -> bool:
 	return true
 
 
+## Fallen tree f left too long: the nearest ambient car on the move within FALLEN_CAR_REACH tiles of road
+## tile c (just short of the tree in its lane) drives there and runs into the tree (crashed_into_tree).
+## The car, or null when no car can get there now.
+func send_into_tree(f: Node3D, c: Vector2i) -> Node3D:
+	var best: Node3D = null
+	var best_p: Array[Vector2i] = []
+	var best_n := 999999
+	for car in cars:
+		if car.service or car.done or car.st != car.St.DRIVING or car.lot_k >= 0 or car.burning \
+				or car.end_kind in ["spot", "lot", "lot_out", "crash"] or grid.park_set.has(car.cell):
+			continue
+		if maxi(absi(car.cell.x - c.x), absi(car.cell.y - c.y)) > D.FALLEN_CAR_REACH or car.cell == c:
+			continue
+		var p: Array[Vector2i] = car_path(car.cell, {c: true}, car.passable)
+		if p.size() >= 2 and p.size() < best_n:
+			best = car
+			best_p = p
+			best_n = p.size()
+	if best == null:
+		return null
+	_leave_lot_queue(best)
+	best_p.remove_at(0)
+	best.set_meta("tree", f)
+	best.start_trip(best_p, "crash")
+	return best
+
+
+## Car `car` got to the tile in front of its fallen tree: it hits the tree (a crash call there).
+func crashed_into_tree(car: Node3D) -> void:
+	var f: Node3D = car.get_meta("tree", null)
+	if f == null or not is_instance_valid(f) or not f.open() or not game.incident_dir.crash_at_tree(f, car):
+		plan_trip(car, false)  # the road is clear again (or no room): it drives on
+
+
 ## Ambient cars on road tile c are moved off it (a crash is about to happen there).
 func clear_tile(c: Vector2i) -> void:
 	for car in cars.duplicate():
