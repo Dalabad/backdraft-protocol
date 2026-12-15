@@ -13,11 +13,15 @@ const D = preload("res://scripts/core/game_data.gd")
 const Icons = preload("res://scripts/ui/icons.gd")
 const RescueCrewScript = preload("res://scripts/units/rescue_crew.gd")
 const AttackCrewScript = preload("res://scripts/units/attack_crew.gd")
+const UnitKit = preload("res://scripts/world/unit_kit.gd")
 
+const BUSY_META := "site_busy"  # set on a crew another job holds (a fallen tree's sawing crew): no tasks for it
 const STUCK_TIME := 1.5   # seconds a worker may stand still off its task's tile before it gives the task back
 const RETRY_TIME := 4.0   # seconds before a worker that could not walk to a task tries that task again
 const ICON_GAP := 0.62    # units between the task icons over the site
 const ICON_PIXEL := 0.0075
+const CONE_EDGE := 0.42             # a cone row stands this far out from the middle of its end tiles, in tiles
+const CONE_ACROSS := [-0.28, 0.28]  # two cones across each tile, at these offsets, in tiles
 
 
 ## One job on the list.
@@ -34,6 +38,7 @@ class Task extends RefCounted:
 	var stuck := 0.0            # seconds `by` has stood still off the task's tile
 	var sprite: Sprite3D = null
 	var tick: Sprite3D = null
+	var props: Array = []       # what the work puts out (cones): shown one by one as it goes on
 
 	func open() -> bool:
 		return not done and not cancelled
@@ -100,6 +105,32 @@ func progress() -> float:
 	return done / n if n > 0 else 1.0
 
 
+## Task tk puts out a row of cones across road tiles `tiles`, on their edge toward flat direction `out`
+## (under `parent`): they appear one by one as the work goes on (see step) and stay until pack_props.
+func add_cones(tk: Task, parent: Node3D, tiles: Array, out: Vector3) -> void:
+	var accent: Material = game.make_mat(Color(1.0, 0.45, 0.05))
+	var across := out.cross(Vector3.UP)
+	for c: Vector2i in tiles:
+		var mid: Vector3 = game.cell_to_world(c) + out * (CONE_EDGE * game.TILE)
+		for off in CONE_ACROSS:
+			var cone := UnitKit.make("traffic_cone", accent)
+			parent.add_child(cone)
+			var p: Vector3 = mid + across * (off * game.TILE)
+			cone.global_position = Vector3(p.x, 0.0, p.z)
+			cone.rotation.y = game.rng.randf_range(-0.4, 0.4)
+			cone.visible = false
+			tk.props.append(cone)
+
+
+## The call is over: every task's cones are packed up.
+func pack_props() -> void:
+	for tk: Task in tasks:
+		for n in tk.props:
+			if is_instance_valid(n):
+				n.visible = false
+		tk.props.clear()
+
+
 ## The crews at work on the list (walking to a task or doing it).
 func workers() -> Array:
 	var out: Array = []
@@ -129,6 +160,14 @@ func claim(tk: Task, u: Node3D) -> bool:
 	return true
 
 
+## A free task waits that crew u can do and may try now (another job leaves u to the list).
+func wants(u: Node3D) -> bool:
+	for tk: Task in tasks:
+		if tk.open() and tk.by == null and can_do(u, tk) and not _skip.has("%d/%s" % [u.get_instance_id(), tk.id]):
+			return true
+	return false
+
+
 ## Crew u may do task tk: a rescue crew any task, a hand-line crew only an any_crew task.
 func can_do(u: Node3D, tk: Task) -> bool:
 	if u is RescueCrewScript:
@@ -143,7 +182,7 @@ func can_do(u: Node3D, tk: Task) -> bool:
 static func idle(u: Node3D) -> bool:
 	if u == null or not is_instance_valid(u) or u.is_queued_for_deletion() or not u.alive:
 		return false
-	if u.riding != null or u.boarding != null or not u.path.is_empty():
+	if u.riding != null or u.boarding != null or not u.path.is_empty() or u.has_meta(BUSY_META):
 		return false
 	if u is RescueCrewScript:
 		return u.carrying == null and u.target_victim == null and u.cutting == null and u.beating == null \
@@ -175,6 +214,10 @@ func step(dt: float, near: Callable) -> Array:
 			tk.done = true
 			tk.by = null
 			finished.append(tk)
+	for tk: Task in tasks:
+		var shown: int = tk.props.size() if tk.done else int(floor(tk.t / tk.need * tk.props.size()))
+		for k in tk.props.size():
+			tk.props[k].visible = k < shown
 	_place_icons()
 	return finished
 

@@ -67,7 +67,7 @@ func _process(_delta: float) -> void:
 				"key": "fallen%d" % f.get_instance_id()})
 	for f in game.gas_leaks:  # houses smelling of gas: yellow-green, the gas sign (a house fire after the bang)
 		if is_instance_valid(f) and f.st == f.St.LEAKING:
-			groups.append({"sum": f.centre(), "n": 1, "heat": 0.0, "type": -1, "b": -1, "gas": true,
+			groups.append({"sum": f.centre(), "n": 1, "heat": 0.0, "type": -1, "b": f.b, "gas": true,
 				"key": "gas%d" % f.get_instance_id()})
 	var now := Time.get_ticks_msec()
 	var present := {}
@@ -215,12 +215,13 @@ static func spread(list: Array, bounds: Rect2, gap: float) -> void:
 			return
 
 
-## Trapped victims still waiting at this site (in the building, or pinned in the crash).
+## Trapped victims still waiting at this site (in the building, or pinned in the crash), and a gas leak's
+## residents still waiting inside (victim.stay_in).
 func _trapped_at(gr: Dictionary, pos: Vector3) -> int:
 	var n := 0
 	var grid = game.grid
 	for v in game.victims:
-		if not is_instance_valid(v) or v.st != 0 or v.kind != 1:  # ALIVE, TRAPPED
+		if not is_instance_valid(v) or v.st != 0 or (v.kind != 1 and not v.stay_in):  # ALIVE, TRAPPED or waiting
 			continue
 		if gr.b >= 0:
 			if grid.in_bounds(v.cell) and grid.bld[grid.idx(v.cell)] == gr.b:

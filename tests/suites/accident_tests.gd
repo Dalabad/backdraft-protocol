@@ -709,7 +709,13 @@ func _fallen_tests() -> void:
 	check("tapping the tree with a carrier sends it with its crew", game.view.send_to_fallen(van, tap)
 		and van.target == f.van_spot() and van.dropped.ride_dest == f.tile)
 	var crew: Node3D = van.dropped
+	check("... two cone rows to put out, none out yet", f.tasks.tasks.size() == 2 and not f.coned()
+		and f.tasks.tasks.all(func(tk): return tk.props.size() >= 2 and tk.props.all(func(c): return not c.visible)))
 	var ok := _run_fallen(f, func(): return f.crew != null, 240.0)
+	check("a crew alone puts both cone rows out before it saws", ok and f.coned() and f.sawn == 0.0
+		and f.tasks.tasks.all(func(tk): return tk.props.all(func(c): return c.visible)),
+		"sawn %.1f tasks %s crew at %s blocked %s" % [f.sawn, f.tasks.tasks.map(func(tk): return "%s %s t%.1f done %s" % [tk.id, tk.cell, tk.t, tk.done]),
+		crew.cell, f.blocked])
 	check("the crew gets out, walks to the tree and gets to work", ok and not crew.model.visible and f.sawyer != null,
 		"st %d crew at %s tree %s" % [f.st, crew.cell, f.tile])
 	var sawing := [false]
@@ -730,8 +736,36 @@ func _fallen_tests() -> void:
 	check("... the pieces lie off the road", f.pieces.all(func(p): return not g.is_street(game.world_to_cell(p.node.global_position))))
 	check("... that pays", game.money >= money0 + D.MONEY_FALLEN - 0.01)
 	check("... the crew shows again", crew.model.visible and f.sawyer == null)
+	check("... the cones are packed up", f.tasks.tasks.all(func(tk): return tk.props.is_empty()))
 	ok = run_until(func(): return not game.fallen_trees.has(f), D.FALLEN_CLEAR_DELAY + 3.0)
 	check("a moment later the pieces are gone, the call is over", ok)
+
+	print("  --- two crews: one saws while the other puts the cones out")
+	_quiet_start()
+	g = game.grid
+	var f7 := _new_fallen()
+	var van_a: Node3D = game.station_mgr.spawn_vehicle("carrier")
+	if f7 != null and van_a != null:
+		var tap7: Vector2 = game.camera.unproject_position(f7.centre())
+		game.view.send_to_fallen(van_a, tap7)
+		var c_a: Node3D = van_a.dropped
+		ok = _run_fallen(f7, func(): return f7.tasks.workers().has(c_a), 240.0)
+		f7.tasks.get_task("cone_a").need = 9999.0  # (the first crew stays on its cone row)
+		var van_b: Node3D = game.station_mgr.spawn_vehicle("carrier")
+		game.view.send_to_fallen(van_b, tap7)
+		var parallel := [false]
+		ok = _run_fallen(f7, func():
+			if f7.crew != null and f7.crew != c_a and f7.tasks.workers().has(c_a):
+				parallel[0] = true
+			return parallel[0], 240.0)
+		check("the second crew saws while the first puts out cones", parallel[0])
+	_quiet_start()
+	var f8 := _new_fallen()
+	if f8 != null:
+		for tk in f8.tasks.tasks:
+			tk.done = true
+		run_until(func(): return f8.crashed or f8.crash_car != null, D.FALLEN_CRASH_TIME + 20.0)
+		check("with both cone rows out no car drives into the tree", not f8.crashed and f8.crash_car == null)
 
 	print("  --- left alone")
 	_quiet_start()
@@ -1023,6 +1057,10 @@ func _gas_tests() -> void:
 		"%d jobs" % jobs.size())
 	_run_gas(f, func(): return false, 8.0)
 	check("the residents wait inside", f.residents.all(func(v): return is_instance_valid(v) and v.stay_in and f.house.has(v.cell)))
+	check("... marked like victims: beacon and HELP! over the roof", f.residents.all(func(v): return v.beam.visible and v.label.text == "HELP!"))
+	var site := {"b": f.b, "n": 1}
+	check("... the edge arrow counts them", game.hud.fire_indicators._trapped_at(site, f.centre()) == f.residents.size()
+		if game.hud and game.hud.get("fire_indicators") else true)
 	game.step(5.0)
 	check("the gas level rises", f.level > 0.0)
 
@@ -1039,10 +1077,14 @@ func _gas_tests() -> void:
 	var crew: Node3D = van.dropped
 	var both := [false]
 	var twice := [false]
+	var via_door := {}  # resident -> walked over the crew's door tile
 	var taken := {}
 	var ok := _run_gas(f, func():
 		f.level = maxf(f.level, 0.05)  # (not made safe before every task is seen done)
 		var ws: Array = f.tasks.workers()
+		for v in f.residents:
+			if is_instance_valid(v) and v.cell == f.door_cell:
+				via_door[v] = true
 		var ids := {}
 		for tk in f.tasks.tasks:
 			if tk.by != null:
@@ -1063,7 +1105,13 @@ func _gas_tests() -> void:
 	check("... the cones stand", f.cones.cone_a.all(func(c): return c.visible) and f.cones.cone_b.all(func(c): return c.visible))
 	check("no victory while the gas leak is open", game.is_playing())
 	var money0: float = game.money
-	ok = run_until(func(): return f.st != f.St.LEAKING, D.GAS_FALL_TIME + 60.0)
+	ok = run_until(func():
+		for v in f.residents:
+			if is_instance_valid(v) and v.cell == f.door_cell:
+				via_door[v] = true
+		return f.st != f.St.LEAKING, D.GAS_FALL_TIME + 60.0)
+	check("... the residents went out through the door the crew was at", via_door.size() == f.residents.size(),
+		"%d of %d" % [via_door.size(), f.residents.size()])
 	check("the gas thins out and the call is made safe, no bang", ok and f.st == f.St.CLEARED and not f.exploded,
 		"st %d level %.2f" % [f.st, f.level])
 	check("... that pays", game.money >= money0 + D.MONEY_GAS - 0.01)

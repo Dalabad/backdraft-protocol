@@ -25,8 +25,6 @@ const SiteTasks = preload("res://scripts/world/site_tasks.gd")
 enum St { LEAKING, BURNING, CLEARED, DONE }
 
 const VALVE_WHEEL_Y := 0.42   # the handwheel's axle on the valve post (make_units_kit.py GAS_WHEEL_Y)
-const CONE_EDGE := 0.42       # cones stand this far out from the middle of the end tile, in tiles
-const CONE_ACROSS := [-0.28, 0.28]  # and at these offsets across each tile, in tiles
 
 var game: Node
 var grid
@@ -398,7 +396,8 @@ func _task_done(tk: SiteTasks.Task) -> void:
 		"evac":
 			for v in residents:
 				if is_instance_valid(v) and v.st == v.St.ALIVE and v.stay_in:
-					v.stay_in = false  # they walk out to safety (victim.gd)
+					v.stay_in = false  # they walk out through the door the crew is at, then on to safety (victim.gd)
+					v.exit_via = tk.cell
 			game.callout("Crew at the door: the residents are leaving the house.")
 		"valve":
 			valve_shut = true
@@ -471,23 +470,10 @@ static func _nearest_axis(v: Vector3) -> Vector3:
 
 
 func _make_cones() -> void:
-	var accent: Material = game.make_mat(Color(1.0, 0.45, 0.05))
 	for id in ["cone_a", "cone_b"]:
-		var row: Array = []
-		var end: Array = cone_ends[id]
-		var out: Vector3 = end[2]
-		var across := out.cross(Vector3.UP)
-		for c: Vector2i in end[1]:
-			var mid: Vector3 = game.cell_to_world(c) + out * (CONE_EDGE * game.TILE)
-			for s in CONE_ACROSS:
-				var cone := UnitKit.make("traffic_cone", accent)
-				add_child(cone)
-				var p: Vector3 = mid + across * (s * game.TILE)
-				cone.global_position = Vector3(p.x, 0.0, p.z)
-				cone.rotation.y = game.rng.randf_range(-0.4, 0.4)
-				cone.visible = false
-				row.append(cone)
-		cones[id] = row
+		var tk: SiteTasks.Task = tasks.get_task(id)
+		tasks.add_cones(tk, self, cone_ends[id][1], cone_ends[id][2])
+		cones[id] = tk.props
 
 
 func _make_cloud() -> void:
@@ -616,17 +602,11 @@ func _flash() -> void:
 	f.finished.connect(f.queue_free)
 
 
-## The cloud thickens with the gas; cones go out one by one as a crew sets them; the valve's wheel
+## The cloud thickens with the gas (the cones go out one by one in site_tasks.gd); the valve's wheel
 ## turns while a crew shuts it; the gas jet burns after a bang until the valve is shut.
 func _work_looks(dt: float) -> void:
 	cloud.emitting = st == St.LEAKING and level > 0.02
 	cloud_mat.albedo_color.a = 0.18 + clampf(level, 0.0, 1.0) * 0.4  # a thin haze from the start, thick near a bang
-	for id in ["cone_a", "cone_b"]:
-		var tk: SiteTasks.Task = tasks.get_task(id)
-		var row: Array = cones[id]
-		var shown := row.size() if tk.done else int(floor(tk.t / tk.need * row.size()))
-		for k in row.size():
-			row[k].visible = k < shown
 	var vt: SiteTasks.Task = tasks.get_task("valve")
 	if vt.working():
 		wheel.rotation.y += dt * 2.5

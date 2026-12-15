@@ -12,10 +12,13 @@ extends Node3D
 ## - A ladder truck sent to the tree (ladder_job.gd) lifts the freed pieces off with a sling from its
 ##   basket (take / set_down), while the crew still saws. It cannot saw: on its own it waits for a
 ##   carrier's crew.
-## Once no piece lies on the road the road opens and the call pays MONEY_FALLEN; FALLEN_CLEAR_DELAY
+## - Cones: crews put a row of cones out on each side of the tree (site_tasks.gd tasks "cone_a" / "cone_b",
+##   FALLEN_CONE_TIME each, any crew, first in line): a carrier's crew does them before it saws, a second
+##   crew does them while the first saws. Once both rows stand no car drives into the tree.
+## Once no piece lies on the road the road opens, the cones are packed up and the call pays MONEY_FALLEN; FALLEN_CLEAR_DELAY
 ## seconds later the pieces are gone (the stump stays). Left FALLEN_CRASH_TIME seconds with nobody at
-## work on it, a car from traffic is sent to drive into the tree (incident_director.send_car_into_tree,
-## only with the Car crash node; once per call).
+## work on it and the cones not yet out, a car from traffic is sent to drive into the tree
+## (incident_director.send_car_into_tree, only with the Car crash node; once per call).
 ## advance(dt) runs it every step.
 
 const D = preload("res://scripts/core/game_data.gd")
@@ -23,6 +26,7 @@ const UnitKit = preload("res://scripts/world/unit_kit.gd")
 const Icons = preload("res://scripts/ui/icons.gd")
 const MobileUnitScript = preload("res://scripts/units/mobile_unit.gd")
 const RescueCrewScript = preload("res://scripts/units/rescue_crew.gd")
+const SiteTasks = preload("res://scripts/world/site_tasks.gd")
 
 enum St { FALLING, DOWN, CUT, OPEN, DONE }
 ## Where a piece is: on the ground where it was cut (or still in one with the tree), carried by the crew,
@@ -64,6 +68,7 @@ var crash_car: Node3D = null    # the car from traffic on its way to drive into 
 var _car_retry := 0.0           # seconds until the next look for such a car
 var paid := false
 var badge: Sprite3D             # the fallen tree picture over it while the road is shut
+var tasks: SiteTasks            # the cone rows on both sides (shared by every crew near the tree)
 var crew: Node3D = null         # the rescue crew at work on it
 var crew_cell := Vector2i.ZERO
 var sawyer: Node3D              # the work figures (ladder_hand) while a crew is at it
@@ -129,7 +134,51 @@ func setup(g: Node, c: Vector2i, tr: MeshInstance3D, road_c: Vector2i, closed: A
 	badge.pixel_size = 0.009
 	badge.texture = Icons.tex("t_fallen", 64)
 	add_child(badge)
+	_make_cone_tasks()
 	_place_badge()
+
+
+## A cone row on each side of the tree along the road, set out from the closed lane tiles at the ends.
+func _make_cone_tasks() -> void:
+	tasks = SiteTasks.new(game)
+	var lane: Vector2i = grid.lane_dir(blocked[0]) if not blocked.is_empty() else Vector2i.ZERO
+	if lane == Vector2i.ZERO:
+		lane = Vector2i(roundi(along.x), roundi(along.z))
+	var ax := Vector2i(absi(lane.x), absi(lane.y))
+	var axis := Vector3(ax.x, 0.0, ax.y)
+	var a := tasks.add("cone_a", "cone", _cone_stand(-ax), D.FALLEN_CONE_TIME)
+	var b := tasks.add("cone_b", "cone", _cone_stand(ax), D.FALLEN_CONE_TIME)
+	tasks.add_cones(a, self, blocked, -axis)
+	tasks.add_cones(b, self, blocked, axis)
+	tasks.make_icons(self, centre() + Vector3(0.0, 2.25, 0.0))
+
+
+## Where a crew stands to put out the cone row on side `side` (a grid step along the road): the open
+## road tile just past the tree on that side, not where a carrier or ladder truck parks; the closed tile
+## at that end if there is none.
+func _cone_stand(side: Vector2i) -> Vector2i:
+	var parks := [van_spot(), ladder_spot()]
+	var fallback: Vector2i = blocked[0]
+	for b in blocked:
+		var c: Vector2i = b + side
+		if grid.in_bounds(c) and grid.is_street(c) and not grid.blocked_set.has(c):
+			if not parks.has(c):
+				return c
+			fallback = c
+	return fallback
+
+
+## Both cone rows stand.
+func coned() -> bool:
+	return tasks.is_done("cone_a") and tasks.is_done("cone_b")
+
+
+## Tile c is close enough to the tree for a crew there to take on a cone row.
+func _near_site(c: Vector2i) -> bool:
+	for b in [tile] + blocked:
+		if maxi(absi(c.x - b.x), absi(c.y - b.y)) <= D.FALLEN_SITE_NEAR:
+			return true
+	return false
 
 
 ## Where a troop carrier is sent: the lane tile just short of the tree, its nose to it (a vehicle parks
@@ -250,6 +299,7 @@ func advance(dt: float) -> void:
 			_fall_step()
 		St.DOWN, St.CUT:
 			_claim_ladders()
+			tasks.step(dt, _near_site)  # (first: a crew that comes alone puts the cones out before it saws)
 			if crew == null:
 				_look_for_crew()
 			elif not _crew_still_here():
@@ -272,7 +322,7 @@ func _crash_step(dt: float) -> void:
 		and crash_car.end_kind == "crash"
 	if crashed:
 		return
-	if crew != null or _lifting():
+	if crew != null or _lifting() or coned() or not tasks.workers().is_empty():
 		if car_on_way:  # the crew is here: the driver sees them and drives on
 			crash_car.remove_meta("tree")
 			game.traffic.plan_trip(crash_car, false)
@@ -311,7 +361,7 @@ func _look_for_crew() -> void:
 			continue
 		if u.riding != null or u.boarding != null or u.carrying != null or u.target_victim != null or u.cutting != null:
 			continue
-		if not u.path.is_empty() or not _near(u.cell):
+		if not u.path.is_empty() or not _near(u.cell) or tasks.has_worker(u) or tasks.wants(u):
 			continue
 		_start_crew_job(u)
 		return
@@ -327,6 +377,7 @@ func _near(c: Vector2i) -> bool:
 
 func _start_crew_job(u: Node3D) -> void:
 	crew = u
+	crew.set_meta(SiteTasks.BUSY_META, true)  # (the cone rows leave a sawing crew alone)
 	crew_cell = u.cell
 	if crew.model:
 		crew.model.visible = false
@@ -368,8 +419,10 @@ func _end_crew_job() -> void:
 	helper = null
 	saw = null
 	chips = null
-	if crew != null and is_instance_valid(crew) and crew.model:
-		crew.model.visible = true
+	if crew != null and is_instance_valid(crew):
+		crew.remove_meta(SiteTasks.BUSY_META)
+		if crew.model:
+			crew.model.visible = true
 	crew = null
 
 
@@ -672,6 +725,8 @@ func _check_open() -> void:
 	st = St.OPEN
 	t = 0.0
 	paid = true
+	tasks.pack_props()
+	tasks.show_icons(false)
 	_end_crew_job()
 	game.incident_dir.on_fallen_cleared(self)
 

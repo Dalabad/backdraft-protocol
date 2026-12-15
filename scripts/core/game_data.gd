@@ -750,9 +750,11 @@ const ENDLESS_BIN_EVERY := 11
 ## A troop carrier's rescue crew saws it into pieces (FALLEN_SAW_TIME, faster with the cutting
 ## training; each cut frees a piece at once, from the stump end) and carries them to the sidewalk, logs
 ## only slowly (FALLEN_LOG_PACE of their pace); a ladder truck lifts the pieces off with a sling from its
-## basket (FALLEN_LIFT_TIME a piece), and the crew leaves the logs it can reach to it. Once no piece lies on the road it opens again and the call pays
+## basket (FALLEN_LIFT_TIME a piece), and the crew leaves the logs it can reach to it. Crews within
+## FALLEN_SITE_NEAR tiles put a row of cones out on each side first (FALLEN_CONE_TIME a row). Once no piece
+## lies on the road it opens again, the cones are packed up and the call pays
 ## MONEY_FALLEN; the pieces are gone FALLEN_CLEAR_DELAY seconds later. Left for FALLEN_CRASH_TIME
-## seconds with nobody at work on it, a car in traffic within FALLEN_CAR_REACH tiles drives
+## seconds with nobody at work on it and the cones not out, a car in traffic within FALLEN_CAR_REACH tiles drives
 ## into the tree (a crash call starts there; only once the Car crash node, "fuel_leak", is bought).
 ## Endless mode: every ENDLESS_FALLEN_EVERY-th alarm is a fallen tree (unless an earlier rule takes the turn).
 const FALLEN_SAW_TIME := 8.0
@@ -763,6 +765,8 @@ const FALLEN_LIFT_TIME := 1.0     # seconds the sling takes to lift a piece off 
 const FALLEN_CRASH_TIME := 90.0
 const FALLEN_CAR_REACH := 12
 const FALLEN_CLEAR_DELAY := 6.0
+const FALLEN_CONE_TIME := 3.0     # seconds a crew takes to put out a row of cones on one side of the tree
+const FALLEN_SITE_NEAR := 4       # tiles from the tree an idle crew takes on a cone row
 const MONEY_FALLEN := 70
 const FALLEN_COLOR := Color(0.55, 0.85, 0.3)
 const ENDLESS_FALLEN_EVERY := 13

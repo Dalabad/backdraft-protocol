@@ -45,6 +45,8 @@ var held := false           # stepping into or riding the ladder truck's basket:
 ## Waiting inside for a crew to tell them to leave (a gas leak's residents, gas_leak.gd): a mobile victim
 ## that stays put until this is cleared.
 var stay_in := false
+## Leaving by this tile first (the door a crew is at), then on to an exit; (-1, -1): straight to an exit.
+var exit_via := Vector2i(-1, -1)
 const RESCUED_SHIRT := Color(0.36, 0.5, 0.72)  # plain (not glowing) once a crew has them
 ## Everyday clothes for civilians walking out on their own (not glowing).
 const CIVILIAN_SHIRTS := [Color(0.36, 0.5, 0.72), Color(0.55, 0.35, 0.3), Color(0.3, 0.45, 0.32),
@@ -177,6 +179,7 @@ func pin_in_wreck(t: float) -> void:
 ## rescue crew (the glowing pink shirt and the beacon, like any trapped victim).
 func trap() -> void:
 	stay_in = false
+	exit_via = Vector2i(-1, -1)
 	kind = Kind.TRAPPED
 	cut_off = false
 	path.clear()
@@ -271,7 +274,13 @@ func on_sim_tick() -> void:
 		if game.grid.exit_set.has(cell):
 			game.on_victim_saved(self, false)
 			return
-		path = game.grid.bfs_path(cell, game.grid.exit_set, passable)
+		if exit_via == cell:
+			exit_via = Vector2i(-1, -1)  # out of the door: on to safety
+		var goals: Dictionary = {exit_via: true} if exit_via.x >= 0 else game.grid.exit_set
+		path = game.grid.bfs_path(cell, goals, passable)
+		if path.is_empty() and exit_via.x >= 0:
+			exit_via = Vector2i(-1, -1)  # the door is cut off: any way out
+			path = game.grid.bfs_path(cell, game.grid.exit_set, passable)
 		cut_off = path.is_empty()
 		if not path.is_empty():
 			path.remove_at(0)
@@ -294,6 +303,8 @@ func _update_label() -> void:
 		label.text = "" if pinned > 0.0 else "HELP!"  # in a wreck: its CRASH label says it
 	elif cut_off:
 		label.text = "CUT OFF!"
+	elif stay_in:
+		label.text = "HELP!"  # waiting inside a house full of gas (gas_leak.gd)
 	else:
 		label.text = ""
 	_place_marker()
@@ -304,7 +315,7 @@ func _update_label() -> void:
 func _place_marker() -> void:
 	if beam == null or not is_inside_tree():
 		return
-	var show := needs_rescue()
+	var show := needs_rescue() or (stay_in and st == St.ALIVE)  # (gas leak residents waiting inside too)
 	beam.visible = show
 	marker.visible = show
 	var top := 0.0
