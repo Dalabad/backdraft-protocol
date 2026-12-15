@@ -33,7 +33,7 @@ func _initialize() -> void:
 	root.add_child(game)
 
 
-## Tests start on the first frame, once the game node is inside the tree.
+## Tests start on the first frame, once the game node is inside the tree (a frame passes after each suite).
 func _process(_delta: float) -> bool:
 	if _started:
 		return false
@@ -54,39 +54,39 @@ func _run_all() -> void:
 	game.station_mgr.reset_station()  # tests start from a new station (never saved in test runs)
 	TestBase.new(self)._open_all_marks()
 	if "grid" in suites:
-		_suite("grid rules", GridTests.new(self)._grid_tests)
+		await _suite("grid rules", GridTests.new(self)._grid_tests)
 	if "station" in suites:
 		var st := StationTests.new(self)
-		_suite("fire station", st._station_tests)
-		_suite("practice yard", st._drill_tests)
-		_suite("save slots", st._save_tests)
-		_suite("career stars and debug", st._career_tests)
-		_suite("debug test map", st._test_map_tests)
+		await _suite("fire station", st._station_tests)
+		await _suite("practice yard", st._drill_tests)
+		await _suite("save slots", st._save_tests)
+		await _suite("career stars and debug", st._career_tests)
+		await _suite("debug test map", st._test_map_tests)
 	if "touch" in suites:
-		_suite("touch and on-screen buttons", TouchTests.new(self)._touch_tests)
+		await _suite("touch and on-screen buttons", TouchTests.new(self)._touch_tests)
 	if "city" in suites:
-		_suite("city life", CityTests.new(self)._city_tests)
+		await _suite("city life", CityTests.new(self)._city_tests)
 	if "traffic" in suites:  # only the traffic flow and parking lot checks (also part of "city")
 		var ct := CityTests.new(self)
-		_suite("traffic flow", ct._traffic_flow_tests)
-		_suite("parking lots", ct._parking_tests)
+		await _suite("traffic flow", ct._traffic_flow_tests)
+		await _suite("parking lots", ct._parking_tests)
 	if "accident" in suites:
 		var at := AccidentTests.new(self)
-		_suite("car accidents", at._accident_tests)
-		_suite("cat in a tree", at._cat_tests)
-		_suite("bin fire", at._bin_tests)
-		_suite("fallen tree", at._fallen_tests)
-		_suite("grass fire", at._grass_tests)
-		_suite("gas leak", at._gas_tests)
-		_suite("storm", at._storm_tests)
+		await _suite("car accidents", at._accident_tests)
+		await _suite("cat in a tree", at._cat_tests)
+		await _suite("bin fire", at._bin_tests)
+		await _suite("fallen tree", at._fallen_tests)
+		await _suite("grass fire", at._grass_tests)
+		await _suite("gas leak", at._gas_tests)
+		await _suite("storm", at._storm_tests)
 	elif "gas" in suites:  # only the gas leak checks (also part of "accident")
-		_suite("gas leak", AccidentTests.new(self)._gas_tests)
+		await _suite("gas leak", AccidentTests.new(self)._gas_tests)
 	elif "storm" in suites:  # only the storm checks (also part of "accident")
-		_suite("storm", AccidentTests.new(self)._storm_tests)
+		await _suite("storm", AccidentTests.new(self)._storm_tests)
 	if "mission" in suites:
-		_suite("mission", MissionTests.new(self)._mission_tests)
+		await _suite("mission", MissionTests.new(self)._mission_tests)
 	if "balance" in suites:
-		_suite("balance bot", BalanceTests.new(self)._balance_tests)
+		await _suite("balance bot", BalanceTests.new(self)._balance_tests)
 	print("RESULT: %d passed, %d failed in %.1fs" % [passed, failed, (Time.get_ticks_msec() - t0) / 1000.0])
 	quit(1 if failed > 0 else 0)
 
@@ -96,6 +96,10 @@ func _suite(name: String, fn: Callable) -> void:
 	print("=== %s ===" % name)
 	fn.call()
 	print("    (%.2fs)" % ((Time.get_ticks_msec() - t) / 1000.0))
+	# The suites run inside one frame, and the worlds of finished missions (start_mission queue_frees
+	# the old one) are only freed when a frame ends: let one pass, or their meshes pile up past the
+	# renderer's RID limit over a full run.
+	await process_frame
 
 
 func check(name: String, ok: bool, detail := "") -> void:
