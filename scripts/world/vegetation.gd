@@ -47,7 +47,8 @@ var rocks: Array = []
 var tuft_mm: MultiMesh
 var tuft_index := {}     # Vector2i -> first instance index
 var tuft_xforms: Array[Transform3D] = []
-var tuft_colors: Array[Color] = []  # each tuft's own green (back when burnt grass grows again)
+var tuft_colors: Array[Color] = []
+var felled := {}  # Vector2i -> what a fallen tree's tile needs to stand it up again (fell, replant)  # each tuft's own green (back when burnt grass grows again)
 var tuft_burnt := {}     # Vector2i -> bool
 
 
@@ -396,7 +397,7 @@ func _swap(mi: MeshInstance3D, model: String) -> void:
 
 ## Fallen tree (fallen_tree.gd): tree c snaps in a storm. It leaves the vegetation (no more burnt swap,
 ## no hiding under crews) and is handed over, still in this node, for the caller to reparent; a stump
-## stands where it grew. Null if there is no tree on c.
+## stands where it grew (felled[c] keeps what replant needs). Null if there is no tree on c.
 func fell(c: Vector2i) -> MeshInstance3D:
 	var t: MeshInstance3D = trees.get(c)
 	if t == null:
@@ -408,7 +409,32 @@ func fell(c: Vector2i) -> MeshInstance3D:
 	st.rotation.y = t.rotation.y
 	st.scale = Vector3.ONE * clampf(t.scale.x, 0.8, 1.2)
 	add_child(st)
+	felled[c] = {"stump": st, "xf": t.transform, "model": t.get_meta("model"), "leaf": t.get_meta("leaf", 0),
+		"flower": t.get_meta("flower", 0), "fitted": t.get_meta("fitted", false)}
 	return t
+
+
+## The tree felled on c stands again as it grew, its stump gone (the debug test map: a fallen tree call
+## there can come again). False if no tree was felled on c.
+func replant(c: Vector2i) -> bool:
+	if not felled.has(c):
+		return false
+	var info: Dictionary = felled[c]
+	felled.erase(c)
+	if is_instance_valid(info.stump):
+		info.stump.queue_free()
+	var mi := MeshInstance3D.new()
+	mi.set_meta("model", info.model)
+	mi.set_meta("leaf", info.leaf)
+	mi.set_meta("flower", info.flower)
+	if info.fitted:
+		mi.set_meta("fitted", true)
+	_swap(mi, info.model)
+	mi.transform = info.xf
+	add_child(mi)
+	trees[c] = mi
+	tree_state[c] = 0
+	return true
 
 
 ## A new instance of kit model `model` (log, brush, stump) with the leaf colours of tree `like`.

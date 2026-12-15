@@ -1697,6 +1697,13 @@ func _test_map_tests() -> void:
 	var loop := g.bfs_path(Vector2i(west + 1, game.tmap.TOP_Y), {Vector2i(west + 1, hy): true},
 		func(n: Vector2i): return n.x > west and g.is_street(n))
 	check("the roads make a loop round the station's block", not loop.is_empty() and g.circle_set.is_empty())
+	# A car coming in over the map edge and leaving there again drives round the loop: it does
+	# not turn back at the junction beside the hospital.
+	var tr = game.traffic
+	var through: Array[Vector2i] = tr.car_path(tr.entries[0], tr.exits, func(c: Vector2i): return g.is_street(c))
+	check("traffic leaving the way it came drives round the loop, no U-turn by the hospital",
+		through.has(Vector2i(game.tmap.EAST_X, hy)) and through[through.size() - 1] == tr.exits.keys()[0],
+		"%d tiles" % through.size())
 	var types: Dictionary = game.tmap.house_types()
 	check("a house per fire type", types.size() == 3 and types.values().has(D.Fire.NORMAL) and types.values().has(D.Fire.OIL)
 		and types.values().has(D.Fire.ELECTRIC))
@@ -2151,6 +2158,40 @@ func _test_map_incidents() -> void:
 	game.on_victim_out(v)
 	check("EMS: the test map's hospital sends an ambulance", game.ambulances.size() == 1)
 	check("... which takes the person away", run_until(func(): return game.victims_saved > saved, 90.0), "drop %s" % drop)
+	_test_map_repeat()
+
+
+## Test map: a fallen tree or a grass fire can be started again and again (the tree stands up again once
+## its call is over, burnt lawns grow back when the next grass fire starts).
+func _test_map_repeat() -> void:
+	game.tmap.start()
+	var dir = game.incident_dir
+	var veg = game.vegetation
+	for round in 3:
+		var ok: bool = dir.fallen_tree()
+		check("test map: a tree falls (%d)" % (round + 1), ok)
+		if not ok:
+			break
+		var f: Node3D = game.fallen_trees.back()
+		run_until(func(): return f.st != f.St.FALLING, 5.0)
+		f.saw_through()
+		for pc in f.pieces:
+			if pc.road:
+				f.set_down(pc)
+		run_until(func(): return not game.fallen_trees.has(f), D.FALLEN_CLEAR_DELAY + 5.0)
+		check("... once it is cleared the tree stands again", game.fallen_trees.is_empty() and veg.trees.has(f.tile)
+			and not veg.felled.has(f.tile))
+	for round in 3:
+		var ok2: bool = dir.grass_fire()
+		check("test map: a lawn burns (%d)" % (round + 1), ok2)
+		if not ok2:
+			break
+		var gf: Node3D = game.grass_fires.back()
+		game.step(20.0)
+		for c in gf.lawn:
+			game.grid.intensity[game.grid.idx(c)] = 0.0
+		game.step(1.0)
+		check("... and is put out", gf.st == gf.St.OUT)
 
 
 ## Test map: parked on the road between the two near houses, the ladder reaches every burning tile

@@ -418,6 +418,12 @@ func on_bin_fire_cleared(f: Node3D) -> void:
 ## False if there is no such lawn.
 func grass_fire() -> bool:
 	var grid: FireGrid = game.grid
+	if game.test_map:
+		for old in game.grass_fires.duplicate():
+			if old.st == old.St.OUT:
+				old.regrow()  # (the test map: its few lawns burn again and again)
+		if game.vegetation:
+			game.vegetation.refresh()
 	var cands: Array[Vector2i] = []
 	for y in range(1, grid.h - 1):
 		for x in range(1, grid.w - 1):
@@ -497,8 +503,8 @@ func fallen_tree() -> bool:
 		if int(veg.tree_state.get(c, 1)) != 0 or not tr.visible or taken.has(c) or grid.station_set.has(c) \
 				or grid.lot_set.has(c):
 			continue
-		if _fire_within(c, 3) or game.incident_near(c):
-			continue
+		if not game.test_map and (_fire_within(c, 3) or game.incident_near(c)):
+			continue  # (the test map's houses burn for good: there only the tree's own road counts)
 		for d in FireGrid.DIRS:
 			var road: Vector2i = c + d
 			if not grid.in_bounds(road) or not grid.is_street(road) or grid.is_junction(road):
@@ -616,6 +622,8 @@ func on_fallen_cleared(_f: Node3D) -> void:
 
 ## The pieces of fallen tree f are gone: the call is over.
 func on_fallen_done(f: Node3D) -> void:
+	if game.test_map and game.vegetation:
+		game.vegetation.replant(f.tile)  # (the test map: the same tree can fall again)
 	game.fallen_trees.erase(f)
 	f.queue_free()
 	game.visuals_dirty = true
