@@ -32,6 +32,8 @@
 //               z = 0: none). The road is the oval and the streets, joined smoothly. Only w
 //               negative: a street leading in (its kerbs: its own edges marked 2, and the oval).
 //               Both negative, on the island's tiles: the island's own oval, road outside it.
+//   street      (tile_mask r) 1 on every street tile but a turning circle's ring: round a
+//               circle every tile takes its kerb from the same street shape (street_dist).
 shader_type spatial;
 
 // 0 = road, 1 = grass yard, 2 = building lot
@@ -55,6 +57,7 @@ uniform sampler2D tile_deco : hint_default_black, filter_nearest;
 uniform sampler2D tile_walk : hint_default_black, filter_nearest;
 uniform sampler2D tile_corner : hint_default_black, filter_nearest;
 uniform sampler2D tile_circle : hint_default_black, filter_nearest;
+uniform sampler2D tile_mask : hint_default_black, filter_nearest;
 // Road looks per tile, blurred (road_style.gd): r suburb share, g old-town share; city is
 // the rest. One texel per tile; map_tiles = the map's size in tiles.
 uniform sampler2D style_map : hint_default_black, filter_linear, repeat_disable;
@@ -169,8 +172,9 @@ float walk_dist(vec2 l, vec4 walk_edges) {
 // Kerb distance (metres, + on the sidewalk side) set by corner k's rounded kerb (code: see
 // "corners" above), or 1e3 outside its bend, where the straight kerb holds. street_odd: the
 // street is the one tile of the four (the sidewalk side is outside the street's rounded corner).
-float round_kerb(vec2 p, vec2 tile_centre, int k, float code, out bool street_odd) {
+float round_kerb(vec2 p, vec2 tile_centre, int k, float code, out bool street_odd, out bool on_odd) {
 	street_odd = false;
+	on_odd = false;
 	if (code < 0.5) {
 		return 1e3;
 	}
@@ -183,6 +187,7 @@ float round_kerb(vec2 p, vec2 tile_centre, int k, float code, out bool street_od
 	if (u.x >= r || u.y >= r) {
 		return 1e3;
 	}
+	on_odd = u.x > 0.0 && u.y > 0.0;
 	float d = length(vec2(r) - u) - r;  // + outside the odd tile's rounded corner
 	return street_odd ? d : -d;
 }
@@ -192,6 +197,31 @@ float ellipse_dist(vec2 q, vec2 r) {
 	float k0 = length(q / r);
 	float k1 = length(q / (r * r));
 	return k0 * (k0 - 1.0) / max(k1, 1e-4);
+}
+
+// Signed distance (metres) from the streets' edges, below zero on a street: from the street
+// mask of this tile and its eight neighbours (enough for the kerbs within a tile).
+float street_dist(vec2 p) {
+	ivec2 c = ivec2(floor(p / tile_size));
+	float to_street = 1e3;
+	float to_other = 1e3;
+	bool on_street = false;
+	for (int dy = -1; dy <= 1; dy++) {
+		for (int dx = -1; dx <= 1; dx++) {
+			ivec2 n = c + ivec2(dx, dy);
+			bool in_map = n.x >= 0 && n.y >= 0 && n.x < int(map_tiles.x) && n.y < int(map_tiles.y);
+			bool st = in_map && texelFetch(tile_mask, n, 0).r > 0.5;
+			vec2 lo = vec2(n) * tile_size;
+			float d = length(max(max(lo - p, p - lo - tile_size), 0.0));
+			if (st) {
+				to_street = min(to_street, d);
+				on_street = on_street || (dx == 0 && dy == 0);
+			} else {
+				to_other = min(to_other, d);
+			}
+		}
+	}
+	return on_street ? -to_other : to_street;
 }
 
 // Smooth minimum: a round fillet of about k where the two shapes meet.
@@ -225,7 +255,8 @@ void fragment() {
 	vec4 drop_lines = vec4(0.0);  // this tile's straight edge lines the curve replaces
 	for (int k = 0; k < 4; k++) {
 		bool so;
-		float c = round_kerb(p, tile_centre, k, corners[k], so);
+		bool oo;
+		float c = round_kerb(p, tile_centre, k, corners[k], so, oo);
 		if (c < 1e2) {
 			in_bend = true;
 			drop_lines[k % 2 == 0 ? 0 : 1] = 1.0;
@@ -240,23 +271,11 @@ void fragment() {
 	vec4 circ = on_map ? texelFetch(tile_circle, cell, 0) : vec4(0.0);
 	if (circ.z < 0.0) {
 		wd = min(wd, -ellipse_dist(p - tile_centre - circ.xy, -circ.zw));
-	} else if (circ.z > 0.0 && circ.w < 0.0) {
-		// A street leading in: road but for its own kerbs, joined to the oval like its neighbours'.
-		vec2 l = p - tile_centre;
-		float h = tile_size * 0.5;
-		vec4 e = vec4(h - l.x, h + l.x, h - l.y, h + l.y);
-		float s = -1e3;
-		for (int k = 0; k < 4; k++) {
-			if (road_edges[k] > 1.5 && road_edges[k] < 2.5) {
-				s = max(s, -e[k]);
-			}
-		}
-		wd = smin(s, ellipse_dist(l - circ.xy, abs(circ.zw)), 1.2);
-		in_bend = true;
-		drop_lines = vec4(1.0);
 	} else if (circ.z > 0.0) {
-		wd = smin(wd, ellipse_dist(p - tile_centre - circ.xy, circ.zw), 1.2);
-		round_walk = true;
+		// Round a turning circle: the streets and the oval, joined smoothly; the same shape on every
+		// tile, so the kerb and its edge line run on across them. (No sidewalk on a street leading in.)
+		wd = smin(street_dist(p), ellipse_dist(p - tile_centre - circ.xy, abs(circ.zw)), 1.2);
+		round_walk = circ.w > 0.0;
 		in_bend = true;
 		if (kind == 0) {
 			drop_lines = vec4(1.0);
@@ -264,11 +283,16 @@ void fragment() {
 	}
 	for (int k = 0; k < 4; k++) {
 		bool so;
-		float c = round_kerb(p, tile_centre, k, corners[k], so);
-		if (c < 1e2 && !so) {
+		bool oo;
+		float c = round_kerb(p, tile_centre, k, corners[k], so, oo);
+		// (Where a bend's sidewalk reaches in, a block's corner rounds only its own tile.)
+		if (c < 1e2 && !so && (oo || !round_walk)) {
 			wd = min(wd, c);
 		}
 	}
+	// How fast wd changes per metre: below 1 in a smooth join's fillet, where a line drawn by wd
+	// alone would spread out (screen derivatives, taken here outside any branch).
+	float wd_rate = clamp(length(vec2(dFdx(wd), dFdy(wd))) / max(length(vec2(length(dFdx(p)), length(dFdy(p)))) * 0.7071, 1e-5), 0.2, 1.0);
 	int look = (wd < 0.0) ? 0 : kind;
 	vec3 col;
 	float rough = 0.9;
@@ -358,7 +382,7 @@ void fragment() {
 		m = max(m, edge_mark(re.z, 0.5 - l.y, p.x));
 		m = max(m, edge_mark(re.w, 0.5 + l.y, p.x));
 		if (in_bend && park < 0.5) {
-			m = max(m, smoothstep(0.09, 0.08, abs(wd + 0.14)));
+			m = max(m, smoothstep(0.09, 0.08, abs(wd + 0.14) / wd_rate));
 		}
 		m *= 1.0 - ob;  // no lane paint on cobbles
 		m = max(m, stop_mark(stop_edges.x, 0.5 - l.x, p.y));
