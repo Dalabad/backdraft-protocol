@@ -363,17 +363,19 @@ void fragment() {
 			float dip = n(p * 0.06 + 5.3) * 0.9 + n(p * 0.3 + 1.9) * 0.1;
 			dip += (kind == 0 && on_walk < 0.5) ? 0.08 * smoothstep(0.25, 0.0, kerb_d) : -0.1;
 			float th = mix(1.0, 0.74, smoothstep(0.15, 1.0, ground_wet));
-			float puddle = smoothstep(th, th + 0.02, dip) * (1.0 - scorch);
-			col *= 1.0 - 0.18 * smoothstep(th - 0.07, th, dip);  // a soaked rim round each puddle
+			// Water depth 0..1: no hard edge; the road just gets wetter towards the middle, where the
+			// water is deep enough to mirror the sky. The road (and its paint) shows through it.
+			float puddle = smoothstep(th - 0.05, th + 0.1, dip) * (1.0 - scorch);
 			if (puddle > 0.0) {
-				col = mix(col, col * 0.35, puddle);
-				rough = mix(rough, 0.12, puddle);
-				metal = max(metal, 0.15 * puddle);
+				float deep = puddle * puddle;
+				col *= mix(1.0, 0.6, puddle);
+				rough = mix(rough, 0.08, smoothstep(0.0, 0.6, puddle));
+				metal = max(metal, 0.12 * deep);
 				// (rings fade out when zoomed far out, where a pixel would cover a whole ring)
 				float near = smoothstep(0.09, 0.04, length(fwidth(p)));
-				vec3 rp = ripples(p) * rain_now * puddle * near;
-				emit += (sky_tint.rgb * 0.25 + vec3(0.012, 0.014, 0.018)) * puddle * (1.0 + 1.5 * rp.z);
-				col += srgb(vec3(0.35, 0.38, 0.42)) * 0.25 * rp.z;  // the rings catch the light
+				vec3 rp = ripples(p) * rain_now * smoothstep(0.3, 0.8, puddle) * near;
+				emit += (sky_tint.rgb * 0.2 + vec3(0.01, 0.012, 0.015)) * deep * (1.0 + 1.5 * rp.z);
+				col += srgb(vec3(0.35, 0.38, 0.42)) * 0.2 * rp.z;  // the rings catch the light
 				vec3 wn = normalize(vec3(-rp.x, 1.0, -rp.y));
 				NORMAL = normalize((VIEW_MATRIX * vec4(wn, 0.0)).xyz);
 			}
