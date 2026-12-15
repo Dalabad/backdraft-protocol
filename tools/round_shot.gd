@@ -69,9 +69,9 @@ func _run() -> void:
 		b = _corner(false)
 		if b != null:
 			await _shot("m%d_junction" % i, 6.0, b)
+		var n := 0
 		for ci in game.grid.circles:
-			if ci.roundabout:
-				await _shot("m%d_round" % i, 6.0, game.cell_to_world(ci.island[0]))
-				break
+			await _shot("m%d_circle%d" % [i, n], 9.0, game.cell_to_world(ci.island[0]))
+			n += 1
 	print("SHOT done")
 	quit()

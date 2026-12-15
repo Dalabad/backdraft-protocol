@@ -24,9 +24,13 @@
 //   corners     rounded kerbs, one code per tile corner (x=+X+Z, y=-X+Z, z=+X-Z, w=-X-Z;
 //               town_builder.gd _round_corners): whole part 1..4 where the street is the one
 //               tile of the four round that point (a sidewalk rounds the road's corner), 5..8
-//               where it takes three (the road rounds into a block's corner or an island);
+//               where it takes three (the road rounds into a block's corner);
 //               minus 1 or 5 it is that odd tile's quadrant, in the same order. Fraction x 4:
 //               the kerb's radius in metres.
+//   circle      a turning circle's oval kerb (town_builder.gd _round_circles), on its ring and
+//               the tiles round it: xy its centre from the tile's centre, zw its radii (metres;
+//               z = 0: none). The road is the oval and the streets, joined smoothly. Negative
+//               radii on the island's tiles: the island's own oval, road outside it.
 shader_type spatial;
 
 // 0 = road, 1 = grass yard, 2 = building lot
@@ -49,6 +53,7 @@ uniform sampler2D tile_stop : hint_default_black, filter_nearest;
 uniform sampler2D tile_deco : hint_default_black, filter_nearest;
 uniform sampler2D tile_walk : hint_default_black, filter_nearest;
 uniform sampler2D tile_corner : hint_default_black, filter_nearest;
+uniform sampler2D tile_circle : hint_default_black, filter_nearest;
 // Road looks per tile, blurred (road_style.gd): r suburb share, g old-town share; city is
 // the rest. One texel per tile; map_tiles = the map's size in tiles.
 uniform sampler2D style_map : hint_default_black, filter_linear, repeat_disable;
@@ -181,6 +186,19 @@ float round_kerb(vec2 p, vec2 tile_centre, int k, float code, out bool street_od
 	return street_odd ? d : -d;
 }
 
+// Signed distance (approximate, metres) from an ellipse with radii r round the origin.
+float ellipse_dist(vec2 q, vec2 r) {
+	float k0 = length(q / r);
+	float k1 = length(q / (r * r));
+	return k0 * (k0 - 1.0) / max(k1, 1e-4);
+}
+
+// Smooth minimum: a round fillet of about k where the two shapes meet.
+float smin(float a, float b, float k) {
+	float h = max(k - abs(a - b), 0.0) / k;
+	return min(a, b) - h * h * k * 0.25;
+}
+
 void fragment() {
 	vec2 p = world_pos.xz;
 	// This point's tile, and its data (zero off the map, e.g. the outskirts' roads).
@@ -215,6 +233,18 @@ void fragment() {
 				wd = round_walk ? min(wd, c) : c;
 				round_walk = true;
 			}
+		}
+	}
+	// A turning circle's oval kerb, joined smoothly to the straight kerbs of the streets leading in.
+	vec4 circ = on_map ? texelFetch(tile_circle, cell, 0) : vec4(0.0);
+	if (circ.z < 0.0) {
+		wd = min(wd, -ellipse_dist(p - tile_centre - circ.xy, -circ.zw));
+	} else if (circ.z > 0.0) {
+		wd = smin(wd, ellipse_dist(p - tile_centre - circ.xy, circ.zw), 1.6);
+		round_walk = true;
+		in_bend = true;
+		if (kind == 0) {
+			drop_lines = vec4(1.0);
 		}
 	}
 	for (int k = 0; k < 4; k++) {
