@@ -390,6 +390,9 @@ func _swap(mi: MeshInstance3D, model: String) -> void:
 				m = _mat("flower%d" % mi.get_meta("flower"), FLOWER_COLORS[mi.get_meta("flower")])
 			"ember":
 				m = _mat("ember", PART_COLORS.ember, true)
+			"trunk":
+				var bark: String = mi.get_meta("bark", "trunk")  # (a piece cut from a birch is white)
+				m = _mat(bark, PART_COLORS[bark])
 			_:
 				m = _mat(part, PART_COLORS.get(part, Color(1, 0, 1)))
 		mi.set_surface_override_material(s, m)
@@ -437,14 +440,27 @@ func replant(c: Vector2i) -> bool:
 	return true
 
 
-## A new instance of kit model `model` (log, brush, stump) with the leaf colours of tree `like`.
+## A new instance of kit model `model` (log, brush, stump) with the leaf colours and bark of tree `like`.
 func piece(model: String, like: Node3D) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.set_meta("model", model)
 	mi.set_meta("leaf", like.get_meta("leaf", 0) if like else 0)
 	mi.set_meta("flower", 0)
+	mi.set_meta("bark", _bark_of(like))
 	_swap(mi, model)
 	return mi
+
+
+## The bark part of tree `like` ("bark_white" for a birch, else "trunk"): a log or stump cut from it
+## keeps that bark.
+static func _bark_of(like: Node3D) -> String:
+	var mesh: Mesh = like.mesh if like is MeshInstance3D else null
+	if mesh:
+		for s in mesh.get_surface_count():
+			var m := mesh.surface_get_material(s)
+			if m and m.resource_name == "bark_white":
+				return "bark_white"
+	return "trunk"
 
 
 ## The tuft model merged into one surface, tinted by the MultiMesh instance colour.
