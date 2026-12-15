@@ -1139,7 +1139,8 @@ func _career_tests() -> void:
 	c.nodes.clear()
 	c.lifetime = 3
 	c.spent = 0
-	check("a node not in the game yet can't be bought", c.unlock_block("chem") == "soon" and not c.unlock("chem"))
+	c.ready_override = {"flood": false}  # (as if it were not built yet)
+	check("a node not in the game yet can't be bought", c.unlock_block("flood") == "soon" and not c.unlock("flood"))
 	c.ready_override = {"walk": true, "hookup": true, "hose": true}  # (as if they were built)
 	check("a node needs the one before it", c.unlock_block("hookup") == "before")
 	check("buying a node spends its stars", c.unlock("walk") and c.has("walk") and c.wallet() == 2)
@@ -2125,7 +2126,7 @@ func _test_map_incidents() -> void:
 		game.step(1.0)  # the cars park in the lot
 	dm.open()
 	var ib: Dictionary = dm.incident_buttons
-	check("debug modal: a button with a picture for each incident kind", ib.size() == 10 and ib.values().all(
+	check("debug modal: a button with a picture for each incident kind", ib.size() == 11 and ib.values().all(
 		func(b: Button): return b.icon != null and not b.disabled and b.custom_minimum_size.y >= game.hud.TOUCH_MIN))
 	ib.fallen.pressed.emit()  # first: a tree only falls with no other incident near
 	check("Fallen tree: a tree falls across a road", game.fallen_trees.size() == 1)
@@ -2143,6 +2144,8 @@ func _test_map_incidents() -> void:
 	check("Cat: a cat up a tree", game.cat_calls.size() == 1)
 	ib.grass.pressed.emit()
 	check("Grass fire: an open lawn burns", game.grass_fires.size() == 1 and game.grass_fires[0].burning())
+	ib.flood.pressed.emit()
+	check("Flooding: water pours out of a house or a hydrant", game.floods.size() == 1 and not game.floods[0].storm_fed())
 	burning = g.burning_count()
 	ib.flareup.pressed.emit()
 	check("Flare-up: a fire starts", g.burning_count() > burning)

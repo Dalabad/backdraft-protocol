@@ -40,6 +40,8 @@ Models:
   traffic_cone    orange traffic cone with white bands on a square black foot, ~0.34 tall (crews close a road with them)
   gas_valve       the street's gas shut-off: a yellow kerb post with a "G" plate on its front (-Z); its handwheel
                   is gas_valve_handle, origin on its axle (turns about Y), placed at (0, GAS_WHEEL_Y, 0) on top
+  water_valve     the street's water shut-off (flooding): gas_valve in blue with a drop on its plate (same handwheel)
+  water_pump      submersible pump for flood water: red drum, strainer foot, carrying frame, outlet coupling toward +Z
   civilian        standing civilian (mobile victim)
   civilian_wave   civilian with both arms up, calling for help
   victim_down     injured civilian lying on their back, head bandaged, soot on the clothes (needs rescue;
@@ -2146,6 +2148,44 @@ def gas_valve_handle(coll):
     return b.finish(coll)
 
 
+def water_valve(coll):
+    """The street's water shut-off for a flooded house (flood.gd): a blue post at the kerb with a white plate
+    showing a blue drop on its front (-Z) and a grey cap; the red handwheel (gas_valve_handle) sits on top at
+    GAS_WHEEL_Y. Origin on the ground at its centre."""
+    b = Builder("water_valve")
+    b.box("concrete", -0.14, 0.14, 0.0, 0.04, -0.14, 0.14)              # concrete footing
+    b.box("ems", -0.09, 0.09, 0.04, 0.36, -0.09, 0.09)                  # blue post
+    b.box("metal", -0.1, 0.1, 0.36, 0.39, -0.1, 0.1)                    # cap
+    b.cyl("metal", (0.0, 0.405, 0.0), 0.018, 0.04, "y", 8)              # spindle up to the wheel
+    b.box("white", -0.065, 0.065, 0.17, 0.31, -0.095, -0.09)            # sign plate on the front
+    # The drop on the plate: a round belly with a pointed top.
+    b.cyl("ems", (0.0, 0.215, -0.097), 0.035, 0.008, "z", 12)
+    b.box("ems", -0.022, 0.022, 0.215, 0.26, -0.101, -0.093, rz=0)
+    b.box("ems", -0.012, 0.012, 0.25, 0.285, -0.101, -0.093)
+    return b.finish(coll)
+
+
+def water_pump(coll):
+    """Submersible pump for pumping away flood water (flood.gd): a red drum on a dark strainer foot, a steel
+    carrying frame on top and the outlet coupling at the top facing +Z, where the discharge hose goes on.
+    About 0.6 tall. Origin on the ground at its centre."""
+    b = Builder("water_pump")
+    b.cyl("dark", (0.0, 0.04, 0.0), 0.17, 0.08, "y", 16)                # strainer foot
+    for k in range(6):                                                  # slots in the strainer
+        b.box("metal", -0.172, 0.172, 0.02, 0.06, -0.006, 0.006, ry=k * 30)
+    b.cyl("red", (0.0, 0.25, 0.0), 0.14, 0.34, "y", 16)                 # motor drum
+    b.cyl("metal", (0.0, 0.43, 0.0), 0.12, 0.04, "y", 16)               # top cover
+    b.cyl("chrome", (0.0, 0.47, 0.0), 0.05, 0.05, "y", 10)              # outlet elbow
+    b.cyl("chrome", (0.0, 0.47, 0.1), 0.04, 0.16, "z", 10)              # outlet pipe toward +Z
+    b.cyl("metal", (0.0, 0.47, 0.18), 0.055, 0.03, "z", 12)             # hose coupling
+    for sx in (-1, 1):                                                  # carrying frame
+        b.box("metal", sx * 0.13 - 0.012, sx * 0.13 + 0.012, 0.42, 0.6, -0.012, 0.012)
+    b.box("metal", -0.142, 0.142, 0.58, 0.61, -0.015, 0.015)
+    b.box("dark", -0.06, 0.06, 0.585, 0.625, -0.022, 0.022)             # rubber grip
+    b.box("white", -0.141, -0.139, 0.2, 0.3, -0.05, 0.05)               # label band on the drum
+    return b.finish(coll)
+
+
 def hose_crew(coll):
     b = Builder("hose_crew")
     # Positions match the old layout: two at the sides, the nozzle operator at the front.
@@ -3372,7 +3412,7 @@ def main():
     coll = bpy.data.collections.new("units")
     bpy.context.scene.collection.children.link(coll)
     objs = [*vehicles(coll), hose_crew(coll), rescue_crew(coll), attack_crew(coll), ladder_hand(coll), chainsaw(coll), fire_beater(coll), traffic_cone(coll),
-            gas_valve(coll), gas_valve_handle(coll), civilian(coll, False),
+            gas_valve(coll), gas_valve_handle(coll), water_valve(coll), water_pump(coll), civilian(coll, False),
             civilian(coll, True), hose_nozzle(coll), victim_down(coll), rescue_carry(coll),
             station_bay(coll), street_lamp(coll), hospital(coll),
             roller_door(coll), station_office(coll), station_tower(coll), construction_site(coll),

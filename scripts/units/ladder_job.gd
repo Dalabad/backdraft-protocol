@@ -505,7 +505,7 @@ func _source_ok(src) -> bool:
 ## A hydrant on tile c, or a parked engine standing there (null otherwise).
 func _source_at(c: Vector2i):
 	for wp in game.water_points:
-		if wp.cell == c and wp.kind == D.Src.HYDRANT:
+		if wp.cell == c and wp.kind == D.Src.HYDRANT and not wp.broken:
 			return wp
 	for u in game.units:
 		if is_instance_valid(u) and u.kind == MobileUnit.Kind.ENGINE and u.alive and (u.cell == c or u.covers(c)) and u.path.is_empty():
@@ -517,7 +517,7 @@ func _source_at(c: Vector2i):
 func sources_in_reach() -> Array:
 	var out: Array = []
 	for wp in game.water_points:
-		if wp.kind != D.Src.HYDRANT:
+		if wp.kind != D.Src.HYDRANT or wp.broken:
 			continue
 		var r := _reach_of(wp)
 		if r.dist <= r.max and (wp == source or game.outlets_used(wp) < wp.max_outlets()):

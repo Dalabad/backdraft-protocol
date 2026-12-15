@@ -16,6 +16,7 @@ const BinFireScript = preload("res://scripts/world/bin_fire.gd")
 const GrassFireScript = preload("res://scripts/world/grass_fire.gd")
 const FallenTreeScript = preload("res://scripts/world/fallen_tree.gd")
 const GasLeakScript = preload("res://scripts/world/gas_leak.gd")
+const FloodScript = preload("res://scripts/world/flood.gd")
 const StormScript = preload("res://scripts/world/storm.gd")
 
 var game: Node
@@ -27,12 +28,14 @@ func _init(g: Node) -> void:
 
 ## Incidents going on now: fire sites plus car crashes plus car fires (until towed) plus cats up trees
 ## plus bin fires (until the burnt bin is gone) plus fallen trees (until the pieces are gone) plus gas
-## leaks still leaking (one that went off is a fire site) plus a storm while it lasts.
+## leaks still leaking (one that went off is a fire site) plus floods until the water is gone plus a storm
+## while it lasts.
 func incidents() -> int:
 	var grid: FireGrid = game.grid
 	return grid.fire_sites() + game.accidents.size() + game.car_fires.size() + game.cat_calls.size() \
 		+ game.bin_fires.size() + game.fallen_trees.size() \
 		+ game.gas_leaks.filter(func(f): return f.st == f.St.LEAKING).size() \
+		+ game.floods.filter(func(f): return f.open()).size() \
 		+ (1 if game.storm != null else 0)
 
 
@@ -131,6 +134,9 @@ func dispatch(ev: Dictionary) -> void:
 	elif ev.kind == "gas":
 		if not game.incident_on("gas") or not gas_leak():
 			flareup()  # no house by a straight road clear of fire
+	elif ev.kind == "flood":
+		if not game.incident_on("flood") or not flood():
+			flareup()  # no house or hydrant with room for the water
 	elif ev.kind == "storm":
 		if not game.incident_on("storm") or not storm():
 			flareup()  # a storm is on already
@@ -695,6 +701,122 @@ func on_gas_done(f: Node3D) -> void:
 	game.visuals_dirty = true
 
 
+## Flooding (Incidents node 9, flood.gd): a burst pipe in a house or a broken hydrant on the street, the
+## other one when the first has no place. False if neither fits anywhere.
+func flood() -> bool:
+	var kinds := [FloodScript.Kind.PIPE, FloodScript.Kind.HYDRANT]
+	if game.rng.randf() < 0.5:
+		kinds.reverse()
+	for k in kinds:
+		if _start_flood(k):
+			return true
+	return false
+
+
+## A storm flood (a storm call): the rain floods a street dip or a house's cellar, the other one when the
+## first has no place. False if neither fits.
+func storm_flood(msg := "") -> bool:
+	var kinds := [FloodScript.Kind.DIP, FloodScript.Kind.CELLAR]
+	if game.rng.randf() < 0.5:
+		kinds.reverse()
+	for k in kinds:
+		if _start_flood(k, msg):
+			return true
+	return false
+
+
+## Start a flood of kind k (FloodScript.Kind) somewhere it fits: clear of fire and other calls, with room
+## for its water. False if there is no such place.
+func _start_flood(k: int, msg := "") -> bool:
+	var grid: FireGrid = game.grid
+	var n: int = D.FLOOD_MAX_TILES
+	if k == FloodScript.Kind.DIP:
+		n = D.FLOOD_DIP_TILES
+	elif k == FloodScript.Kind.CELLAR:
+		n = D.FLOOD_CELLAR_TILES
+	var cands: Array = []  # [source, house, stopcock, hydrant]
+	match k:
+		FloodScript.Kind.PIPE, FloodScript.Kind.CELLAR:
+			for b in grid.building_names.size():
+				var tiles: Array = grid.building_tiles[b]
+				if grid.building_destroyed[b] or tiles.is_empty():
+					continue
+				if tiles.any(func(c): return grid.is_burning(c) or grid.station_set.has(c) or grid.lot_set.has(c)):
+					continue
+				var door: Vector2i = FloodScript.door_of(game, tiles)
+				if door.x < 0 or not _flood_clear(door):
+					continue
+				var kerb := Vector2i(-1, -1)
+				if k == FloodScript.Kind.PIPE:
+					kerb = FloodScript.kerb_near(game, door)
+					if kerb.x < 0:
+						continue
+				cands.append([door, b, kerb, null])
+		FloodScript.Kind.HYDRANT:
+			for wp in game.water_points:
+				if wp.kind != D.Src.HYDRANT or wp.broken or game.outlets_used(wp) > 0 or not _flood_clear(wp.cell):
+					continue
+				cands.append([wp.cell, -1, wp.cell, wp])
+		FloodScript.Kind.DIP:
+			for y in grid.h:
+				for x in grid.w:
+					var c := Vector2i(x, y)
+					if not grid.is_street(c) or grid.is_junction(c) or grid.crossing(c) != 0 or grid.water_at.has(c) \
+							or not FloodScript.floodable(game, c) or (game.traffic and game.traffic.no_stop.has(c)):
+						continue
+					if game.rng.randf() < 0.85 or not _flood_clear(c):
+						continue  # (a sample of the streets is plenty)
+					cands.append([c, -1, Vector2i(-1, -1), null])
+	cands.shuffle()
+	for cand in cands:
+		var order: Array[Vector2i] = FloodScript.spread_order(game, cand[0], n)
+		if order.is_empty():
+			continue
+		var f := FloodScript.new()
+		game.world.add_child(f)
+		f.setup(game, k, cand[0], order, cand[1], cand[2], cand[3])
+		game.floods.append(f)
+		if msg == "":
+			match k:
+				FloodScript.Kind.PIPE:
+					msg = "Dispatch: A burst pipe floods Building %s! Shut off the water at the kerb, then an engine's crew pumps it away." \
+						% grid.building_names[cand[1]]
+				FloodScript.Kind.HYDRANT:
+					msg = "Dispatch: A broken hydrant floods the street! Shut it off, then an engine's crew pumps the water away."
+				FloodScript.Kind.DIP:
+					msg = "Dispatch: The rain floods a street! Send an engine: its crew pumps the water away."
+				FloodScript.Kind.CELLAR:
+					msg = "Dispatch: The rain floods the cellar of Building %s! Send an engine: its crew pumps the water away." \
+						% grid.building_names[cand[1]]
+		game.callout(msg)
+		game.visuals_dirty = true
+		return true
+	return false
+
+
+## Tile c is free for a flood: no fire within 3 tiles and no other call near (any spot on the test map).
+func _flood_clear(c: Vector2i) -> bool:
+	if game.test_map:
+		return true
+	if _fire_within(c, 3) or game.incident_near(c):
+		return false
+	return not game.floods.any(func(f): return f.near(c))
+
+
+## Flood f's water is gone (pays).
+func on_flood_cleared(f: Node3D) -> void:
+	game.money += f.pay
+	game.callout("Water pumped away. +$%s" % D.num(f.pay))
+	game.visuals_dirty = true
+
+
+## Flood f is over (the pumps packed up).
+func on_flood_done(f: Node3D) -> void:
+	game.floods.erase(f)
+	f.queue_free()
+	game.visuals_dirty = true
+
+
 ## A storm front rolls in (Incidents node 10, storm.gd): rain, lightning and storm calls for a while.
 ## False if a storm is on already.
 func storm() -> bool:
@@ -863,6 +985,9 @@ func extend_endless() -> void:
 		elif game.endless_wave % D.ENDLESS_GAS_EVERY == 0 and game.incident_on("gas") and not game.demo:
 			# (not behind the menu: the autopilot doesn't shut valves, the house would burn on and on)
 			ev.kind = "gas"
+		elif game.endless_wave % D.ENDLESS_FLOOD_EVERY == 0 and game.incident_on("flood") and not game.demo:
+			# (not behind the menu: the autopilot doesn't shut valves or set pumps, the water would stay)
+			ev.kind = "flood"
 		elif game.endless_wave % D.ENDLESS_STORM_EVERY == 0 and game.incident_on("storm"):
 			ev.kind = "storm"
 		else:

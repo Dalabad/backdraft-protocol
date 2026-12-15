@@ -34,6 +34,7 @@ class Task extends RefCounted:
 	var need := 1.0             # seconds of work
 	var t := 0.0                # seconds of work done
 	var any_crew := true        # false: rescue crews only (evacuation)
+	var engine_only := false    # true: an engine's hand-line crew only (gear only the engines carry: a pump)
 	var done := false
 	var cancelled := false
 	var by: Node3D = null       # the crew doing it (walking there or at work)
@@ -61,13 +62,14 @@ func _init(g: Node) -> void:
 
 
 ## Add a task; its picture joins the row over the site (see make_icons).
-func add(id: String, icon: String, cell: Vector2i, need: float, any_crew := true) -> Task:
+func add(id: String, icon: String, cell: Vector2i, need: float, any_crew := true, engine_only := false) -> Task:
 	var tk := Task.new()
 	tk.id = id
 	tk.icon = icon
 	tk.cell = cell
 	tk.need = need
 	tk.any_crew = any_crew
+	tk.engine_only = engine_only
 	tasks.append(tk)
 	return tk
 
@@ -173,12 +175,13 @@ func wants(u: Node3D) -> bool:
 	return false
 
 
-## Crew u may do task tk: a rescue crew any task, a hand-line crew only an any_crew task.
+## Crew u may do task tk: a rescue crew any task but an engine_only one, a hand-line crew an any_crew or
+## engine_only task.
 func can_do(u: Node3D, tk: Task) -> bool:
 	if u is RescueCrewScript:
-		return true
+		return not tk.engine_only
 	if u is AttackCrewScript:
-		return tk.any_crew and u.engine != null and is_instance_valid(u.engine)
+		return (tk.any_crew or tk.engine_only) and u.engine != null and is_instance_valid(u.engine)
 	return false
 
 

@@ -420,7 +420,7 @@ func plan_trip(car: Node3D, allow_kerb := true) -> bool:
 	if how == "exit":
 		goals = exits.duplicate()
 		goals.erase(start)
-	var ok := func(c: Vector2i) -> bool: return grid.is_street(c) and not fire_near(c)
+	var ok := func(c: Vector2i) -> bool: return grid.is_street(c) and not fire_near(c) and not grid.flood_set.has(c)
 	var p: Array[Vector2i] = car_path(start, goals, ok)
 	if p.size() < 4 and how != "exit":
 		how = "exit"
@@ -489,7 +489,7 @@ func plan_exit(car: Node3D) -> void:
 
 func _route_service(car: Node3D, goals: Dictionary, how: String) -> bool:
 	var ok := func(c: Vector2i) -> bool: return (grid.is_street(c) or grid.park_set.has(c)) and not fire_near(c) \
-		and not grid.blocked_set.has(c)
+		and not grid.blocked_set.has(c) and not grid.flood_set.has(c)
 	var p: Array[Vector2i] = car_path(car.cell, goals, ok)
 	if p.is_empty():
 		return false

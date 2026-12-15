@@ -1,8 +1,10 @@
 extends "res://tests/test_base.gd"
 ## Car accidents: crashes, trapped people, fuel spills, foam, tow trucks. Cats up trees (cat_call.gd).
 ## Bin fires (bin_fire.gd). Fallen trees (fallen_tree.gd). Grass fires (grass_fire.gd). Gas leaks (gas_leak.gd).
+## Floods (flood.gd).
 
 const AttackCrewScript = preload("res://scripts/units/attack_crew.gd")
+const FloodScript = preload("res://scripts/world/flood.gd")
 
 
 # ------------------------------------------------------------------ accidents
@@ -1231,4 +1233,152 @@ func _storm_tests() -> void:
 	check("... it brought up to %d storm calls" % D.STORM_CALLS_MAX, made[0] >= 2 and made[0] <= D.STORM_CALLS_MAX,
 		"%d: %s" % [made[0], made[1]])
 	check("... never more than %d open at once" % D.STORM_MAX_OPEN, most[0] <= D.STORM_MAX_OPEN, "most %d" % most[0])
+	game.career.nodes = nodes0
+
+
+# ------------------------------------------------------------------ flooding
+
+## A flood of kind k (FloodScript.Kind) started now; null if it found no place.
+func _new_flood(k: int) -> Node3D:
+	var n: int = game.floods.size()
+	if not game.incident_dir._start_flood(k):
+		return null
+	return game.floods.back() if game.floods.size() > n else null
+
+
+func _flood_tests() -> void:
+	game.station_mgr.reset_station()
+	var nodes0: Array = game.career.nodes.duplicate()
+	print("  --- only with Incidents node 9")
+	game.career.nodes.erase("flood")
+	game.start_mission(1, 5)
+	check("the shift schedule has no flood without node 9", not game.schedule.any(func(ev): return ev.kind == "flood")
+		and D.SCHEDULE.any(func(ev): return ev.kind == "flood"))
+	game.career.nodes.append("flood")
+	game.start_mission(1, 5)
+	check("... and one with it", game.schedule.any(func(ev): return ev.kind == "flood"))
+	var ev_seen := [false]
+	for i in 80:
+		game.endless_wave = i
+		game.schedule.clear()
+		game.endless = true
+		game.incident_dir.extend_endless()
+		ev_seen[0] = ev_seen[0] or game.schedule.any(func(ev): return ev.kind == "flood")
+	game.endless = false
+	check("... endless shifts bring floods too", ev_seen[0])
+
+	print("  --- a burst pipe")
+	_quiet_start()
+	var g: FireGrid = game.grid
+	var f := _new_flood(FloodScript.Kind.PIPE)
+	check("water pours out of a house", f != null and game.floods.size() == 1 and f.b >= 0)
+	if f == null:
+		game.career.nodes = nodes0
+		return
+	check("... three tasks: shut off, two pumps", f.tasks.tasks.map(func(tk): return tk.id) == ["shut", "pump_a", "pump_b"])
+	check("... the pumps are engine work, the stopcock anyone's", f.tasks.tasks.all(func(tk): return tk.engine_only == tk.id.begins_with("pump")))
+	check("... the stopcock stands at the kerb", f.valve != null and g.bld[g.idx(f.tasks.get_task("shut").cell)] < 0
+		and not g.is_street(f.tasks.get_task("shut").cell))
+	check("... the water starts at the door, beside the house", f.order[0] == f.source and g.building_tiles[f.b].any(
+		func(c): return absi(c.x - f.source.x) + absi(c.y - f.source.y) == 1))
+	check("... it is an incident", game.incident_dir.incidents() >= 1 and game.incident_near(f.source))
+	var jobs: Array = game.hud.job_bar._find_jobs() if game.hud and game.hud.get("job_bar") else []
+	check("... the job bar shows it with the flood sign", jobs.is_empty() or jobs.any(func(j): return j.icon == "t_flood"),
+		"%d jobs" % jobs.size())
+	var v0: float = f.vol
+	game.step(10.0)
+	check("the water rises", f.vol > v0 + 0.5, "%.2f -> %.2f" % [v0, f.vol])
+	run_until(func(): return f.vol >= f.cap, f.cap / D.FLOOD_INFLOW + 5.0)
+	check("... up to its most and no further", is_equal_approx(f.vol, f.cap) and f.order.size() == D.FLOOD_MAX_TILES)
+	var roads: Array = f.order.filter(func(c): return g.is_street(c) and f.depth_at(f.order.find(c)) >= D.FLOOD_CLOSE_DEPTH)
+	check("... deep road tiles are closed to traffic", roads.all(func(c): return g.flood_set.has(c)), "%d roads" % roads.size())
+	check("... but not to the station's vehicles", roads.all(func(c): return not g.blocked_set.has(c)))
+	check("no victory while the street is flooded", game.is_playing())
+
+	print("  --- a carrier shuts it off, only an engine pumps")
+	var van: Node3D = game.station_mgr.spawn_vehicle("carrier")
+	var tap: Vector2 = _tap_at(f.source)
+	for c in f.order:  # a wet tile no roof hides on screen
+		if game.view.pick_cell(_tap_at(c)) == c:
+			tap = _tap_at(c)
+			break
+	check("a tap on the water finds the call", game.view.flood_under(tap) == f)
+	check("... so does a tap on the flooded house", game.view.flood_under(_tap_at(g.building_tiles[f.b][0])) == f)
+	check("a carrier sent to it takes its crew to the stopcock", game.view.send_to_flood(van, tap)
+		and van.dropped != null and van.dropped.ride_dest == f.tasks.get_task("shut").cell)
+	var crew: Node3D = van.dropped
+	var pumped_by_rescue := [false]
+	var ok := run_until(func():
+		for id in ["pump_a", "pump_b"]:
+			if f.tasks.get_task(id).by == crew:
+				pumped_by_rescue[0] = true
+		return f.shut, 200.0)
+	check("the carrier's crew shuts the water off", ok and f.tasks.is_done("shut"))
+	check("... it never takes a pump", not pumped_by_rescue[0])
+	var v1: float = f.vol
+	game.step(10.0)
+	check("shut off, the water stays without pumps", is_equal_approx(f.vol, v1))
+	var eng: Node3D = game.station_mgr.bay_vehicle(0)
+	check("an engine sent to it parks near the water", game.view.send_to_flood(eng, tap) and eng.goal.x >= 0
+		and f.dist_to_water(eng.goal) <= D.FLOOD_PARK_MAX, "goal %s" % [eng.goal])
+	ok = run_until(func(): return f.pumps_running() == D.FLOOD_PUMPS, 300.0)
+	check("its hand-line crew sets up both pumps", ok, "%d running" % f.pumps_running())
+	check("... the pumps stand in the water", f.pumps.values().all(func(p): return p.model.visible))
+	var money0: float = game.money
+	ok = run_until(func(): return f.st != f.St.FLOODING, f.cap / (D.FLOOD_PUMP_RATE * D.FLOOD_PUMPS) + 10.0)
+	check("the pumps take the water away", ok and f.st == f.St.CLEARED and f.vol == 0.0, "vol %.2f" % f.vol)
+	check("... that pays", game.money >= money0 + D.MONEY_FLOOD_MIN - 0.01, "+%.0f" % (game.money - money0))
+	check("... the road is open again", roads.all(func(c): return not g.flood_set.has(c)))
+	ok = run_until(func(): return not game.floods.has(f), D.FLOOD_CLEAR_DELAY + 3.0)
+	check("a moment later the pumps are packed up and the call is over", ok)
+
+	print("  --- a broken hydrant: pumps only hold it while it runs")
+	_quiet_start()
+	g = game.grid
+	f = _new_flood(FloodScript.Kind.HYDRANT)
+	check("a hydrant floods the street", f != null and f.hydrant != null)
+	if f == null:
+		game.career.nodes = nodes0
+		return
+	check("... it feeds no supply line while broken", f.hydrant.broken and f.hydrant.max_outlets() == 0
+		and game.find_supply(f.source).get("src") != f.hydrant)
+	check("... it is shut at the hydrant", f.tasks.get_task("shut").cell == f.hydrant.cell)
+	game.step(20.0)
+	for id in ["pump_a", "pump_b"]:
+		var tk = f.tasks.get_task(id)
+		tk.done = true
+	var v2: float = f.vol
+	game.step(15.0)
+	check("pumps running, water still pouring in: it holds", f.vol >= v2 - 0.001 and f.vol > 0.0, "%.2f -> %.2f" % [v2, f.vol])
+	f.tasks.get_task("shut").done = true
+	f._task_done(f.tasks.get_task("shut"))
+	check("shut off: the hydrant works again", not f.hydrant.broken and f.hydrant.max_outlets() > 0)
+	var v3: float = f.vol
+	game.step(5.0)
+	check("... and now the water goes down", f.vol < v3 - 0.3, "%.2f -> %.2f" % [v3, f.vol])
+
+	print("  --- storm floods")
+	for k in [FloodScript.Kind.DIP, FloodScript.Kind.CELLAR]:
+		_quiet_start()
+		g = game.grid
+		g.rain = 1.0
+		f = _new_flood(k)
+		var nm: String = FloodScript.KIND_NAMES[k]
+		check("%s: it starts" % nm, f != null)
+		if f == null:
+			continue
+		check("... nothing to shut off, two pumps", f.tasks.tasks.map(func(tk): return tk.id) == ["pump_a", "pump_b"])
+		var v4: float = f.vol
+		game.step(10.0)
+		check("... the rain feeds it", f.vol > v4)
+		f.tasks.get_task("pump_a").done = true
+		var v5: float = f.vol
+		game.step(10.0)
+		check("... one pump beats the rain", f.vol < v5, "%.2f -> %.2f" % [v5, f.vol])
+	print("  --- a storm call")
+	_quiet_start()
+	game.grid.rain = 1.0
+	var n0: int = game.floods.size()
+	check("the storm can flood a street or a cellar", game.incident_dir.storm_flood() and game.floods.size() == n0 + 1
+		and game.floods.back().storm_fed())
 	game.career.nodes = nodes0

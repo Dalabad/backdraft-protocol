@@ -229,7 +229,8 @@ func tap(screen: Vector2) -> void:
 	game.hover = pick_cell(screen)  # no hover on touch: the tapped tile fills the info panel
 	var sel: Node3D = game.selected if game.selected != null and is_instance_valid(game.selected) else null
 	if send_to_wreck(sel, screen) or send_to_cat(sel, screen) or send_to_bin(sel, screen) \
-			or send_to_fallen(sel, screen) or send_to_grass(sel, screen) or send_to_gas(sel, screen):
+			or send_to_fallen(sel, screen) or send_to_grass(sel, screen) or send_to_gas(sel, screen) \
+			or send_to_flood(sel, screen):
 		return
 	var pick := unit_under(screen)
 	if sel == null:
@@ -298,7 +299,8 @@ func right_click(screen: Vector2) -> void:
 		return
 	if send_to_wreck(game.selected, screen) or send_to_cat(game.selected, screen) \
 			or send_to_bin(game.selected, screen) or send_to_fallen(game.selected, screen) \
-			or send_to_grass(game.selected, screen) or send_to_gas(game.selected, screen):
+			or send_to_grass(game.selected, screen) or send_to_gas(game.selected, screen) \
+			or send_to_flood(game.selected, screen):
 		return
 	var c := pick_cell(screen)
 	if not grid.in_bounds(c):
@@ -645,6 +647,88 @@ func send_to_gas(sel: Node3D, screen: Vector2) -> bool:
 			f.tasks.claim(tk, sel)
 		return true
 	return false
+
+
+## A tap on a flood (flood.gd) with a unit selected. An engine parks on dry road near the water: its
+## hand-line crew sets up the pumps (only the engines carry them) and can shut the water off. A troop
+## carrier parks near and its crew walks over to shut the water off (an attack crew switches to rescue
+## first); with nothing to shut off it says to send an engine. A crew sent onto a task's tile (the
+## stopcock, the hydrant, a pump's place) takes that task. A ladder truck moves as usual. False when it is
+## not handled.
+func send_to_flood(sel: Node3D, screen: Vector2) -> bool:
+	if sel == null:
+		return false
+	var f := flood_under(screen)
+	if f == null:
+		return false
+	var c := pick_cell(screen)
+	var tk = f.task_at(c)
+	if sel.get("ladder") != null:
+		return false
+	if sel.kind == MobileUnitScript.Kind.ENGINE:
+		var spot := Vector2i(-1, -1)
+		for n in range(1, 6):  # the best spot no other vehicle stands on or heads for
+			spot = f.park_spot(n)
+			if spot.x < 0 or not _vehicle_bound_for(spot, sel):
+				break
+		if spot.x >= 0 and sel.order_move(spot):
+			game.callout("Engine going to the flood: its crew sets up the pumps.")
+		return true
+	var shut = f.tasks.get_task("shut")
+	var job = tk if tk != null and not tk.engine_only else (shut if shut != null and shut.open() else null)
+	if sel.kind == MobileUnitScript.Kind.TRANSPORT:
+		if job == null:
+			game.callout("The pumps are on the engines: send an engine to pump the water away.")
+			return true
+		if game.station_mgr.carrier_role(sel) == "attack" and not game.station_mgr.set_carrier_role(sel, "rescue"):
+			return true  # set_carrier_role said why not
+		var rc := van_rescue_crew(sel)
+		if rc == null:
+			game.callout("This carrier has no crew for the flood.")
+			return true
+		if not sel.loaded:
+			if rc.order_move(job.cell):
+				f.tasks.claim(job, rc)
+			game.callout("Crew going over to shut off the water.")
+			return true
+		var spot2: Vector2i = f.park_spot(1)
+		if spot2.x >= 0 and sel.order_move(spot2):
+			rc.ride_to(job.cell)  # parked, the crew walks over and takes on the task
+			game.callout("Troop carrier going to the flood: its crew shuts off the water. The pumps are on the engines.")
+		return true
+	if sel is RescueCrewScript:
+		if tk != null and tk.engine_only:
+			game.callout("The pumps are on the engines: send an engine's crew.")
+			return true
+		if job == null:
+			return false
+		if sel.order_move(job.cell):
+			f.tasks.claim(job, sel)
+		return true
+	if sel is AttackCrewScript:
+		if tk == null:
+			return false  # a hand line moves as usual; it takes tasks once it stands by near the water
+		if f.tasks.can_do(sel, tk) and sel._path_to({tk.cell: true}, true):
+			f.tasks.claim(tk, sel)  # (with no fire to fight, past their hose reach)
+		return true
+	return false
+
+
+## A station vehicle other than `me` stands on tile c or is heading there.
+func _vehicle_bound_for(c: Vector2i, me: Node3D) -> bool:
+	for u in game.units:
+		if u != me and is_instance_valid(u) and u.drives() and (u.cell == c or u.goal == c):
+			return true
+	return false
+
+
+## The flood still open under screen point `screen` (its water, the source, a task's tile), or null.
+func flood_under(screen: Vector2) -> Node3D:
+	var c := pick_cell(screen)
+	for f in game.floods:
+		if is_instance_valid(f) and f.open() and f.covers(c):
+			return f
+	return null
 
 
 ## The gas leak still open under screen point `screen` (a house tile, the valve, the door or the closed

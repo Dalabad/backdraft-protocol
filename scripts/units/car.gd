@@ -114,7 +114,7 @@ func _route(goals: Dictionary) -> Array[Vector2i]:
 
 func passable(c: Vector2i) -> bool:
 	return (game.grid.is_street(c) or game.grid.park_set.has(c)) and not mgr.fire_near(c) \
-		and not game.grid.blocked_set.has(c)
+		and not game.grid.blocked_set.has(c) and not game.grid.flood_set.has(c)
 
 
 ## In a parking lot (or turning in): the route through it is fixed, no re-routing.

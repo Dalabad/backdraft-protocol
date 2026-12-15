@@ -166,6 +166,9 @@ var lawn_set := {}
 ## as oil. Value: foam still needed to cover the spill (D.SPILL_FOAM when fresh).
 var blocked_set := {}
 var spill_set := {}
+## Flooding (flood.gd): road tiles under water deep enough to close them to traffic. Station vehicles
+## still drive through. Value: the flood node.
+var flood_set := {}
 ## Debug test map (test_map.gd): tiles whose fire never goes out or spreads. They keep
 ## burning with their type; an extinguishing agent knocks the intensity down to PIN_FLOOR
 ## at most, and it grows back every tick, so the effect of an agent can be watched.

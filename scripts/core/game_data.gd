@@ -513,6 +513,7 @@ const SCHEDULE := [
 	{"t": 175.0, "kind": "flareup"},
 	{"t": 188.0, "kind": "grass"},  # only with Incidents node 4 (main.gd drops it otherwise)
 	{"t": 212.0, "kind": "gas"},  # only with Incidents node 5 (main.gd drops it otherwise)
+	{"t": 218.0, "kind": "flood"},  # only with Incidents node 9 (main.gd drops it otherwise)
 	{"t": 200.0, "kind": "outbreak", "mobile": 1, "trapped": 1},
 	{"t": 225.0, "kind": "car_fire"},
 	{"t": 238.0, "kind": "storm"},  # only with Incidents node 10 (main.gd drops it otherwise)
@@ -627,7 +628,7 @@ const TREES := [
 		{"id": "electric", "icon": "fire_electric", "name": "Electric fire", "desc": "Fires with blue sparks, and CO2 to put them out.", "ready": true},
 		{"id": "car_fire", "icon": "car_fire", "name": "Car fire", "desc": "A parked car burns in a lot.", "ready": true},
 		{"id": "fuel_leak", "icon": "crash", "name": "Car crash", "desc": "Cars crash on the road: cut people free and foam the leaking fuel before it burns.", "ready": true},
-		{"id": "chem", "icon": "t_chem", "name": "Chemical truck", "desc": "A new call: a truck with chemicals has crashed.", "ready": false},
+		{"id": "flood", "icon": "t_flood", "name": "Flooding", "desc": "A new call: a burst pipe or a broken hydrant floods the street. Shut the water off, then an engine's crew pumps it away.", "ready": true},
 		{"id": "storm", "icon": "t_storm", "name": "Storm night", "desc": "A storm comes: lightning starts small fires, trees fall and cars skid all over town. The rain slows the fires down.", "ready": true},
 	]},
 	{"id": "crew", "name": "Crew", "color": Color(0.12, 0.44, 0.82), "icon": "tree_crew", "nodes": [
@@ -830,16 +831,58 @@ const MONEY_GAS := 90
 const GAS_COLOR := Color(0.75, 0.9, 0.3)
 const ENDLESS_GAS_EVERY := 19
 
+## Flooding (flood.gd, a "flood" alarm; Incidents node 9). Water runs out of a burst pipe in a house (out of
+## its door) or out of a hydrant knocked open on the street. The water spreads tile by tile from the source
+## over yards and roads (nearest first, roads a little sooner than yards: the water runs off to the street).
+## Its volume `vol` is counted in tiles: tile k of that order (0 = the source) holds water while vol > k,
+## the depth reaching full FLOOD_EDGE tiles in from the edge. The source adds FLOOD_INFLOW tiles a second,
+## from FLOOD_START_VOL up to FLOOD_MAX_TILES. Road tiles at least FLOOD_CLOSE_DEPTH deep are closed to
+## traffic (grid.flood_set); station vehicles still drive through. Crews within FLOOD_SITE_NEAR tiles share
+## the tasks (site_tasks.gd): "shut" the water off (FLOOD_SHUT_TIME, faster with Quick hook-up; any crew)
+## and set up FLOOD_PUMPS submersible pumps (FLOOD_PUMP_SETUP each; an engine's hand-line crew only: the
+## pumps are stored on the engines, not on the troop carriers). Each pump takes FLOOD_PUMP_RATE tiles a
+## second (more with Stronger pump); while the source still runs the pumps only hold the water. Gone, the
+## call pays MONEY_FLOOD, less FLOOD_PAY_DROP a second after the first FLOOD_PAY_GRACE seconds, never
+## below MONEY_FLOOD_MIN; the pumps are packed up FLOOD_CLEAR_DELAY seconds later. Left alone it does no
+## harm beyond the closed road (user, 2026-12-15).
+## Storm floods (a storm call once node 9 is bought): rain floods a street dip (FLOOD_DIP_TILES at most) or a
+## house's cellar (FLOOD_CELLAR_TILES at most), with nothing to shut off: the rain adds FLOOD_RAIN_INFLOW
+## tiles a second at full rain; the pumps beat it.
+## Endless mode: every ENDLESS_FLOOD_EVERY-th alarm is a flood (unless an earlier rule takes the turn).
+const FLOOD_MAX_TILES := 12
+const FLOOD_DIP_TILES := 9
+const FLOOD_CELLAR_TILES := 7
+const FLOOD_START_VOL := 2.0
+const FLOOD_STORM_START_VOL := 4.0
+const FLOOD_EDGE := 2.0
+const FLOOD_INFLOW := 0.1
+const FLOOD_RAIN_INFLOW := 0.04
+const FLOOD_PUMP_RATE := 0.13
+const FLOOD_PUMPS := 2
+const FLOOD_CLOSE_DEPTH := 0.3
+const FLOOD_SITE_NEAR := 5
+const FLOOD_SHUT_TIME := 4.0
+const FLOOD_PUMP_SETUP := 4.0
+const FLOOD_CLEAR_DELAY := 4.0
+const FLOOD_PARK_MAX := 4         # tiles from the water an engine sent to it parks at most
+const MONEY_FLOOD := 80
+const MONEY_FLOOD_MIN := 30
+const FLOOD_PAY_GRACE := 60.0
+const FLOOD_PAY_DROP := 0.4
+const FLOOD_COLOR := Color(0.3, 0.62, 1.0)
+const ENDLESS_FLOOD_EVERY := 29
+
 ## Storm (storm.gd, a "storm" alarm; Incidents node 10): a storm front rolls in. The sky turns overcast
 ## over STORM_RAMP seconds, rain falls and lightning flashes for STORM_TIME seconds, then it clears over
 ## STORM_CLEAR seconds. While it rains (grid.rain 0..1) fire everywhere spreads at RAIN_SPREAD of its pace,
 ## grows at RAIN_GROWTH and throws embers at RAIN_EMBER. During the storm STORM_CALLS_MIN..MAX storm calls
 ## come, the first STORM_FIRST_CALL seconds in, then every STORM_CALL_GAP_MIN..MAX seconds: lightning
 ## lights a roof (one tile at STORM_BOLT_HEAT, tall buildings first), lightning lights a lawn (a grass
-## fire, Grass fire node), a car skids on the wet road (a crash with one trapped, Car crash node) or the
-## wind blows a tree over (Fallen tree node). Storm calls skip the incident cap, but at most
-## STORM_MAX_OPEN of them are open at once (user, 2026-12-15). The storm counts as one incident while it
-## lasts. Lightning without a call flashes every STORM_FLASH_MIN..MAX seconds.
+## fire, Grass fire node), a car skids on the wet road (a crash with one trapped, Car crash node), the
+## wind blows a tree over (Fallen tree node) or the rain floods a street or a cellar (Flooding node).
+## Storm calls skip the incident cap, but at most STORM_MAX_OPEN of them are open at once (user,
+## 2026-12-15). The storm counts as one incident while it lasts. Lightning without a call flashes every
+## STORM_FLASH_MIN..MAX seconds.
 ## Endless mode: every ENDLESS_STORM_EVERY-th alarm is a storm (unless an earlier rule takes the turn).
 const STORM_RAMP := 12.0
 const STORM_TIME := 150.0

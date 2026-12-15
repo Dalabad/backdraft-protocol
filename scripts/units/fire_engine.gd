@@ -567,7 +567,7 @@ func _idle(delta: float) -> void:
 ## Standing on a working hydrant or pond (its own tile).
 func _source_here() -> bool:
 	for wp in game.water_points:
-		if wp.cell == cell and wp.wet:
+		if wp.cell == cell and wp.wet and not wp.broken:
 			return true
 	return false
 
@@ -593,7 +593,8 @@ func _plan_refill() -> void:
 		return
 	var goals := {}
 	for wp in game.water_points:
-		goals[wp.cell] = true
+		if not wp.broken:
+			goals[wp.cell] = true
 	if goals.is_empty():
 		_update_label()
 		return

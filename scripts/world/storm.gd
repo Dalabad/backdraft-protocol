@@ -3,7 +3,8 @@ extends Node3D
 ## turns overcast (cloud_fx.gd), rain falls and lightning flashes; after D.STORM_TIME it clears again.
 ## While it rains grid.rain slows every fire (D.RAIN_*). During the storm it starts storm calls through
 ## incident_director.gd: lightning on a roof, lightning on a lawn (grass fire), a car skidding on the wet
-## road (crash), the wind blowing a tree over (fallen tree). They skip the incident cap, but at most
+## road (crash), the wind blowing a tree over (fallen tree), the rain flooding a street or a cellar
+## (flood). They skip the incident cap, but at most
 ## D.STORM_MAX_OPEN of them are open at once. The storm counts as one incident while it lasts.
 ## advance(dt) runs the storm from main.gd _tick_mission (frames and test steps alike); the rain, the
 ## lightning bolts, the flashes and the thunder are scenery, made only with game.fx_enabled.
@@ -112,7 +113,7 @@ func advance(dt: float) -> void:
 
 
 ## Storm calls still open: a lit roof still burning, a grass fire still burning, a crash not yet
-## cleared, a fallen tree still across the road.
+## cleared, a fallen tree still across the road, a flood not yet pumped away.
 func open_calls() -> int:
 	var n := 0
 	for c in calls:
@@ -130,6 +131,9 @@ func open_calls() -> int:
 			"fallen":
 				if is_instance_valid(c[1]) and game.fallen_trees.has(c[1]) and c[1].open():
 					n += 1
+			"flood":
+				if is_instance_valid(c[1]) and game.floods.has(c[1]) and c[1].open():
+					n += 1
 	return n
 
 
@@ -144,6 +148,8 @@ func _start_call() -> bool:
 			kinds.append("crash")
 		if game.incident_on("fallen") and not game.demo:  # (the autopilot doesn't clear trees)
 			kinds.append("fallen")
+		if game.incident_on("flood") and not game.demo:  # (nor pump water away)
+			kinds.append("flood")
 		if kinds.size() > 1:
 			kinds.erase(kinds_started.back())
 	kinds.shuffle()
@@ -181,6 +187,10 @@ func _start(kind: String) -> bool:
 			if not dir.fallen_tree("Dispatch: The wind blew a tree over, it blocks the road! Send a troop carrier to saw it up."):
 				return false
 			calls.append(["fallen", game.fallen_trees.back()])
+		"flood":
+			if not dir.storm_flood():
+				return false
+			calls.append(["flood", game.floods.back()])
 	return true
 
 

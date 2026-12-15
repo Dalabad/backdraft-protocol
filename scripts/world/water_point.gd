@@ -8,6 +8,8 @@ var game: Node
 var cell := Vector2i.ZERO
 var kind: int = D.Src.HYDRANT
 var wet := true
+## A hydrant knocked open (flood.gd): it gushes water and feeds no supply line until a crew shuts it.
+var broken := false
 ## Hydrants stand on the kerb: offset from the tile centre toward the verge.
 var kerb_offset := Vector3.ZERO
 var pond_offset := Vector3.ZERO  # pond centre: moved off the sidewalk strip of its tile
@@ -34,6 +36,8 @@ func display_name() -> String:
 
 
 func max_outlets() -> int:
+	if broken:
+		return 0
 	match kind:
 		D.Src.HYDRANT: return D.OUTLETS_HYDRANT
 		D.Src.LAKE: return D.OUTLETS_LAKE

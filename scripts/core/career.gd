@@ -18,7 +18,7 @@ var kept: Array = []  # bar mark ids owned without the stars (old saves)
 var nodes: Array = []  # skill tree node ids owned
 var style := "today"  # station style picked (D.STATION_STYLES; needs the "paint" node)
 var uniform := "black"  # crew uniform picked (D.UNIFORMS; needs the "uniforms" node)
-var ready_override := {}  # tests: node id -> true, as if that node were in the game already
+var ready_override := {}  # tests: node id -> true or false, as if that node were (or were not) in the game already
 ## Endless shift: stars earned so far, 5-minute blocks counted, and the losses
 ## (victims, buildings) when the current block began.
 var shift_stars := 0
@@ -141,7 +141,7 @@ func unlock_block(id: String) -> String:
 		return "soon"
 	if has(id):
 		return "owned"
-	if not (info.node.get("ready", false) or ready_override.get(id, false)):
+	if not ready_override.get(id, info.node.get("ready", false)):
 		return "soon"
 	if info.k > 0 and not has(str(info.tree.nodes[info.k - 1].id)):
 		return "before"
