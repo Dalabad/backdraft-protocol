@@ -228,7 +228,7 @@ func tap(screen: Vector2) -> void:
 	game.hover = pick_cell(screen)  # no hover on touch: the tapped tile fills the info panel
 	var sel: Node3D = game.selected if game.selected != null and is_instance_valid(game.selected) else null
 	if send_to_wreck(sel, screen) or send_to_cat(sel, screen) or send_to_bin(sel, screen) \
-			or send_to_fallen(sel, screen):
+			or send_to_fallen(sel, screen) or send_to_grass(sel, screen):
 		return
 	var pick := unit_under(screen)
 	if sel == null:
@@ -296,7 +296,8 @@ func right_click(screen: Vector2) -> void:
 	if game.selected == null or not is_instance_valid(game.selected):
 		return
 	if send_to_wreck(game.selected, screen) or send_to_cat(game.selected, screen) \
-			or send_to_bin(game.selected, screen) or send_to_fallen(game.selected, screen):
+			or send_to_bin(game.selected, screen) or send_to_fallen(game.selected, screen) \
+			or send_to_grass(game.selected, screen):
 		return
 	var c := pick_cell(screen)
 	if not grid.in_bounds(c):
@@ -463,6 +464,54 @@ func send_to_bin(sel: Node3D, screen: Vector2) -> bool:
 			game.callout("Crew going over to put out the bin with the extinguisher.")
 		return true
 	return false
+
+
+## A tap on a burning lawn (grass_fire.gd) with a troop carrier (rescue role) or a rescue crew selected:
+## the crew goes to the edge of the flames and beats them out with fire beaters (a carrier drives them,
+## parking on the nearest street). Anything else (an engine, a hose crew, an attack carrier) is not
+## handled here: the tap is an ordinary order on a burning tile. False when it is not handled.
+func send_to_grass(sel: Node3D, screen: Vector2) -> bool:
+	if sel == null or sel.get("ladder") != null:
+		return false
+	var f := grass_under(screen)
+	if f == null:
+		return false
+	if sel.kind == MobileUnitScript.Kind.TRANSPORT:
+		var rc := van_rescue_crew(sel)
+		if rc == null or rc is HoseCrewScript:
+			return false  # an attack crew fights it with its hose like any fire
+		var s: Vector2i = f.stand_tile(sel.cell)
+		if s.x < 0:
+			return false
+		if not sel.loaded:
+			if rc.order_move(s):
+				rc.beating = f
+				game.callout("Crew going over to beat out the grass fire.")
+			return true
+		if sel.order_move(f.van_spot()):
+			rc.ride_to(s)
+			rc.beating = f
+			game.callout("Troop carrier taking its crew to the grass fire with fire beaters.")
+		return true
+	if sel is RescueCrewScript and sel.get("carrying") == null:
+		var s2: Vector2i = f.stand_tile(sel.cell)
+		if s2.x >= 0 and sel.order_move(s2):
+			sel.beating = f
+			game.callout("Crew going over to beat out the grass fire.")
+		return true
+	return false
+
+
+## The grass fire with a burning lawn tile under screen point `screen` (or next to it), or null.
+func grass_under(screen: Vector2) -> Node3D:
+	var c := pick_cell(screen)
+	for f in game.grass_fires:
+		if not is_instance_valid(f) or not f.burning():
+			continue
+		for t in f.burning_tiles():
+			if maxi(absi(t.x - c.x), absi(t.y - c.y)) <= 1:
+				return f
+	return null
 
 
 ## The burning bin whose bin or tile is under screen point `screen`, or null.

@@ -853,3 +853,91 @@ func _fallen_tests() -> void:
 		game.step(1.0)
 		check("no victory while a fallen tree closes a road", game.is_playing())
 	game.career.nodes = nodes0
+
+
+# ---------------------------------------------------------------- grass fire
+
+func _new_grass() -> Node3D:
+	if not game.incident_dir.grass_fire():
+		return null
+	return game.grass_fires.back()
+
+
+func _grass_tests() -> void:
+	game.station_mgr.reset_station()
+	var nodes0: Array = game.career.nodes.duplicate()
+	print("  --- only with Incidents node 4")
+	game.career.nodes.erase("grass")
+	game.start_mission(1, 5)
+	check("the shift schedule has no grass fire without node 4", not game.schedule.any(func(ev): return ev.kind == "grass")
+		and D.SCHEDULE.any(func(ev): return ev.kind == "grass"))
+	game.career.nodes.append("grass")
+	game.start_mission(1, 5)
+	check("... and one with it", game.schedule.any(func(ev): return ev.kind == "grass"))
+	var ev_seen := [false]
+	for i in 60:
+		game.endless_wave = i
+		game.schedule.clear()
+		game.endless = true
+		game.incident_dir.extend_endless()
+		ev_seen[0] = ev_seen[0] or game.schedule.any(func(ev): return ev.kind == "grass")
+	game.endless = false
+	check("... endless shifts bring grass fires too", ev_seen[0])
+
+	print("  --- the call")
+	_quiet_start()
+	var g: FireGrid = game.grid
+	var f := _new_grass()
+	check("an open lawn catches fire", f != null and game.grass_fires.size() == 1 and f.burning())
+	if f == null:
+		game.career.nodes = nodes0
+		return
+	var lawn_ok: bool = f.lawn.all(func(c): return g.mat[g.idx(c)] == D.Mat.YARD and g.bld[g.idx(c)] < 0 and g.lawn_set.get(c) == f)
+	check("... its lawn is grass round where it started", f.lawn.size() >= 9 and f.lawn.size() <= D.GRASS_LAWN_TILES
+		and lawn_ok and f.lawn.has(f.tile), "%d tiles" % f.lawn.size())
+	check("... it is an incident (the cap, beacons)", game.incident_dir.incidents() >= 1 and game.incident_near(f.tile))
+	var jobs: Array = game.hud.job_bar._find_jobs() if game.hud and game.hud.get("job_bar") else []
+	check("... the job bar shows it with the grass fire picture", jobs.is_empty() or jobs.any(func(j): return j.icon == "t_grass"),
+		"%d jobs" % jobs.size())
+	game.step(40.0)
+	var burnt: int = f.lawn.filter(func(c): return g.fuel[g.idx(c)] <= 0.0).size()
+	var lit: int = f.burning_tiles().size()
+	check("left alone it spreads fast as a ring: burnt out behind, burning at the edge", burnt >= 1 and lit >= 3
+		and g.is_burning(f.tile) == false, "%d burnt, %d burning" % [burnt, lit])
+
+	print("  --- a carrier's crew and fire beaters")
+	_quiet_start()
+	g = game.grid
+	f = _new_grass()
+	var e: Node3D = game.station_mgr.bay_vehicle(0)
+	var tap: Vector2 = game.camera.unproject_position(game.cell_to_world(f.tile))
+	check("a tap on the burning grass finds it", game.view.grass_under(tap) == f)
+	check("... an engine's tap is an ordinary order on the fire", not game.view.send_to_grass(e, tap))
+	var van: Node3D = game.station_mgr.spawn_vehicle("carrier")
+	check("tapping it with a carrier sends it with its crew", game.view.send_to_grass(van, tap) and van.target == f.van_spot()
+		and van.dropped.beating == f)
+	var crew: Node3D = van.dropped
+	var money0: float = game.money
+	var seen := [false]
+	var ok := run_until(func():
+		seen[0] = seen[0] or (not crew.beaters.is_empty() and crew.beaters[0].visible)
+		return f.st != f.St.BURNING, 300.0)
+	var left: int = f.lawn.filter(func(c): return g.fuel[g.idx(c)] > 0.0).size()
+	check("the crew gets out and beats the flames out", ok and seen[0], "seen %s, st %d" % [seen[0], f.st])
+	check("... grass is left unburnt", left >= 1, "%d of %d" % [left, f.lawn.size()])
+	check("... that pays", game.money >= money0 + D.MONEY_GRASS - 0.01)
+	check("... the lawn is ordinary grass again", f.lawn.all(func(c): return not g.lawn_set.has(c)))
+	game.step(1.0)
+	check("... and the crew puts the beaters away", not crew.beaters[0].visible)
+	var burnt_c := Vector2i(-1, -1)
+	for c in f.lawn:
+		if g.fuel[g.idx(c)] <= 0.0:
+			burnt_c = c
+	check("the shift may end with the burnt grass still black", not f.burning() and game.grass_fires.has(f))
+	game.step(D.GRASS_REGROW_TIME + 1.0)
+	check("after a while the burnt grass is green again, the call is gone", game.grass_fires.is_empty() and burnt_c.x >= 0
+		and g.fuel[g.idx(burnt_c)] > 0.0 and g.ever_burned[g.idx(burnt_c)] == 0)
+	if game.vegetation and game.vegetation.tuft_index.has(burnt_c):
+		game.vegetation.refresh()
+		check("... its grass tufts too", not game.vegetation.tuft_burnt.get(burnt_c, false))
+	game.career.nodes = nodes0

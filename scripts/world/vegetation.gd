@@ -47,6 +47,7 @@ var rocks: Array = []
 var tuft_mm: MultiMesh
 var tuft_index := {}     # Vector2i -> first instance index
 var tuft_xforms: Array[Transform3D] = []
+var tuft_colors: Array[Color] = []  # each tuft's own green (back when burnt grass grows again)
 var tuft_burnt := {}     # Vector2i -> bool
 
 
@@ -120,7 +121,9 @@ func setup(g: Node, avoid: Dictionary) -> void:
 				xf = Transform3D(Basis.IDENTITY.scaled(Vector3.ZERO), pos)  # paved in front of a door: no tufts
 			tuft_xforms.append(xf)
 			tuft_mm.set_instance_transform(k, xf)
-			tuft_mm.set_instance_color(k, Color(0.25, 0.48, 0.17).lerp(Color(0.45, 0.6, 0.2), rng.randf()))
+			var col := Color(0.25, 0.48, 0.17).lerp(Color(0.45, 0.6, 0.2), rng.randf())
+			tuft_colors.append(col)
+			tuft_mm.set_instance_color(k, col)
 			k += 1
 	# Trees, bushes and rocks stay off the sidewalk strips (fitted trees already are).
 	for ch in get_children():
@@ -152,14 +155,15 @@ static func off_walk(grid, c: Vector2i, base: Vector3, pos: Vector3, margin: flo
 	return base + rel
 
 
-## Sync with the fire grid: burnt yard tiles get dead trees, charred bushes and stubble.
+## Sync with the fire grid: burnt yard tiles get dead trees, charred bushes and stubble. Burnt grass that
+## grows again (grass_fire.gd) gets its tufts back; dead trees and bushes stay dead.
 func refresh() -> void:
 	var grid = game.grid
 	for c in trees:
 		var t: MeshInstance3D = trees[c]
 		t.visible = game.crew_at(c) == null
 		var burnt: int = 1 if grid.fuel[grid.idx(c)] <= 0.0 else 0
-		if burnt != tree_state[c]:
+		if burnt == 1 and tree_state[c] == 0:
 			tree_state[c] = burnt
 			_swap(t, _dead_of(str(t.get_meta("model"))))
 	for c in bushes:
@@ -167,9 +171,9 @@ func refresh() -> void:
 		var burnt: int = 1 if grid.fuel[grid.idx(c)] <= 0.0 else 0
 		for b in bushes[c]:
 			(b as MeshInstance3D).visible = not hidden
-			if burnt != bush_state[c]:
+			if burnt == 1 and bush_state[c] == 0:
 				_swap(b, "bush_dead")
-		bush_state[c] = burnt
+		bush_state[c] = maxi(burnt, bush_state[c])
 	for c in tuft_index:
 		var burnt: bool = grid.fuel[grid.idx(c)] <= 0.0
 		if tuft_burnt.get(c, false) == burnt:
@@ -181,6 +185,8 @@ func refresh() -> void:
 			if burnt:
 				xf = Transform3D(xf.basis.scaled(Vector3(1, 0.3, 1)), xf.origin)
 				tuft_mm.set_instance_color(start + n, Color(0.08, 0.07, 0.06))
+			else:
+				tuft_mm.set_instance_color(start + n, tuft_colors[start + n])
 			tuft_mm.set_instance_transform(start + n, xf)
 
 

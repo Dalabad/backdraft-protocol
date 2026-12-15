@@ -13,6 +13,7 @@ const WreckScript = preload("res://scripts/world/wreck.gd")
 const CarFireScript = preload("res://scripts/world/car_fire.gd")
 const CatCallScript = preload("res://scripts/world/cat_call.gd")
 const BinFireScript = preload("res://scripts/world/bin_fire.gd")
+const GrassFireScript = preload("res://scripts/world/grass_fire.gd")
 const FallenTreeScript = preload("res://scripts/world/fallen_tree.gd")
 
 var game: Node
@@ -119,6 +120,9 @@ func dispatch(ev: Dictionary) -> void:
 	elif ev.kind == "fallen":
 		if not game.incident_on("fallen") or not fallen_tree():
 			flareup()  # no tree beside a street clear of fire and traffic
+	elif ev.kind == "grass":
+		if not game.incident_on("grass") or not grass_fire():
+			flareup()  # no open lawn clear of fire
 	else:
 		flareup()
 
@@ -409,6 +413,74 @@ func on_bin_fire_cleared(f: Node3D) -> void:
 	game.visuals_dirty = true
 
 
+## An open lawn catches fire (Incidents node 4): a grass tile with grass all round it, away from fire and
+## other incidents; its lawn is the grass around it (D.GRASS_LAWN_TILES within D.GRASS_LAWN_RADIUS).
+## False if there is no such lawn.
+func grass_fire() -> bool:
+	var grid: FireGrid = game.grid
+	var cands: Array[Vector2i] = []
+	for y in range(1, grid.h - 1):
+		for x in range(1, grid.w - 1):
+			var c := Vector2i(x, y)
+			if not _lawn_ok(c) or grid.is_burning(c) or grid.ever_burned[grid.idx(c)] == 1:
+				continue
+			var open := true
+			for dy in range(-1, 2):
+				for dx in range(-1, 2):
+					if open and not _lawn_ok(c + Vector2i(dx, dy)):
+						open = false
+			if open and (game.test_map or not (_fire_within(c, 4) or game.incident_near(c))):
+				cands.append(c)
+	if cands.is_empty():
+		return false
+	var start: Vector2i = cands[game.rng.randi_range(0, cands.size() - 1)]
+	var lawn: Array[Vector2i] = [start]
+	var seen := {start: true}
+	var k := 0
+	while k < lawn.size() and lawn.size() < D.GRASS_LAWN_TILES:
+		for d in FireGrid.DIRS:
+			var n: Vector2i = lawn[k] + d
+			if seen.has(n) or maxi(absi(n.x - start.x), absi(n.y - start.y)) > D.GRASS_LAWN_RADIUS:
+				continue
+			seen[n] = true
+			if _lawn_ok(n) and not grid.is_burning(n) and lawn.size() < D.GRASS_LAWN_TILES:
+				lawn.append(n)
+		k += 1
+	var f := GrassFireScript.new()
+	game.world.add_child(f)
+	f.setup(game, start, lawn)
+	game.grass_fires.append(f)
+	game.callout("Dispatch: Grass fire! It spreads fast: send a troop carrier with fire beaters, or an engine.")
+	game.visuals_dirty = true
+	return true
+
+
+## Tile c is grass a grass fire may burn: plain yard with fuel (no lot, station, water, bin, other lawn).
+func _lawn_ok(c: Vector2i) -> bool:
+	var grid: FireGrid = game.grid
+	if not grid.in_bounds(c):
+		return false
+	var i := grid.idx(c)
+	return grid.mat[i] == D.Mat.YARD and grid.bld[i] < 0 and grid.fuel[i] > 0.0 and not grid.lot_set.has(c) \
+		and not grid.station_set.has(c) and not grid.water_at.has(c) and not grid.lake_set.has(c) \
+		and not grid.bin_fire_set.has(c) and not grid.lawn_set.has(c) and not grid.pinned.has(c) \
+		and not grid.park_set.has(c)
+
+
+## Grass fire f no longer burns on its lawn: the call is over.
+func on_grass_out(f: Node3D) -> void:
+	game.money += D.MONEY_GRASS
+	game.callout("Grass fire out. +$%s" % D.num(D.MONEY_GRASS))
+	game.visuals_dirty = true
+
+
+## The burnt grass of grass fire f has grown back.
+func on_grass_regrown(f: Node3D) -> void:
+	game.grass_fires.erase(f)
+	f.queue_free()
+	game.visuals_dirty = true
+
+
 ## A healthy tree right beside a street snaps and falls across it (Incidents node 3), away from fire,
 ## other incidents and traffic. False if there is no such tree.
 func fallen_tree() -> bool:
@@ -645,6 +717,8 @@ func extend_endless() -> void:
 		elif game.endless_wave % D.ENDLESS_FALLEN_EVERY == 0 and game.incident_on("fallen") and not game.demo:
 			# (not behind the menu: the autopilot doesn't clear trees, the road would stay shut)
 			ev.kind = "fallen"
+		elif game.endless_wave % D.ENDLESS_GRASS_EVERY == 0 and game.incident_on("grass"):
+			ev.kind = "grass"
 		else:
 			ev.kind = "outbreak"
 			ev.mobile = mini(D.ENDLESS_MAX_MOBILE, game.rng.randi_range(0, 1) + game.endless_wave / 6)

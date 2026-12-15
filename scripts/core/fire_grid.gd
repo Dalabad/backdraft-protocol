@@ -157,6 +157,10 @@ var car_fire_set := {}
 ## flames stand at bin_spot[c] (world offset from the tile centre, its y the bin's top).
 var bin_fire_set := {}
 var bin_spot := {}
+## Lawn tiles of a grass fire call (grass_fire.gd): fire spreads onto them fast (D.GRASS_SPREAD), past the
+## max_burning cap, and, alight, they flare up and burn out fast (D.GRASS_GROWTH, D.GRASS_BURN). Value:
+## the grass fire node.
+var lawn_set := {}
 ## Car accidents (wreck.gd): wreck tiles nobody drives or walks through (only to), and
 ## fuel spills: road tiles that catch fire from any flame or spark next to them and burn
 ## as oil. Value: foam still needed to cover the spill (D.SPILL_FOAM when fresh).
@@ -1068,7 +1072,19 @@ func spread_factor(n: Vector2i, type: int) -> float:
 		return 0.0  # a parked car or a bin lights only by itself (a new call), never from next door
 	if m == D.Mat.ROAD:
 		f = D.OIL_ROAD_SPREAD
+	elif lawn_set.has(n):
+		f = D.GRASS_SPREAD
 	return f * D.TYPE_SPREAD[type]
+
+
+## Burnt grass tile c grows back: full fuel, no scorch, nothing left of the fire.
+func regrow(c: Vector2i) -> void:
+	var i := idx(c)
+	if mat[i] != D.Mat.YARD or intensity[i] > 0.0:
+		return
+	fuel[i] = D.START_FUEL[D.Mat.YARD]
+	ever_burned[i] = 0
+	exposure[i] = 0.0
 
 
 ## One simulation step. Returns what changed so the view can react.
@@ -1085,10 +1101,11 @@ func tick() -> Dictionary:
 			continue
 		var c := cell_of(i)
 		var t := ftype[i]
-		intensity[i] = minf(1.0, intensity[i] + D.GROWTH * D.TYPE_GROWTH[t])
+		var lawn := lawn_set.has(c)
+		intensity[i] = minf(1.0, intensity[i] + D.GROWTH * D.TYPE_GROWTH[t] * (D.GRASS_GROWTH if lawn else 1.0))
 		if pinned.has(c):
 			continue  # never burns down and never spreads
-		fuel[i] -= D.BURN_RATE * intensity[i]
+		fuel[i] -= D.BURN_RATE * intensity[i] * (D.GRASS_BURN if lawn else 1.0)
 		if fuel[i] <= 0.0:
 			fuel[i] = 0.0
 			intensity[i] = 0.0
@@ -1107,7 +1124,8 @@ func tick() -> Dictionary:
 			exposure[j] += heat_in * rng.randf_range(0.7, 1.3)
 			if exposure[j] >= 1.0:
 				exposure[j] = 0.0
-				if ignite(n, t, 0.2, known[i] == 1):
+				# (a lawn is small and burns out fast: its grass is not held to the cap)
+				if ignite(n, t, 0.2, known[i] == 1, false, lawn_set.has(n)):
 					ignited.append(n)
 		if mat[i] == D.Mat.BUILDING and intensity[i] > 0.85 and rng.randf() < D.EMBER_CHANCE * spread_mult:
 			var e := c + Vector2i(rng.randi_range(-2, 2), rng.randi_range(-2, 2))

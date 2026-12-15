@@ -75,6 +75,7 @@ var accidents_cleared := 0
 var car_fires: Array = []   # parked cars on fire in a lot (car_fire.gd), until towed away
 var cat_calls: Array = []   # cats up trees (cat_call.gd), until the child has walked off with the cat
 var bin_fires: Array = []   # wheelie bins on fire (bin_fire.gd), until the burnt bin is gone
+var grass_fires: Array = []  # lawns on fire (grass_fire.gd), until the burnt grass has grown back
 var fallen_trees: Array = []  # trees fallen across a road (fallen_tree.gd), until the pieces are gone
 var ambulances: Array = []
 var transports: Array = []  # crew transport vans (CrewTransportScript)
@@ -478,9 +479,10 @@ func start_mission(diff: int, seed_value := -1, demo_run := false) -> void:
 	fast_forward = false
 	paused = false
 	# A cat alarm only comes once Incidents node 1 is bought, a bin fire once node 2 is, a fallen tree
-	# once node 3 is.
+	# once node 3 is, a grass fire once node 4 is.
 	schedule = D.SCHEDULE.duplicate(true).filter(func(ev): return (ev.kind != "cat" or incident_on("cat")) \
-		and (ev.kind != "bin" or incident_on("bin")) and (ev.kind != "fallen" or incident_on("fallen")))
+		and (ev.kind != "bin" or incident_on("bin")) and (ev.kind != "fallen" or incident_on("fallen")) \
+		and (ev.kind != "grass" or incident_on("grass")))
 	alarms_run = 0
 	endless_wave = 0
 	incident_dir.extend_endless()
@@ -523,6 +525,7 @@ func _clear_mission() -> void:
 	cat_calls.clear()  # their nodes go with the world
 	bin_fires.clear()
 	fallen_trees.clear()
+	grass_fires.clear()
 	ambulances.clear()
 	hospital_parked.clear()  # their nodes go with the world
 	next_ambulance_bay = 0
@@ -1785,6 +1788,8 @@ func _tick_mission(delta: float) -> void:
 			f.on_sim_tick(SIM_TICK)
 		for f in bin_fires.duplicate():
 			f.on_sim_tick(SIM_TICK)
+		for f in grass_fires.duplicate():
+			f.on_sim_tick(SIM_TICK)
 		for u in units.duplicate():
 			if is_instance_valid(u):
 				u.on_sim_tick()
@@ -1813,7 +1818,7 @@ func _check_end() -> void:
 	elif buildings_lost >= int(cfg.max_buildings_lost):
 		_end_mission(false, "Too many buildings destroyed.")
 	elif not endless and schedule.is_empty() and grid.burning_count() == 0 and accidents.is_empty() and cat_calls.is_empty() \
-			and bin_fires.is_empty() and fallen_trees.is_empty():
+			and bin_fires.is_empty() and fallen_trees.is_empty() and not grass_fires.any(func(f): return f.burning()):
 		# All clear: anyone still inside walks out, anyone outside gets to hospital.
 		for v in victims.duplicate():
 			if v.st != VictimScript.St.SAVED and v.st != VictimScript.St.LOST:

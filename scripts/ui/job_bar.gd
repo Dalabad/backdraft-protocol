@@ -237,6 +237,9 @@ func _find_jobs() -> Array:
 		elif gr.bin:
 			name = "Bin fire"
 			icon = "t_bin"
+		elif gr.lawn != null:
+			name = "Grass fire"
+			icon = "t_grass"
 		peak[key] = maxi(int(_peak.get(key, 0)), int(gr.n))
 		out.append({"key": key, "pos": gr.sum / gr.n, "name": name, "icon": icon,
 			"crash": false, "n": gr.n, "b": gr.b})

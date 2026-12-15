@@ -3,7 +3,9 @@ extends "res://scripts/units/mobile_unit.gd"
 ## is in, pick up trapped or cut-off victims, carry them out on a stretcher to
 ## the nearest safe kerb, and put them down there for the ambulance from the
 ## fire station to pick up. Standing free next to a burning wheelie bin (bin_fire.gd)
-## they put it out with their fire extinguisher (a powder cloud, D.EXTINGUISHER_FLOW).
+## they put it out with their fire extinguisher (a powder cloud, D.EXTINGUISHER_FLOW). Sent to a grass fire
+## (grass_fire.gd), or idle within D.GRASS_CREW_NEAR tiles of one, they beat the flames out with fire
+## beaters tile by tile, walking along the edge of the fire on grass that is not burning.
 
 var target_victim: Node3D = null
 var carrying: Node3D = null
@@ -12,6 +14,9 @@ var cutting: Node3D = null  # victim being cut free from a wreck (they work on t
 var scene := {}  # where the victim on the stretcher came from (main.victim_scene): back for the next one there
 var extinguisher: MeshInstance3D = null  # the red extinguisher in their hands while they use it
 var ext_fx: Node3D = null  # its powder cloud (spray_fx, null in tests)
+var beating: Node3D = null  # the grass fire they are beating out
+var beaters: Array[Node3D] = []  # the fire beaters in their hands while they use them
+var _beat_t := 0.0
 var ride_dest := Vector2i(-1, -1)  # where to go once the transport drops them off  # rescue_crew, or rescue_carry while carrying the stretcher
 
 
@@ -52,7 +57,7 @@ func display_name() -> String:
 
 
 func order_hint() -> String:
-	return "Tap (right-click) a victim to rescue, a burning bin to put it out, or a tile to move. Only enters a building to reach a victim. Tap (right-click) their van to get in. R: back to the station (with their troop carrier)."
+	return "Tap (right-click) a victim to rescue, a burning bin to put it out, burning grass to beat it out, or a tile to move. Only enters a building to reach a victim. Tap (right-click) their van to get in. R: back to the station (with their troop carrier)."
 
 
 func passable(c: Vector2i) -> bool:
@@ -81,6 +86,7 @@ func can_stand(c: Vector2i) -> bool:
 func order_move(c: Vector2i) -> bool:
 	if game.grid.station_set.has(c):
 		return order_return()  # back to the station
+	beating = null
 	returning = false
 	target_victim = null
 	cutting = null
@@ -180,6 +186,11 @@ func _route_goals() -> Dictionary:
 func _on_dismount() -> void:
 	if target_victim and is_instance_valid(target_victim) and target_victim.is_active():
 		order_rescue(target_victim)
+	elif beating != null and is_instance_valid(beating) and beating.burning():
+		ride_dest = Vector2i(-1, -1)  # dropped off at a grass fire: the edge of the flames has moved on
+		var s: Vector2i = beating.stand_tile(cell)
+		if s.x >= 0 and s != cell:
+			_path_to({s: true}, true)
 	elif ride_dest.x >= 0:
 		order_move(ride_dest)
 
@@ -199,6 +210,8 @@ func on_sim_tick() -> void:
 		_arrived()
 	elif target_victim and target_victim.cell != goal:
 		_path_to({target_victim.cell: true}, true)
+	elif not carrying and target_victim == null and cutting == null and path.is_empty():
+		_walk_to_grass()
 	_check_route_ahead()
 
 
@@ -243,7 +256,7 @@ func _arrived() -> void:
 ## With nothing else to do, a burning bin in reach gets the extinguisher.
 func _idle(delta: float) -> void:
 	if cutting == null:
-		if carrying == null and target_victim == null:
+		if carrying == null and target_victim == null and not _beat(delta):
 			_extinguish(delta)
 		return
 	if not is_instance_valid(cutting) or not cutting.is_active() or cutting.cell != cell:
@@ -285,6 +298,61 @@ func _extinguish(delta: float) -> void:
 	if ext_fx:
 		ext_fx.aim(nozzle, f.top())
 	game.spray(nozzle, f.tile, D.Agent.CO2, D.EXTINGUISHER_FLOW * delta)
+
+
+## Sent to a grass fire, or idle near one: the grass fire to work on (null if none burns).
+func _grass_job() -> Node3D:
+	if beating != null and (not is_instance_valid(beating) or not beating.burning()):
+		beating = null
+	if beating == null and not returning:
+		for f in game.grass_fires:
+			if not f.burning():
+				continue
+			for c in f.burning_tiles():
+				if Vector2(c - cell).length() <= D.GRASS_CREW_NEAR:
+					beating = f
+					break
+			if beating != null:
+				break
+	return beating
+
+
+## Grass fire job, nothing burning in beater reach: walk to the next spot along the fire's edge.
+func _walk_to_grass() -> void:
+	var f := _grass_job()
+	if f == null or f.beat_target(cell).x >= 0:
+		return
+	var s: Vector2i = f.stand_tile(cell)
+	if s.x >= 0 and s != cell:
+		_path_to({s: true}, true)
+
+
+## Beat out the burning grass next to them; false (beaters put away) when there is none in reach.
+func _beat(delta: float) -> bool:
+	var f := _grass_job()
+	var t: Vector2i = f.beat_target(cell) if f != null else Vector2i(-1, -1)
+	if t.x < 0:
+		for b in beaters:
+			b.visible = false
+		if label.text == "Beating out":
+			label.text = "Crew"
+		return false
+	if beaters.is_empty():
+		var mat: Material = game.make_mat(Color(0.2, 0.2, 0.2))
+		for x in [-0.24, 0.24]:
+			var bt: Node3D = UnitKit.make("fire_beater", mat)
+			bt.position = Vector3(x + 0.08, 0.9, -0.1)  # held in both hands at chest height
+			add_child(bt)
+			beaters.append(bt)
+	_face(game.cell_to_world(t))
+	_beat_t += delta
+	for k in beaters.size():
+		var b: Node3D = beaters[k]
+		b.visible = true
+		b.rotation = Vector3(-0.5 - 0.45 * (0.5 + 0.5 * sin(_beat_t * 7.0 + k * PI)), 0.0, 0.0)  # flap up, slap down
+	label.text = "Beating out"
+	game.spray(global_position + Vector3(0.0, 0.3, 0.0), t, D.Agent.WATER, D.GRASS_BEATER_FLOW * delta)
+	return true
 
 
 ## The nearest burning bin in the extinguisher's reach, or null.

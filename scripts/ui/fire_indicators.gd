@@ -104,11 +104,13 @@ func _process(_delta: float) -> void:
 			name = "Car fire"
 		elif gr.get("bin", false):
 			name = "Bin fire"
+		elif gr.get("lawn") != null:
+			name = "Grass fire"
 		elif gr.b >= 0:
 			name = "Bldg %s" % grid.building_names[gr.b]
 		var metres := Vector2(pos.x, pos.z).distance_to(Vector2(game.cam_target.x, game.cam_target.z))
 		sites.append({"pos": pos, "type": gr.type, "name": name, "screen": at, "car": gr.get("car", false), "cat": gr.get("cat", false),
-			"bin": gr.get("bin", false), "fallen": gr.get("fallen", false),
+			"bin": gr.get("bin", false), "fallen": gr.get("fallen", false), "grass": gr.get("lawn") != null,
 			"angle": dir.angle(), "dist": int(round(metres)), "key": key, "born": _seen[key],
 			"victims": _trapped_at(gr, pos)})
 	for k in _seen.keys():
@@ -121,7 +123,8 @@ func _process(_delta: float) -> void:
 ## Burning tiles as fire sites: one per building, or per patch of yard within MERGE_TILES.
 ## Each: {sum: Vector3, n: int, heat: float, type: int (hottest tile's fire type), b: building or -1,
 ## car: a parked car burning in a lot (a site of its own, shown with the car fire picture),
-## bin: a wheelie bin burning at the kerb (the same, with the bin picture)}.
+## bin: a wheelie bin burning at the kerb (the same, with the bin picture),
+## lawn: the grass fire call (grass_fire.gd) whose lawn this is, or null: all its burning lawn is one site}.
 static func group_fires(game: Node) -> Array:
 	var grid = game.grid
 	var groups: Array = []
@@ -133,15 +136,17 @@ static func group_fires(game: Node) -> Array:
 		var p: Vector3 = game.cell_to_world(c) + grid.bin_spot.get(c, Vector3.ZERO)
 		var b: int = grid.bld[i]
 		var car: bool = grid.car_fire_set.has(c)
+		var lawn = grid.lawn_set.get(c)
 		var grp = null
 		for gr in groups:
-			if gr.car != car or gr.bin != bin:
+			if gr.car != car or gr.bin != bin or gr.lawn != lawn:
 				continue
-			if (b >= 0 and gr.b == b) or (gr.sum / gr.n).distance_to(p) <= MERGE_TILES * game.TILE:
+			if lawn != null or (b >= 0 and gr.b == b) or (gr.sum / gr.n).distance_to(p) <= MERGE_TILES * game.TILE:
 				grp = gr
 				break
 		if grp == null:
-			grp = {"sum": Vector3.ZERO, "n": 0, "heat": 0.0, "type": grid.ftype[i], "b": b, "car": car, "bin": bin}
+			grp = {"sum": Vector3.ZERO, "n": 0, "heat": 0.0, "type": grid.ftype[i], "b": b, "car": car, "bin": bin,
+				"lawn": lawn}
 			groups.append(grp)
 		grp.sum += p
 		grp.n += 1
@@ -160,6 +165,8 @@ static func fire_key(game: Node, gr: Dictionary) -> String:
 		return "car%d,%d" % [roundi(pos.x / game.TILE), roundi(pos.z / game.TILE)]
 	if gr.get("bin", false):
 		return "bin%d,%d" % [floori(pos.x / game.TILE), floori(pos.z / game.TILE)]
+	if gr.get("lawn") != null:
+		return "grass%d" % (gr.lawn as Object).get_instance_id()
 	return ("b%d" % gr.b) if gr.b >= 0 else "y%d,%d" % [roundi(pos.x / (game.TILE * 4.0)), roundi(pos.z / (game.TILE * 4.0))]
 
 
@@ -226,7 +233,8 @@ func _draw() -> void:
 		var cat: bool = s.get("cat", false)
 		var fallen: bool = s.get("fallen", false)
 		var crash: bool = s.type < 0 and not cat and not fallen
-		var col: Color = D.CAT_COLOR if cat else (D.FALLEN_COLOR if fallen else (D.ACCIDENT_COLOR if crash else D.FIRE_COLORS[s.type]))
+		var col: Color = D.CAT_COLOR if cat else (D.FALLEN_COLOR if fallen else (D.ACCIDENT_COLOR if crash else
+			(D.GRASS_COLOR if s.get("grass", false) else D.FIRE_COLORS[s.type])))
 		var at: Vector2 = s.screen
 		var fwd := Vector2.from_angle(s.angle)
 		var side := fwd.orthogonal()
@@ -245,7 +253,7 @@ func _draw() -> void:
 		draw_circle(at, r, Color(0.05, 0.05, 0.07, 0.8))
 		draw_arc(at, r, 0.0, TAU, 32, Color(col.r, col.g, col.b, pulse), 4.0)
 		draw_arc(at, r + 2.5, 0.0, TAU, 32, Color(1, 1, 1, 0.9), 2.0)
-		var icon_name: String = "t_cat" if cat else ("t_fallen" if fallen else ("crash" if crash else ("car_fire" if s.get("car", false) else ("t_bin" if s.get("bin", false) else Icons.fire(s.type)))))
+		var icon_name: String = "t_cat" if cat else ("t_fallen" if fallen else ("crash" if crash else ("car_fire" if s.get("car", false) else ("t_bin" if s.get("bin", false) else ("t_grass" if s.get("grass", false) else Icons.fire(s.type))))))
 		var icon := Icons.tex(icon_name, int(ARROW_SIZE))
 		if icon:
 			draw_texture_rect(icon, Rect2(at - Vector2.ONE * ARROW_SIZE * 0.45, Vector2.ONE * ARROW_SIZE * 0.9), false)

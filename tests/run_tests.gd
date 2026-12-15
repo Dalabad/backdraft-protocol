@@ -76,6 +76,7 @@ func _run_all() -> void:
 		_suite("cat in a tree", at._cat_tests)
 		_suite("bin fire", at._bin_tests)
 		_suite("fallen tree", at._fallen_tests)
+		_suite("grass fire", at._grass_tests)
 	if "mission" in suites:
 		_suite("mission", MissionTests.new(self)._mission_tests)
 	if "balance" in suites:

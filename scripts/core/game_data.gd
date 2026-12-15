@@ -506,6 +506,7 @@ const SCHEDULE := [
 	{"t": 155.0, "kind": "accident", "trapped": 2, "fire": true},
 	{"t": 165.0, "kind": "fallen"},  # only with Incidents node 3 (main.gd drops it otherwise)
 	{"t": 175.0, "kind": "flareup"},
+	{"t": 188.0, "kind": "grass"},  # only with Incidents node 4 (main.gd drops it otherwise)
 	{"t": 200.0, "kind": "outbreak", "mobile": 1, "trapped": 1},
 	{"t": 225.0, "kind": "car_fire"},
 	{"t": 250.0, "kind": "flareup"},
@@ -614,7 +615,7 @@ const TREES := [
 		{"id": "cat", "icon": "t_cat", "name": "Cat in a tree", "desc": "A new call: a cat is stuck up a tree. Bring a ladder and get it down.", "ready": true},
 		{"id": "bin", "icon": "t_bin", "name": "Bin fire", "desc": "A new call: a bin burns at the kerb. Small and quick: a crew's fire extinguisher puts it out.", "ready": true},
 		{"id": "fallen", "icon": "t_fallen", "name": "Fallen tree", "desc": "A new call: a tree blocks the road. Cut it up and clear it.", "ready": true},
-		{"id": "grass", "icon": "t_grass", "name": "Grass fire", "desc": "A new call: the park grass burns and spreads fast. Stop it before the houses.", "ready": false},
+		{"id": "grass", "icon": "t_grass", "name": "Grass fire", "desc": "A new call: the park grass burns and spreads fast. Stop it before the houses.", "ready": true},
 		{"id": "gas", "icon": "t_gas", "name": "Gas leak", "desc": "A new call: gas in a building. Keep sparks away and get everyone out.", "ready": false},
 		{"id": "electric", "icon": "fire_electric", "name": "Electric fire", "desc": "Fires with blue sparks, and CO2 to put them out.", "ready": true},
 		{"id": "car_fire", "icon": "car_fire", "name": "Car fire", "desc": "A parked car burns in a lot.", "ready": true},
@@ -759,6 +760,27 @@ const FALLEN_CLEAR_DELAY := 6.0
 const MONEY_FALLEN := 70
 const FALLEN_COLOR := Color(0.55, 0.85, 0.3)
 const ENDLESS_FALLEN_EVERY := 13
+
+## Grass fire (grass_fire.gd, a "grass" alarm; Incidents node 4): an open lawn (a grass tile with grass
+## all round it) catches fire. Its lawn is the grass around it, up to GRASS_LAWN_TILES tiles within
+## GRASS_LAWN_RADIUS (grid.lawn_set). On the lawn fire spreads fast (GRASS_SPREAD) and burns out fast
+## (GRASS_GROWTH, GRASS_BURN): a ring of flames moves outward over the grass and leaves it black behind;
+## past the lawn it burns as any fire and lights the houses. A troop carrier's rescue crew beats the
+## flames out with fire beaters (GRASS_BEATER_FLOW, standing next to the burning tile on grass that is not
+## burning); engines, hose crews and the ladder truck fight it as any fire. Once no lawn tile burns the call
+## pays MONEY_GRASS; GRASS_REGROW_TIME seconds later the burnt lawn is green again (charred trees stay).
+## Endless mode: every ENDLESS_GRASS_EVERY-th alarm is a grass fire (unless an earlier rule takes the turn).
+const GRASS_LAWN_TILES := 40
+const GRASS_LAWN_RADIUS := 5
+const GRASS_SPREAD := 2.0         # next tile alight in about 14 s on Easy, 8 s on Hard
+const GRASS_GROWTH := 3.0         # times the usual growth: a grass tile is fully alight in seconds
+const GRASS_BURN := 2.5           # times the usual burn rate: burnt out after about 25 s
+const GRASS_BEATER_FLOW := 0.8    # intensity a crew beats down per second
+const GRASS_CREW_NEAR := 4.0      # tiles: an idle rescue crew this near a burning lawn joins in
+const GRASS_REGROW_TIME := 120.0
+const MONEY_GRASS := 80
+const GRASS_COLOR := Color(0.95, 0.75, 0.2)
+const ENDLESS_GRASS_EVERY := 17
 
 ## Flames out of exterior walls of burning buildings (fire_fx.gd "side") from this heat up.
 const SIDE_FIRE_MIN_HEAT := 0.4

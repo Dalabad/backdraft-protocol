@@ -39,6 +39,8 @@ const INCIDENTS := {
 		"none": "no house front by a street is clear of fire."},
 	"fallen": {"name": "Fallen tree", "icon": "t_fallen", "tip": "A roadside tree falls across the street and closes it",
 		"none": "no tree beside a street is clear of fire and traffic."},
+	"grass": {"name": "Grass fire", "icon": "t_grass", "tip": "An open lawn catches fire and the flames spread fast over the grass",
+		"none": "no open lawn is clear of fire."},
 	"flareup": {"name": "Flare-up", "icon": "fire_normal", "tip": "A spot put out lately lights again (else a new fire)",
 		"none": ""},
 }
@@ -228,6 +230,8 @@ func _spawn(kind: String) -> void:
 			ok = dir.bin_fire()
 		"fallen":
 			ok = dir.fallen_tree()
+		"grass":
+			ok = dir.grass_fire()
 		"flareup":
 			dir.flareup()
 	if not ok:

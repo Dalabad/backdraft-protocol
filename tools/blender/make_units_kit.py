@@ -36,6 +36,7 @@ Models:
                   climbs the ladder (anims idle, walk, raise, brace, climb); also the crew clearing
                   a fallen tree (anims saw, carry)  [rigged]
   chainsaw        chainsaw held by its rear handle (origin), guide bar toward -Z
+  fire_beater     fire beater held at the pole's end (origin), flap toward -Z
   civilian        standing civilian (mobile victim)
   civilian_wave   civilian with both arms up, calling for help
   victim_down     injured civilian lying on their back, head bandaged, soot on the clothes (needs rescue;
@@ -2088,6 +2089,16 @@ def chainsaw(coll):
     return b.finish(coll)
 
 
+def fire_beater(coll):
+    """Fire beater for the crew beating out a grass fire: a pole held at its end (origin), pointing
+    forward (-Z), with a flat rubber flap at the far end. About 1.5 m long."""
+    b = Builder("fire_beater")
+    b.box("metal", -0.015, 0.015, -0.015, 0.015, -1.2, 0.0)   # pole
+    b.box("dark", -0.02, 0.02, -0.02, 0.02, -0.06, 0.06)      # hand grip
+    b.box("dark", -0.16, 0.16, -0.012, 0.012, -1.5, -1.16)    # rubber flap
+    return b.finish(coll)
+
+
 def hose_crew(coll):
     b = Builder("hose_crew")
     # Positions match the old layout: two at the sides, the nozzle operator at the front.
@@ -3313,7 +3324,7 @@ def main():
     reset_scene()
     coll = bpy.data.collections.new("units")
     bpy.context.scene.collection.children.link(coll)
-    objs = [*vehicles(coll), hose_crew(coll), rescue_crew(coll), attack_crew(coll), ladder_hand(coll), chainsaw(coll), civilian(coll, False),
+    objs = [*vehicles(coll), hose_crew(coll), rescue_crew(coll), attack_crew(coll), ladder_hand(coll), chainsaw(coll), fire_beater(coll), civilian(coll, False),
             civilian(coll, True), hose_nozzle(coll), victim_down(coll), rescue_carry(coll),
             station_bay(coll), street_lamp(coll), hospital(coll),
             roller_door(coll), station_office(coll), station_tower(coll), construction_site(coll),
