@@ -1,7 +1,6 @@
 extends Node3D
-## Atmosphere, all made in code: cloud shadows drifting by day (a global shader value
-## the ground and building shaders read), bird flocks by day and fireflies over the
-## yards at night, smoking chimneys on some houses, spinning roof fans on some flat
+## Atmosphere, all made in code (clouds are cloud_fx.gd): bird flocks by day and fireflies
+## over the yards at night, smoking chimneys on some houses, spinning roof fans on some flat
 ## roofs, blinking red aviation lights on tall buildings at night, a waving flag (red, the
 ## logo's helmet on it) on the station's hose tower and leaves blowing along the streets. Scenery only: never in tests.
 
@@ -10,7 +9,6 @@ const UnitKit = preload("res://scripts/world/unit_kit.gd")
 const BuildingKit = preload("res://scripts/world/building_kit.gd")
 const HELMET := preload("res://assets/ui/flag_helmet.svg")  # the logo's helmet, on the station flag
 
-const CLOUD_WIND := Vector2(0.9, 0.35)  # m/s
 const CHIMNEY_SHARE := 0.3
 const FAN_SHARE := 0.12
 const FLOCKS := 2
@@ -28,7 +26,6 @@ var fireflies: Array[GPUParticles3D] = []
 var birds: MultiMeshInstance3D
 var flocks: Array = []       # {centre: Vector3, r: float, speed: float, a: float}
 var leaves: GPUParticles3D
-var _cloud := Vector2.ZERO
 var _t := 0.0
 
 
@@ -409,9 +406,6 @@ func _process(delta: float) -> void:
 		return
 	_t += delta
 	var night: float = game.daylight.night if game.daylight else 0.0
-	_cloud += CLOUD_WIND * delta
-	RenderingServer.global_shader_parameter_set("cloud_offset", _cloud)
-	RenderingServer.global_shader_parameter_set("cloud_amount", 0.42 * clampf(1.0 - night * 1.5, 0.0, 1.0))
 	for ch in chimneys:
 		var ok: bool = grid.fuel[ch.i] > 0.0 and grid.intensity[ch.i] <= 0.0
 		(ch.smoke as GPUParticles3D).emitting = ok

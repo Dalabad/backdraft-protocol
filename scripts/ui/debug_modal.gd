@@ -1,12 +1,13 @@
 extends Control
 ## Debug modal (F12, or the bug button): change the active slot's career to try features
 ## without playing for hours. Sections top to bottom: Stars, Big bar,
-## Skill trees, Looks, Shift, Incidents, Test map, Career. Every change marks the
+## Skill trees, Looks, Shift, Sky, Incidents, Test map, Career. Every change marks the
 ## slot as "debug" (career.debug_used): it keeps no best scores from then on.
 ## The game is paused while the modal is open.
 
 const Icons = preload("res://scripts/ui/icons.gd")
 const D = preload("res://scripts/core/game_data.gd")
+const CloudFx = preload("res://scripts/fx/cloud_fx.gd")
 
 var hud: Node
 var game: Node
@@ -22,6 +23,8 @@ var reset_confirm: Button
 var node_buttons := {}  # skill tree node id -> its toggle button
 var style_buttons := {}  # station style id -> its button (pressed = the one picked)
 var uniform_buttons := {}  # uniform id -> its button (pressed = the one worn)
+var tod_buttons: Array[Button] = []  # time of day, in D.TIME_OF_DAY order (pressed = the current one)
+var weather_buttons: Array[Button] = []  # Fair, Cloudy, Storm: off when the town has no clouds (tests)
 var _was_paused := false
 
 ## The incidents the Incidents row starts: button text, icon, tooltip, and the callout when
@@ -153,6 +156,14 @@ func setup(h: Node, g: Node) -> void:
 	shift_buttons.append(_button(shr, "Win now", "trophy", func(): _act(_end.bind(true))))
 	shift_buttons.append(_button(shr, "Fail now", "burnt", func(): _act(_end.bind(false))))
 	shift_note = _note(shr, "")
+	# Sky: time of day (as on the New card: day, sunset, night, day to night) and how
+	# cloudy it is (cloud_fx.gd, eased over a few seconds). Neither is saved.
+	var wr := _section(v, "day_night", "Sky")
+	for k in D.TIME_OF_DAY.size():
+		tod_buttons.append(_pick_button(wr, ["sun", "sunset", "moon", "day_night"][mini(k, 3)],
+			str(D.TIME_OF_DAY[k].name), _set_time_of_day.bind(k)))
+	for w in [["Fair", "sun", CloudFx.FAIR_COVER], ["Cloudy", "cloud", 0.65], ["Storm", "t_storm", 1.0]]:
+		weather_buttons.append(_button(wr, str(w[0]), str(w[1]), _set_weather.bind(float(w[2]))))
 	# Incidents: one of each kind starts now, in any shift and on the test map. The house
 	# fire has a person trapped inside and the crash one trapped and a fuel leak that lights.
 	var ir := _section(v, "tree_incidents", "Incidents")
@@ -209,6 +220,10 @@ func refresh() -> void:
 		(incident_buttons[kind] as Button).disabled = game.state != game.State.PLAYING or game.demo
 	shift_buttons[0].tooltip_text = "Endless: earns the next 5-minute stars"
 	shift_note.text = "" if in_shift else "Only during a shift"
+	for b in weather_buttons:
+		b.disabled = not is_instance_valid(game.clouds)
+	for k in tod_buttons.size():
+		tod_buttons[k].set_pressed_no_signal(game.time_of_day == k)
 	test_map_button.visible = not game.test_map
 	test_map_leave.visible = game.test_map
 
@@ -249,6 +264,18 @@ func _act(fn: Callable) -> void:
 	game.career.save()
 	game.apply_looks()
 	refresh()
+
+
+## Change the time of day for this shift only: the New card's pick stays as saved.
+func _set_time_of_day(k: int) -> void:
+	game.set_time_of_day(k, false)
+	refresh()
+
+
+## Ease the sky to a new cloud cover. Scenery only: the career is not touched.
+func _set_weather(cover: float) -> void:
+	if is_instance_valid(game.clouds):
+		game.clouds.set_cover(cover)
 
 
 ## Jump the shift clock to the end of the current 5-minute block (endless earns its

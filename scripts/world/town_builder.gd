@@ -20,6 +20,7 @@ const RoadStyle = preload("res://scripts/world/road_style.gd")
 const StreetPropsScript = preload("res://scripts/world/street_props.gd")
 const PracticeYardScript = preload("res://scripts/world/practice_yard.gd")
 const AmbientFxScript = preload("res://scripts/fx/ambient_fx.gd")
+const CloudFxScript = preload("res://scripts/fx/cloud_fx.gd")
 const StationDecoScript = preload("res://scripts/world/station_deco.gd")
 const NoiseTex = preload("res://scripts/fx/noise_tex.gd")
 
@@ -159,6 +160,10 @@ func build() -> void:
 		var outskirts := OutskirtsScript.new()
 		game.world.add_child(outskirts)
 		outskirts.setup(game)
+		if game.fx_enabled:
+			game.clouds = CloudFxScript.new()
+			game.world.add_child(game.clouds)
+			game.clouds.setup(game)
 		if game.fx_enabled and not game.test_map:
 			var ambient := AmbientFxScript.new()
 			game.world.add_child(ambient)

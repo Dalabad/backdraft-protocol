@@ -28,11 +28,19 @@ const KEYS := [
 const NIGHT_START := 170.0  # night lights start to come on
 const NIGHT_FULL := 260.0   # fully dark
 const MOON_ENERGY := 0.28
+## Overcast sky (cloud_fx.gd): how much a full overcast takes from the light, and the
+## grey the ambient light and the sky turn towards.
+const OVERCAST_SUN := 0.55
+const OVERCAST_AMBIENT := 0.2
+const OVERCAST_GREY := Color(0.5, 0.55, 0.62)
+const OVERCAST_SKY := Color(0.3, 0.33, 0.38)
 
 var sun: DirectionalLight3D
 var moon: DirectionalLight3D
 var env: Environment
 var night := 0.0       # 0 = day, 1 = full night
+var overcast := 0.0    # 0 = clear, 1 = overcast storm sky (set_overcast)
+var _t := 0.0          # mission time of the last update
 var _lights: Array = []    # [Light3D, energy]
 var _mats: Array = []      # [StandardMaterial3D, emission energy]
 var _shaders: Array = []   # ShaderMaterial with a `night` uniform
@@ -90,8 +98,18 @@ func add_night_shader(m: ShaderMaterial) -> void:
 	m.set_shader_parameter("night", night)
 
 
+## How overcast the sky is (0 clear .. 1 storm): dims the sun and moon, greys the ambient
+## light and the sky. Cloud shadows (cloud_fx.gd) only darken the ground and buildings;
+## this dims everything else under a storm sky too.
+func set_overcast(v: float) -> void:
+	if not is_equal_approx(v, overcast):
+		overcast = v
+		update(_t)
+
+
 ## Set the light for mission time t (seconds).
 func update(t: float) -> void:
+	_t = t
 	var a: Dictionary = KEYS[0]
 	var b: Dictionary = KEYS[KEYS.size() - 1]
 	var k := 1.0
@@ -105,13 +123,15 @@ func update(t: float) -> void:
 	var elev := lerpf(a.elev, b.elev, k)
 	sun.rotation_degrees = Vector3(-maxf(elev, 1.0), lerpf(a.az, b.az, k), 0)
 	sun.light_color = (a.sun as Color).lerp(b.sun, k)
-	sun.light_energy = lerpf(a.e, b.e, k)
+	sun.light_energy = lerpf(a.e, b.e, k) * (1.0 - OVERCAST_SUN * overcast)
 	sun.visible = sun.light_energy > 0.01
-	env.ambient_light_color = (a.amb as Color).lerp(b.amb, k)
-	env.ambient_light_energy = lerpf(a.ae, b.ae, k)
-	env.background_color = (a.sky as Color).lerp(b.sky, k)
+	var amb := (a.amb as Color).lerp(b.amb, k)
+	env.ambient_light_color = amb.lerp(OVERCAST_GREY * amb.get_luminance() / OVERCAST_GREY.get_luminance(), overcast * 0.5)
+	env.ambient_light_energy = lerpf(a.ae, b.ae, k) * (1.0 - OVERCAST_AMBIENT * overcast)
+	var sky := (a.sky as Color).lerp(b.sky, k)
+	env.background_color = sky.lerp(OVERCAST_SKY * minf(1.0, sky.get_luminance() / 0.5), overcast * 0.7)
 	night = smoothstep(NIGHT_START, NIGHT_FULL, t)
-	moon.light_energy = MOON_ENERGY * smoothstep(200.0, NIGHT_FULL, t)
+	moon.light_energy = MOON_ENERGY * smoothstep(200.0, NIGHT_FULL, t) * (1.0 - OVERCAST_SUN * overcast)
 	moon.visible = moon.light_energy > 0.01
 	# Glow blooms the lamps and fires more at night.
 	env.glow_intensity = lerpf(0.8, 1.3, night)

@@ -206,6 +206,7 @@ var _last_real_ms := 0
 
 
 func _ready() -> void:
+	preload("res://scripts/fx/cloud_fx.gd").init_globals()
 	if "--perf-log" in OS.get_cmdline_args():
 		add_child(preload("res://scripts/debug/perf_probe.gd").new())
 	saves.setup(self)
@@ -258,6 +259,7 @@ func _setup_input() -> void:
 
 
 var daylight: Node3D  # sun, moon, sky and night lights (late afternoon -> night)
+var clouds: Node3D  # cloud_fx.gd: cloud shadows and the cloud layer; null in tests
 
 
 func _setup_scene() -> void:

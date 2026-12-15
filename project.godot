@@ -40,11 +40,23 @@ limits/global_shader_variables/buffer_size=131072
 
 [shader_globals]
 
+cloud_noise_tex={
+"type": "sampler2D",
+"value": ""
+}
 cloud_offset={
 "type": "vec2",
 "value": Vector2(0, 0)
 }
-cloud_amount={
+cloud_cover={
 "type": "float",
 "value": 0.0
+}
+cloud_dark={
+"type": "float",
+"value": 0.0
+}
+cloud_sun_shift={
+"type": "vec2",
+"value": Vector2(0, 0)
 }

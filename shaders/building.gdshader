@@ -34,22 +34,8 @@ instance uniform float power = 1.0;  // 0 = power cut by a nearby electrical fir
 varying vec3 world_pos;
 varying flat int part;
 
-// Cloud shadows drifting over the city by day (ambient_fx.gd moves them).
-global uniform vec2 cloud_offset;
-global uniform float cloud_amount;
-float cloud_hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float cloud_noise(vec2 p) {
-	vec2 i = floor(p);
-	vec2 f = fract(p);
-	f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(cloud_hash(i), cloud_hash(i + vec2(1.0, 0.0)), f.x),
-		mix(cloud_hash(i + vec2(0.0, 1.0)), cloud_hash(i + vec2(1.0, 1.0)), f.x), f.y);
-}
-float cloud_shade(vec2 p) {
-	vec2 q = (p + cloud_offset) / 13.0;
-	float n = cloud_noise(q) * 0.65 + cloud_noise(q * 2.3 + 5.1) * 0.35;
-	return 1.0 - cloud_amount * smoothstep(0.42, 0.72, n);
-}
+// Cloud shadows drifting over the town (scripts/fx/cloud_fx.gd moves them).
+#include "res://shaders/clouds.gdshaderinc"
 
 void vertex() {
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
