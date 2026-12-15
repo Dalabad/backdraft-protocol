@@ -58,7 +58,7 @@ const SHAPE := {
 	"ground": {"flames": 12, "size": 1.3, "spread": 0.55, "smoke": 12, "embers": 6},
 	"car": {"flames": 12, "size": 1.6, "spread": 0.45, "smoke": 12, "embers": 6, "lift": 0.45},
 	"side": {"flames": 6, "size": 0.9, "spread": 0.25, "smoke": 0, "embers": 3},
-	"bin": {"flames": 8, "size": 1.0, "spread": 0.22, "smoke": 10, "embers": 5, "lift": 0.8},
+	"bin": {"flames": 8, "size": 1.0, "spread": 0.22, "smoke": 10, "embers": 5},  # raised by grid.bin_spot
 }
 
 var variant := "roof"

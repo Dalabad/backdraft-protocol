@@ -302,48 +302,77 @@ func cat_call() -> bool:
 	return true
 
 
-## A wheelie bin catches fire on the sidewalk in front of a house, away from any fire (Incidents
-## node 2). False if no yard tile fronts both a street and a standing building.
-func bin_fire() -> bool:
+## A bin catches fire on the sidewalk, away from any fire (Incidents node 2): a wheelie bin put out
+## in front of a house, or the litter bin of a bench or bus shelter. `where` limits it to "house" or
+## "street" ("" = either). False if there is no such spot.
+func bin_fire(where := "") -> bool:
 	var grid: FireGrid = game.grid
-	var cands: Array = []
-	for y in grid.h:
-		for x in grid.w:
-			var c := Vector2i(x, y)
-			var i := grid.idx(c)
-			if grid.mat[i] != D.Mat.YARD or grid.lot_set.has(c) or grid.station_set.has(c) or grid.water_at.has(c) \
-					or grid.lake_set.has(c) or grid.bin_fire_set.has(c) or grid.fuel[i] <= 0.0 or grid.pinned.has(c):
-				continue
-			if game.vegetation and game.vegetation.trees.has(c):
-				continue  # a tree on the tile: its crown would sit in the flames
-			var road := Vector2i(-1, -1)
-			var house := Vector2i(-1, -1)
-			for d in FireGrid.DIRS:
-				var n: Vector2i = c + d
-				if not grid.in_bounds(n):
+	var cands: Array = []  # [tile, road, behind, street bin or null]
+	var prop_tiles := {}
+	if game.street_props:
+		for p in game.street_props.props:
+			prop_tiles[p.tile] = true
+	if where != "street":
+		for y in grid.h:
+			for x in grid.w:
+				var c := Vector2i(x, y)
+				if not _bin_tile_ok(c) or prop_tiles.has(c):
 					continue
-				if road.x < 0 and grid.is_street(n) and not grid.is_junction(n) and not grid.water_at.has(n):
-					road = n
-				var b: int = grid.bld[grid.idx(n)]
-				if house.x < 0 and b >= 0 and not grid.building_destroyed[b] and grid.fuel[grid.idx(n)] > 0.0 \
-						and not grid.lot_set.has(n):
-					house = n
-			if road.x < 0 or house.x < 0 or (house - c) != (c - road):
-				continue  # the bin stands between its street and the house's front wall
-			# Away from other incidents; the test map's houses burn for good, so there only its own tile counts.
-			if grid.is_burning(c) or (not game.test_map and (_fire_within(c, 3) or game.incident_near(c))):
+				if game.vegetation and game.vegetation.trees.has(c):
+					continue  # a tree on the tile: its crown would sit in the flames
+				var road := Vector2i(-1, -1)
+				for d in FireGrid.DIRS:
+					var n: Vector2i = c + d
+					if road.x < 0 and grid.is_street(n) and not grid.is_junction(n) and not grid.water_at.has(n):
+						road = n
+				if road.x < 0:
+					continue
+				var house: Vector2i = c + (c - road)  # the bin stands between its street and the house's front wall
+				if _house_at(house):
+					cands.append([c, road, house, null])
+	if where != "house" and game.street_props:
+		for p in game.street_props.fire_bins():
+			var c: Vector2i = p.tile
+			var behind: Vector2i = c - p.dir
+			if not _bin_tile_ok(c):
 				continue
-			cands.append([c, road, house])
+			if not _house_at(behind) and not grid.can_burn(behind, D.Fire.NORMAL):
+				continue  # nothing behind it to spread to
+			cands.append([c, c + p.dir, behind, p.bin])
 	if cands.is_empty():
 		return false
 	var pick: Array = cands[game.rng.randi_range(0, cands.size() - 1)]
 	var f := BinFireScript.new()
 	game.world.add_child(f)
-	f.setup(game, pick[0], pick[1], pick[2])
+	f.setup(game, pick[0], pick[1], pick[2], pick[3])
 	game.bin_fires.append(f)
-	game.callout("Dispatch: A bin is on fire by a house! Send a troop carrier with a fire extinguisher, or an engine.")
+	game.callout("Dispatch: A bin is on fire%s! Send a troop carrier with a fire extinguisher, or an engine."
+		% (" by a bus stop" if pick[3] != null and pick[3].get_meta("prop", "") == "bus_stop" else
+			(" by a bench" if pick[3] != null else " by a house")))
 	game.visuals_dirty = true
 	return true
+
+
+## Yard tile c may hold a burning bin: plain sidewalk (no lot, water, other bin), not burnt, away
+## from other incidents. The test map's houses burn for good, so there only c itself counts.
+func _bin_tile_ok(c: Vector2i) -> bool:
+	var grid: FireGrid = game.grid
+	if not grid.in_bounds(c):
+		return false
+	var i := grid.idx(c)
+	if grid.mat[i] != D.Mat.YARD or grid.lot_set.has(c) or grid.station_set.has(c) or grid.water_at.has(c) \
+			or grid.lake_set.has(c) or grid.bin_fire_set.has(c) or grid.fuel[i] <= 0.0 or grid.pinned.has(c):
+		return false
+	return not grid.is_burning(c) and (game.test_map or not (_fire_within(c, 3) or game.incident_near(c)))
+
+
+## A standing building (not the station or hospital) with something left to burn on tile c.
+func _house_at(c: Vector2i) -> bool:
+	var grid: FireGrid = game.grid
+	if not grid.in_bounds(c) or grid.lot_set.has(c):
+		return false
+	var b: int = grid.bld[grid.idx(c)]
+	return b >= 0 and not grid.building_destroyed[b] and grid.fuel[grid.idx(c)] > 0.0
 
 
 ## Bin fire f is out: put out by a crew (pays), or burnt out by itself.
@@ -356,12 +385,15 @@ func on_bin_fire_out(f: Node3D) -> void:
 	game.visuals_dirty = true
 
 
-## Bin fire f burnt too long: it lights the house behind it.
+## Bin fire f burnt too long: it lights what is behind it (the house, or the grass).
 func on_bin_fire_spread(f: Node3D) -> void:
 	var grid: FireGrid = game.grid
 	if grid.ignite(f.house, D.Fire.NORMAL, 0.25, false, false, true):
 		var b := grid.bld[grid.idx(f.house)]
-		game.callout("Radio: The bin fire has spread to Building %s!" % grid.building_names[b])
+		if b >= 0:
+			game.callout("Radio: The bin fire has spread to Building %s!" % grid.building_names[b])
+		else:
+			game.callout("Radio: The bin fire has spread to the grass!")
 		game.visuals_dirty = true
 
 

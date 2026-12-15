@@ -482,9 +482,10 @@ func _cat_tests() -> void:
 
 # ------------------------------------------------------------------ bin fire
 
-## A bin fire started now (Incidents node 2 on), or null.
-func _new_bin() -> Node3D:
-	if not game.incident_dir.bin_fire():
+## A bin fire started now (Incidents node 2 on): a wheelie bin by a house, or with `where` =
+## "street" a bench's or bus stop's litter bin; null if there is no spot.
+func _new_bin(where := "house") -> Node3D:
+	if not game.incident_dir.bin_fire(where):
 		return null
 	return game.bin_fires.back()
 
@@ -585,6 +586,37 @@ func _bin_tests() -> void:
 		ok = e3 != null and _run_held(f3, func(): return f3.st != f3.St.BURNING, 240.0)
 		check("an engine puts it out too", ok and f3.put_out and not f3.spread, "engine %s at %s bin %s heat %.2f" % [e3 != null,
 			e3.cell if e3 else Vector2i.ZERO, f3.tile, game.grid.intensity[game.grid.idx(f3.tile)]])
+
+	print("  --- a street bin by a bench or bus stop")
+	_quiet_start()
+	g = game.grid
+	check("bus stops and benches have a litter bin", game.street_props.props.any(func(p): return p.kind == "bus_stop")
+		and game.street_props.props.all(func(p): return (p.bin != null) == (p.kind in ["bus_stop", "bench"])))
+	var f5 := _new_bin("street")
+	check("a street bin catches fire", f5 != null and f5.street and f5.bin.get_meta("prop", "") in ["bench", "bus_stop"])
+	if f5 != null:
+		var bin5: Node3D = f5.bin
+		var part: MeshInstance3D = bin5.get_child(0)
+		var mat0: Material = part.material_override
+		var at5: Vector3 = bin5.global_position
+		check("... the flames stand on that bin", Vector2(f5.position.x - at5.x, f5.position.z - at5.z).length() < 0.01
+			and is_equal_approx(g.bin_spot[f5.tile].y, f5.STREET_TOP) and f5.house == f5.tile - (f5.road - f5.tile))
+		var van5: Node3D = game.station_mgr.spawn_vehicle("carrier")
+		var tap5: Vector2 = game.camera.unproject_position(f5.top())
+		check("... a carrier tapped on it is sent with its crew", game.view.send_to_bin(van5, tap5))
+		ok = _run_held(f5, func(): return f5.st != f5.St.BURNING, 240.0)
+		check("... the crew puts it out", ok and f5.put_out)
+		check("... the bin is soot black", part.material_override != mat0)
+		ok = run_until(func(): return not game.bin_fires.has(f5), D.BIN_CLEAR_DELAY + 3.0)
+		check("... then a new one stands there (the prop stays, its colours back)", ok and is_instance_valid(bin5)
+			and part.material_override == mat0)
+	_quiet_start()
+	g = game.grid
+	var f6 := _new_bin("street")
+	if f6 != null:
+		var behind: Vector2i = f6.house
+		ok = run_until(func(): return f6.spread, D.BIN_SPREAD_TIME + 2.0)
+		check("a street bin left burning lights what is behind it", ok and g.is_burning(behind))
 
 	print("  --- the shift waits for the bin")
 	_quiet_start()

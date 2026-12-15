@@ -283,7 +283,7 @@ func _extinguish(delta: float) -> void:
 	label.text = "Extinguishing"
 	var nozzle: Vector3 = to_global(Vector3(0.12, 0.62, -0.35))
 	if ext_fx:
-		ext_fx.aim(nozzle, f.position + Vector3(0.0, 0.8, 0.0))
+		ext_fx.aim(nozzle, f.top())
 	game.spray(nozzle, f.tile, D.Agent.CO2, D.EXTINGUISHER_FLOW * delta)
 
 

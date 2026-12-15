@@ -1,7 +1,7 @@
 extends Node3D
 ## Things along the streets, built from simple shapes (scenery only: nobody uses them).
 ##   Props on the sidewalks, by road look (road_style.gd):
-##     CITY    bus shelters (one every BUS_GAP tiles or so), benches with a bin.
+##     CITY    bus shelters with a bin (one every BUS_GAP tiles or so), benches with a bin.
 ##     SUBURB  letterboxes in front of houses, now and then a bench.
 ##     OLD     benches with a bin, flower tubs.
 ##   Shops: most apartment blocks downtown and in the old town (a few in the suburbs), and every
@@ -11,7 +11,8 @@ extends Node3D
 ##   People already walk in and out of that door. A shop goes dark once its building
 ##   has burnt down.
 ## Props keep PROP_SPACING tiles apart and away from street lamps, sign posts, hydrants, doors,
-## driveways, zebras and junctions.
+## driveways, zebras and junctions. The litter bins by the benches and bus shelters can catch
+## fire (bin_fire.gd): each prop with one keeps it as "bin" and its road side as "dir".
 
 const D = preload("res://scripts/core/game_data.gd")
 const RoadStyle = preload("res://scripts/world/road_style.gd")
@@ -27,7 +28,7 @@ const AWNING := [Color(0.85, 0.2, 0.2), Color(0.2, 0.45, 0.9), Color(0.45, 0.28,
 var game: Node
 var grid
 var rng := RandomNumberGenerator.new()
-var props: Array = []  # [{kind: String, tile: Vector2i, node: Node3D}]
+var props: Array = []  # [{kind: String, tile: Vector2i, node: Node3D, dir: Vector2i, bin: Node3D or null}]
 var shops: Array = []  # [{building: int, kind: Shop, door: Vector2i, node: Node3D}]
 var _check_left := 0.0
 
@@ -304,19 +305,23 @@ func _place_props(avoid: Dictionary) -> void:
 		# On the inner half of the sidewalk strip, facing the road (local +Z = toward d).
 		node.position = game.cell_to_world(t) + Vector3(d.x, 0, d.y) * (game.TILE * 0.5 - D.SIDEWALK_W + 0.28)
 		node.rotation.y = atan2(float(d.x), float(d.y))
+		var bin: Node3D = null
 		match kind:
 			"bus_stop":
 				_bus_stop(node)
+				bin = _bin(node, Vector3(-0.92, 0, 0.12))  # beside the shelter, the sign at the other end
 				buses.append(t)
 			"bench":
 				_bench(node)
-				_bin(node, Vector3(0.62, 0, 0.05))
+				bin = _bin(node, Vector3(0.62, 0, 0.05))
 			"letterbox":
 				_letterbox(node)
 			"planter":
 				_planter(node)
+		if bin != null:
+			bin.set_meta("prop", kind)  # what it stands by (bin_fire.gd's callout)
 		taken.append(t)
-		props.append({"kind": kind, "tile": t, "node": node})
+		props.append({"kind": kind, "tile": t, "node": node, "dir": d, "bin": bin})
 
 
 func _near_lot(r: Vector2i) -> bool:
@@ -348,9 +353,25 @@ func _bench(n: Node3D) -> void:
 		_box(n, Vector3(0.04, 0.22, 0.2), Vector3(x, 0.11, 0), iron)
 
 
-func _bin(n: Node3D, at: Vector3) -> void:
-	_cyl(n, 0.1, 0.34, at + Vector3(0, 0.17, 0), _mat(Color(0.16, 0.38, 0.22)))
-	_cyl(n, 0.108, 0.03, at + Vector3(0, 0.35, 0), _mat(Color(0.12, 0.13, 0.13)))
+## A litter bin standing at `at` (the prop's space): its own node, so a bin fire can find it.
+func _bin(n: Node3D, at: Vector3) -> Node3D:
+	var b := Node3D.new()
+	b.name = "Bin"
+	b.position = at
+	n.add_child(b)
+	_cyl(b, 0.1, 0.34, Vector3(0, 0.17, 0), _mat(Color(0.16, 0.38, 0.22)))
+	_cyl(b, 0.108, 0.03, Vector3(0, 0.35, 0), _mat(Color(0.12, 0.13, 0.13)))
+	return b
+
+
+## Litter bins that can catch fire now: [{tile, dir (toward the road), bin}] of the props
+## with a bin that is not burning already.
+func fire_bins() -> Array:
+	var out: Array = []
+	for p in props:
+		if p.bin != null and not grid.bin_fire_set.has(p.tile):
+			out.append(p)
+	return out
 
 
 func _bus_stop(n: Node3D) -> void:

@@ -154,7 +154,7 @@ var park_lot_of := {}
 var car_fire_set := {}
 ## Yard tiles with a burning (or burnt) wheelie bin at their kerb (bin_fire.gd): the fire is the
 ## bin's, so it never spreads to or from the tile (the bin lights its house itself), and its
-## flames stand at bin_spot[c] (world offset from the tile centre) instead of the tile centre.
+## flames stand at bin_spot[c] (world offset from the tile centre, its y the bin's top).
 var bin_fire_set := {}
 var bin_spot := {}
 ## Car accidents (wreck.gd): wreck tiles nobody drives or walks through (only to), and
