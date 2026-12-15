@@ -42,6 +42,9 @@ var storey := 0
 var window := Vector3.ZERO  # world point on the window sill where they wait
 var window_face := Vector3.ZERO  # outward facade direction at that window
 var held := false           # stepping into or riding the ladder truck's basket: it moves them
+## Waiting inside for a crew to tell them to leave (a gas leak's residents, gas_leak.gd): a mobile victim
+## that stays put until this is cleared.
+var stay_in := false
 const RESCUED_SHIRT := Color(0.36, 0.5, 0.72)  # plain (not glowing) once a crew has them
 ## Everyday clothes for civilians walking out on their own (not glowing).
 const CIVILIAN_SHIRTS := [Color(0.36, 0.5, 0.72), Color(0.55, 0.35, 0.3), Color(0.3, 0.45, 0.32),
@@ -170,6 +173,24 @@ func pin_in_wreck(t: float) -> void:
 	_update_label()
 
 
+## Caught inside when a gas leak goes off (gas_leak.gd): from waiting to leave to trapped, waiting for a
+## rescue crew (the glowing pink shirt and the beacon, like any trapped victim).
+func trap() -> void:
+	stay_in = false
+	kind = Kind.TRAPPED
+	cut_off = false
+	path.clear()
+	hurt = randf() < 0.5
+	status_col = Color(1.0, 0.3, 0.9)
+	shirt = status_col
+	shirt_glow = true
+	UnitKit.set_accent(body, game.make_mat(shirt, shirt_glow))
+	label.modulate = status_col
+	beam_mat.albedo_color = Color(status_col.r, status_col.g, status_col.b, 0.35)
+	_animate()
+	_update_label()
+
+
 ## Only the ladder truck can reach them.
 func needs_ladder() -> bool:
 	return storey > 0 and st == St.ALIVE
@@ -241,6 +262,10 @@ func on_sim_tick() -> void:
 	var b: int = game.grid.bld[game.grid.idx(cell)]
 	if b >= 0 and game.grid.building_destroyed[b]:
 		game.on_victim_lost(self, "was caught in the collapse of Building %s" % game.grid.building_names[b])
+		return
+	if stay_in:
+		path.clear()
+		_update_label()
 		return
 	if kind == Kind.MOBILE:
 		if game.grid.exit_set.has(cell):

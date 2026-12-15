@@ -15,6 +15,7 @@ const CatCallScript = preload("res://scripts/world/cat_call.gd")
 const BinFireScript = preload("res://scripts/world/bin_fire.gd")
 const GrassFireScript = preload("res://scripts/world/grass_fire.gd")
 const FallenTreeScript = preload("res://scripts/world/fallen_tree.gd")
+const GasLeakScript = preload("res://scripts/world/gas_leak.gd")
 
 var game: Node
 
@@ -24,11 +25,13 @@ func _init(g: Node) -> void:
 
 
 ## Incidents going on now: fire sites plus car crashes plus car fires (until towed) plus cats up trees
-## plus bin fires (until the burnt bin is gone) plus fallen trees (until the pieces are gone).
+## plus bin fires (until the burnt bin is gone) plus fallen trees (until the pieces are gone) plus gas
+## leaks still leaking (one that went off is a fire site).
 func incidents() -> int:
 	var grid: FireGrid = game.grid
 	return grid.fire_sites() + game.accidents.size() + game.car_fires.size() + game.cat_calls.size() \
-		+ game.bin_fires.size() + game.fallen_trees.size()
+		+ game.bin_fires.size() + game.fallen_trees.size() \
+		+ game.gas_leaks.filter(func(f): return f.st == f.St.LEAKING).size()
 
 
 ## How many incidents may run at once: the difficulty's base, plus one for every
@@ -123,6 +126,9 @@ func dispatch(ev: Dictionary) -> void:
 	elif ev.kind == "grass":
 		if not game.incident_on("grass") or not grass_fire():
 			flareup()  # no open lawn clear of fire
+	elif ev.kind == "gas":
+		if not game.incident_on("gas") or not gas_leak():
+			flareup()  # no house by a straight road clear of fire
 	else:
 		flareup()
 
@@ -629,6 +635,60 @@ func on_fallen_done(f: Node3D) -> void:
 	game.visuals_dirty = true
 
 
+## A house smells of gas (Incidents node 5): a 1-3 storey building clear of fire and other calls, with a
+## straight road in front to close and a kerb tile for the valve (gas_leak.gd plan). Its residents wait
+## inside. False if there is no such house.
+func gas_leak() -> bool:
+	var grid: FireGrid = game.grid
+	var taken := {}
+	for f in game.gas_leaks:
+		taken[f.b] = true
+	var cands: Array = []  # [building, plan]
+	for b in grid.building_names.size():
+		if grid.building_destroyed[b] or taken.has(b):
+			continue
+		var tiles: Array = grid.building_tiles[b]
+		if tiles.is_empty() or tiles.any(func(c): return grid.is_burning(c) or game.tile_storeys[grid.idx(c)] >= D.LADDER_STOREYS):
+			continue
+		if tiles.any(func(c): return grid.station_set.has(c) or grid.lot_set.has(c)):
+			continue
+		if not game.test_map and (_fire_within(tiles[0], 3) or game.incident_near(tiles[0])):
+			continue
+		var where: Dictionary = GasLeakScript.plan(game, b)
+		if not where.is_empty():
+			cands.append([b, where])
+	if cands.is_empty():
+		return false
+	var pick: Array = cands[game.rng.randi_range(0, cands.size() - 1)]
+	var b: int = pick[0]
+	var tiles: Array = grid.building_tiles[b]
+	var people: Array = []
+	for k in game.rng.randi_range(D.GAS_RESIDENTS_MIN, D.GAS_RESIDENTS_MAX):
+		people.append(game.spawn_victim(VictimScript.Kind.MOBILE, tiles[game.rng.randi_range(0, tiles.size() - 1)]))
+	var f := GasLeakScript.new()
+	game.world.add_child(f)
+	f.setup(game, b, pick[1], people)
+	game.gas_leaks.append(f)
+	game.callout("Dispatch: Gas smell at Building %s, %d people inside! Send a troop carrier: get them out, shut the gas valve, put cones on the road. Engines park well away: sparks!"
+		% [grid.building_names[b], people.size()])
+	game.visuals_dirty = true
+	return true
+
+
+## Gas leak f is safe: everyone out, valve shut, the gas gone (pays).
+func on_gas_cleared(_f: Node3D) -> void:
+	game.money += D.MONEY_GAS
+	game.callout("Gas leak made safe. +$%s" % D.num(D.MONEY_GAS))
+	game.visuals_dirty = true
+
+
+## Gas leak f is over (made safe and the cones gone, or the fire after the bang is out).
+func on_gas_done(f: Node3D) -> void:
+	game.gas_leaks.erase(f)
+	f.queue_free()
+	game.visuals_dirty = true
+
+
 ## The nearest road tile (not a junction) within 2 tiles of c, or (-1, -1).
 func _road_beside(c: Vector2i) -> Vector2i:
 	var grid: FireGrid = game.grid
@@ -727,6 +787,9 @@ func extend_endless() -> void:
 			ev.kind = "fallen"
 		elif game.endless_wave % D.ENDLESS_GRASS_EVERY == 0 and game.incident_on("grass"):
 			ev.kind = "grass"
+		elif game.endless_wave % D.ENDLESS_GAS_EVERY == 0 and game.incident_on("gas") and not game.demo:
+			# (not behind the menu: the autopilot doesn't shut valves, the house would burn on and on)
+			ev.kind = "gas"
 		else:
 			ev.kind = "outbreak"
 			ev.mobile = mini(D.ENDLESS_MAX_MOBILE, game.rng.randi_range(0, 1) + game.endless_wave / 6)

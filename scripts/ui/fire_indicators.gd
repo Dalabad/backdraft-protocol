@@ -65,6 +65,10 @@ func _process(_delta: float) -> void:
 		if is_instance_valid(f) and f.open():
 			groups.append({"sum": f.centre(), "n": 1, "heat": 0.0, "type": -1, "b": -1, "fallen": true,
 				"key": "fallen%d" % f.get_instance_id()})
+	for f in game.gas_leaks:  # houses smelling of gas: yellow-green, the gas sign (a house fire after the bang)
+		if is_instance_valid(f) and f.st == f.St.LEAKING:
+			groups.append({"sum": f.centre(), "n": 1, "heat": 0.0, "type": -1, "b": -1, "gas": true,
+				"key": "gas%d" % f.get_instance_id()})
 	var now := Time.get_ticks_msec()
 	var present := {}
 	for gr in groups:
@@ -100,6 +104,8 @@ func _process(_delta: float) -> void:
 			name = "Cat"
 		elif gr.get("fallen", false):
 			name = "Fallen tree"
+		elif gr.get("gas", false):
+			name = "Gas leak"
 		elif gr.get("car", false):
 			name = "Car fire"
 		elif gr.get("bin", false):
@@ -110,7 +116,7 @@ func _process(_delta: float) -> void:
 			name = "Bldg %s" % grid.building_names[gr.b]
 		var metres := Vector2(pos.x, pos.z).distance_to(Vector2(game.cam_target.x, game.cam_target.z))
 		sites.append({"pos": pos, "type": gr.type, "name": name, "screen": at, "car": gr.get("car", false), "cat": gr.get("cat", false),
-			"bin": gr.get("bin", false), "fallen": gr.get("fallen", false), "grass": gr.get("lawn") != null,
+			"bin": gr.get("bin", false), "fallen": gr.get("fallen", false), "gas": gr.get("gas", false), "grass": gr.get("lawn") != null,
 			"angle": dir.angle(), "dist": int(round(metres)), "key": key, "born": _seen[key],
 			"victims": _trapped_at(gr, pos)})
 	for k in _seen.keys():
@@ -232,9 +238,10 @@ func _draw() -> void:
 	for s in sites:
 		var cat: bool = s.get("cat", false)
 		var fallen: bool = s.get("fallen", false)
-		var crash: bool = s.type < 0 and not cat and not fallen
-		var col: Color = D.CAT_COLOR if cat else (D.FALLEN_COLOR if fallen else (D.ACCIDENT_COLOR if crash else
-			(D.GRASS_COLOR if s.get("grass", false) else D.FIRE_COLORS[s.type])))
+		var gas: bool = s.get("gas", false)
+		var crash: bool = s.type < 0 and not cat and not fallen and not gas
+		var col: Color = D.CAT_COLOR if cat else (D.FALLEN_COLOR if fallen else (D.GAS_COLOR if gas else (D.ACCIDENT_COLOR if crash else
+			(D.GRASS_COLOR if s.get("grass", false) else D.FIRE_COLORS[s.type]))))
 		var at: Vector2 = s.screen
 		var fwd := Vector2.from_angle(s.angle)
 		var side := fwd.orthogonal()
@@ -253,7 +260,7 @@ func _draw() -> void:
 		draw_circle(at, r, Color(0.05, 0.05, 0.07, 0.8))
 		draw_arc(at, r, 0.0, TAU, 32, Color(col.r, col.g, col.b, pulse), 4.0)
 		draw_arc(at, r + 2.5, 0.0, TAU, 32, Color(1, 1, 1, 0.9), 2.0)
-		var icon_name: String = "t_cat" if cat else ("t_fallen" if fallen else ("crash" if crash else ("car_fire" if s.get("car", false) else ("t_bin" if s.get("bin", false) else ("t_grass" if s.get("grass", false) else Icons.fire(s.type))))))
+		var icon_name: String = "t_cat" if cat else ("t_fallen" if fallen else "t_gas" if gas else ("crash" if crash else ("car_fire" if s.get("car", false) else ("t_bin" if s.get("bin", false) else ("t_grass" if s.get("grass", false) else Icons.fire(s.type))))))
 		var icon := Icons.tex(icon_name, int(ARROW_SIZE))
 		if icon:
 			draw_texture_rect(icon, Rect2(at - Vector2.ONE * ARROW_SIZE * 0.45, Vector2.ONE * ARROW_SIZE * 0.9), false)

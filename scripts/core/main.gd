@@ -77,6 +77,7 @@ var cat_calls: Array = []   # cats up trees (cat_call.gd), until the child has w
 var bin_fires: Array = []   # wheelie bins on fire (bin_fire.gd), until the burnt bin is gone
 var grass_fires: Array = []  # lawns on fire (grass_fire.gd), until the burnt grass has grown back
 var fallen_trees: Array = []  # trees fallen across a road (fallen_tree.gd), until the pieces are gone
+var gas_leaks: Array = []  # houses smelling of gas (gas_leak.gd), until made safe or the fire after the bang is out
 var ambulances: Array = []
 var transports: Array = []  # crew transport vans (CrewTransportScript)
 var _parked_body := {}    # tile -> vehicles whose body (tail included) stands still there
@@ -479,10 +480,10 @@ func start_mission(diff: int, seed_value := -1, demo_run := false) -> void:
 	fast_forward = false
 	paused = false
 	# A cat alarm only comes once Incidents node 1 is bought, a bin fire once node 2 is, a fallen tree
-	# once node 3 is, a grass fire once node 4 is.
+	# once node 3 is, a grass fire once node 4 is, a gas leak once node 5 is.
 	schedule = D.SCHEDULE.duplicate(true).filter(func(ev): return (ev.kind != "cat" or incident_on("cat")) \
 		and (ev.kind != "bin" or incident_on("bin")) and (ev.kind != "fallen" or incident_on("fallen")) \
-		and (ev.kind != "grass" or incident_on("grass")))
+		and (ev.kind != "grass" or incident_on("grass")) and (ev.kind != "gas" or (incident_on("gas") and not demo)))
 	alarms_run = 0
 	endless_wave = 0
 	incident_dir.extend_endless()
@@ -526,6 +527,7 @@ func _clear_mission() -> void:
 	bin_fires.clear()
 	fallen_trees.clear()
 	grass_fires.clear()
+	gas_leaks.clear()  # their nodes go with the world
 	ambulances.clear()
 	hospital_parked.clear()  # their nodes go with the world
 	next_ambulance_bay = 0
@@ -550,7 +552,8 @@ func load_endless() -> bool:
 
 
 
-## Incidents tree: kind id ("cat", "bin", "fallen", "electric", "car_fire", "fuel_leak") happens in this save.
+## Incidents tree: kind id ("cat", "bin", "fallen", "grass", "gas", "electric", "car_fire", "fuel_leak") happens
+## in this save.
 ## The menu's demo city shows everything.
 func incident_on(id: String) -> bool:
 	return demo or test_map or career.has(id)
@@ -843,6 +846,9 @@ func incident_near(c: Vector2i) -> bool:
 			return true
 	for f in fallen_trees:
 		if f.open() and maxi(absi(f.tile.x - c.x), absi(f.tile.y - c.y)) <= r:
+			return true
+	for f in gas_leaks:
+		if f.open() and f.house.any(func(h): return maxi(absi(h.x - c.x), absi(h.y - c.y)) <= r):
 			return true
 	return false
 
@@ -1731,7 +1737,7 @@ func step(dt: float) -> void:
 		return
 	_tick_mission(dt)
 	station_mgr.tick(dt)
-	for n in crews + units + victims + ambulances + transports + cat_calls + fallen_trees:
+	for n in crews + units + victims + ambulances + transports + cat_calls + fallen_trees + gas_leaks:
 		if is_instance_valid(n) and not n.is_queued_for_deletion():
 			n.advance(dt)
 	if pedestrians:
@@ -1836,7 +1842,8 @@ func _check_end() -> void:
 	elif buildings_lost >= int(cfg.max_buildings_lost):
 		_end_mission(false, "Too many buildings destroyed.")
 	elif not endless and schedule.is_empty() and grid.burning_count() == 0 and accidents.is_empty() and cat_calls.is_empty() \
-			and bin_fires.is_empty() and fallen_trees.is_empty() and not grass_fires.any(func(f): return f.burning()):
+			and bin_fires.is_empty() and fallen_trees.is_empty() and not grass_fires.any(func(f): return f.burning()) \
+			and gas_leaks.is_empty():
 		# All clear: anyone still inside walks out, anyone outside gets to hospital.
 		for v in victims.duplicate():
 			if v.st != VictimScript.St.SAVED and v.st != VictimScript.St.LOST:

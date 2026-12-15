@@ -9,6 +9,7 @@ const HoseCrewScript = preload("res://scripts/units/hose_crew.gd")
 const MobileUnitScript = preload("res://scripts/units/mobile_unit.gd")
 const CrewTransportScript = preload("res://scripts/units/crew_transport.gd")
 const RescueCrewScript = preload("res://scripts/units/rescue_crew.gd")
+const AttackCrewScript = preload("res://scripts/units/attack_crew.gd")
 const TILE := D.TILE_M
 
 const TOUCH_DRAG_PX := 14.0     # a finger moving further than this pans instead of tapping
@@ -228,7 +229,7 @@ func tap(screen: Vector2) -> void:
 	game.hover = pick_cell(screen)  # no hover on touch: the tapped tile fills the info panel
 	var sel: Node3D = game.selected if game.selected != null and is_instance_valid(game.selected) else null
 	if send_to_wreck(sel, screen) or send_to_cat(sel, screen) or send_to_bin(sel, screen) \
-			or send_to_fallen(sel, screen) or send_to_grass(sel, screen):
+			or send_to_fallen(sel, screen) or send_to_grass(sel, screen) or send_to_gas(sel, screen):
 		return
 	var pick := unit_under(screen)
 	if sel == null:
@@ -297,7 +298,7 @@ func right_click(screen: Vector2) -> void:
 		return
 	if send_to_wreck(game.selected, screen) or send_to_cat(game.selected, screen) \
 			or send_to_bin(game.selected, screen) or send_to_fallen(game.selected, screen) \
-			or send_to_grass(game.selected, screen):
+			or send_to_grass(game.selected, screen) or send_to_gas(game.selected, screen):
 		return
 	var c := pick_cell(screen)
 	if not grid.in_bounds(c):
@@ -587,6 +588,71 @@ func fallen_under(screen: Vector2) -> Node3D:
 			continue
 		var sp: Vector2 = game.camera.unproject_position(p)
 		if sp.distance_to(screen) < (game.camera.unproject_position(p + side * TILE * 0.6) - sp).length():
+			return f
+	return null
+
+
+## A tap on a gas leak (gas_leak.gd) with a unit selected. While it leaks: a troop carrier parks well away
+## from the house (an attack crew switches to rescue first) and its crew walks over to work the task list;
+## a rescue crew walks to the door; engines and the ladder truck park GAS_PARK_MIN tiles or more away
+## (their sparks set it off). A crew sent onto a task's tile (the valve, a cone row's end) takes that task,
+## also after the bang. Anything else is an ordinary order (a burning house after the bang). False when it
+## is not handled.
+func send_to_gas(sel: Node3D, screen: Vector2) -> bool:
+	if sel == null:
+		return false
+	var f := gas_under(screen)
+	if f == null:
+		return false
+	var c := pick_cell(screen)
+	var tk = f.task_at(c)
+	var leaking: bool = f.st == f.St.LEAKING
+	if not leaking and tk == null:
+		return false
+	if sel.get("ladder") != null or sel.kind == MobileUnitScript.Kind.ENGINE:
+		if not leaking:
+			return false
+		var spot: Vector2i = f.park_spot(2 if sel.get("ladder") != null else 1)
+		if spot.x >= 0 and sel.order_move(spot):
+			game.callout("Parking well away from the gas: an engine's sparks could set it off. Its crew can help.")
+		return true
+	var stand: Vector2i = tk.cell if tk != null else f.door_cell
+	if sel.kind == MobileUnitScript.Kind.TRANSPORT:
+		if game.station_mgr.carrier_role(sel) == "attack" and not game.station_mgr.set_carrier_role(sel, "rescue"):
+			return true  # set_carrier_role said why not
+		var rc := van_rescue_crew(sel)
+		if rc == null:
+			game.callout("This carrier has no crew for the gas leak.")
+			return true
+		if not sel.loaded:
+			if rc.order_move(stand) and tk != null:
+				f.tasks.claim(tk, rc)
+			game.callout("Crew going over to the gas leak.")
+			return true
+		var spot2: Vector2i = f.park_spot(1)
+		if spot2.x >= 0 and sel.order_move(spot2):
+			rc.ride_to(stand)  # parked well away, the crew walks over and takes on the tasks
+			game.callout("Troop carrier taking its crew to the gas leak. It parks well away from the house.")
+		return true
+	if sel is RescueCrewScript or sel is AttackCrewScript:
+		if tk == null and sel is AttackCrewScript:
+			return false  # a hand line moves as usual; it takes tasks once it stands by near the house
+		if tk != null and sel is AttackCrewScript:
+			if f.tasks.can_do(sel, tk) and sel._path_to({stand: true}, true):
+				f.tasks.claim(tk, sel)  # (with no fire to fight, past their hose reach)
+			return true
+		if sel.order_move(stand) and tk != null:
+			f.tasks.claim(tk, sel)
+		return true
+	return false
+
+
+## The gas leak still open under screen point `screen` (a house tile, the valve, the door or the closed
+## road), or null.
+func gas_under(screen: Vector2) -> Node3D:
+	var c := pick_cell(screen)
+	for f in game.gas_leaks:
+		if is_instance_valid(f) and f.open() and f.covers(c):
 			return f
 	return null
 

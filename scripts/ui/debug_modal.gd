@@ -41,6 +41,8 @@ const INCIDENTS := {
 		"none": "no tree beside a street is clear of fire and traffic."},
 	"grass": {"name": "Grass fire", "icon": "t_grass", "tip": "An open lawn catches fire and the flames spread fast over the grass",
 		"none": "no open lawn is clear of fire."},
+	"gas": {"name": "Gas leak", "icon": "t_gas", "tip": "A house smells of gas: people inside, the valve open, traffic on the road",
+		"none": "no house by a straight road is clear of fire."},
 	"flareup": {"name": "Flare-up", "icon": "fire_normal", "tip": "A spot put out lately lights again (else a new fire)",
 		"none": ""},
 }
@@ -232,6 +234,8 @@ func _spawn(kind: String) -> void:
 			ok = dir.fallen_tree()
 		"grass":
 			ok = dir.grass_fire()
+		"gas":
+			ok = dir.gas_leak()
 		"flareup":
 			dir.flareup()
 	if not ok:

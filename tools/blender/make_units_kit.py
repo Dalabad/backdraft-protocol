@@ -37,6 +37,9 @@ Models:
                   a fallen tree (anims saw, carry)  [rigged]
   chainsaw        chainsaw held by its rear handle (origin), guide bar toward -Z
   fire_beater     fire beater held at the pole's end (origin), flap toward -Z
+  traffic_cone    orange traffic cone with white bands on a square black foot, ~0.34 tall (crews close a road with them)
+  gas_valve       the street's gas shut-off: a yellow kerb post with a "G" plate on its front (-Z); its handwheel
+                  is gas_valve_handle, origin on its axle (turns about Y), placed at (0, GAS_WHEEL_Y, 0) on top
   civilian        standing civilian (mobile victim)
   civilian_wave   civilian with both arms up, calling for help
   victim_down     injured civilian lying on their back, head bandaged, soot on the clothes (needs rescue;
@@ -2099,6 +2102,50 @@ def fire_beater(coll):
     return b.finish(coll)
 
 
+def traffic_cone(coll):
+    """Traffic cone for closing a road: orange cone, two white reflective bands, square black foot.
+    Origin on the ground at its centre."""
+    b = Builder("traffic_cone")
+    b.box("dark", -0.12, 0.12, 0.0, 0.03, -0.12, 0.12)                  # square rubber foot
+    b.cyl("board", (0.0, 0.18, 0.0), 0.095, 0.3, "y", 14, r2=0.025)     # cone body (base r 0.095, top r 0.025)
+    b.cyl("white", (0.0, 0.14, 0.0), 0.083, 0.05, "y", 14, r2=0.075)    # lower reflective band
+    b.cyl("white", (0.0, 0.23, 0.0), 0.06, 0.04, "y", 14, r2=0.053)     # upper reflective band
+    return b.finish(coll)
+
+
+GAS_WHEEL_Y = 0.42  # height of the gas valve's handwheel axle (scripts/world/gas_leak.gd VALVE_WHEEL_Y)
+
+
+def gas_valve(coll):
+    """The street's gas shut-off valve: a yellow post at the kerb with a white "G" plate facing -Z and a
+    grey cap; the red handwheel (gas_valve_handle) sits on top. Origin on the ground at its centre."""
+    b = Builder("gas_valve")
+    b.box("concrete", -0.14, 0.14, 0.0, 0.04, -0.14, 0.14)              # concrete footing
+    b.box("hivis", -0.09, 0.09, 0.04, 0.36, -0.09, 0.09)                # yellow post
+    b.box("metal", -0.1, 0.1, 0.36, 0.39, -0.1, 0.1)                    # cap
+    b.cyl("metal", (0.0, 0.405, 0.0), 0.018, 0.04, "y", 8)              # spindle up to the wheel
+    b.box("white", -0.065, 0.065, 0.17, 0.31, -0.095, -0.09)            # sign plate on the front
+    # The "G" on the plate, in dark strips: top, left, bottom, the right leg and its inward bar.
+    b.box("dark", -0.04, 0.04, 0.27, 0.29, -0.1, -0.095)
+    b.box("dark", -0.04, -0.02, 0.19, 0.29, -0.1, -0.095)
+    b.box("dark", -0.04, 0.04, 0.19, 0.21, -0.1, -0.095)
+    b.box("dark", 0.02, 0.04, 0.19, 0.24, -0.1, -0.095)
+    b.box("dark", 0.0, 0.04, 0.23, 0.25, -0.1, -0.095)
+    return b.finish(coll)
+
+
+def gas_valve_handle(coll):
+    """(Not named "..._wheel": Godot's glTF import makes such nodes vehicle wheels.) The gas valve's red handwheel: a rim on four spokes round a hub, lying flat; origin on its axle."""
+    b = Builder("gas_valve_handle")
+    b.cyl("red", (0.0, 0.0, 0.0), 0.11, 0.025, "y", 16)                 # rim (solid disc reads as a wheel)
+    b.cyl("dark", (0.0, 0.016, 0.0), 0.085, 0.01, "y", 16)              # dark face inside the rim
+    for a in (0, 90):
+        b.box("red", -0.085, 0.085, 0.01, 0.03, -0.012, 0.012, ry=a)   # spokes across the face
+    b.cyl("red", (0.0, 0.03, 0.0), 0.025, 0.03, "y", 10)                # hub
+    b.cyl("red", (0.075, 0.055, 0.0), 0.012, 0.05, "y", 8)              # turning knob on the rim
+    return b.finish(coll)
+
+
 def hose_crew(coll):
     b = Builder("hose_crew")
     # Positions match the old layout: two at the sides, the nozzle operator at the front.
@@ -3324,7 +3371,8 @@ def main():
     reset_scene()
     coll = bpy.data.collections.new("units")
     bpy.context.scene.collection.children.link(coll)
-    objs = [*vehicles(coll), hose_crew(coll), rescue_crew(coll), attack_crew(coll), ladder_hand(coll), chainsaw(coll), fire_beater(coll), civilian(coll, False),
+    objs = [*vehicles(coll), hose_crew(coll), rescue_crew(coll), attack_crew(coll), ladder_hand(coll), chainsaw(coll), fire_beater(coll), traffic_cone(coll),
+            gas_valve(coll), gas_valve_handle(coll), civilian(coll, False),
             civilian(coll, True), hose_nozzle(coll), victim_down(coll), rescue_carry(coll),
             station_bay(coll), street_lamp(coll), hospital(coll),
             roller_door(coll), station_office(coll), station_tower(coll), construction_site(coll),

@@ -512,6 +512,7 @@ const SCHEDULE := [
 	{"t": 165.0, "kind": "fallen"},  # only with Incidents node 3 (main.gd drops it otherwise)
 	{"t": 175.0, "kind": "flareup"},
 	{"t": 188.0, "kind": "grass"},  # only with Incidents node 4 (main.gd drops it otherwise)
+	{"t": 212.0, "kind": "gas"},  # only with Incidents node 5 (main.gd drops it otherwise)
 	{"t": 200.0, "kind": "outbreak", "mobile": 1, "trapped": 1},
 	{"t": 225.0, "kind": "car_fire"},
 	{"t": 250.0, "kind": "flareup"},
@@ -621,7 +622,7 @@ const TREES := [
 		{"id": "bin", "icon": "t_bin", "name": "Bin fire", "desc": "A new call: a bin burns at the kerb. Small and quick: a crew's fire extinguisher puts it out.", "ready": true},
 		{"id": "fallen", "icon": "t_fallen", "name": "Fallen tree", "desc": "A new call: a tree blocks the road. Cut it up and clear it.", "ready": true},
 		{"id": "grass", "icon": "t_grass", "name": "Grass fire", "desc": "A new call: the park grass burns and spreads fast. Stop it before the houses.", "ready": true},
-		{"id": "gas", "icon": "t_gas", "name": "Gas leak", "desc": "A new call: gas in a building. Keep sparks away and get everyone out.", "ready": false},
+		{"id": "gas", "icon": "t_gas", "name": "Gas leak", "desc": "A new call: gas in a building. Keep sparks away and get everyone out.", "ready": true},
 		{"id": "electric", "icon": "fire_electric", "name": "Electric fire", "desc": "Fires with blue sparks, and CO2 to put them out.", "ready": true},
 		{"id": "car_fire", "icon": "car_fire", "name": "Car fire", "desc": "A parked car burns in a lot.", "ready": true},
 		{"id": "fuel_leak", "icon": "crash", "name": "Car crash", "desc": "Cars crash on the road: cut people free and foam the leaking fuel before it burns.", "ready": true},
@@ -790,6 +791,38 @@ const GRASS_REGROW_TIME := 120.0
 const MONEY_GRASS := 80
 const GRASS_COLOR := Color(0.95, 0.75, 0.2)
 const ENDLESS_GRASS_EVERY := 17
+
+## Gas leak (gas_leak.gd, a "gas" alarm; Incidents node 5): a 1-3 storey house by a straight road smells
+## of gas, GAS_RESIDENTS_MIN to GAS_RESIDENTS_MAX residents wait inside. The gas level rises from 0 to 1
+## in GAS_RISE_TIME seconds while the valve is open and falls to 0 in GAS_FALL_TIME once it is shut. From
+## GAS_SPARK_FROM up, every station vehicle within GAS_SPARK_RANGE tiles of the house (and every car from
+## traffic on the road in front until the cones stand) sets it off at GAS_SPARK_RATE per second; at 1 it
+## goes off by itself: the house catches fire where the pipe comes in (GAS_BANG_HEAT), residents still
+## inside are trapped in the far end. With the valve still open, house tiles that burned and were put out
+## light again (GAS_RELIGHT_HEAT) after GAS_RELIGHT_TIME seconds. Crews within GAS_SITE_NEAR
+## tiles share the tasks (site_tasks.gd): evacuate (GAS_EVAC_TIME, rescue crews only), shut the valve
+## (GAS_VALVE_TIME, faster with Quick hook-up), cones on each side (GAS_CONE_TIME each). Engines sent to it
+## park GAS_PARK_MIN tiles or more from the house. Cleared without a bang the call pays MONEY_GAS.
+## Endless mode: every ENDLESS_GAS_EVERY-th alarm is a gas leak (unless an earlier rule takes the turn).
+const GAS_RESIDENTS_MIN := 2
+const GAS_RESIDENTS_MAX := 4
+const GAS_RISE_TIME := 100.0
+const GAS_FALL_TIME := 20.0
+const GAS_SPARK_FROM := 0.3
+const GAS_SPARK_RANGE := 2
+const GAS_SPARK_RATE := 0.2
+const GAS_BANG_HEAT := 0.55
+const GAS_RELIGHT_TIME := 5.0
+const GAS_RELIGHT_HEAT := 0.3
+const GAS_SITE_NEAR := 5
+const GAS_PARK_MIN := 3
+const GAS_EVAC_TIME := 2.5
+const GAS_VALVE_TIME := 4.0
+const GAS_CONE_TIME := 3.0
+const GAS_CLEAR_DELAY := 5.0
+const MONEY_GAS := 90
+const GAS_COLOR := Color(0.75, 0.9, 0.3)
+const ENDLESS_GAS_EVERY := 19
 
 ## Flames out of exterior walls of burning buildings (fire_fx.gd "side") from this heat up.
 const SIDE_FIRE_MIN_HEAT := 0.4

@@ -29,7 +29,7 @@ const MENU := ["badge", "play", "new", "station", "help", "sound", "muted", "qui
 	"pause", "slow", "fast", "coin", "radio", "info", "menu", "hospital", "wrench", "bay",
 	"retry", "lost", "saved", "house", "burnt", "fires_out", "star", "star_empty", "bug",
 	"heart", "clock", "next", "tree", "map", "ladder", "mode_rescue", "mode_attack", "pipe", "pipe_dry", "ladder_legs", "ladder_board", "engine_gold", "check", "cross", "lock",
-	"t_cat", "t_bin", "t_fallen", "t_grass", "t_gas", "t_chem", "t_storm", "t_hose", "t_pump", "t_flag", "t_paint", "t_flower", "t_dog", "t_uniform", "t_bbq", "t_hydrant", "t_statue", "t_lights", "t_fireworks", "back", "tree_incidents", "tree_crew", "tree_decoration",
+	"t_cat", "t_bin", "t_fallen", "t_grass", "t_gas", "cone", "valve", "t_chem", "t_storm", "t_hose", "t_pump", "t_flag", "t_paint", "t_flower", "t_dog", "t_uniform", "t_bbq", "t_hydrant", "t_statue", "t_lights", "t_fireworks", "back", "tree_incidents", "tree_crew", "tree_decoration",
 	"looks", "u_black", "u_beige", "u_red", "u_navy", "s_today", "s_old_brick", "s_village", "s_modern"]
 const MENU_ORANGE := Color(1.0, 0.54, 0.12)
 ## Save slot colours (badges, card borders): red, blue, green.
@@ -1183,6 +1183,25 @@ static func _shapes(name: String) -> Array:
 				["circle", _v(0.42, 0.62), 0.12, Color(0.6, 0.85, 0.55)],
 				["circle", _v(0.58, 0.6), 0.14, Color(0.6, 0.85, 0.55)],
 				["circle", _v(0.5, 0.5), 0.11, Color(0.6, 0.85, 0.55)],
+			]
+		"cone":  # an orange traffic cone with white bands on a black foot
+			return [
+				["box", _v(0.5, 0.88), _v(0.36, 0.05), 0.02, Color(0.12, 0.12, 0.14)],
+				["poly", _pts([0.44, 0.1, 0.56, 0.1, 0.76, 0.84, 0.24, 0.84]), Color(1.0, 0.45, 0.05)],
+				["poly", _pts([0.39, 0.32, 0.61, 0.32, 0.65, 0.46, 0.35, 0.46]), Color(1, 1, 1)],
+				["poly", _pts([0.32, 0.58, 0.68, 0.58, 0.72, 0.7, 0.28, 0.7]), Color(1, 1, 1)],
+			]
+		"valve":  # a red handwheel on a yellow gas post
+			var wheel := Color(0.88, 0.12, 0.08)
+			return [
+				["box", _v(0.5, 0.72), _v(0.16, 0.22), 0.03, Color(1.0, 0.78, 0.08)],
+				["box", _v(0.5, 0.92), _v(0.26, 0.04), 0.02, Color(0.6, 0.6, 0.6)],
+				["seg", _v(0.5, 0.5), _v(0.5, 0.36), 0.04, Color(0.4, 0.4, 0.42)],
+				["circle", _v(0.5, 0.3), 0.24, wheel],
+				["circle", _v(0.5, 0.3), 0.16, Color(0.12, 0.12, 0.14)],
+				["seg", _v(0.34, 0.3), _v(0.66, 0.3), 0.05, wheel],
+				["seg", _v(0.5, 0.14), _v(0.5, 0.46), 0.05, wheel],
+				["circle", _v(0.5, 0.3), 0.06, wheel],
 			]
 		"t_chem":  # an orange hazard diamond with a drop
 			return [

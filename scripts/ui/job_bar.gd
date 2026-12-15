@@ -255,6 +255,10 @@ func _find_jobs() -> Array:
 		if is_instance_valid(f) and f.open():
 			out.append({"key": "fallen%d" % f.get_instance_id(), "pos": f.centre(), "name": "Fallen tree",
 				"icon": "t_fallen", "crash": false, "fallen": f})
+	for f in game.gas_leaks:
+		if is_instance_valid(f) and f.st == f.St.LEAKING:  # (after the bang it is a house fire)
+			out.append({"key": "gas%d" % f.get_instance_id(), "pos": f.centre(), "name": "Gas leak",
+				"icon": "t_gas", "crash": false, "gas": f})
 	_peak = peak  # a fire that is out forgets its size
 	return out
 
@@ -597,12 +601,14 @@ func _status(v: Node3D, job) -> String:
 
 ## 0 = just started, 1 = done. Fires: how much of the most that burned is out.
 ## Crashes: people cut free and wrecks towed. Cats: the ladder job's progress. Fallen trees: sawn, then
-## carried off the road.
+## carried off the road. Gas leaks: the share of their task list done.
 func _progress(job: Dictionary) -> float:
 	if job.has("cat"):
 		return job.cat.progress() if is_instance_valid(job.cat) else 1.0
 	if job.has("fallen"):
 		return job.fallen.progress() if is_instance_valid(job.fallen) else 1.0
+	if job.has("gas"):
+		return job.gas.progress() if is_instance_valid(job.gas) else 1.0
 	if job.crash:
 		var w = job.wreck
 		if not is_instance_valid(w):

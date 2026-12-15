@@ -1,6 +1,8 @@
 extends "res://tests/test_base.gd"
 ## Car accidents: crashes, trapped people, fuel spills, foam, tow trucks. Cats up trees (cat_call.gd).
-## Bin fires (bin_fire.gd). Fallen trees (fallen_tree.gd).
+## Bin fires (bin_fire.gd). Fallen trees (fallen_tree.gd). Grass fires (grass_fire.gd). Gas leaks (gas_leak.gd).
+
+const AttackCrewScript = preload("res://scripts/units/attack_crew.gd")
 
 
 # ------------------------------------------------------------------ accidents
@@ -953,4 +955,162 @@ func _grass_tests() -> void:
 	left = f.lawn.filter(func(c): return g.fuel[g.idx(c)] > 0.0).size()
 	check("an engine parked by it puts it out in good time, most of the grass saved", ok and left * 2 > f.lawn.size(),
 		"%.0f s, %d of %d left" % [game.mission_time - t1, left, f.lawn.size()])
+	game.career.nodes = nodes0
+
+
+# ------------------------------------------------------------------ gas leak
+
+## A gas leak call started now (Incidents node 5 on); null if no house fits.
+func _new_gas() -> Node3D:
+	if not game.incident_dir.gas_leak():
+		return null
+	return game.gas_leaks.back()
+
+
+## Run until cond, keeping gas leak f's level under the spark mark while its valve is open (no random
+## bang from passing traffic while the crews are on their way).
+func _run_gas(f: Node3D, cond: Callable, max_seconds: float) -> bool:
+	return run_until(func():
+		if is_instance_valid(f) and not f.valve_shut and f.st == f.St.LEAKING:
+			f.level = minf(f.level, D.GAS_SPARK_FROM - 0.05)
+		return cond.call(), max_seconds)
+
+
+## Screen point over tile c (a tap on it).
+func _tap_at(c: Vector2i) -> Vector2:
+	return game.camera.unproject_position(game.cell_to_world(c))
+
+
+func _gas_tests() -> void:
+	game.station_mgr.reset_station()
+	var nodes0: Array = game.career.nodes.duplicate()
+	print("  --- only with Incidents node 5")
+	game.career.nodes.erase("gas")
+	game.start_mission(1, 5)
+	check("the shift schedule has no gas leak without node 5", not game.schedule.any(func(ev): return ev.kind == "gas")
+		and D.SCHEDULE.any(func(ev): return ev.kind == "gas"))
+	game.career.nodes.append("gas")
+	game.start_mission(1, 5)
+	check("... and one with it", game.schedule.any(func(ev): return ev.kind == "gas"))
+	var ev_seen := [false]
+	for i in 80:
+		game.endless_wave = i
+		game.schedule.clear()
+		game.endless = true
+		game.incident_dir.extend_endless()
+		ev_seen[0] = ev_seen[0] or game.schedule.any(func(ev): return ev.kind == "gas")
+	game.endless = false
+	check("... endless shifts bring gas leaks too", ev_seen[0])
+
+	print("  --- the call")
+	_quiet_start()
+	var g: FireGrid = game.grid
+	var f := _new_gas()
+	check("a house smells of gas", f != null and game.gas_leaks.size() == 1)
+	if f == null:
+		game.career.nodes = nodes0
+		return
+	check("... a low house, people inside", f.residents.size() >= D.GAS_RESIDENTS_MIN
+		and f.house.all(func(c): return game.tile_storeys[g.idx(c)] < D.LADDER_STOREYS))
+	check("... four tasks: evacuate, valve, two cone rows", f.tasks.tasks.map(func(tk): return tk.id) == ["evac", "valve", "cone_a", "cone_b"])
+	check("... the road in front is a straight stretch, still open", f.closed.size() >= 2
+		and f.closed.all(func(c): return g.is_street(c) and not g.blocked_set.has(c)))
+	check("... the valve stands at the kerb, the door is beside the house", not g.is_street(f.valve_cell)
+		and g.bld[g.idx(f.valve_cell)] < 0 and g.bld[g.idx(f.door_cell)] < 0 and f.valve != null)
+	check("... it is an incident", game.incident_dir.incidents() >= 1 and game.incident_near(f.house[0]))
+	var jobs: Array = game.hud.job_bar._find_jobs() if game.hud and game.hud.get("job_bar") else []
+	check("... the job bar shows it with the gas sign", jobs.is_empty() or jobs.any(func(j): return j.icon == "t_gas"),
+		"%d jobs" % jobs.size())
+	_run_gas(f, func(): return false, 8.0)
+	check("the residents wait inside", f.residents.all(func(v): return is_instance_valid(v) and v.stay_in and f.house.has(v.cell)))
+	game.step(5.0)
+	check("the gas level rises", f.level > 0.0)
+
+	print("  --- a carrier and an engine share the tasks")
+	var van: Node3D = game.station_mgr.spawn_vehicle("carrier")
+	var eng: Node3D = game.station_mgr.bay_vehicle(0)
+	var tap: Vector2 = _tap_at(f.house[0])
+	check("a tap on the house finds the call", game.view.gas_under(tap) == f)
+	check("an engine sent to it parks well away", game.view.send_to_gas(eng, tap) and eng.goal.x >= 0
+		and f._dist_to_house(eng.goal) >= D.GAS_PARK_MIN, "goal %s" % [eng.goal])
+	check("a carrier sent to it parks well away, its crew walks to the door", game.view.send_to_gas(van, tap)
+		and f._dist_to_house(van.target) >= D.GAS_PARK_MIN and van.dropped.ride_dest == f.door_cell,
+		"target %s" % [van.target])
+	var crew: Node3D = van.dropped
+	var both := [false]
+	var twice := [false]
+	var taken := {}
+	var ok := _run_gas(f, func():
+		f.level = maxf(f.level, 0.05)  # (not made safe before every task is seen done)
+		var ws: Array = f.tasks.workers()
+		var ids := {}
+		for tk in f.tasks.tasks:
+			if tk.by != null:
+				if ids.has(tk.by):
+					twice[0] = true
+				ids[tk.by] = true
+				taken[tk.by.get_instance_id()] = tk.by
+		if ws.has(crew) and ws.any(func(u): return u != crew):
+			both[0] = true
+		return f.tasks.is_done("evac") and f.tasks.is_done("valve") and f.road_closed, 300.0)
+	check("both crews take tasks at the same time", both[0], "workers seen %s" % [taken.values()])
+	check("... never two tasks for one crew", not twice[0])
+	check("... the engine's hand-line crew is one of them", taken.values().any(func(u): return u is AttackCrewScript))
+	check("evacuated, the valve shut and both cone rows out", ok, "evac %s valve %s closed %s level %.2f" % [
+		f.tasks.is_done("evac"), f.valve_shut, f.road_closed, f.level])
+	check("... the residents left the house", f.residents.all(func(v): return not is_instance_valid(v) or not v.stay_in))
+	check("... the road in front is closed", f.closed.all(func(c): return g.blocked_set.has(c)))
+	check("... the cones stand", f.cones.cone_a.all(func(c): return c.visible) and f.cones.cone_b.all(func(c): return c.visible))
+	check("no victory while the gas leak is open", game.is_playing())
+	var money0: float = game.money
+	ok = run_until(func(): return f.st != f.St.LEAKING, D.GAS_FALL_TIME + 60.0)
+	check("the gas thins out and the call is made safe, no bang", ok and f.st == f.St.CLEARED and not f.exploded,
+		"st %d level %.2f" % [f.st, f.level])
+	check("... that pays", game.money >= money0 + D.MONEY_GAS - 0.01)
+	ok = run_until(func(): return not game.gas_leaks.has(f), D.GAS_CLEAR_DELAY + 3.0)
+	check("a moment later the cones are gone and the road opens", ok and f.closed.all(func(c): return not g.blocked_set.has(c)))
+
+	print("  --- a crew sent onto a task takes it")
+	_quiet_start()
+	g = game.grid
+	var f2 := _new_gas()
+	var van2: Node3D = game.station_mgr.spawn_vehicle("carrier")
+	if f2 != null and van2 != null:
+		game.view.send_to_gas(van2, _tap_at(f2.house[0]))
+		var c2: Node3D = van2.dropped
+		ok = _run_gas(f2, func(): return c2.riding == null and c2.path.is_empty() and f2.near(c2.cell), 300.0)
+		var vt = f2.tasks.get_task("valve")
+		check("tapping the valve with the crew sends it to the valve", ok and game.view.send_to_gas(c2, _tap_at(f2.valve_cell))
+			and vt.by == c2)
+		ok = _run_gas(f2, func(): return vt.done or f2.tasks.is_done("evac"), 60.0)
+		check("... it shuts the valve before anything else", ok and vt.done and not f2.tasks.is_done("evac"))
+
+	print("  --- sparks and the bang")
+	_quiet_start()
+	g = game.grid
+	var f3 := _new_gas()
+	if f3 != null:
+		var e3: Node3D = game.station_mgr.bay_vehicle(0)
+		var near_road: Vector2i = f3.closed[0]
+		e3.order_move(near_road)  # an engine driven right up to the house
+		ok = run_until(func():
+			f3.level = maxf(f3.level, 0.5)
+			return f3.exploded, 300.0)
+		check("an engine parked at the house sets the gas off", ok, "engine at %s" % [e3.cell])
+		check("... the house burns", f3.house.any(func(c): return g.is_burning(c)))
+		var trapped_all: bool = f3.residents.all(func(v): return not is_instance_valid(v) or v.kind == VictimScript.Kind.TRAPPED)
+		check("... the residents still inside are trapped", trapped_all)
+		check("... no evacuation task now, the valve still to shut", f3.tasks.get_task("evac").cancelled
+			and f3.tasks.get_task("valve").open())
+		for c in f3.house:
+			g.intensity[g.idx(c)] = 0.0
+		ok = run_until(func(): return f3.house.any(func(c): return g.is_burning(c)), D.GAS_RELIGHT_TIME + 2.0)
+		check("with the valve open the put-out house lights again", ok)
+		var vt3 = f3.tasks.get_task("valve")
+		vt3.done = true
+		f3._task_done(vt3)
+		for c in f3.house:
+			g.intensity[g.idx(c)] = 0.0
+		ok = run_until(func(): return not game.gas_leaks.has(f3), D.GAS_RELIGHT_TIME + 3.0)
+		check("valve shut and the fire out: it stays out, the call is over", ok and not f3.house.any(func(c): return g.is_burning(c)))
 	game.career.nodes = nodes0
