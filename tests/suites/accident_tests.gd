@@ -1308,12 +1308,23 @@ func _flood_tests() -> void:
 		and van.dropped != null and van.dropped.ride_dest == f.tasks.get_task("shut").cell)
 	var crew: Node3D = van.dropped
 	var pumped_by_rescue := [false]
+	var shown := [false, false, false]  # work figures seen, the crew's model hidden meanwhile, worker facing the nut
 	var ok := run_until(func():
 		for id in ["pump_a", "pump_b"]:
 			if f.tasks.get_task(id).by == crew:
 				pumped_by_rescue[0] = true
+		var sh = f.tasks.get_task("shut")
+		if sh.working() and sh.figures.size() == 3:
+			shown[0] = true
+			shown[1] = not crew.model.visible
+			var w: Node3D = sh.figures[0]
+			var to: Vector3 = sh.work_at - w.global_position
+			shown[2] = (-w.global_basis.z).dot(Vector3(to.x, 0.0, to.z).normalized()) > 0.95
 		return f.shut, 200.0)
 	check("the carrier's crew shuts the water off", ok and f.tasks.is_done("shut"))
+	check("... a crew member turns the valve with a wrench, facing it", shown[0] and shown[2])
+	check("... the crew's own model hides meanwhile and shows again after", shown[1] and crew.model.visible
+		and f.tasks.get_task("shut").figures.is_empty())
 	check("... it never takes a pump", not pumped_by_rescue[0])
 	var v1: float = f.vol
 	game.step(10.0)

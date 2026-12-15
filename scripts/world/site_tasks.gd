@@ -7,7 +7,11 @@ extends RefCounted
 ## Workers: a troop carrier's rescue crew (any task), and an engine's hand-line crew standing by with no
 ## fire to hit (tasks marked any_crew; with nothing to spray they walk past their hose reach, the line
 ## following them).
-## The owner calls step(dt) every step and reads the tasks finished in that step from its result.
+## A task with a work_anim shows its work: while a crew works on it, the crew's own model hides and two
+## ladder_hand figures stand in: one at work_reach metres from work_at, facing it and playing work_anim
+## (with the kit model `tool` at work_at, turned to and fro in step with the animation), the other
+## standing by. The owner calls step(dt) every step and reads the tasks finished in that step from its
+## result.
 
 const D = preload("res://scripts/core/game_data.gd")
 const Icons = preload("res://scripts/ui/icons.gd")
@@ -24,6 +28,7 @@ const ICON_PIXEL := 0.0075
 const CONE_EDGE := 0.42             # a cone row stands this far out from the middle of its end tiles, in tiles
 const CONE_ACROSS := [-0.28, 0.28]  # two cones across each tile, at these offsets, in tiles
 const LAMP_STEP := 0.14  # share of a flash cycle between one cone's warning lamp and the next one's
+const TOOL_SWEEP := 0.35  # radians a work tool turns each way about work_at (make_units_kit.py "wrench")
 
 
 ## One job on the list.
@@ -42,6 +47,13 @@ class Task extends RefCounted:
 	var sprite: Sprite3D = null
 	var tick: Sprite3D = null
 	var props: Array = []       # what the work puts out (cones): shown one by one as it goes on
+	var work_anim := ""         # the worker figure's animation (ladder_hand), "" for no work figures
+	var work_at := Vector3.ZERO     # world point the work is done at (a valve's nut)
+	var work_from := Vector3.FORWARD  # flat unit direction from work_at toward where the worker stands
+	var work_reach := 0.7       # metres from work_at to the worker
+	var tool := ""              # kit model of the tool at work_at ("" for none)
+	var figures: Array = []     # [worker, helper, tool] while a crew is at work on it
+	var hidden: Node3D = null   # the crew whose own model is hidden meanwhile
 
 	func open() -> bool:
 		return not done and not cancelled
@@ -54,6 +66,7 @@ var game: Node
 var tasks: Array = []          # Task, in priority order
 var _skip := {}                # "<unit id>/<task id>" -> seconds before that unit tries that task again
 var _icons: Node3D             # the row of task pictures over the site (null in tests without a world)
+var _parent: Node3D            # the owner's node: the icons and the work figures go under it
 var _icon_at := Vector3.ZERO
 
 
@@ -93,6 +106,7 @@ func cancel(id: String) -> void:
 		return
 	tk.cancelled = true
 	_release(tk)
+	_end_work(tk)
 	if tk.sprite:
 		tk.sprite.visible = false
 
@@ -132,6 +146,7 @@ func add_cones(tk: Task, parent: Node3D, tiles: Array, out: Vector3, push := 0.0
 ## The call is over: every task's cones are packed up.
 func pack_props() -> void:
 	for tk: Task in tasks:
+		_end_work(tk)
 		for n in tk.props:
 			if is_instance_valid(n):
 				n.visible = false
@@ -226,8 +241,71 @@ func step(dt: float, near: Callable) -> Array:
 		var shown: int = tk.props.size() if tk.done else int(floor(tk.t / tk.need * tk.props.size()))
 		for k in tk.props.size():
 			tk.props[k].visible = k < shown
+		_work_looks(tk)
 	_place_icons()
 	return finished
+
+
+# ---------------------------------------------------------------- the work figures
+
+## Task tk's work figures: there while a crew works on it (see the header), gone otherwise.
+func _work_looks(tk: Task) -> void:
+	if tk.work_anim == "" or _parent == null:
+		return
+	if not (tk.open() and tk.working()):
+		_end_work(tk)
+		return
+	if tk.hidden != tk.by:
+		_end_work(tk)
+		_start_work(tk)
+	if tk.figures.size() < 3:
+		return
+	var ap := (tk.figures[0] as Node3D).get_node_or_null("Anim") as AnimationPlayer
+	if ap == null or ap.current_animation == "" or ap.current_animation_length <= 0.0:
+		return
+	var ph := TAU * ap.current_animation_position / ap.current_animation_length
+	(tk.figures[2] as Node3D).basis = Basis.looking_at(-tk.work_from).rotated(Vector3.UP, TOOL_SWEEP * sin(ph))
+
+
+func _start_work(tk: Task) -> void:
+	var u: Node3D = tk.by
+	tk.hidden = u
+	if u.model:
+		u.model.visible = false
+	var mat: Material = game.make_mat(Color(0.95, 0.95, 0.95))
+	var from := Vector3(tk.work_from.x, 0.0, tk.work_from.z).normalized()
+	var stand := tk.work_at + from * tk.work_reach
+	stand.y = 0.0
+	var worker := UnitKit.make_rigged("ladder_hand", mat)
+	_parent.add_child(worker)
+	worker.global_position = stand
+	worker.basis = Basis.looking_at(-from)
+	UnitKit.play(worker, tk.work_anim)
+	var helper := UnitKit.make_rigged("ladder_hand", mat)
+	_parent.add_child(helper)
+	helper.global_position = stand + from * 0.15 + from.cross(Vector3.UP) * 0.75
+	var look := tk.work_at - helper.global_position
+	look.y = 0.0
+	helper.basis = Basis.looking_at(look.normalized())
+	UnitKit.play(helper, "idle")
+	tk.figures = [worker, helper]
+	if tk.tool != "":
+		var t := UnitKit.make(tk.tool, mat)
+		_parent.add_child(t)
+		t.global_position = tk.work_at
+		t.basis = Basis.looking_at(-from)
+		tk.figures.append(t)
+
+
+## The work figures go and the crew's own model shows again.
+func _end_work(tk: Task) -> void:
+	for n in tk.figures:
+		if is_instance_valid(n):
+			n.queue_free()
+	tk.figures.clear()
+	if tk.hidden != null and is_instance_valid(tk.hidden) and tk.hidden.model:
+		tk.hidden.model.visible = true
+	tk.hidden = null
 
 
 ## Task tk's worker is gone, sent elsewhere or boxed in: the task is free again.
@@ -289,6 +367,7 @@ func _send(u: Node3D, c: Vector2i) -> bool:
 
 ## The row of task pictures over world point `at` (each gets a tick once done), under `parent`.
 func make_icons(parent: Node3D, at: Vector3) -> void:
+	_parent = parent
 	_icons = Node3D.new()
 	parent.add_child(_icons)
 	_icon_at = at

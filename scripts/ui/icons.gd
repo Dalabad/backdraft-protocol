@@ -1217,18 +1217,18 @@ static func _shapes(name: String) -> Array:
 				["seg", _v(0.58, 0.8), _v(0.7, 0.76), 0.03, crest],
 				["seg", _v(0.7, 0.76), _v(0.82, 0.8), 0.03, crest],
 			]
-		"w_valve":  # a red handwheel on a blue water post
-			var wheel2 := Color(0.88, 0.12, 0.08)
+		"w_valve":  # a wrench on the nut of a blue water post
+			var steel2 := Color(0.75, 0.77, 0.8)
 			return [
-				["box", _v(0.5, 0.72), _v(0.16, 0.22), 0.03, Color(0.15, 0.42, 0.9)],
-				["box", _v(0.5, 0.92), _v(0.26, 0.04), 0.02, Color(0.6, 0.6, 0.6)],
-				["circle", _v(0.5, 0.74), 0.07, Color(1, 1, 1)],
-				["seg", _v(0.5, 0.5), _v(0.5, 0.36), 0.04, Color(0.4, 0.4, 0.42)],
-				["circle", _v(0.5, 0.3), 0.24, wheel2],
-				["circle", _v(0.5, 0.3), 0.16, Color(0.12, 0.12, 0.14)],
-				["seg", _v(0.34, 0.3), _v(0.66, 0.3), 0.05, wheel2],
-				["seg", _v(0.5, 0.14), _v(0.5, 0.46), 0.05, wheel2],
-				["circle", _v(0.5, 0.3), 0.06, wheel2],
+				["box", _v(0.42, 0.68), _v(0.16, 0.26), 0.03, Color(0.15, 0.42, 0.9)],
+				["box", _v(0.42, 0.93), _v(0.26, 0.04), 0.02, Color(0.6, 0.6, 0.6)],
+				["circle", _v(0.42, 0.7), 0.07, Color(1, 1, 1)],
+				["box", _v(0.42, 0.36), _v(0.18, 0.04), 0.01, Color(0.6, 0.6, 0.6)],
+				["box", _v(0.42, 0.28), _v(0.06, 0.05), 0.01, Color(0.12, 0.12, 0.14)],
+				["circle", _v(0.42, 0.24), 0.11, steel2],
+				["circle", _v(0.42, 0.24), 0.05, Color(0.12, 0.12, 0.14)],
+				["seg", _v(0.5, 0.2), _v(0.88, 0.06), 0.045, steel2],
+				["seg", _v(0.78, 0.1), _v(0.9, 0.055), 0.06, Color(0.12, 0.12, 0.14)],
 			]
 		"pump":  # a red pump drum with its carrying frame, a hose and water pouring out
 			var steel := Color(0.75, 0.77, 0.8)

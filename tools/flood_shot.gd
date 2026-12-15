@@ -1,7 +1,8 @@
 extends SceneTree
 ## Flooding check (flood.gd) in a shift's town (nothing is saved): a burst pipe's water spreading from the
 ## house door, the stopcock and the task pictures, an engine's crew setting up the pumps and their hoses
-## to the drain, the water going down; a broken hydrant's fountain; a street flooded in the rain.
+## to the drain, the water going down; a broken hydrant's fountain; a street flooded in the rain; a crew
+## shutting the water off with the wrench (test map, houses hidden).
 ## Shots go to the folder after "--".
 ##   Godot --audio-driver Dummy --path . -s res://tools/flood_shot.gd -- <out dir>
 const MainScript = preload("res://scripts/core/main.gd")
@@ -94,5 +95,27 @@ func _run() -> void:
 			f.tasks.get_task(id).done = true
 		_until(func(): return false, 2.0)
 		await _shot("8_pump_close", 2.5, game.cell_to_world(f.tasks.get_task("pump_a").cell))
+	# A carrier's crew shutting the water off with the wrench, at a hydrant and at a stopcock.
+	for k in [FloodScript.Kind.HYDRANT, FloodScript.Kind.PIPE]:
+		game.tmap.start()
+		game.manual_step = true
+		game.schedule = [{"t": 99999.0, "kind": "flareup"}]
+		game.step(0.5)
+		if not game.incident_dir._start_flood(k):
+			print("SHOT no place for kind %d" % k)
+			continue
+		f = game.floods.back()
+		var van: Node3D = game.station_mgr.spawn_vehicle("carrier")
+		var at: Vector3 = game.cell_to_world(f.tasks.get_task("shut").cell)
+		game.view.send_to_flood(van, game.camera.unproject_position(at))
+		var on := _until(func(): return f.tasks.get_task("shut").working(), 200.0)
+		game.step(0.6)
+		for blk in game.block_meshes:  # (no house hides the crew in this close-up)
+			if blk:
+				blk.visible = false
+		await _shot("9_wrench_%d" % k, 2.2, f.tasks.get_task("shut").work_at - Vector3(0.0, 0.5, 0.0))
+		game.step(0.4)
+		await _shot("9_wrench_%d_b" % k, 2.2, f.tasks.get_task("shut").work_at - Vector3(0.0, 0.5, 0.0))
+		print("SHOT wrench kind %d working=%s" % [k, on])
 	print("SHOT done two=%s" % two)
 	quit()

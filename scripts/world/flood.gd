@@ -28,7 +28,8 @@ enum Kind { PIPE, HYDRANT, DIP, CELLAR }
 enum St { FLOODING, CLEARED, DONE }
 
 const KIND_NAMES := ["Burst pipe", "Broken hydrant", "Flooded street", "Flooded cellar"]
-const VALVE_WHEEL_Y := 0.42   # the handwheel's axle on the valve post (make_units_kit.py GAS_WHEEL_Y)
+const VALVE_NUT_Y := 0.56     # the stopcock's nut on its post (make_units_kit.py WATER_NUT_Y)
+const HYDRANT_NUT_Y := 0.66   # the nut on top of a hydrant (water_point.gd _build_hydrant)
 const WATER_Y := 0.035        # the water sheet's height over the ground
 const ROAD_COST := 1.0        # the spread order's step costs: water runs off to the street
 const GROUND_COST := 1.35
@@ -61,7 +62,6 @@ var _mat: ShaderMaterial
 var _flow := 0.0                  # the rings out from the source, 0 to 1 (eases in and out)
 var spout: CPUParticles3D
 var valve: MeshInstance3D
-var wheel: MeshInstance3D
 var pumps := {}                   # task id -> {model, hose, out (outflow particles), drain (world end)}
 var badge: Sprite3D
 var _top := 1.0                   # the badge's height
@@ -189,6 +189,7 @@ func setup(g: Node, k: int, src: Vector2i, tiles: Array[Vector2i], house := -1, 
 	_make_spout()
 	if not shut and kind == Kind.PIPE:
 		_make_valve(valve_at)
+	_shut_work()
 	_make_pumps()
 	badge = Sprite3D.new()
 	badge.layers = D.LABEL_LAYER
@@ -543,9 +544,23 @@ func _make_valve(at: Vector2i) -> void:
 	valve.global_position = Vector3(p.x, 0.0, p.z)
 	var face: Vector3 = game.cell_to_world(source) - p  # the sign faces the house's door
 	valve.basis = Basis.looking_at(_nearest_axis(Vector3(face.x, 0.0, face.z)))
-	wheel = UnitKit.make("gas_valve_handle", accent)
-	valve.add_child(wheel)
-	wheel.position = Vector3(0.0, VALVE_WHEEL_Y, 0.0)
+
+
+## The shut-off's work look (site_tasks.gd): a crew member faces the valve's nut and turns it with a valve
+## wrench, from the road side of a hydrant or the door side of the stopcock.
+func _shut_work() -> void:
+	var tk: SiteTasks.Task = tasks.get_task("shut")
+	if tk == null:
+		return
+	tk.work_anim = "wrench"
+	tk.tool = "wrench"
+	if hydrant:
+		var kerb: Vector3 = hydrant.kerb_offset
+		tk.work_at = hydrant.global_position + kerb + Vector3(0.0, HYDRANT_NUT_Y, 0.0)
+		tk.work_from = -Vector3(kerb.x, 0.0, kerb.z).normalized() if kerb.length() > 0.01 else Vector3.FORWARD
+	elif valve:
+		tk.work_at = valve.global_position + Vector3(0.0, VALVE_NUT_Y, 0.0)
+		tk.work_from = -valve.global_basis.z  # (the side its sign faces: the house's door)
 
 
 static func _nearest_axis(v: Vector3) -> Vector3:
@@ -641,8 +656,7 @@ func _outflow() -> CPUParticles3D:
 	return p
 
 
-## The spout runs while water pours in; the pumps shake and their hoses run while they pump; the stopcock's
-## wheel turns while a crew shuts it.
+## The spout runs while water pours in; the pumps shake and their hoses run while they pump.
 func _looks(dt: float) -> void:
 	var pouring := st == St.FLOODING and inflow() > 0.0
 	if spout:
@@ -650,9 +664,6 @@ func _looks(dt: float) -> void:
 	_flow = move_toward(_flow, 1.0 if pouring and not storm_fed() else 0.0, dt)
 	if _mat:
 		_mat.set_shader_parameter("flow", _flow)
-	var sh: SiteTasks.Task = tasks.get_task("shut")
-	if wheel and sh and sh.working():
-		wheel.rotate_y(dt * 3.0)
 	for id in pumps:
 		var p: Dictionary = pumps[id]
 		var tk: SiteTasks.Task = tasks.get_task(id)

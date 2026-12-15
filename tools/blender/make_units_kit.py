@@ -40,7 +40,8 @@ Models:
   traffic_cone    orange traffic cone with white bands on a square black foot, ~0.34 tall (crews close a road with them)
   gas_valve       the street's gas shut-off: a yellow kerb post with a "G" plate on its front (-Z); its handwheel
                   is gas_valve_handle, origin on its axle (turns about Y), placed at (0, GAS_WHEEL_Y, 0) on top
-  water_valve     the street's water shut-off (flooding): gas_valve in blue with a drop on its plate (same handwheel)
+  water_valve     the street's water shut-off (flooding): a taller blue post, a drop on its plate, a square nut on top
+  wrench          valve wrench for shutting off water: jaw round the nut at the origin, handle toward +Z
   water_pump      submersible pump for flood water: red drum, strainer foot, carrying frame, outlet coupling toward +Z
   civilian        standing civilian (mobile victim)
   civilian_wave   civilian with both arms up, calling for help
@@ -369,7 +370,7 @@ IDLE_FRAMES = 48
 ANIM_FRAMES = {"idle": IDLE_FRAMES, "walk": WALK_FRAMES, "run": WALK_FRAMES, "wait": IDLE_FRAMES,
                "wave": WALK_FRAMES, "cough": WALK_FRAMES, "down": IDLE_FRAMES,
                "raise": WALK_FRAMES, "brace": IDLE_FRAMES, "climb": WALK_FRAMES, "saw": WALK_FRAMES,
-               "carry": WALK_FRAMES}
+               "carry": WALK_FRAMES, "wrench": WALK_FRAMES}
 
 
 def make_rig(ob, bones, figures, collection, anims=("idle", "walk")):
@@ -468,6 +469,16 @@ def _pose(anim, ph, fig, k):
         v[p + "leg.R"] = (-0.2, 0.0, -0.08, 0.0)
         v[p + "arm.L"] = (0.75 + jig, 0.0, 0.18, 0.0)
         v[p + "arm.R"] = (0.75 + jig, 0.0, -0.18, 0.0)
+    elif anim == "wrench":
+        # Shutting off water with a valve wrench: leaning in a little, feet apart, both hands forward at
+        # chest height on the wrench's grip, sweeping it to and fro (the wrench turns about the valve's
+        # nut in game, flood.gd / site_tasks.gd, in step with sin(ph)).
+        sweep = WRENCH_SWEEP_ARM * s1
+        v[p + "body"] = (0.2, 0.1 * s1, 0.0, 0.006 * abs(s1))
+        v[p + "leg.L"] = (0.25, 0.0, 0.08, 0.0)
+        v[p + "leg.R"] = (-0.15, 0.0, -0.08, 0.0)
+        v[p + "arm.L"] = (1.15, 0.0, 0.14 + sweep, 0.0)
+        v[p + "arm.R"] = (1.15, 0.0, -0.14 + sweep, 0.0)
     elif anim == "carry":
         # Walking with a log or a bundle of branches held low in front with both hands.
         leg = 0.4 * s1
@@ -2074,10 +2085,26 @@ def ladder_hand(coll):
     raise: arms up over the head, walking slowly. brace: leaning in, both hands on the
     rails, a foot on the bottom rung. climb: hand over hand, knees up in turn.
     Also the crew clearing a fallen tree: saw (bent over the trunk, hands low on the chainsaw) and carry
-    (walking with a log held low in front)."""
+    (walking with a log held low in front); and a crew shutting off water: wrench (both hands on a valve
+    wrench, sweeping it to and fro)."""
     b = Builder("ladder_hand")
     figure(b, (0.0, 0, 0.0), pose="stand", rig=True)
-    b.anims = ["idle", "walk", "raise", "brace", "climb", "saw", "carry"]
+    b.anims = ["idle", "walk", "raise", "brace", "climb", "saw", "carry", "wrench"]
+    return b.finish(coll)
+
+
+WRENCH_SWEEP_ARM = 0.3  # arm swing (rad) of the "wrench" animation, side to side
+
+
+def wrench(coll):
+    """Valve wrench for shutting off a hydrant or a water stopcock: a jaw round the valve's nut at the
+    origin and a straight handle toward +Z, ending in a rubber grip about 0.38 m out (where the hands
+    hold it). Turned about Y at the nut."""
+    b = Builder("wrench")
+    b.cyl("metal", (0.0, 0.0, 0.0), 0.06, 0.05, "y", 6)                  # jaw round the nut
+    b.cyl("dark", (0.0, 0.0, 0.0), 0.035, 0.055, "y", 6)                 # the nut's socket
+    b.box("metal", -0.018, 0.018, -0.015, 0.015, 0.05, 0.32)             # handle
+    b.box("dark", -0.025, 0.025, -0.022, 0.022, 0.3, 0.4)                # grip
     return b.finish(coll)
 
 
@@ -2148,15 +2175,18 @@ def gas_valve_handle(coll):
     return b.finish(coll)
 
 
+WATER_NUT_Y = 0.56  # middle of the water stopcock's nut (scripts/world/flood.gd VALVE_NUT_Y)
+
+
 def water_valve(coll):
     """The street's water shut-off for a flooded house (flood.gd): a blue post at the kerb with a white plate
-    showing a blue drop on its front (-Z) and a grey cap; the red handwheel (gas_valve_handle) sits on top at
-    GAS_WHEEL_Y. Origin on the ground at its centre."""
+    showing a blue drop on its front (-Z), a grey cap and the valve's square nut on top (turned with a
+    valve wrench; its middle at WATER_NUT_Y). Origin on the ground at its centre."""
     b = Builder("water_valve")
     b.box("concrete", -0.14, 0.14, 0.0, 0.04, -0.14, 0.14)              # concrete footing
-    b.box("ems", -0.09, 0.09, 0.04, 0.36, -0.09, 0.09)                  # blue post
-    b.box("metal", -0.1, 0.1, 0.36, 0.39, -0.1, 0.1)                    # cap
-    b.cyl("metal", (0.0, 0.405, 0.0), 0.018, 0.04, "y", 8)              # spindle up to the wheel
+    b.box("ems", -0.09, 0.09, 0.04, 0.5, -0.09, 0.09)                   # blue post
+    b.box("metal", -0.1, 0.1, 0.5, 0.53, -0.1, 0.1)                     # cap
+    b.box("dark", -0.03, 0.03, 0.53, 0.59, -0.03, 0.03)                 # square nut
     b.box("white", -0.065, 0.065, 0.17, 0.31, -0.095, -0.09)            # sign plate on the front
     # The drop on the plate: a round belly with a pointed top.
     b.cyl("ems", (0.0, 0.215, -0.097), 0.035, 0.008, "z", 12)
@@ -3412,7 +3442,7 @@ def main():
     coll = bpy.data.collections.new("units")
     bpy.context.scene.collection.children.link(coll)
     objs = [*vehicles(coll), hose_crew(coll), rescue_crew(coll), attack_crew(coll), ladder_hand(coll), chainsaw(coll), fire_beater(coll), traffic_cone(coll),
-            gas_valve(coll), gas_valve_handle(coll), water_valve(coll), water_pump(coll), civilian(coll, False),
+            gas_valve(coll), gas_valve_handle(coll), water_valve(coll), water_pump(coll), wrench(coll), civilian(coll, False),
             civilian(coll, True), hose_nozzle(coll), victim_down(coll), rescue_carry(coll),
             station_bay(coll), street_lamp(coll), hospital(coll),
             roller_door(coll), station_office(coll), station_tower(coll), construction_site(coll),
