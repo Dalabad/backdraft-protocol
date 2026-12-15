@@ -7,7 +7,7 @@ extends Node3D
 ##   do the work: one saws the trunk through at each cut, from the crown end (the other stands by); each
 ##   cut frees the piece beyond it at once. Then both carry the pieces on the road, one at a time, to the
 ##   sidewalk beside the stump; a heavy log only slowly (D.FALLEN_LOG_PACE), and not at all while a ladder
-##   truck working the tree can reach it. Sawing done so far is kept if the crew is called away.
+##   truck with its legs down within LADDER_NEAR tiles can reach it (that truck takes the tree on). Sawing done so far is kept if the crew is called away.
 ## - A ladder truck sent to the tree (ladder_job.gd) lifts the freed pieces off with a sling from its
 ##   basket (take / set_down), while the crew still saws. It cannot saw: on its own it waits for a
 ##   carrier's crew.
@@ -38,6 +38,7 @@ const HOLD := 0.45          # a carried piece hangs from both figures' hands thi
 const HANDS_Y := 0.42       # the height a carried piece is held at
 const T_PICK := 0.5         # lifting a piece up to the hands, and setting it down
 const SAW_FROM := 0.38      # the sawyer stands this far beside the trunk
+const LADDER_NEAR := 6.0    # tiles from the tree a ladder truck with its legs down takes the logs over
 
 var game: Node
 var grid
@@ -244,6 +245,7 @@ func advance(dt: float) -> void:
 		St.FALLING:
 			_fall_step()
 		St.DOWN, St.CUT:
+			_claim_ladders()
 			if crew == null:
 				_look_for_crew()
 			elif not _crew_still_here():
@@ -558,12 +560,30 @@ func _next_piece() -> Piece:
 
 # ---------------------------------------------------------------- the ladder truck's sling
 
-## A ladder truck working this tree, set up with its crew aboard, can reach piece pc.
-func _ladder_reaches(pc: Piece) -> bool:
+## Ladder trucks with their legs down (or going down) within LADDER_NEAR tiles of the tree, not packing up
+## and not working another tree, take this tree on (work_fallen): they lift its pieces once their crew is
+## in the basket. Their ladder jobs.
+func _claim_ladders() -> Array:
+	var out: Array = []
+	var mid := centre()
 	for v in game.transports:
-		if not is_instance_valid(v) or v.get("job") == null or v.job.work_fallen != self:
+		if not is_instance_valid(v) or v.get("ladder") == null or v.at_home or v.ladder.is_stowed():
 			continue
-		if v.job.crew_aboard() and v.ladder.is_deployed() and v.job._lift_height(pc) >= 0.0:
+		var job = v.job
+		if job.job == job.Job.LEAVING or (job.work_fallen != null and job.work_fallen != self):
+			continue
+		var axis: Vector3 = job.axis_point()
+		if Vector2(axis.x - mid.x, axis.z - mid.z).length() > LADDER_NEAR * game.TILE:
+			continue
+		job.work_fallen = self
+		out.append(job)
+	return out
+
+
+## A ladder truck working this tree (see _claim_ladders) can reach piece pc.
+func _ladder_reaches(pc: Piece) -> bool:
+	for job in _claim_ladders():
+		if job._lift_height(pc) >= 0.0:
 			return true
 	return false
 

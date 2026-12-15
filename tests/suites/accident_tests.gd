@@ -806,6 +806,28 @@ func _fallen_tests() -> void:
 		check("... it lifts pieces by itself while the crew still saws", ok and early[0], "st %d" % f5.st)
 		check("... the crew leaves the logs to it", crew_logs[0] == 0 and by_sling > 0, "crew carried logs %d frames" % crew_logs[0])
 
+	print("  --- a ladder truck with its legs down nearby takes the logs over")
+	_quiet_start()
+	game.difficulty = 1
+	var f6 := _new_fallen()
+	var lad6: Node3D = game.station_mgr.spawn_vehicle("ladder")
+	if f6 != null and lad6 != null:
+		lad6.order_move(f6.ladder_spot())  # driven there, not sent to the tree
+		ok = _run_fallen(f6, func(): return lad6.path.is_empty() and not lad6.at_home and lad6.is_parked(), 300.0)
+		ok = ok and lad6.job.toggle_legs()
+		var van6: Node3D = game.station_mgr.spawn_vehicle("carrier")
+		game.view.send_to_fallen(van6, game.camera.unproject_position(f6.centre()))
+		var crew_logs6 := [0]
+		_run_fallen(f6, func():
+			if f6._carry != null and f6._carry.model == "log":
+				crew_logs6[0] += 1
+			return lad6.ladder.is_deployed() and not lad6.ladder.busy(), 60.0)
+		check("... the truck takes the tree on, the crew leaves the logs", ok and lad6.job.work_fallen == f6
+			and crew_logs6[0] == 0, "work %s logs %d" % [lad6.job.work_fallen, crew_logs6[0]])
+		ok = ok and lad6.job.board_crew()
+		ok = ok and _run_fallen(f6, func(): return f6.st == f6.St.OPEN, 400.0)
+		check("... and lifts them once its crew is aboard", ok, "st %d" % f6.st)
+
 	print("  --- the shift waits for the tree")
 	_quiet_start()
 	game.schedule = []

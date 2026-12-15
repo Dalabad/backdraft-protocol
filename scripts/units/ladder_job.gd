@@ -846,10 +846,12 @@ func _fallen_work() -> bool:
 		return false
 	if not is_instance_valid(work_fallen) or not work_fallen.open():
 		work_fallen = null
-		if not game.demo:
+		# Packs up only with nothing else here (a truck that took the tree on at a fire stays set up).
+		if not game.demo and work_bld < 0 and _next_high_victim() == null and _fire_to_reach().x < 0:
 			leave(Callable())
 			game.callout("Ladder truck: the road is clear. Packing up; it stays here.")
-		return true
+			return true
+		return false
 	if work_fallen.liftable().is_empty() and work_fallen.st == work_fallen.St.DOWN and not _told_saw:
 		_told_saw = true
 		game.callout("Ladder truck: waiting for a troop carrier's crew to saw the tree free.")
