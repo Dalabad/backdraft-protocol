@@ -4,10 +4,11 @@ extends Node3D
 ## tiles under it are closed (grid.blocked_set: traffic and units go round, as at a wreck).
 ## - A troop carrier's rescue crew sent to the tree (camera_input.send_to_fallen): once they stand still
 ##   on or next to the tree, they get to work. Their own model hides meanwhile; two ladder_hand figures
-##   do the work: one saws the trunk through at each cut, from the crown end (the other stands by); each
-##   cut frees the piece beyond it at once. Then both carry the pieces on the road, one at a time, to the
+##   do the work: one saws the trunk through at each cut, from the stump end (the other stands by); each
+##   cut frees the piece before it at once (the logs first, for a ladder truck). Then both carry the pieces on the road, one at a time, to the
 ##   sidewalk beside the stump; a heavy log only slowly (D.FALLEN_LOG_PACE), and not at all while a ladder
-##   truck with its legs down within LADDER_NEAR tiles can reach it (that truck takes the tree on). Sawing done so far is kept if the crew is called away.
+##   truck with its legs down within LADDER_NEAR tiles can reach it (that truck takes the tree on). The
+##   truck leaves the brush to the crew while they are here. Sawing done so far is kept if the crew is called away.
 ## - A ladder truck sent to the tree (ladder_job.gd) lifts the freed pieces off with a sling from its
 ##   basket (take / set_down), while the crew still saws. It cannot saw: on its own it waits for a
 ##   carrier's crew.
@@ -114,7 +115,7 @@ func setup(g: Node, c: Vector2i, tr: MeshInstance3D, road_c: Vector2i, closed: A
 		grid.blocked_set[b] = true
 		if game.traffic:
 			game.traffic.clear_tile(b)
-	for k in range(PIECES.size() - 2, -1, -1):  # one cut between each two pieces, from the crown end
+	for k in PIECES.size() - 1:  # one cut between each two pieces, from the stump end
 		var s: float = (PIECES[k][0] + PIECES[k + 1][0]) * 0.5 * length
 		_cuts.append(trunk + fall * s)
 	badge = Sprite3D.new()
@@ -220,10 +221,10 @@ func cuts_done() -> int:
 	return mini(int(sawn / (saw_need / _cuts.size()) + 0.0001), _cuts.size())
 
 
-## Piece pc is sawn free: the cuts run from the crown end, so a piece is free once every cut between it
-## and the crown is through; the piece at the stump comes free with the last cut.
+## Piece pc is sawn free: the cuts run from the stump end (the trunk snapped off the stump already), so a
+## piece is free once the cut on its crown side is through; the crown tip comes free with the last cut.
 func loose(pc: Piece) -> bool:
-	return cuts_done() >= mini(_cuts.size(), PIECES.size() - pc.k)
+	return cuts_done() >= mini(_cuts.size(), pc.k + 1)
 
 
 ## Saw it through at once (the debug and test shortcut for a crew's work).
@@ -588,13 +589,14 @@ func _ladder_reaches(pc: Piece) -> bool:
 	return false
 
 
-## Freed pieces still on the road that nobody is moving (for the ladder truck).
+## Freed pieces still on the road that nobody is moving (for the ladder truck): only the logs while a crew
+## works the tree (they carry the brush), every piece once no crew is here.
 func liftable() -> Array:
 	var out: Array = []
 	if st != St.CUT:
 		return out
 	for pc: Piece in pieces:
-		if pc.road and pc.st == P.LYING and loose(pc):
+		if pc.road and pc.st == P.LYING and loose(pc) and (crew == null or pc.model == "log"):
 			out.append(pc)
 	return out
 

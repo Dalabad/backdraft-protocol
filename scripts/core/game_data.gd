@@ -741,7 +741,7 @@ const ENDLESS_BIN_EVERY := 11
 ## Fallen tree (fallen_tree.gd, a "fallen" alarm; Incidents node 3): a roadside tree snaps in the wind
 ## and falls across the street; the road tiles under it are closed (grid.blocked_set) and a stump stays.
 ## A troop carrier's rescue crew saws it into pieces (FALLEN_SAW_TIME, faster with the cutting
-## training; each cut frees a piece at once, from the crown end) and carries them to the sidewalk, logs
+## training; each cut frees a piece at once, from the stump end) and carries them to the sidewalk, logs
 ## only slowly (FALLEN_LOG_PACE of their pace); a ladder truck lifts the pieces off with a sling from its
 ## basket (FALLEN_LIFT_TIME a piece), and the crew leaves the logs it can reach to it. Once no piece lies on the road it opens again and the call pays
 ## MONEY_FALLEN; the pieces are gone FALLEN_CLEAR_DELAY seconds later. Left for FALLEN_CRASH_TIME

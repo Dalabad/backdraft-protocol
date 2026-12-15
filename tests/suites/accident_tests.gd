@@ -796,15 +796,19 @@ func _fallen_tests() -> void:
 		game.view.send_to_fallen(van5, tap5)
 		var early := [false]
 		var crew_logs := [0]
+		var sling_brush := [false]
 		ok = _run_fallen(f5, func():
 			if lad5.job.lift != null and f5.sawn < f5.saw_need:
 				early[0] = true
+			if lad5.job.lift != null and lad5.job.lift.model == "brush" and f5.crew != null:
+				sling_brush[0] = true
 			if f5._carry != null and f5._carry.model == "log":
 				crew_logs[0] += 1
 			return f5.st == f5.St.OPEN, 400.0)
 		var by_sling: int = f5.pieces.filter(func(p): return p.model == "log" and p.road).size()
 		check("... it lifts pieces by itself while the crew still saws", ok and early[0], "st %d" % f5.st)
 		check("... the crew leaves the logs to it", crew_logs[0] == 0 and by_sling > 0, "crew carried logs %d frames" % crew_logs[0])
+		check("... and carries the brush itself (the sling takes no brush while they are here)", not sling_brush[0])
 
 	print("  --- a ladder truck with its legs down nearby takes the logs over")
 	_quiet_start()
