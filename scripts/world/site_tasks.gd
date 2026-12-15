@@ -106,12 +106,13 @@ func progress() -> float:
 
 
 ## Task tk puts out a row of cones across road tiles `tiles`, on their edge toward flat direction `out`
-## (under `parent`): they appear one by one as the work goes on (see step) and stay until pack_props.
-func add_cones(tk: Task, parent: Node3D, tiles: Array, out: Vector3) -> void:
+## and `push` metres further out (under `parent`): they appear one by one as the work goes on (see step)
+## and stay until pack_props.
+func add_cones(tk: Task, parent: Node3D, tiles: Array, out: Vector3, push := 0.0) -> void:
 	var accent: Material = game.make_mat(Color(1.0, 0.45, 0.05))
 	var across := out.cross(Vector3.UP)
 	for c: Vector2i in tiles:
-		var mid: Vector3 = game.cell_to_world(c) + out * (CONE_EDGE * game.TILE)
+		var mid: Vector3 = game.cell_to_world(c) + out * (CONE_EDGE * game.TILE + push)
 		for off in CONE_ACROSS:
 			var cone := UnitKit.make("traffic_cone", accent)
 			parent.add_child(cone)

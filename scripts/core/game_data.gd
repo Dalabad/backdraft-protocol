@@ -766,6 +766,7 @@ const FALLEN_CRASH_TIME := 90.0
 const FALLEN_CAR_REACH := 12
 const FALLEN_CLEAR_DELAY := 6.0
 const FALLEN_CONE_TIME := 3.0     # seconds a crew takes to put out a row of cones on one side of the tree
+const FALLEN_CONE_GAP := 1.5      # metres the cone rows stand out past the closed tiles (clear of the crown)
 const FALLEN_SITE_NEAR := 4       # tiles from the tree an idle crew takes on a cone row
 const MONEY_FALLEN := 70
 const FALLEN_COLOR := Color(0.55, 0.85, 0.3)

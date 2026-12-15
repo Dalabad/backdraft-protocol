@@ -148,9 +148,20 @@ func _make_cone_tasks() -> void:
 	var axis := Vector3(ax.x, 0.0, ax.y)
 	var a := tasks.add("cone_a", "cone", _cone_stand(-ax), D.FALLEN_CONE_TIME)
 	var b := tasks.add("cone_b", "cone", _cone_stand(ax), D.FALLEN_CONE_TIME)
-	tasks.add_cones(a, self, blocked, -axis)
-	tasks.add_cones(b, self, blocked, axis)
+	tasks.add_cones(a, self, blocked, -axis, _cone_push(-ax))
+	tasks.add_cones(b, self, blocked, axis, _cone_push(ax))
 	tasks.make_icons(self, centre() + Vector3(0.0, 2.25, 0.0))
+
+
+## How far past the closed tiles' edge the cone row on side `side` stands, in metres: FALLEN_CONE_GAP, clear
+## of the crown, while the road goes on there; right at the edge (the end of the tree's own stretch of road)
+## when a junction or the road's end comes next.
+func _cone_push(side: Vector2i) -> float:
+	for b in blocked:
+		var c: Vector2i = b + side
+		if not grid.in_bounds(c) or not grid.is_street(c) or grid.is_junction(c) or grid.crossing(c) != 0:
+			return 0.0
+	return D.FALLEN_CONE_GAP
 
 
 ## Where a crew stands to put out the cone row on side `side` (a grid step along the road): the open
