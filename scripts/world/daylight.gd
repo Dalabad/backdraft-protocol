@@ -9,6 +9,8 @@ extends Node3D
 ##                                    (times the light's "power" meta, 0 during a power cut)
 ##   add_night_material(mat)          emission goes off -> on (StandardMaterial3D)
 ##   add_night_shader(mat)            sets the shader's `night` uniform 0..1
+##   add_dark_shader(mat)             sets the shader's `dark` uniform 0..1: night or an
+##                                    overcast storm sky, whichever is darker (warning lamps)
 ## Freed nodes and materials drop out of the lists on their own.
 
 ## Keyframes over mission seconds: sun elevation/azimuth (degrees), sun colour and
@@ -40,10 +42,12 @@ var moon: DirectionalLight3D
 var env: Environment
 var night := 0.0       # 0 = day, 1 = full night
 var overcast := 0.0    # 0 = clear, 1 = overcast storm sky (set_overcast)
+var dark := 0.0        # 0 = bright, 1 = dark: the larger of night and overcast
 var _t := 0.0          # mission time of the last update
 var _lights: Array = []    # [Light3D, energy]
 var _mats: Array = []      # [StandardMaterial3D, emission energy]
 var _shaders: Array = []   # ShaderMaterial with a `night` uniform
+var _dark_shaders: Array = []  # ShaderMaterial with a `dark` uniform
 
 
 ## Shadows reach this far from the camera (main.gd sets it from the zoom).
@@ -98,6 +102,12 @@ func add_night_shader(m: ShaderMaterial) -> void:
 	m.set_shader_parameter("night", night)
 
 
+func add_dark_shader(m: ShaderMaterial) -> void:
+	if not _dark_shaders.has(m):
+		_dark_shaders.append(m)
+	m.set_shader_parameter("dark", dark)
+
+
 ## How overcast the sky is (0 clear .. 1 storm): dims the sun and moon, greys the ambient
 ## light and the sky. Cloud shadows (cloud_fx.gd) only darken the ground and buildings;
 ## this dims everything else under a storm sky too.
@@ -131,6 +141,7 @@ func update(t: float) -> void:
 	var sky := (a.sky as Color).lerp(b.sky, k)
 	env.background_color = sky.lerp(OVERCAST_SKY * minf(1.0, sky.get_luminance() / 0.5), overcast * 0.7)
 	night = smoothstep(NIGHT_START, NIGHT_FULL, t)
+	dark = maxf(night, overcast)
 	moon.light_energy = MOON_ENERGY * smoothstep(200.0, NIGHT_FULL, t) * (1.0 - OVERCAST_SUN * overcast)
 	moon.visible = moon.light_energy > 0.01
 	# Glow blooms the lamps and fires more at night.
@@ -152,6 +163,8 @@ func _apply_night() -> void:
 		_apply_mat(e[0], e[1])
 	for m in _shaders:
 		(m as ShaderMaterial).set_shader_parameter("night", night)
+	for m in _dark_shaders:
+		(m as ShaderMaterial).set_shader_parameter("dark", dark)
 
 
 func _apply_mat(m: StandardMaterial3D, energy: float) -> void:

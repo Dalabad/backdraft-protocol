@@ -14,6 +14,7 @@ const Icons = preload("res://scripts/ui/icons.gd")
 const RescueCrewScript = preload("res://scripts/units/rescue_crew.gd")
 const AttackCrewScript = preload("res://scripts/units/attack_crew.gd")
 const UnitKit = preload("res://scripts/world/unit_kit.gd")
+const LampShader = preload("res://shaders/cone_lamp.gdshader")
 
 const BUSY_META := "site_busy"  # set on a crew another job holds (a fallen tree's sawing crew): no tasks for it
 const STUCK_TIME := 1.5   # seconds a worker may stand still off its task's tile before it gives the task back
@@ -22,6 +23,17 @@ const ICON_GAP := 0.62    # units between the task icons over the site
 const ICON_PIXEL := 0.0075
 const CONE_EDGE := 0.42             # a cone row stands this far out from the middle of its end tiles, in tiles
 const CONE_ACROSS := [-0.28, 0.28]  # two cones across each tile, at these offsets, in tiles
+## Warning lamp clipped on each cone's tip (units; the kit's cone is ~0.34 tall): a dark housing with a
+## round yellow lens on top that flashes while it is dark (shaders/cone_lamp.gdshader). LAMP_STEP: share
+## of a flash cycle between one cone of a row and the next, so the flashes run along the row.
+const LAMP_Y := 0.32
+const LAMP_HOUSING := Vector2(0.034, 0.035)  # radius, height
+const LAMP_LENS := Vector2(0.038, 0.05)      # radius, height (a squashed sphere on the housing)
+const LAMP_STEP := 0.14
+
+static var _lamp_mat: ShaderMaterial
+static var _housing_mesh: CylinderMesh
+static var _lens_mesh: SphereMesh
 
 
 ## One job on the list.
@@ -111,6 +123,7 @@ func progress() -> float:
 func add_cones(tk: Task, parent: Node3D, tiles: Array, out: Vector3, push := 0.0) -> void:
 	var accent: Material = game.make_mat(Color(1.0, 0.45, 0.05))
 	var across := out.cross(Vector3.UP)
+	_make_lamp_parts()
 	for c: Vector2i in tiles:
 		var mid: Vector3 = game.cell_to_world(c) + out * (CONE_EDGE * game.TILE + push)
 		for off in CONE_ACROSS:
@@ -120,7 +133,45 @@ func add_cones(tk: Task, parent: Node3D, tiles: Array, out: Vector3, push := 0.0
 			cone.global_position = Vector3(p.x, 0.0, p.z)
 			cone.rotation.y = game.rng.randf_range(-0.4, 0.4)
 			cone.visible = false
+			_add_lamp(cone, tk.props.size() * LAMP_STEP)
 			tk.props.append(cone)
+
+
+## The shared lamp meshes and the one lamp material (its `dark` uniform kept by daylight.gd).
+func _make_lamp_parts() -> void:
+	if _lamp_mat == null:
+		_lamp_mat = ShaderMaterial.new()
+		_lamp_mat.shader = LampShader
+		_housing_mesh = CylinderMesh.new()
+		_housing_mesh.top_radius = LAMP_HOUSING.x
+		_housing_mesh.bottom_radius = LAMP_HOUSING.x
+		_housing_mesh.height = LAMP_HOUSING.y
+		_housing_mesh.radial_segments = 10
+		_housing_mesh.rings = 1
+		_lens_mesh = SphereMesh.new()
+		_lens_mesh.radius = LAMP_LENS.x
+		_lens_mesh.height = LAMP_LENS.y
+		_lens_mesh.radial_segments = 10
+		_lens_mesh.rings = 5
+	if game.daylight:
+		game.daylight.add_dark_shader(_lamp_mat)
+
+
+## Clip a warning lamp on cone's tip; `phase` staggers its flash (share of a cycle).
+func _add_lamp(cone: Node3D, phase: float) -> void:
+	var housing := MeshInstance3D.new()
+	housing.mesh = _housing_mesh
+	housing.material_override = game.make_mat(Color(0.08, 0.08, 0.09))
+	housing.position = Vector3(0.0, LAMP_Y + LAMP_HOUSING.y * 0.5, 0.0)
+	housing.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	cone.add_child(housing)
+	var lens := MeshInstance3D.new()
+	lens.mesh = _lens_mesh
+	lens.material_override = _lamp_mat
+	lens.position = Vector3(0.0, LAMP_Y + LAMP_HOUSING.y, 0.0)
+	lens.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	lens.set_instance_shader_parameter("phase", fmod(phase, 1.0))
+	cone.add_child(lens)
 
 
 ## The call is over: every task's cones are packed up.
