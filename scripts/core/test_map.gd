@@ -83,6 +83,13 @@ static func layout() -> Array:
 	# Hydrants on the kerb along the branch.
 	put.call(14, hy, "H")
 	put.call(20, hy + 1, "H")
+	# Water on the far side of the loop from the station: hydrants on the top road and
+	# the east road, a pond in the yard north of the east house and a lake to its south.
+	put.call(24, TOP_Y, "H")
+	put.call(EAST_X + 1, STATION_TOP + 1, "H")
+	put.call(EAST_X, hy - 3, "H")
+	put.call(EAST_X + 5, hy - 3, "W")
+	fill.call(EAST_X + 3, hy + 5, EAST_X + 5, hy + 6, "~")
 	# Houses, HOUSE_GAP yard tiles from the road: north and south of the branch, and east of the loop.
 	fill.call(15, hy - HOUSE_GAP - 2, 16, hy - HOUSE_GAP - 1, "a")
 	fill.call(15, hy + 2 + HOUSE_GAP, 16, hy + 3 + HOUSE_GAP, "b")
