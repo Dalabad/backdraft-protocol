@@ -743,8 +743,10 @@ func _round_corners() -> void:
 ## by CIRCLE_KERB, which the shader joins smoothly to the streets leading in. Every ring tile and
 ## every tile round it but the streets and the island gets the oval (ground "circle": its centre
 ## from the tile's centre, and its two radii, in metres); the tiles beside the ring lose their
-## straight sidewalk edges toward it. The island's tiles get its own oval (the size of the island,
-## radii negative): a lawn inside the kerb ring (signals.gd), road outside it.
+## straight sidewalk edges toward it. The streets leading in get it with the second radius
+## negative: their edge lines follow the kerb where it bends onto the oval. The island's tiles
+## get its own oval (the size of the island, both radii negative): a lawn inside the kerb ring
+## (signals.gd), road outside it.
 func _round_circles() -> void:
 	var grid: FireGrid = game.grid
 	for ci in grid.circles:
@@ -759,10 +761,13 @@ func _round_circles() -> void:
 		for y in range(lo.y - 1, hi.y + 2):
 			for x in range(lo.x - 1, hi.x + 2):
 				var t := Vector2i(x, y)
-				if not grid.in_bounds(t) or (grid.is_street(t) and not grid.circle_set.has(t)):
+				if not grid.in_bounds(t):
 					continue
 				var i := grid.idx(t)
 				var off: Vector3 = mid - game.cell_to_world(t)
+				if grid.is_street(t) and not grid.circle_set.has(t):
+					game.ground.set_tile(i, "circle", Vector4(off.x, off.z, radii.x, -radii.y))
+					continue
 				if grid.island_set.has(t):
 					var half := Vector2(hi - lo - Vector2i.ONE) * TILE * 0.5  # the island: the ring's box less a tile all round
 					game.ground.set_tile(i, "circle", Vector4(off.x, off.z, -half.x, -half.y))

@@ -29,8 +29,9 @@
 //               the kerb's radius in metres.
 //   circle      a turning circle's oval kerb (town_builder.gd _round_circles), on its ring and
 //               the tiles round it: xy its centre from the tile's centre, zw its radii (metres;
-//               z = 0: none). The road is the oval and the streets, joined smoothly. Negative
-//               radii on the island's tiles: the island's own oval, road outside it.
+//               z = 0: none). The road is the oval and the streets, joined smoothly. Only w
+//               negative: a street leading in (its kerbs: its own edges marked 2, and the oval).
+//               Both negative, on the island's tiles: the island's own oval, road outside it.
 shader_type spatial;
 
 // 0 = road, 1 = grass yard, 2 = building lot
@@ -239,8 +240,22 @@ void fragment() {
 	vec4 circ = on_map ? texelFetch(tile_circle, cell, 0) : vec4(0.0);
 	if (circ.z < 0.0) {
 		wd = min(wd, -ellipse_dist(p - tile_centre - circ.xy, -circ.zw));
+	} else if (circ.z > 0.0 && circ.w < 0.0) {
+		// A street leading in: road but for its own kerbs, joined to the oval like its neighbours'.
+		vec2 l = p - tile_centre;
+		float h = tile_size * 0.5;
+		vec4 e = vec4(h - l.x, h + l.x, h - l.y, h + l.y);
+		float s = -1e3;
+		for (int k = 0; k < 4; k++) {
+			if (road_edges[k] > 1.5 && road_edges[k] < 2.5) {
+				s = max(s, -e[k]);
+			}
+		}
+		wd = smin(s, ellipse_dist(l - circ.xy, abs(circ.zw)), 1.2);
+		in_bend = true;
+		drop_lines = vec4(1.0);
 	} else if (circ.z > 0.0) {
-		wd = smin(wd, ellipse_dist(p - tile_centre - circ.xy, circ.zw), 1.6);
+		wd = smin(wd, ellipse_dist(p - tile_centre - circ.xy, circ.zw), 1.2);
 		round_walk = true;
 		in_bend = true;
 		if (kind == 0) {
