@@ -13,7 +13,7 @@ const CloudFx = preload("res://scripts/fx/cloud_fx.gd")
 
 enum St { COMING, RAGING, CLEARING }
 
-const RAIN_AMOUNT := 2400          # rain streaks over the view at full rain
+const RAIN_AMOUNT := 3200          # rain streaks over the view at full rain
 const RAIN_TOP := 22.0             # metres above the ground the drops start
 const RAIN_SPEED := 24.0           # m/s
 const RAIN_SLANT := Vector3(0.12, 0.0, 0.05)  # the wind blows the rain a little sideways
@@ -270,19 +270,31 @@ func _make_rain() -> void:
 	_rain.draw_pass_1 = q
 	_rain.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_rain.amount_ratio = 0.0
+	_rain.local_coords = true  # the drops move with the camera
 	add_child(_rain)
 
 
 func _process(delta: float) -> void:
 	if game == null or not _fx:
 		return
-	# Rain over the view: the box follows the camera and grows with the zoom.
+	# Rain over the view: the drops live in the emitter's space (local_coords), so they move with
+	# the camera; the box is turned with the camera and covers the screen at any zoom. A drop
+	# RAIN_TOP up shows on screen where the ground RAIN_TOP / tan(pitch) further away lies, so the
+	# box reaches that much past the near edge of the view (towards the camera) to fill the top too.
 	if game.camera:
 		var s: float = game.camera.size
-		_rain.global_position = game.cam_target + Vector3(0, RAIN_TOP, 0)
-		_rain_pm.emission_box_extents = Vector3(s * 0.9, 0.5, s * 0.9)
-		_rain.visibility_aabb = AABB(Vector3(-s * 1.5, -RAIN_TOP - 4.0, -s * 1.5), Vector3(s * 3.0, RAIN_TOP + 8.0, s * 3.0))
-	_rain.amount_ratio = rain
+		var aspect: float = get_viewport().get_visible_rect().size.aspect() if get_viewport() else 16.0 / 9.0
+		var tilt: float = absf(game.camera.global_rotation.x)
+		var depth: float = s * 0.5 / sin(tilt)       # half the view's depth on the ground
+		var lift: float = RAIN_TOP / tan(tilt)       # how far a falling drop sweeps over the ground
+		var yaw := Basis(Vector3.UP, game.camera.global_rotation.y)
+		var fwd: Vector3 = -yaw.z                    # on the ground, away from the camera
+		_rain.global_transform = Transform3D(yaw, game.cam_target - fwd * lift * 0.5 + Vector3(0, RAIN_TOP, 0))
+		_rain_pm.emission_box_extents = Vector3(s * aspect * 0.55, 0.5, depth * 1.1 + lift * 0.5)
+		var r: float = s * aspect + depth + lift
+		_rain.visibility_aabb = AABB(Vector3(-r, -RAIN_TOP - 4.0, -r), Vector3(r * 2.0, RAIN_TOP + 8.0, r * 2.0))
+	# Zoomed in, fewer drops: the same count over a small patch of ground would look too dense.
+	_rain.amount_ratio = rain * (clampf(game.camera.size / 40.0, 0.4, 1.0) if game.camera else 1.0)
 	_rain.emitting = rain > 0.01
 	# Bolts flicker twice, then go.
 	for b in _bolts.duplicate():

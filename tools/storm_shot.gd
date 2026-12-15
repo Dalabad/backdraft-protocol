@@ -1,6 +1,6 @@
 extends SceneTree
 ## Storm check (storm.gd): rain over the town by day and by night, a lightning bolt on a roof and
-## a far flash. Shots go to the folder after "--".
+## a far flash; a shot just after a pan (the rain moves with the view). Shots go to the folder after "--".
 ##   Godot --audio-driver Dummy --path . -s res://tools/storm_shot.gd -- <out dir>
 const MainScript = preload("res://scripts/core/main.gd")
 
@@ -44,6 +44,11 @@ func _run() -> void:
 	s._flash = 0.0
 	await _frames(2)
 	_save("1_rain_day")
+	game.focus_camera(game.cell_to_world(Vector2i(game.grid.w / 2 + 12, game.grid.h / 2 - 8)))
+	await _frames(3)  # right after a pan: the rain has come along
+	_save("1b_rain_panned")
+	game.focus_camera(game.cell_to_world(Vector2i(game.grid.w / 2, game.grid.h / 2)))
+	await _frames(20)
 	s.strike(game.cell_to_world(Vector2i(game.grid.w / 2, game.grid.h / 2)) + Vector3(0, 6, 0))
 	await _frames(2)
 	_save("2_bolt_day")
