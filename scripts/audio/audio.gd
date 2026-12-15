@@ -40,6 +40,8 @@ var played: Array[String] = []          # last sounds asked for (even when disab
 var _loops := {}                        # "id:name" -> {owner, name, player}
 var _radio_ms := -100000
 var _bird_left := 5.0
+var rain_level := 0.0           # 0..1: how hard it rains (storm.gd); the rain loop follows it
+var _rain: AudioStreamPlayer = null
 var players := {}               # song id -> AudioStreamPlayer (Music bus)
 var song := ""                  # the song playing now
 var _gain := {}                 # song id -> 0..1, its fade
@@ -291,6 +293,7 @@ func active_loops() -> Array[String]:
 
 ## Every loop off (end of a mission).
 func stop_all() -> void:
+	rain_level = 0.0
 	for key in _loops.keys():
 		var p = _loops[key].player
 		if p != null and is_instance_valid(p):
@@ -348,6 +351,14 @@ func _process(_delta: float) -> void:
 	if amb.size() == 2:
 		amb[0].volume_db = linear_to_db(maxf(0.0005, (1.0 - night) * level))
 		amb[1].volume_db = linear_to_db(maxf(0.0005, night * level))
+	if rain_level > 0.0 and _rain == null:
+		_rain = AudioStreamPlayer.new()
+		_rain.bus = BUS
+		_rain.stream = Synth.make("rain")
+		add_child(_rain)
+		_rain.play()
+	if _rain != null:
+		_rain.volume_db = linear_to_db(maxf(0.0005, rain_level * 0.45))
 	# Now and then a bird sings somewhere near the middle of the view (by day only).
 	_bird_left -= _delta
 	if _bird_left <= 0.0:

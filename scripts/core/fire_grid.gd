@@ -193,6 +193,7 @@ var exits: Array[Vector2i] = []
 var exit_set := {}
 var rng := RandomNumberGenerator.new()
 var spread_mult := 1.0
+var rain := 0.0  # 0 dry .. 1 storm rain (storm.gd): slows spread, growth and embers (D.RAIN_*)
 var max_burning := 9999  # hard cap on simultaneously burning tiles
 
 
@@ -1096,13 +1097,16 @@ func tick() -> Dictionary:
 	for i in intensity.size():
 		if intensity[i] > 0.0:
 			burning.append(i)
+	var wet_growth := lerpf(1.0, D.RAIN_GROWTH, rain)
+	var wet_spread := lerpf(1.0, D.RAIN_SPREAD, rain)
+	var wet_ember := lerpf(1.0, D.RAIN_EMBER, rain)
 	for i in burning:
 		if intensity[i] <= 0.0:
 			continue
 		var c := cell_of(i)
 		var t := ftype[i]
 		var lawn := lawn_set.has(c)
-		intensity[i] = minf(1.0, intensity[i] + D.GROWTH * D.TYPE_GROWTH[t] * (D.GRASS_GROWTH if lawn else 1.0))
+		intensity[i] = minf(1.0, intensity[i] + D.GROWTH * D.TYPE_GROWTH[t] * (D.GRASS_GROWTH if lawn else 1.0) * wet_growth)
 		if pinned.has(c):
 			continue  # never burns down and never spreads
 		fuel[i] -= D.BURN_RATE * intensity[i] * (D.GRASS_BURN if lawn else 1.0)
@@ -1117,7 +1121,7 @@ func tick() -> Dictionary:
 		# Spread is a steady heat build-up, not a dice roll, so its pace is predictable.
 		for d in DIRS:
 			var n: Vector2i = c + d
-			var heat_in := D.SPREAD_BASE * intensity[i] * spread_factor(n, t) * spread_mult
+			var heat_in := D.SPREAD_BASE * intensity[i] * spread_factor(n, t) * spread_mult * wet_spread
 			if heat_in <= 0.0:
 				continue
 			var j := idx(n)
@@ -1127,7 +1131,7 @@ func tick() -> Dictionary:
 				# (a lawn is small and burns out fast: its grass is not held to the cap)
 				if ignite(n, t, 0.2, known[i] == 1, false, lawn_set.has(n)):
 					ignited.append(n)
-		if mat[i] == D.Mat.BUILDING and intensity[i] > 0.85 and rng.randf() < D.EMBER_CHANCE * spread_mult:
+		if mat[i] == D.Mat.BUILDING and intensity[i] > 0.85 and rng.randf() < D.EMBER_CHANCE * spread_mult * wet_ember:
 			var e := c + Vector2i(rng.randi_range(-2, 2), rng.randi_range(-2, 2))
 			if ignite(e, t, 0.15, false):
 				ignited.append(e)

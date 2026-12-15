@@ -2125,7 +2125,7 @@ func _test_map_incidents() -> void:
 		game.step(1.0)  # the cars park in the lot
 	dm.open()
 	var ib: Dictionary = dm.incident_buttons
-	check("debug modal: a button with a picture for each incident kind", ib.size() == 9 and ib.values().all(
+	check("debug modal: a button with a picture for each incident kind", ib.size() == 10 and ib.values().all(
 		func(b: Button): return b.icon != null and not b.disabled and b.custom_minimum_size.y >= game.hud.TOUCH_MIN))
 	ib.fallen.pressed.emit()  # first: a tree only falls with no other incident near
 	check("Fallen tree: a tree falls across a road", game.fallen_trees.size() == 1)
@@ -2146,6 +2146,8 @@ func _test_map_incidents() -> void:
 	burning = g.burning_count()
 	ib.flareup.pressed.emit()
 	check("Flare-up: a fire starts", g.burning_count() > burning)
+	ib.storm.pressed.emit()
+	check("Storm: a storm rolls in, the rain starts", game.storm != null and run_until(func(): return g.rain > 0.0, 2.0))
 	# EMS: a person put down at the kerb by the branch road is fetched by an ambulance.
 	var drop := Vector2i(-1, -1)
 	for x in range(game.tmap.ROAD_X + 3, game.tmap.EAST_X - 1):

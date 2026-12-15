@@ -515,6 +515,7 @@ const SCHEDULE := [
 	{"t": 212.0, "kind": "gas"},  # only with Incidents node 5 (main.gd drops it otherwise)
 	{"t": 200.0, "kind": "outbreak", "mobile": 1, "trapped": 1},
 	{"t": 225.0, "kind": "car_fire"},
+	{"t": 238.0, "kind": "storm"},  # only with Incidents node 10 (main.gd drops it otherwise)
 	{"t": 250.0, "kind": "flareup"},
 ]
 
@@ -627,7 +628,7 @@ const TREES := [
 		{"id": "car_fire", "icon": "car_fire", "name": "Car fire", "desc": "A parked car burns in a lot.", "ready": true},
 		{"id": "fuel_leak", "icon": "crash", "name": "Car crash", "desc": "Cars crash on the road: cut people free and foam the leaking fuel before it burns.", "ready": true},
 		{"id": "chem", "icon": "t_chem", "name": "Chemical truck", "desc": "A new call: a truck with chemicals has crashed.", "ready": false},
-		{"id": "storm", "icon": "t_storm", "name": "Storm night", "desc": "Lightning starts small fires all over town.", "ready": false},
+		{"id": "storm", "icon": "t_storm", "name": "Storm night", "desc": "A storm comes: lightning starts small fires, trees fall and cars skid all over town. The rain slows the fires down.", "ready": true},
 	]},
 	{"id": "crew", "name": "Crew", "color": Color(0.12, 0.44, 0.82), "icon": "tree_crew", "nodes": [
 		{"id": "walk", "icon": "person", "name": "Faster walking", "desc": "Crews walk 15% faster.", "ready": true},
@@ -828,6 +829,35 @@ const GAS_CLEAR_DELAY := 5.0
 const MONEY_GAS := 90
 const GAS_COLOR := Color(0.75, 0.9, 0.3)
 const ENDLESS_GAS_EVERY := 19
+
+## Storm (storm.gd, a "storm" alarm; Incidents node 10): a storm front rolls in. The sky turns overcast
+## over STORM_RAMP seconds, rain falls and lightning flashes for STORM_TIME seconds, then it clears over
+## STORM_CLEAR seconds. While it rains (grid.rain 0..1) fire everywhere spreads at RAIN_SPREAD of its pace,
+## grows at RAIN_GROWTH and throws embers at RAIN_EMBER. During the storm STORM_CALLS_MIN..MAX storm calls
+## come, the first STORM_FIRST_CALL seconds in, then every STORM_CALL_GAP_MIN..MAX seconds: lightning
+## lights a roof (one tile at STORM_BOLT_HEAT, tall buildings first), lightning lights a lawn (a grass
+## fire, Grass fire node), a car skids on the wet road (a crash with one trapped, Car crash node) or the
+## wind blows a tree over (Fallen tree node). Storm calls skip the incident cap, but at most
+## STORM_MAX_OPEN of them are open at once (user, 2026-12-15). The storm counts as one incident while it
+## lasts. Lightning without a call flashes every STORM_FLASH_MIN..MAX seconds.
+## Endless mode: every ENDLESS_STORM_EVERY-th alarm is a storm (unless an earlier rule takes the turn).
+const STORM_RAMP := 12.0
+const STORM_TIME := 150.0
+const STORM_CLEAR := 20.0
+const STORM_CALLS_MIN := 3
+const STORM_CALLS_MAX := 5
+const STORM_FIRST_CALL := 6.0
+const STORM_CALL_GAP_MIN := 22.0
+const STORM_CALL_GAP_MAX := 34.0
+const STORM_CALL_RETRY := 4.0     # seconds before another try when no call could start
+const STORM_MAX_OPEN := 3
+const STORM_BOLT_HEAT := 0.25
+const STORM_FLASH_MIN := 5.0
+const STORM_FLASH_MAX := 12.0
+const RAIN_SPREAD := 0.5
+const RAIN_GROWTH := 0.6
+const RAIN_EMBER := 0.25
+const ENDLESS_STORM_EVERY := 23
 
 ## Flames out of exterior walls of burning buildings (fire_fx.gd "side") from this heat up.
 const SIDE_FIRE_MIN_HEAT := 0.4

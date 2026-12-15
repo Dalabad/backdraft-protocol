@@ -36,6 +36,9 @@ const OVERCAST_SUN := 0.55
 const OVERCAST_AMBIENT := 0.2
 const OVERCAST_GREY := Color(0.5, 0.55, 0.62)
 const OVERCAST_SKY := Color(0.3, 0.33, 0.38)
+## Lightning flash (set_flash): ambient energy added at a full flash, and the sky colour it turns to.
+const FLASH_AMBIENT := 1.6
+const FLASH_SKY := Color(0.78, 0.82, 0.95)
 
 var sun: DirectionalLight3D
 var moon: DirectionalLight3D
@@ -43,6 +46,9 @@ var env: Environment
 var night := 0.0       # 0 = day, 1 = full night
 var overcast := 0.0    # 0 = clear, 1 = overcast storm sky (set_overcast)
 var dark := 0.0        # 0 = bright, 1 = dark: the larger of night and overcast
+var flash := 0.0       # 0..1: a lightning flash brightens the ambient light and the sky (set_flash)
+var _base_ae := 0.0    # ambient energy and sky colour before the flash
+var _base_sky := Color.BLACK
 var _t := 0.0          # mission time of the last update
 var _lights: Array = []    # [Light3D, energy]
 var _mats: Array = []      # [StandardMaterial3D, emission energy]
@@ -140,6 +146,9 @@ func update(t: float) -> void:
 	env.ambient_light_energy = lerpf(a.ae, b.ae, k) * (1.0 - OVERCAST_AMBIENT * overcast)
 	var sky := (a.sky as Color).lerp(b.sky, k)
 	env.background_color = sky.lerp(OVERCAST_SKY * minf(1.0, sky.get_luminance() / 0.5), overcast * 0.7)
+	_base_ae = env.ambient_light_energy
+	_base_sky = env.background_color
+	_apply_flash()
 	night = smoothstep(NIGHT_START, NIGHT_FULL, t)
 	dark = maxf(night, overcast)
 	moon.light_energy = MOON_ENERGY * smoothstep(200.0, NIGHT_FULL, t) * (1.0 - OVERCAST_SUN * overcast)
@@ -147,6 +156,19 @@ func update(t: float) -> void:
 	# Glow blooms the lamps and fires more at night.
 	env.glow_intensity = lerpf(0.8, 1.3, night)
 	_apply_night()
+
+
+## A lightning flash (storm.gd): 0 none .. 1 full. Brightens the ambient light and the sky only,
+## so it is cheap to set every frame.
+func set_flash(v: float) -> void:
+	if not is_equal_approx(v, flash):
+		flash = v
+		_apply_flash()
+
+
+func _apply_flash() -> void:
+	env.ambient_light_energy = _base_ae + FLASH_AMBIENT * flash
+	env.background_color = _base_sky.lerp(FLASH_SKY, flash * 0.7)
 
 
 func _apply_night() -> void:

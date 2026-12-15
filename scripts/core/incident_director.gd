@@ -16,6 +16,7 @@ const BinFireScript = preload("res://scripts/world/bin_fire.gd")
 const GrassFireScript = preload("res://scripts/world/grass_fire.gd")
 const FallenTreeScript = preload("res://scripts/world/fallen_tree.gd")
 const GasLeakScript = preload("res://scripts/world/gas_leak.gd")
+const StormScript = preload("res://scripts/world/storm.gd")
 
 var game: Node
 
@@ -26,12 +27,13 @@ func _init(g: Node) -> void:
 
 ## Incidents going on now: fire sites plus car crashes plus car fires (until towed) plus cats up trees
 ## plus bin fires (until the burnt bin is gone) plus fallen trees (until the pieces are gone) plus gas
-## leaks still leaking (one that went off is a fire site).
+## leaks still leaking (one that went off is a fire site) plus a storm while it lasts.
 func incidents() -> int:
 	var grid: FireGrid = game.grid
 	return grid.fire_sites() + game.accidents.size() + game.car_fires.size() + game.cat_calls.size() \
 		+ game.bin_fires.size() + game.fallen_trees.size() \
-		+ game.gas_leaks.filter(func(f): return f.st == f.St.LEAKING).size()
+		+ game.gas_leaks.filter(func(f): return f.st == f.St.LEAKING).size() \
+		+ (1 if game.storm != null else 0)
 
 
 ## How many incidents may run at once: the difficulty's base, plus one for every
@@ -129,6 +131,9 @@ func dispatch(ev: Dictionary) -> void:
 	elif ev.kind == "gas":
 		if not game.incident_on("gas") or not gas_leak():
 			flareup()  # no house by a straight road clear of fire
+	elif ev.kind == "storm":
+		if not game.incident_on("storm") or not storm():
+			flareup()  # a storm is on already
 	else:
 		flareup()
 
@@ -185,7 +190,7 @@ func outbreak(mobile: int, trapped: int) -> bool:
 ## A crash near a junction: one or two cars, `trapped` occupants to cut free, fuel on the
 ## road, and (fire) a leak that lights the wreck unless it is foamed in time. False if no
 ## stretch of road is fit for one.
-func accident(trapped: int, fire: bool) -> bool:
+func accident(trapped: int, fire: bool, msg := "") -> bool:
 	var at := _accident_tiles()
 	if at.is_empty():
 		return false
@@ -195,7 +200,8 @@ func accident(trapped: int, fire: bool) -> bool:
 	w.setup(game, at, trapped, fire)
 	game.accidents.append(w)
 	var what := "Two cars" if at.size() > 1 else "A car"
-	var msg := "Dispatch: Car crash! %s, road blocked." % what
+	if msg.is_empty():
+		msg = "Dispatch: Car crash! %s, road blocked." % what
 	if trapped > 0:
 		msg += " %d trapped: send a rescue crew to cut them free." % trapped
 	msg += " Fuel on the road: foam it before it lights."
@@ -422,7 +428,7 @@ func on_bin_fire_cleared(f: Node3D) -> void:
 ## An open lawn catches fire (Incidents node 4): a grass tile with grass all round it, away from fire and
 ## other incidents; its lawn is the grass around it (D.GRASS_LAWN_TILES within D.GRASS_LAWN_RADIUS).
 ## False if there is no such lawn.
-func grass_fire() -> bool:
+func grass_fire(msg := "") -> bool:
 	var grid: FireGrid = game.grid
 	if game.test_map:
 		for old in game.grass_fires.duplicate():
@@ -462,7 +468,7 @@ func grass_fire() -> bool:
 	game.world.add_child(f)
 	f.setup(game, start, lawn)
 	game.grass_fires.append(f)
-	game.callout("Dispatch: Grass fire! It spreads fast: send a troop carrier with fire beaters, or an engine.")
+	game.callout(msg if not msg.is_empty() else "Dispatch: Grass fire! It spreads fast: send a troop carrier with fire beaters, or an engine.")
 	game.visuals_dirty = true
 	return true
 
@@ -495,7 +501,7 @@ func on_grass_regrown(f: Node3D) -> void:
 
 ## A healthy tree right beside a street snaps and falls across it (Incidents node 3), away from fire,
 ## other incidents and traffic. False if there is no such tree.
-func fallen_tree() -> bool:
+func fallen_tree(msg := "") -> bool:
 	var grid: FireGrid = game.grid
 	var veg = game.vegetation
 	if veg == null:
@@ -531,7 +537,7 @@ func fallen_tree() -> bool:
 	var tr: MeshInstance3D = veg.fell(c)
 	f.setup(game, c, tr, pick[2], pick[3])
 	game.fallen_trees.append(f)
-	game.callout("Dispatch: A tree has fallen across the road! Send a troop carrier to saw it up; the ladder truck can lift the pieces.")
+	game.callout(msg if not msg.is_empty() else "Dispatch: A tree has fallen across the road! Send a troop carrier to saw it up; the ladder truck can lift the pieces.")
 	game.visuals_dirty = true
 	return true
 
@@ -689,6 +695,73 @@ func on_gas_done(f: Node3D) -> void:
 	game.visuals_dirty = true
 
 
+## A storm front rolls in (Incidents node 10, storm.gd): rain, lightning and storm calls for a while.
+## False if a storm is on already.
+func storm() -> bool:
+	if game.storm != null:
+		return false
+	var s := StormScript.new()
+	game.world.add_child(s)
+	s.setup(game)
+	game.storm = s
+	game.callout("Dispatch: A storm is coming! Lightning, wind and rain: small fires, fallen trees and crashes all over town. The rain slows the fires down.")
+	game.visuals_dirty = true
+	return true
+
+
+## The storm s has passed and the sky is clear again.
+func on_storm_over(s: Node3D) -> void:
+	if game.storm == s:
+		game.storm = null
+	s.queue_free()
+	game.callout("Radio: The storm has passed.")
+
+
+## Lightning strikes a roof (a storm call): one tile of a standing building catches fire, a small fire
+## (D.STORM_BOLT_HEAT), past the burning-tile cap. Tall buildings are hit first: the tallest of a few
+## picked at random. Away from fire and other calls (the test map: any building not burning).
+## The building's index, or -1 if none fits.
+func lightning_roof() -> int:
+	var grid: FireGrid = game.grid
+	var cands: Array[int] = []
+	for b in grid.building_names.size():
+		var tiles: Array = grid.building_tiles[b]
+		if grid.building_destroyed[b] or tiles.is_empty():
+			continue
+		if tiles.any(func(c): return grid.is_burning(c) or grid.station_set.has(c) or grid.lot_set.has(c) \
+				or not grid.can_burn(c, D.Fire.NORMAL)):
+			continue
+		if not game.test_map and (_fire_within(tiles[0], 3) or game.incident_near(tiles[0])):
+			continue
+		cands.append(b)
+	if cands.is_empty():
+		return -1
+	var b := cands[game.rng.randi_range(0, cands.size() - 1)]
+	for k in 2:  # the tallest of three
+		var o := cands[game.rng.randi_range(0, cands.size() - 1)]
+		if _storeys(o) > _storeys(b):
+			b = o
+	var tiles: Array = grid.building_tiles[b]
+	var hit: Vector2i = tiles[0]
+	for c in tiles:  # the highest part of the roof
+		if game.tile_storeys[grid.idx(c)] > game.tile_storeys[grid.idx(hit)]:
+			hit = c
+	if not grid.ignite(hit, -1, D.STORM_BOLT_HEAT, false, false, true):
+		return -1
+	game.callout("Dispatch: Lightning hit Building %s! A small fire on the roof: put it out before it grows." % grid.building_names[b])
+	game.visuals_dirty = true
+	return b
+
+
+## The most storeys of building b.
+func _storeys(b: int) -> int:
+	var grid: FireGrid = game.grid
+	var n := 0
+	for c in grid.building_tiles[b]:
+		n = maxi(n, game.tile_storeys[grid.idx(c)])
+	return n
+
+
 ## The nearest road tile (not a junction) within 2 tiles of c, or (-1, -1).
 func _road_beside(c: Vector2i) -> Vector2i:
 	var grid: FireGrid = game.grid
@@ -790,6 +863,8 @@ func extend_endless() -> void:
 		elif game.endless_wave % D.ENDLESS_GAS_EVERY == 0 and game.incident_on("gas") and not game.demo:
 			# (not behind the menu: the autopilot doesn't shut valves, the house would burn on and on)
 			ev.kind = "gas"
+		elif game.endless_wave % D.ENDLESS_STORM_EVERY == 0 and game.incident_on("storm"):
+			ev.kind = "storm"
 		else:
 			ev.kind = "outbreak"
 			ev.mobile = mini(D.ENDLESS_MAX_MOBILE, game.rng.randi_range(0, 1) + game.endless_wave / 6)

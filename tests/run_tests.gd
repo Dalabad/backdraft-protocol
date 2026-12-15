@@ -78,8 +78,11 @@ func _run_all() -> void:
 		_suite("fallen tree", at._fallen_tests)
 		_suite("grass fire", at._grass_tests)
 		_suite("gas leak", at._gas_tests)
+		_suite("storm", at._storm_tests)
 	elif "gas" in suites:  # only the gas leak checks (also part of "accident")
 		_suite("gas leak", AccidentTests.new(self)._gas_tests)
+	elif "storm" in suites:  # only the storm checks (also part of "accident")
+		_suite("storm", AccidentTests.new(self)._storm_tests)
 	if "mission" in suites:
 		_suite("mission", MissionTests.new(self)._mission_tests)
 	if "balance" in suites:

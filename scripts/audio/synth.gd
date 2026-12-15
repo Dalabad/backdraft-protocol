@@ -6,8 +6,8 @@ extends RefCounted
 
 const RATE := 22050
 const LOOPS := ["siren", "siren_horn", "siren_bell", "diesel", "spray_water", "spray_foam", "spray_co2", "cutter", "tow_beeper",
-	"rotor", "amb_day", "amb_night"]
-const SHOTS := ["door", "crash", "collapse", "steam", "radio", "alarm", "saved", "lost", "ui",
+	"rotor", "amb_day", "amb_night", "rain"]
+const SHOTS := ["door", "crash", "collapse", "steam", "radio", "alarm", "saved", "lost", "ui", "thunder", "thunder_near",
 	"bird_a", "bird_b", "bird_c"]
 const NAMES := LOOPS + SHOTS
 
@@ -79,6 +79,12 @@ static func _render(name: String, rng: RandomNumberGenerator) -> PackedFloat32Ar
 			return _ambience(rng, false)
 		"amb_night":
 			return _ambience(rng, true)
+		"rain":  # a steady hiss with soft patters
+			return _noise(2.0, 0.45, 0.7, 0.25, rng, 30.0)
+		"thunder":  # far away: a low rumble rolling on
+			return _thunder(rng, false)
+		"thunder_near":  # close by: a sharp crack, then the rumble
+			return _thunder(rng, true)
 		"door":
 			return _rattle(rng)
 		"crash":
@@ -277,6 +283,23 @@ static func _crash(rng: RandomNumberGenerator) -> PackedFloat32Array:
 	for i in out.size():  # metal ringing
 		var t := float(i) / RATE
 		out[i] += (sin(TAU * 523.0 * t) + sin(TAU * 1307.0 * t) * 0.6 + sin(TAU * 2211.0 * t) * 0.4) * 0.12 * exp(-t * 3.5)
+	return out
+
+
+## Thunder: deep noise swelling and rolling for a few seconds; `near` starts with a crack.
+static func _thunder(rng: RandomNumberGenerator, near: bool) -> PackedFloat32Array:
+	var secs := 3.5
+	var out := _noise(secs, 0.012, 3.2, 0.0, rng, 4.0)
+	var roll := rng.randf_range(2.0, 3.5)
+	for i in out.size():
+		var t := float(i) / RATE
+		var env := minf(1.0, t / (0.05 if near else 0.4)) * exp(-t * 0.9)
+		out[i] *= env * (0.7 + 0.3 * sin(TAU * roll * t))
+	if near:
+		var crack := _noise(0.35, 0.7, 1.4, 0.1, rng, 0.0)
+		_envelope(crack, 0.001, 0.1)
+		for i in crack.size():
+			out[i] += crack[i]
 	return out
 
 

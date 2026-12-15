@@ -1162,3 +1162,73 @@ func _gas_tests() -> void:
 		ok = run_until(func(): return not game.gas_leaks.has(f3), D.GAS_RELIGHT_TIME + 3.0)
 		check("valve shut and the fire out: it stays out, the call is over", ok and not f3.house.any(func(c): return g.is_burning(c)))
 	game.career.nodes = nodes0
+
+
+# ------------------------------------------------------------------ storm
+
+func _storm_tests() -> void:
+	game.station_mgr.reset_station()
+	var nodes0: Array = game.career.nodes.duplicate()
+	print("  --- only with Incidents node 10")
+	game.career.nodes.erase("storm")
+	game.start_mission(1, 5)
+	check("the shift schedule has no storm without node 10", not game.schedule.any(func(ev): return ev.kind == "storm")
+		and D.SCHEDULE.any(func(ev): return ev.kind == "storm"))
+	game.career.nodes.append_array(["storm", "grass", "fallen"])
+	game.start_mission(1, 5)
+	check("... and one with it", game.schedule.any(func(ev): return ev.kind == "storm"))
+	var ev_seen := [false]
+	for i in 60:
+		game.endless_wave = i
+		game.schedule.clear()
+		game.endless = true
+		game.incident_dir.extend_endless()
+		ev_seen[0] = ev_seen[0] or game.schedule.any(func(ev): return ev.kind == "storm")
+	game.endless = false
+	check("... endless shifts bring storms too", ev_seen[0])
+
+	print("  --- rain slows the fire")
+	var heat := [0.0, 0.0]
+	for k in 2:
+		_quiet_start()
+		var g: FireGrid = game.grid
+		var b := _building_with(g, D.Fire.NORMAL)
+		var c: Vector2i = g.building_tiles[b][0]
+		g.rain = float(k)
+		g.ignite(c, D.Fire.NORMAL, 1.0, false, false, true)
+		for n in 40:
+			g.tick()
+		for d in FireGrid.DIRS:
+			if g.in_bounds(c + d):
+				heat[k] += g.exposure[g.idx(c + d)] + (1.0 if g.is_burning(c + d) else 0.0)
+	check("in the rain a fire heats its neighbours about half as fast", heat[1] < heat[0] * 0.75 and heat[1] > 0.0,
+		"dry %.2f, rain %.2f" % [heat[0], heat[1]])
+
+	print("  --- the storm")
+	_quiet_start()
+	var dir = game.incident_dir
+	check("a storm rolls in", dir.storm() and game.storm != null)
+	var s: Node3D = game.storm
+	check("... it is an incident while it lasts", dir.incidents() >= 1)
+	check("... only one storm at a time", not dir.storm())
+	game.step(0.5)
+	check("... the rain starts light", game.grid.rain > 0.0 and game.grid.rain < 0.5, "%.2f" % game.grid.rain)
+	var most := [0]
+	var ok := run_until(func():
+		most[0] = maxi(most[0], s.open_calls())
+		return not s.calls.is_empty(), D.STORM_RAMP + D.STORM_FIRST_CALL + 2.0)
+	check("... full rain, then lightning hits a roof first", ok and is_equal_approx(game.grid.rain, 1.0) and s.calls[0][0] == "roof"
+		and (game.grid.building_tiles[s.calls[0][1]] as Array).any(func(c): return game.grid.is_burning(c)))
+	var made := [0, []]
+	ok = run_until(func():
+		if game.storm == null:
+			return true
+		most[0] = maxi(most[0], s.open_calls())
+		made[0] = s.calls.size()
+		made[1] = s.kinds_started.duplicate()
+		return false, D.STORM_TIME + D.STORM_CLEAR + 5.0)
+	check("the storm passes, the rain stops", ok and game.grid.rain == 0.0)
+	check("... it brought up to %d storm calls" % D.STORM_CALLS_MAX, made[0] >= 2 and made[0] <= D.STORM_CALLS_MAX,
+		"%d: %s" % [made[0], made[1]])
+	check("... never more than %d open at once" % D.STORM_MAX_OPEN, most[0] <= D.STORM_MAX_OPEN, "most %d" % most[0])
+	game.career.nodes = nodes0

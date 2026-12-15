@@ -77,6 +77,7 @@ var cat_calls: Array = []   # cats up trees (cat_call.gd), until the child has w
 var bin_fires: Array = []   # wheelie bins on fire (bin_fire.gd), until the burnt bin is gone
 var grass_fires: Array = []  # lawns on fire (grass_fire.gd), until the burnt grass has grown back
 var fallen_trees: Array = []  # trees fallen across a road (fallen_tree.gd), until the pieces are gone
+var storm: Node3D = null  # the storm going on now (storm.gd), null in fair weather
 var gas_leaks: Array = []  # houses smelling of gas (gas_leak.gd), until made safe or the fire after the bang is out
 var ambulances: Array = []
 var transports: Array = []  # crew transport vans (CrewTransportScript)
@@ -482,10 +483,11 @@ func start_mission(diff: int, seed_value := -1, demo_run := false) -> void:
 	fast_forward = false
 	paused = false
 	# A cat alarm only comes once Incidents node 1 is bought, a bin fire once node 2 is, a fallen tree
-	# once node 3 is, a grass fire once node 4 is, a gas leak once node 5 is.
+	# once node 3 is, a grass fire once node 4 is, a gas leak once node 5 is, a storm once node 10 is.
 	schedule = D.SCHEDULE.duplicate(true).filter(func(ev): return (ev.kind != "cat" or incident_on("cat")) \
 		and (ev.kind != "bin" or incident_on("bin")) and (ev.kind != "fallen" or incident_on("fallen")) \
-		and (ev.kind != "grass" or incident_on("grass")) and (ev.kind != "gas" or (incident_on("gas") and not demo)))
+		and (ev.kind != "grass" or incident_on("grass")) and (ev.kind != "gas" or (incident_on("gas") and not demo)) \
+		and (ev.kind != "storm" or incident_on("storm")))
 	alarms_run = 0
 	endless_wave = 0
 	incident_dir.extend_endless()
@@ -530,6 +532,7 @@ func _clear_mission() -> void:
 	fallen_trees.clear()
 	grass_fires.clear()
 	gas_leaks.clear()  # their nodes go with the world
+	storm = null  # its node goes with the world
 	ambulances.clear()
 	hospital_parked.clear()  # their nodes go with the world
 	next_ambulance_bay = 0
@@ -554,7 +557,7 @@ func load_endless() -> bool:
 
 
 
-## Incidents tree: kind id ("cat", "bin", "fallen", "grass", "gas", "electric", "car_fire", "fuel_leak") happens
+## Incidents tree: kind id ("cat", "bin", "fallen", "grass", "gas", "electric", "car_fire", "fuel_leak", "storm") happens
 ## in this save.
 ## The menu's demo city shows everything.
 func incident_on(id: String) -> bool:
@@ -1793,6 +1796,8 @@ func _tick_mission(delta: float) -> void:
 		if not got.is_empty():
 			hud.star_toast(int(got[0]), bool(got[1]))
 	incident_dir.run_schedule()
+	if storm != null:
+		storm.advance(delta)
 	sim_accum += delta
 	while sim_accum >= SIM_TICK:
 		sim_accum -= SIM_TICK
@@ -1845,7 +1850,7 @@ func _check_end() -> void:
 		_end_mission(false, "Too many buildings destroyed.")
 	elif not endless and schedule.is_empty() and grid.burning_count() == 0 and accidents.is_empty() and cat_calls.is_empty() \
 			and bin_fires.is_empty() and fallen_trees.is_empty() and not grass_fires.any(func(f): return f.burning()) \
-			and gas_leaks.is_empty():
+			and gas_leaks.is_empty() and storm == null:
 		# All clear: anyone still inside walks out, anyone outside gets to hospital.
 		for v in victims.duplicate():
 			if v.st != VictimScript.St.SAVED and v.st != VictimScript.St.LOST:
