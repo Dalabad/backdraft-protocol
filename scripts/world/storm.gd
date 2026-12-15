@@ -58,6 +58,20 @@ func setup(g: Node) -> void:
 	_thunder.append([1.0, false])
 
 
+## Skip the build-up (Debug menu): full rain and clouds now, the first storm call and a flash at once.
+func skip_ramp() -> void:
+	if st != St.COMING:
+		return
+	st = St.RAGING
+	t = 0.0
+	rain = 1.0
+	next_call = 0.5
+	_next_flash = 0.0
+	if is_instance_valid(game.clouds):
+		game.clouds.set_cover(1.0, 1.0)
+		game.clouds.wet = maxf(game.clouds.wet, 0.4)
+
+
 ## One step of the storm (game seconds).
 func advance(dt: float) -> void:
 	t += dt

@@ -164,7 +164,7 @@ func setup(h: Node, g: Node) -> void:
 	for k in D.TIME_OF_DAY.size():
 		tod_buttons.append(_pick_button(wr, ["sun", "sunset", "moon", "day_night"][mini(k, 3)],
 			str(D.TIME_OF_DAY[k].name), _set_time_of_day.bind(k)))
-	for w in [["Fair", "sun", CloudFx.FAIR_COVER], ["Cloudy", "cloud", 0.65], ["Storm", "t_storm", 1.0]]:
+	for w in [["Fair", "sun", CloudFx.FAIR_COVER], ["Cloudy", "cloud", 0.65], ["Storm clouds", "t_storm", 1.0]]:
 		weather_buttons.append(_button(wr, str(w[0]), str(w[1]), _set_weather.bind(float(w[2]))))
 	# Incidents: one of each kind starts now, in any shift and on the test map. The house
 	# fire has a person trapped inside and the crash one trapped and a fuel leak that lights.
@@ -255,6 +255,8 @@ func _spawn(kind: String) -> void:
 			ok = dir.gas_leak()
 		"storm":
 			ok = dir.storm()
+			if ok:
+				game.storm.skip_ramp()  # (no 12 s wait for the rain: the storm is on at once)
 		"flareup":
 			dir.flareup()
 	if not ok:
