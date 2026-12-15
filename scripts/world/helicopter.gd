@@ -4,10 +4,17 @@ extends Node3D
 ## it is gone (main.gd frees it and sends the next one a few game minutes later).
 ## Built from boxes; spinning rotors, a red beacon and white strobes, and a landing
 ## light at night. The rotor sound is a loop on the audio manager.
+## It keeps clear of raised ladders (ladder_truck.gd clearance_span): in flight it climbs over
+## them, it hovers instead of landing next to one, and it stays on the pad until one is gone.
 
 const D = preload("res://scripts/core/game_data.gd")
 
 enum St { IN, DESCEND, WAIT, CLIMB, OUT, DONE }
+
+const HELI_R := 2.9      # rotor disc and tail: the helicopter's reach round its mast (game units)
+const LADDER_R := 0.8    # half the width of the ladder and its basket
+const CLEAR := 3.0       # gap kept between the helicopter and any part of a raised ladder
+const LOOK := 10.0       # how far ahead along its course it looks for ladders
 
 var game: Node
 var st: int = St.IN
@@ -123,33 +130,88 @@ func advance(dt: float) -> void:
 	var night: float = game.daylight.night if game.daylight else 0.0
 	landing.light_energy = 5.0 * night if st != St.WAIT and st != St.OUT else 0.0
 	landing.visible = landing.light_energy > 0.01
-	var above := Vector3(pad.x, D.HELI_ALTITUDE, pad.z)
+	var spans := _ladder_spans()
 	match st:
 		St.IN:
-			_face(above)
-			position = position.move_toward(above, D.HELI_SPEED * dt)
-			if position.distance_to(above) < 0.05:
+			if _cruise(pad, spans, dt):
 				st = St.DESCEND
 		St.DESCEND:
-			position = position.move_toward(pad, D.HELI_CLIMB * dt)
+			# Down to the pad, but no lower than a ladder beside it allows: it hovers until it is gone.
+			var floor_y := maxf(pad.y, _clear_alt(pad, spans))
+			position = position.move_toward(Vector3(pad.x, floor_y, pad.z), D.HELI_CLIMB * dt)
 			if position.distance_to(pad) < 0.02:
+				position = pad
 				st = St.WAIT
 		St.WAIT:
 			wait_left -= dt
-			if wait_left <= 0.0:
+			if wait_left <= 0.0 and _clear_alt(pad, spans) <= pad.y:
 				st = St.CLIMB
 		St.CLIMB:
-			position = position.move_toward(above, D.HELI_CLIMB * dt)
-			if position.distance_to(above) < 0.05:
+			var up := maxf(D.HELI_ALTITUDE, _clear_alt(pad, spans))
+			position = position.move_toward(Vector3(pad.x, up, pad.z), D.HELI_CLIMB * dt)
+			if absf(position.y - up) < 0.05:
 				st = St.OUT
 		St.OUT:
-			_face(exit_point)
-			position = position.move_toward(exit_point, D.HELI_SPEED * dt)
-			if position.distance_to(exit_point) < 0.05:
+			if _cruise(exit_point, spans, dt):
 				st = St.DONE
 				if game.audio:
 					game.audio.set_loop(self, "rotor", false)
 
+
+## Flies level toward `to` (only its x and z count) at cruise height, or higher where a ladder near
+## the course asks for it: it climbs ahead of the ladder and only goes on once it is high enough.
+## True once it is over `to`.
+func _cruise(to: Vector3, spans: Array, dt: float) -> bool:
+	var flat := Vector3(to.x - position.x, 0.0, to.z - position.z)
+	var dist := flat.length()
+	var dir := flat / dist if dist > 0.001 else Vector3.ZERO
+	var need := D.HELI_ALTITUDE
+	var look := minf(LOOK, dist)
+	var s := 0.0
+	while s <= look:
+		need = maxf(need, _clear_alt(position + dir * s, spans))
+		s += 1.0
+	position.y = move_toward(position.y, need, D.HELI_CLIMB * dt)
+	if dist < 0.05:
+		position.x = to.x
+		position.z = to.z
+		return absf(position.y - need) < 0.05
+	_face(to)
+	var nxt := position + dir * minf(D.HELI_SPEED * dt, dist)
+	if position.y >= _clear_alt(nxt, spans) - 0.01:
+		position = nxt
+	return false
+
+
+## The raised ladders about, as world segments (see ladder_truck.gd clearance_span).
+func _ladder_spans() -> Array:
+	var out := []
+	if game == null or not ("transports" in game):
+		return out
+	for u in game.transports:  # ladder trucks are crew transports (crew_transport.gd)
+		if not is_instance_valid(u):
+			continue
+		var rig = u.get("ladder")
+		if rig != null and is_instance_valid(rig):
+			var span: PackedVector3Array = rig.clearance_span()
+			if span.size() == 2:
+				out.append(span)
+	return out
+
+
+## Lowest height (the skids) the helicopter may be at with its mast over `p` and still keep CLEAR
+## from every ladder within reach sideways; -INF where none is.
+func _clear_alt(p: Vector3, spans: Array) -> float:
+	var alt := -INF
+	for span in spans:
+		var a: Vector3 = span[0]
+		var b: Vector3 = span[1]
+		var a2 := Vector2(a.x, a.z)
+		var b2 := Vector2(b.x, b.z)
+		var near := Geometry2D.get_closest_point_to_segment(Vector2(p.x, p.z), a2, b2)
+		if near.distance_to(Vector2(p.x, p.z)) < HELI_R + LADDER_R + CLEAR:
+			alt = maxf(alt, maxf(a.y, b.y) + CLEAR)
+	return alt
 
 func landed() -> bool:
 	return st == St.WAIT

@@ -408,6 +408,15 @@ func basket_point() -> Vector3:
 	return get_parent().to_local(tip)
 
 
+## The ladder as a segment for anything that must keep clear of it (the EMS helicopter): from the
+## hinge to the far end of the basket at rail height, in world space. Empty in the travelling pose.
+func clearance_span() -> PackedVector3Array:
+	if turntable == null or not blocks_driving():
+		return PackedVector3Array()
+	var far := basket.global_transform * Vector3(0.0, (FLOOR + 1.1) * U, -2.0 * BASKET_MID * U)
+	return PackedVector3Array([elev_node.global_position, far])
+
+
 ## Whether the truck must stand still: anything but the folded travelling pose.
 func blocks_driving() -> bool:
 	return state != St.STOWED or beam_e > 0.0 or leg_d > 0.0 or absf(elev) > 0.01 or ext > 0.0 or absf(turn) > 0.01 \

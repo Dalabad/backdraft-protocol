@@ -345,6 +345,33 @@ func _atmosphere_tests() -> void:
 	check("helicopter lands on the hospital pad", landed and h.position.distance_to(game.helipad()) < 0.1,
 		"%s vs %s" % [h.position, game.helipad()])
 	check("helicopter takes off and is gone", run_until(func(): return game.helicopter == null, 120.0))
+	# A ladder raised beside the pad: the helicopter keeps clear, hovers, and lands once it is stowed.
+	var lad: Node3D = game.station_mgr.spawn_vehicle("ladder")
+	check("a ladder truck for the helicopter test", lad != null and lad.ladder != null)
+	if lad != null and lad.ladder != null:
+		var pad: Vector3 = game.helipad()
+		lad.global_position = Vector3(pad.x + 5.0, 0.0, pad.z)
+		lad.ladder.set_pose_deployed()
+		lad.ladder.set_elevation(75.0)
+		lad.ladder.set_extension(1.0)
+		var span: PackedVector3Array = lad.ladder.clearance_span()
+		check("... its raised ladder has a clearance span", span.size() == 2)
+		var h2: Node3D = game.spawn_helicopter()
+		var gap := [INF]
+		var near_ladder := func() -> float:
+			var c := h2.position + Vector3(0.0, 0.7, 0.0)
+			return c.distance_to(Geometry3D.get_closest_point_to_segment(c, span[0], span[1]))
+		var landed2 := run_until(func():
+			gap[0] = minf(gap[0], near_ladder.call())
+			return h2.landed(), 120.0)
+		check("... it does not land beside the raised ladder: it hovers over the pad", not landed2 and h2.st == h2.St.DESCEND,
+			"state %d at %s, pad %s" % [h2.st, h2.position, pad])
+		check("... and keeps clear of it", gap[0] > 2.5, "closest %.2f" % gap[0])
+		lad.ladder.set_pose_folded()
+		check("... it lands once the ladder is stowed", run_until(func(): return h2.landed(), 60.0))
+		check("... and is gone again", run_until(func(): return game.helicopter == null, 120.0))
+		game.transports.erase(lad)
+		lad.queue_free()
 
 
 func _city_tests() -> void:
