@@ -52,6 +52,11 @@ const CREW_DEATH_HEAT := 0.85
 const YARD_DRIVE_COST := 8
 ## Extra cost per tile driven against the lane (keep right; oncoming lane only to get round).
 const WRONG_LANE_COST := 4
+## Ambient cars (fire_grid.road_path with keep_lanes): extra cost of turning back at a
+## junction (two turns the same way across it, back the way it came). A car drives round
+## the block instead unless that is this many tiles longer, so traffic coming in over the
+## map edge does not turn round at the first junction and leave the same way.
+const U_TURN_COST := 80
 ## Extra cost per tile driven the wrong way down a one-way street (beacons on only; the
 ## whole street is clear of oncoming traffic, so it is the way in when it saves a detour).
 const ONE_WAY_RUSH_COST := 1

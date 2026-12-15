@@ -766,7 +766,10 @@ func _tail_blocked(who: Node, next: Vector2i) -> bool:
 			h = who.path[1] - next  # turning on `next`: the body ends up behind it along the way out
 		for k in D.trail_tiles(who.body_length()):
 			tiles.append(next - h * (k + 1))
+	var in_lot := _turns_in_lot(who, next)
 	for t in tiles:
+		if in_lot and not grid.park_set.has(t):
+			continue  # turning within a parking lot: the body stays in the lot
 		if t == who.cell or who.trail.has(t) or not grid.in_bounds(t):
 			continue
 		for n in units + ambulances + transports:
@@ -799,10 +802,17 @@ func _hold_tail(who: Node, next: Vector2i) -> void:
 		return  # straight on: the trail follows as it drives
 	for k in D.trail_tiles(who.body_length()):
 		var t: Vector2i = next - h * (k + 1)
-		if t == who.cell or not grid.in_bounds(t) or not grid.is_street(t):
+		if t == who.cell or not grid.in_bounds(t) or not grid.is_street(t) \
+				or (_turns_in_lot(who, next) and not grid.park_set.has(t)):
 			break
 		if not who.trail.has(t):
 			who.trail.append(t)
+
+
+## `who` drives forwards from one parking lot tile to the next (along the aisle, into a
+## spot): its body stays in the lot, so a turn there never holds the road in front of it.
+func _turns_in_lot(who: Node, next: Vector2i) -> bool:
+	return who.backing == 0 and grid.park_set.has(who.cell) and grid.park_set.has(next)
 
 
 ## After waiting, `who` may push past whatever holds `next`. Ambient cars never do, and

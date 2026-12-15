@@ -1316,32 +1316,43 @@ func bfs_path(from: Vector2i, goals: Dictionary, passable: Callable) -> Array[Ve
 ## turn round its circle. With keep_lanes (ambient cars) nobody drives up the wrong
 ## lane or steps sideways across the centre line between junctions either: a car
 ## never stands across the road turning in the middle of a block (it turns round at
-## a junction, or round the block).
+## a junction, or round the block), and turning back at a junction costs
+## D.U_TURN_COST, so it drives round the block unless that is much longer. For this the
+## search state is the tile plus the last two step directions.
 func road_path(from: Vector2i, goals: Dictionary, passable: Callable, obey_one_way := false, keep_lanes := false) -> Array[Vector2i]:
 	var path: Array[Vector2i] = []
 	if goals.has(from):
 		path.append(from)
 		return path
-	var dist := {from: 0}
-	var prev := {from: from}
-	var buckets: Array = [[from]]
+	# State key: tile index * HEADS + the last two step directions (DIRS index, NO_DIR
+	# when there is none yet). Without keep_lanes the directions are not tracked.
+	const NO_DIR := 4
+	const HEADS := 25
+	var start: int = idx(from) * HEADS + NO_DIR * 5 + NO_DIR
+	var dist := {start: 0}
+	var prev := {start: start}
+	var buckets: Array = [[start]]
 	var d := 0
 	while d < buckets.size():
 		var bucket: Array = buckets[d]
 		var k := 0
 		while k < bucket.size():
-			var c: Vector2i = bucket[k]
+			var s: int = bucket[k]
 			k += 1
-			if dist[c] != d:
+			if dist[s] != d:
 				continue  # stale entry
+			var c: Vector2i = cell_of(s / HEADS)
 			if goals.has(c):
-				var cur := c
-				while cur != from:
-					path.push_front(cur)
+				var cur := s
+				while cur != start:
+					path.push_front(cell_of(cur / HEADS))
 					cur = prev[cur]
 				path.push_front(from)
 				return path
-			for dir in DIRS:
+			var d0: int = (s % HEADS) / 5  # the step before the last
+			var d1: int = s % 5            # the last step
+			for di in DIRS.size():
+				var dir: Vector2i = DIRS[di]
 				var n: Vector2i = c + dir
 				if not in_bounds(n) or not step_ok(c, n) or not park_step_ok(c, n):
 					continue
@@ -1360,12 +1371,21 @@ func road_path(from: Vector2i, goals: Dictionary, passable: Callable, obey_one_w
 					nd += D.ONE_WAY_RUSH_COST  # beacons on: the short way, against the arrows
 				elif mat[idx(n)] == D.Mat.ROAD and (wrong_lane(n, dir) or crosses_centre(c, n)):
 					nd += D.WRONG_LANE_COST
-				if dist.has(n) and dist[n] <= nd:
+				var ns: int = idx(n) * HEADS
+				if keep_lanes:
+					# Back the way it came after one step across (a U-turn at a junction).
+					if d0 != NO_DIR and d1 != NO_DIR and dir == -DIRS[d0] and d1 != d0 and DIRS[d1] != dir \
+							and mat[idx(n)] == D.Mat.ROAD:
+						nd += D.U_TURN_COST
+					ns += d1 * 5 + di
+				else:
+					ns += NO_DIR * 5 + NO_DIR
+				if dist.has(ns) and dist[ns] <= nd:
 					continue
-				dist[n] = nd
-				prev[n] = c
+				dist[ns] = nd
+				prev[ns] = s
 				while buckets.size() <= nd:
 					buckets.append([])
-				buckets[nd].append(n)
+				buckets[nd].append(ns)
 		d += 1
 	return path
