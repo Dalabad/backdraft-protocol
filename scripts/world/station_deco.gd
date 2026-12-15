@@ -82,6 +82,8 @@ const DecoKit = preload("res://scripts/world/deco_kit.gd")
 const UnitKit = preload("res://scripts/world/unit_kit.gd")
 const AmbientFx = preload("res://scripts/fx/ambient_fx.gd")
 const D = preload("res://scripts/core/game_data.gd")
+const NoiseTex = preload("res://scripts/fx/noise_tex.gd")
+const WaterPatchShader = preload("res://shaders/water_patch.gdshader")
 
 ## BBQ layouts per kind, from the floor's spot (x towards the street): where the props and the
 ## cooks stand ([position, yaw]; a yaw of 0 faces -Z, -PI/2 faces the street).
@@ -816,14 +818,13 @@ func _build_fountain() -> void:
 	cm.height = 0.01
 	cm.radial_segments = 20
 	puddle.mesh = cm
-	var wet := StandardMaterial3D.new()
-	wet.albedo_color = Color(0.35, 0.55, 0.75, 0.55)
-	wet.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	wet.roughness = 0.1
-	wet.metallic_specular = 0.9
+	var wet := ShaderMaterial.new()
+	wet.shader = WaterPatchShader
+	wet.set_shader_parameter("noise_texture", NoiseTex.get_tex(43, 6.0))
+	wet.set_shader_parameter("radius", cm.top_radius)
 	puddle.material_override = wet
 	puddle.scale = Vector3(1.9, 1, 0.55)  # a long wet patch under the arc, kept off the lane
-	puddle.position = Vector3(SPRAY_REACH * 0.62, 0.006, 0)
+	puddle.position = Vector3(SPRAY_REACH * 0.62, 0.03, 0)  # (just above the paving)
 	puddle.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	fountain.add_child(puddle)
 	var spray := _spray()

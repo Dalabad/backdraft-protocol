@@ -61,6 +61,8 @@ global uniform vec4 sky_tint;  // the sky colour (daylight.gd): what a puddle mi
 
 // Cloud shadows drifting over the town (scripts/fx/cloud_fx.gd moves them).
 #include "res://shaders/clouds.gdshaderinc"
+// Water surface (waves, raindrop rings): the puddles look like the town's other water.
+#include "res://shaders/water.gdshaderinc"
 
 void vertex() {
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -149,29 +151,6 @@ float walk_dist(vec2 l, vec4 walk_edges) {
 		if (walk_edges[k] > 0.5) d = min(d, e[k]);
 	}
 	return d;
-}
-
-// Raindrop rings on a puddle at p (m): a drop lands in each 0.6 m cell now and then, its ring
-// grows and fades. Returns the slope (xz) of the water surface, for the normal, and in z how
-// bright the ring crests are.
-vec3 ripples(vec2 p) {
-	vec2 slope = vec2(0.0);
-	float crest = 0.0;
-	for (int k = 0; k < 2; k++) {  // two layers of drops, offset, so the rings overlap
-		vec2 q = p / 0.6 + float(k) * vec2(0.5, 0.31);
-		vec2 id = floor(q);
-		float h = hash(id + float(k) * 13.7);
-		float age = fract(TIME * 0.9 + h);
-		vec2 centre = id + 0.25 + 0.5 * vec2(h, fract(h * 17.3));
-		vec2 d = q - centre;
-		float r = length(d);
-		float ring = age * 0.45;
-		float x = (r - ring) * 30.0;
-		float wave = cos(x) * exp(-x * x * 0.08) * (1.0 - age);
-		slope += normalize(d + 1e-4) * wave;
-		crest += max(wave, 0.0);
-	}
-	return vec3(slope * 0.12, crest);
 }
 
 void fragment() {
@@ -368,16 +347,20 @@ void fragment() {
 			float puddle = smoothstep(th - 0.05, th + 0.1, dip) * (1.0 - scorch);
 			if (puddle > 0.0) {
 				float deep = puddle * puddle;
+				// Where it is deep the water's own colour (dark blue-grey) takes over from the road.
 				col *= mix(1.0, 0.6, puddle);
-				rough = mix(rough, 0.08, smoothstep(0.0, 0.6, puddle));
+				col = mix(col, srgb(vec3(0.16, 0.2, 0.25)) * 0.5, deep * 0.55);
+				rough = mix(rough, 0.04, smoothstep(0.0, 0.6, puddle));
 				metal = max(metal, 0.12 * deep);
-				// (rings fade out when zoomed far out, where a pixel would cover a whole ring)
-				float near = smoothstep(0.09, 0.04, length(fwidth(p)));
-				vec3 rp = ripples(p) * rain_now * smoothstep(0.3, 0.8, puddle) * near;
-				emit += (sky_tint.rgb * 0.2 + vec3(0.01, 0.012, 0.015)) * deep * (1.0 + 1.5 * rp.z);
+				// Small wind waves on the water and raindrop rings while it rains (the rings fade out
+				// when zoomed far out, where a pixel would cover a whole ring).
+				vec2 slope = water_waves(noise_texture, p, 0.12) * smoothstep(0.2, 0.7, puddle);
+				vec3 rp = water_drops(p) * rain_now * smoothstep(0.3, 0.8, puddle) * water_detail(p);
+				slope += rp.xy;
+				NORMAL = water_normal(slope, VIEW_MATRIX);
+				float fres = water_fresnel(NORMAL, VIEW);
+				emit += (sky_tint.rgb * (0.12 + 0.6 * fres) + vec3(0.01, 0.012, 0.015)) * deep * (1.0 + 1.5 * rp.z);
 				col += srgb(vec3(0.35, 0.38, 0.42)) * 0.2 * rp.z;  // the rings catch the light
-				vec3 wn = normalize(vec3(-rp.x, 1.0, -rp.y));
-				NORMAL = normalize((VIEW_MATRIX * vec4(wn, 0.0)).xyz);
 			}
 		}
 	}

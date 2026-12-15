@@ -17,6 +17,8 @@ uniform float flow = 0.0;   // 0..1: how hard the water still pours in
 global uniform float rain_now;
 global uniform vec4 sky_tint;
 
+#include "res://shaders/water.gdshaderinc"
+
 varying vec3 world_pos;
 
 void vertex() {
@@ -25,28 +27,6 @@ void vertex() {
 
 float n(vec2 p) {
 	return texture(noise_texture, p).r;
-}
-
-float hash(vec2 p) {
-	return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
-}
-
-// Raindrop rings: the slope (xy) of the surface and how bright the crests are (z).
-vec3 drops(vec2 p) {
-	vec2 slope = vec2(0.0);
-	float crest = 0.0;
-	for (int k = 0; k < 2; k++) {
-		vec2 q = p / 0.6 + float(k) * vec2(0.5, 0.31);
-		vec2 id = floor(q);
-		float h = hash(id + float(k) * 13.7);
-		float age = fract(TIME * 0.9 + h);
-		vec2 d = q - (id + 0.25 + 0.5 * vec2(h, fract(h * 17.3)));
-		float x = (length(d) - age * 0.45) * 30.0;
-		float wave = cos(x) * exp(-x * x * 0.08) * (1.0 - age);
-		slope += normalize(d + 1e-4) * wave;
-		crest += max(wave, 0.0);
-	}
-	return vec3(slope * 0.12, crest);
 }
 
 void fragment() {
@@ -60,14 +40,12 @@ void fragment() {
 	}
 	float deep = smoothstep(0.25, 1.0, depth);
 	// Surface slope: two drifting wave trains, rings from the source while it runs, and the rain.
-	vec2 slope = vec2(n(p * 0.5 + vec2(TIME * 0.03, 0.0)), n(p * 0.5 + vec2(0.0, TIME * 0.025) + 5.1)) - 0.5;
-	slope *= 0.45;
+	vec2 slope = water_waves(noise_texture, p, 0.45);
 	vec2 to_src = p - source_pos;
 	float r = length(to_src);
 	float ring = sin(r * 6.0 - TIME * 5.0) * flow * exp(-r * 0.35);
 	slope += normalize(to_src + 1e-4) * ring * 0.18;
-	float near = smoothstep(0.09, 0.04, length(fwidth(p)));
-	vec3 rp = drops(p) * rain_now * near;
+	vec3 rp = water_drops(p) * rain_now * water_detail(p);
 	slope += rp.xy;
 	// Colour: muddy blue-grey at the edge, dark blue where deep, a pale foam line at the shore.
 	vec3 shallow = vec3(0.09, 0.12, 0.13);
@@ -81,8 +59,8 @@ void fragment() {
 	ALBEDO = col;
 	ROUGHNESS = mix(0.18, 0.03, deep);
 	SPECULAR = 0.8;
-	EMISSION = sky_tint.rgb * 0.07 * (0.3 + 0.7 * deep) * (1.0 - foam);
-	vec3 wn = normalize(vec3(-slope.x, 1.0, -slope.y));
-	NORMAL = normalize((VIEW_MATRIX * vec4(wn, 0.0)).xyz);
+	NORMAL = water_normal(slope, VIEW_MATRIX);
+	float fres = water_fresnel(NORMAL, VIEW);
+	EMISSION = sky_tint.rgb * (0.05 + 0.5 * fres) * (0.3 + 0.7 * deep) * (1.0 - foam);
 	ALPHA = wet * mix(0.72, 0.96, deep);
 }

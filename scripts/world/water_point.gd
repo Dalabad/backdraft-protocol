@@ -3,6 +3,8 @@ extends Node3D
 ## Always charged; feeds a limited number of supply lines (outlets).
 
 const D = preload("res://scripts/core/game_data.gd")
+const NoiseTex = preload("res://scripts/fx/noise_tex.gd")
+const WaterShader = preload("res://shaders/water_body.gdshader")
 
 var game: Node
 var cell := Vector2i.ZERO
@@ -147,13 +149,9 @@ func _build_pond() -> void:
 	wm.radial_segments = 16
 	water.mesh = wm
 	water.position.y = 0.03
-	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(0.12, 0.35, 0.6)
-	m.metallic = 0.3
-	m.roughness = 0.08
-	m.emission_enabled = true
-	m.emission = Color(0.05, 0.15, 0.3)
-	water.material_override = m
+	water.material_override = _get_water_mat()
+	water.set_instance_shader_parameter("disc", 1.0)
+	water.set_instance_shader_parameter("radius", wm.top_radius)
 	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	pond.add_child(water)
 	var rim := MeshInstance3D.new()
@@ -168,17 +166,16 @@ func _build_pond() -> void:
 	pond.add_child(rim)
 
 
-static var _water_mat: StandardMaterial3D
+static var _water_mat: ShaderMaterial
 
 
-static func _get_water_mat() -> StandardMaterial3D:
+## The open water of every pond and lake (water_body.gdshader); each mesh gives its own shore through
+## instance parameters.
+static func _get_water_mat() -> ShaderMaterial:
 	if _water_mat == null:
-		_water_mat = StandardMaterial3D.new()
-		_water_mat.albedo_color = Color(0.12, 0.35, 0.6)
-		_water_mat.metallic = 0.3
-		_water_mat.roughness = 0.08
-		_water_mat.emission_enabled = true
-		_water_mat.emission = Color(0.05, 0.15, 0.3)
+		_water_mat = ShaderMaterial.new()
+		_water_mat.shader = WaterShader
+		_water_mat.set_shader_parameter("noise_texture", NoiseTex.get_tex(43, 6.0))
 	return _water_mat
 
 
@@ -206,6 +203,10 @@ func _build_lake() -> void:
 	water.mesh = wm
 	water.position = Vector3((x0 + x1) * 0.5, 0.02, (z0 + z1) * 0.5)
 	water.material_override = _get_water_mat()
+	water.set_instance_shader_parameter("half_size", Vector2(x1 - x0, z1 - z0) * 0.5)
+	water.set_instance_shader_parameter("shore", Vector4(
+		1.0 if shore.has(Vector2i(1, 0)) else 0.0, 1.0 if shore.has(Vector2i(-1, 0)) else 0.0,
+		1.0 if shore.has(Vector2i(0, 1)) else 0.0, 1.0 if shore.has(Vector2i(0, -1)) else 0.0))
 	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(water)
 	var sand: StandardMaterial3D = game.make_mat(Color(0.78, 0.7, 0.52))
