@@ -604,6 +604,29 @@ func close_cards() -> void:
 	card_shown(false)
 
 
+## Escape: close the topmost open overlay, the same as its close or back button.
+## Returns false when none was open.
+func close_top_overlay() -> bool:
+	if unlock_card.visible:
+		unlock_card.next()
+	elif picker.visible:
+		picker.close()
+	elif looks.visible:
+		looks.close()
+	elif skill_trees.visible:
+		skill_trees.close()
+	elif help_panel.visible:
+		toggle_help()
+	elif (station_panel and station_panel.visible) or (setup_panel and setup_panel.visible) \
+			or (saves_panel and saves_panel.visible) or (settings_panel and settings_panel.visible):
+		close_cards()
+	elif shop_panel.visible:
+		bay_shop.toggle()
+	else:
+		return false
+	return true
+
+
 ## While a card is open the badge and the big buttons step aside.
 func card_shown(v: bool) -> void:
 	if menu_badge:

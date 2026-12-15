@@ -119,6 +119,8 @@ func handle(event: InputEvent) -> void:
 		if event.is_action_pressed("cancel"):
 			game.hud.toggle_debug()
 		return
+	if event.is_action_pressed("cancel") and game.hud.close_top_overlay():
+		return
 	if event.is_action_pressed("help"):
 		game.hud.toggle_help()
 	if not game.is_playing() or game.demo:

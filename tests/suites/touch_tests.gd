@@ -160,6 +160,29 @@ func _touch_tests() -> void:
 	check("every HUD button is at least 48 px tall", small.is_empty(), ", ".join(small))
 	_mobile_bar_tests()
 	_fail_card_tests()
+	_escape_tests()
+
+
+## Escape closes the topmost overlay, one per press, like its close or back button.
+func _escape_tests() -> void:
+	var hud = game.hud
+	var esc := InputEventKey.new()
+	esc.physical_keycode = KEY_ESCAPE
+	esc.pressed = true
+	hud._open_station()
+	hud.skill_trees.open()
+	hud.looks.open()
+	game._unhandled_input(esc)
+	check("Esc closes the looks card first", not hud.looks.visible and hud.skill_trees.visible)
+	game._unhandled_input(esc)
+	check("Esc then closes the skill trees", not hud.skill_trees.visible and hud.station_panel.visible)
+	game._unhandled_input(esc)
+	check("Esc then closes the station card", not hud.station_panel.visible and hud.menu_panel.visible)
+	hud.toggle_help()
+	game._unhandled_input(esc)
+	check("Esc closes the help card", not hud.help_panel.visible)
+	game._unhandled_input(esc)
+	check("Esc with nothing open leaves the menu", hud.menu_panel.visible)
 
 
 ## Mission failed card: limits as picture tiles, big Again / Menu.
