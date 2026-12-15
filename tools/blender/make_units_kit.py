@@ -658,8 +658,11 @@ def car(coll, name, hatch):
     z0, z1 = (-0.3, L - 0.06) if hatch else (-0.38, 0.45)
     b.box("glass", -w + 0.05, w - 0.05, 0.42, 0.66, z0, z1, rx=0.0)
     b.box("accent", -w + 0.04, w - 0.04, 0.65, 0.71, z0 + 0.08, z1 - 0.03)
-    for z in (z0 + 0.03, (z0 + z1) * 0.5, z1 - 0.03):
-        b.box("accent", -w + 0.045, w - 0.045, 0.42, 0.66, z - 0.03, z + 0.03)
+    # Pillars only at the sides, standing slightly proud of the glass so no face is coplanar with
+    # it (a full-width post flush with the windscreen z-fights with the glass).
+    for z in (z0 + 0.025, (z0 + z1) * 0.5, z1 - 0.025):
+        for sx in (-1, 1):
+            b.box("accent", sx * (w - 0.045) - 0.025, sx * (w - 0.045) + 0.025, 0.42, 0.665, z - 0.03, z + 0.03)
     if not hatch:
         b.box("accent", -w + 0.01, w - 0.01, 0.4, 0.47, z1, L)  # boot
     for sx in (-1, 1):
