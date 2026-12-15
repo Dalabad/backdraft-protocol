@@ -23,6 +23,10 @@ const SHADOW_DAY := 0.4            # cloud_dark under a full cloud, fair sky by 
 const SHADOW_STORM := 0.5          # ... under an overcast sky
 const SHADOW_NIGHT := 0.3          # share left at night (moonlight only)
 const OVERCAST_FROM := 0.45        # cover where the sky starts to dim the light (daylight.gd)
+## Wet ground (ground.gdshader): `wet` follows the rain (grid.rain, storm.gd) up over WET_RISE
+## seconds and dries off over WET_DRY once it stops, so the puddles outlast the shower.
+const WET_RISE := 20.0
+const WET_DRY := 60.0
 
 var game: Node
 var cover := FAIR_COVER
@@ -31,6 +35,7 @@ var _mat: ShaderMaterial
 var _offset := Vector2.ZERO
 var _target := FAIR_COVER
 var _rate := 0.0                   # cover change per second while easing
+var wet := 0.0                     # 0 dry .. 1 soaked: darker, glossy ground and puddles
 
 
 func setup(g: Node) -> void:
@@ -82,6 +87,10 @@ func _apply(delta: float) -> void:
 	RenderingServer.global_shader_parameter_set("cloud_cover", cover)
 	RenderingServer.global_shader_parameter_set("cloud_dark", dark)
 	RenderingServer.global_shader_parameter_set("cloud_sun_shift", _sun_shift())
+	var rain: float = game.grid.rain if game.grid else 0.0
+	wet = move_toward(wet, rain, delta / (WET_RISE if rain > wet else WET_DRY))
+	RenderingServer.global_shader_parameter_set("rain_now", rain)
+	RenderingServer.global_shader_parameter_set("ground_wet", wet)
 	var c: Vector3 = game.cam_target
 	layer.global_position = Vector3(c.x, HEIGHT, c.z)
 	_mat.set_shader_parameter("night", night)

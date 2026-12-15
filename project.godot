@@ -60,3 +60,15 @@ cloud_sun_shift={
 "type": "vec2",
 "value": Vector2(0, 0)
 }
+rain_now={
+"type": "float",
+"value": 0.0
+}
+ground_wet={
+"type": "float",
+"value": 0.0
+}
+sky_tint={
+"type": "color",
+"value": Color(0, 0, 0, 1)
+}

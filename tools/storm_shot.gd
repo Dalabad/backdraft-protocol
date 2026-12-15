@@ -34,6 +34,7 @@ func _run() -> void:
 	game.clouds.set_cover(1.0, 0.0)
 	for i in 30:
 		game.step(0.5)  # full rain
+	game.clouds.wet = 1.0  # (it soaks in over WET_RISE real seconds)
 	game.daylight.update(60.0)
 	var mid: float = (game.view.CAM_ZOOM_MIN + game.view.CAM_ZOOM_MAX) * 0.5
 	game.cam_zoom = mid

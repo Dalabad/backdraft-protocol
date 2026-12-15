@@ -169,6 +169,8 @@ func set_flash(v: float) -> void:
 func _apply_flash() -> void:
 	env.ambient_light_energy = _base_ae + FLASH_AMBIENT * flash
 	env.background_color = _base_sky.lerp(FLASH_SKY, flash * 0.7)
+	# What a puddle mirrors (ground.gdshader): the sky, lightning flashes included.
+	RenderingServer.global_shader_parameter_set("sky_tint", env.background_color)
 
 
 func _apply_night() -> void:

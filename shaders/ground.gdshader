@@ -15,6 +15,9 @@
 //               3 a parking lot at the shops: plain asphalt, a little paler, spot lines.
 //               yz: a lane arrow's direction (0,0 none). The road looks come from
 //               style_map (road_style.gd), so they blend across tiles.
+// Rain (globals set by scripts/fx/cloud_fx.gd): ground_wet 0..1 darkens the ground and makes
+// roads, sidewalks and lots glossy; puddles open up in the dips as it grows (bigger along the
+// kerbs) and dry off after the rain; they mirror the sky (sky_tint). rain_now 0..1: raindrops ripple the puddles while it falls.
 //   walk_edges  1 on each edge (same order as road_edges) where a 1 m sidewalk runs
 //               along the road this yard / building tile fronts (or, on the path round
 //               the station, along the station's lot); 2 on two edges: only their corner
@@ -51,6 +54,10 @@ uniform float tile_size = 2.0;
 uniform vec3 paint : source_color = vec3(0.86, 0.86, 0.82);
 
 varying vec3 world_pos;
+
+global uniform float rain_now;
+global uniform float ground_wet;
+global uniform vec4 sky_tint;  // the sky colour (daylight.gd): what a puddle mirrors
 
 // Cloud shadows drifting over the town (scripts/fx/cloud_fx.gd moves them).
 #include "res://shaders/clouds.gdshaderinc"
@@ -142,6 +149,29 @@ float walk_dist(vec2 l, vec4 walk_edges) {
 		if (walk_edges[k] > 0.5) d = min(d, e[k]);
 	}
 	return d;
+}
+
+// Raindrop rings on a puddle at p (m): a drop lands in each 0.6 m cell now and then, its ring
+// grows and fades. Returns the slope (xz) of the water surface, for the normal, and in z how
+// bright the ring crests are.
+vec3 ripples(vec2 p) {
+	vec2 slope = vec2(0.0);
+	float crest = 0.0;
+	for (int k = 0; k < 2; k++) {  // two layers of drops, offset, so the rings overlap
+		vec2 q = p / 0.6 + float(k) * vec2(0.5, 0.31);
+		vec2 id = floor(q);
+		float h = hash(id + float(k) * 13.7);
+		float age = fract(TIME * 0.9 + h);
+		vec2 centre = id + 0.25 + 0.5 * vec2(h, fract(h * 17.3));
+		vec2 d = q - centre;
+		float r = length(d);
+		float ring = age * 0.45;
+		float x = (r - ring) * 30.0;
+		float wave = cos(x) * exp(-x * x * 0.08) * (1.0 - age);
+		slope += normalize(d + 1e-4) * wave;
+		crest += max(wave, 0.0);
+	}
+	return vec3(slope * 0.12, crest);
 }
 
 void fragment() {
@@ -320,6 +350,34 @@ void fragment() {
 		rough = mix(rough, 0.06, pool);
 		metal = 0.35 * pool;
 		emit += ember * pool * heat * (0.35 + 0.25 * flicker);
+	}
+	// Rain: soaked ground is darker; hard ground turns glossy and holds puddles.
+	if (ground_wet > 0.001) {
+		bool hard = kind != 1 || on_walk > 0.5;
+		col *= mix(1.0, hard ? 0.62 : 0.8, ground_wet);
+		if (hard) {
+			rough = mix(rough, 0.32, ground_wet);
+			// Puddles in the dips: world-space noise, more along the kerbs, growing with the wetness.
+			vec2 l = (p - tile_centre) / tile_size;
+			float kerb_d = min(0.5 - abs(l.x), 0.5 - abs(l.y));
+			float dip = n(p * 0.06 + 5.3) * 0.9 + n(p * 0.3 + 1.9) * 0.1;
+			dip += (kind == 0 && on_walk < 0.5) ? 0.08 * smoothstep(0.25, 0.0, kerb_d) : -0.1;
+			float th = mix(1.0, 0.74, smoothstep(0.15, 1.0, ground_wet));
+			float puddle = smoothstep(th, th + 0.02, dip) * (1.0 - scorch);
+			col *= 1.0 - 0.18 * smoothstep(th - 0.07, th, dip);  // a soaked rim round each puddle
+			if (puddle > 0.0) {
+				col = mix(col, col * 0.35, puddle);
+				rough = mix(rough, 0.12, puddle);
+				metal = max(metal, 0.15 * puddle);
+				// (rings fade out when zoomed far out, where a pixel would cover a whole ring)
+				float near = smoothstep(0.09, 0.04, length(fwidth(p)));
+				vec3 rp = ripples(p) * rain_now * puddle * near;
+				emit += (sky_tint.rgb * 0.25 + vec3(0.012, 0.014, 0.018)) * puddle * (1.0 + 1.5 * rp.z);
+				col += srgb(vec3(0.35, 0.38, 0.42)) * 0.25 * rp.z;  // the rings catch the light
+				vec3 wn = normalize(vec3(-rp.x, 1.0, -rp.y));
+				NORMAL = normalize((VIEW_MATRIX * vec4(wn, 0.0)).xyz);
+			}
+		}
 	}
 	ALBEDO = (col) * cloud_shade(world_pos.xz);
 	ROUGHNESS = rough;
