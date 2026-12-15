@@ -4,11 +4,13 @@ extends Node3D
 ## tiles under it are closed (grid.blocked_set: traffic and units go round, as at a wreck).
 ## - A troop carrier's rescue crew sent to the tree (camera_input.send_to_fallen): once they stand still
 ##   on or next to the tree, they get to work. Their own model hides meanwhile; two ladder_hand figures
-##   do the work: one saws the trunk through at each cut (the other stands by), then both carry the
-##   pieces on the road, one at a time, to the sidewalk beside the stump. Sawing done so far is kept if
-##   the crew is called away.
-## - A ladder truck sent to the tree (ladder_job.gd) lifts cut pieces off with a sling from its basket
-##   (take / set_down). It cannot saw: on its own it waits for a carrier's crew.
+##   do the work: one saws the trunk through at each cut, from the crown end (the other stands by); each
+##   cut frees the piece beyond it at once. Then both carry the pieces on the road, one at a time, to the
+##   sidewalk beside the stump; a heavy log only slowly (D.FALLEN_LOG_PACE), and not at all while a ladder
+##   truck working the tree can reach it. Sawing done so far is kept if the crew is called away.
+## - A ladder truck sent to the tree (ladder_job.gd) lifts the freed pieces off with a sling from its
+##   basket (take / set_down), while the crew still saws. It cannot saw: on its own it waits for a
+##   carrier's crew.
 ## Once no piece lies on the road the road opens and the call pays MONEY_FALLEN; FALLEN_CLEAR_DELAY
 ## seconds later the pieces are gone (the stump stays). Left FALLEN_CRASH_TIME seconds with nobody at
 ## work on it, a car drives into the tree (incident_director.crash_into_tree; once per call).
@@ -21,8 +23,8 @@ const MobileUnitScript = preload("res://scripts/units/mobile_unit.gd")
 const RescueCrewScript = preload("res://scripts/units/rescue_crew.gd")
 
 enum St { FALLING, DOWN, CUT, OPEN, DONE }
-## Where a piece is: on the ground where it was cut, carried by the crew, hanging from a ladder truck's
-## sling, or set down on the sidewalk.
+## Where a piece is: on the ground where it was cut (or still in one with the tree), carried by the crew,
+## hanging from a ladder truck's sling, or set down on the sidewalk.
 enum P { LYING, CARRIED, LIFTED, ASIDE }
 
 const FALL_ANGLE := 84.0    # degrees the trunk tips over: the crown comes to rest on the road
@@ -75,6 +77,7 @@ var _fall_pos := Vector3.ZERO
 ## A piece of the cut-up tree.
 class Piece extends RefCounted:
 	var node: MeshInstance3D
+	var k := 0                  # its index in PIECES (0 at the stump)
 	var model := "log"
 	var at := Vector3.ZERO      # where it lies (world, on the ground)
 	var drop := Vector3.ZERO    # where it goes on the sidewalk (world, on the ground)
@@ -110,7 +113,7 @@ func setup(g: Node, c: Vector2i, tr: MeshInstance3D, road_c: Vector2i, closed: A
 		grid.blocked_set[b] = true
 		if game.traffic:
 			game.traffic.clear_tile(b)
-	for k in PIECES.size() - 1:  # one cut between each two pieces
+	for k in range(PIECES.size() - 2, -1, -1):  # one cut between each two pieces, from the crown end
 		var s: float = (PIECES[k][0] + PIECES[k + 1][0]) * 0.5 * length
 		_cuts.append(trunk + fall * s)
 	badge = Sprite3D.new()
@@ -199,9 +202,7 @@ func progress() -> float:
 	match st:
 		St.FALLING:
 			return 0.0
-		St.DOWN:
-			return clampf(sawn / saw_need, 0.0, 1.0) * 0.5
-		St.CUT:
+		St.DOWN, St.CUT:
 			var n := 0
 			var done := 0
 			for pc: Piece in pieces:
@@ -209,8 +210,26 @@ func progress() -> float:
 					n += 1
 					if pc.st == P.ASIDE:
 						done += 1
-			return 0.5 + 0.5 * (float(done) / maxf(1.0, n))
+			return clampf(sawn / saw_need, 0.0, 1.0) * 0.5 + 0.5 * (float(done) / maxf(1.0, n))
 	return 1.0
+
+
+## Cuts sawn through so far.
+func cuts_done() -> int:
+	return mini(int(sawn / (saw_need / _cuts.size()) + 0.0001), _cuts.size())
+
+
+## Piece pc is sawn free: the cuts run from the crown end, so a piece is free once every cut between it
+## and the crown is through; the piece at the stump comes free with the last cut.
+func loose(pc: Piece) -> bool:
+	return cuts_done() >= mini(_cuts.size(), PIECES.size() - pc.k)
+
+
+## Saw it through at once (the debug and test shortcut for a crew's work).
+func saw_through() -> void:
+	sawn = saw_need
+	if st == St.DOWN:
+		_cut_up()
 
 
 func _process(delta: float) -> void:
@@ -331,19 +350,17 @@ func _end_crew_job() -> void:
 
 
 func _work(dt: float) -> void:
-	if st == St.DOWN:
-		_saw_step(dt)
-	elif st == St.CUT:
-		_carry_step(dt)
-	else:
+	if st != St.DOWN and st != St.CUT:
 		_end_crew_job()
+	elif sawn < saw_need:
+		_saw_step(dt)
+	else:
+		_carry_step(dt)
 
 
 ## Sawing: the sawyer goes from cut to cut and saws each through; the helper stands by the stump.
 func _saw_step(dt: float) -> void:
-	var per := saw_need / _cuts.size()
-	var k := mini(int(sawn / per), _cuts.size() - 1)
-	var cut: Vector3 = _cuts[k]
+	var cut: Vector3 = _cuts[mini(cuts_done(), _cuts.size() - 1)]
 	var stand := cut + along * SAW_FROM
 	_walk(helper, trunk - fall * 0.5 + along * 0.6, dt, "idle", trunk + fall)
 	if not _walk(sawyer, stand, dt, "saw", cut):
@@ -353,9 +370,13 @@ func _saw_step(dt: float) -> void:
 	saw.visible = true
 	chips.emitting = true
 	chips.global_position = cut + Vector3(0.0, 0.2, 0.0)
-	sawn += dt
+	var before := cuts_done()
+	sawn = minf(sawn + dt, saw_need)
+	if cuts_done() > before and st == St.DOWN:
+		_cut_up()  # the first cut through: the tree lies in pieces, freed one by one
 	if sawn >= saw_need:
-		_cut_up()
+		saw.visible = false
+		chips.emitting = false
 		game.callout("Tree sawn up: carry the pieces off the road.")
 
 
@@ -396,12 +417,14 @@ func _make_chips() -> void:
 	add_child(chips)
 
 
-## Sawn through: the lying tree turns into its pieces (logs from the trunk, brush from the crown).
+## The first cut is through: the lying tree turns into its pieces (logs from the trunk, brush from the
+## crown); each is free to move once its cuts are through (loose).
 func _cut_up() -> void:
 	var veg = game.vegetation
 	var spots := _aside_spots()
 	for k in PIECES.size():
 		var pc := Piece.new()
+		pc.k = k
 		pc.model = PIECES[k][1]
 		pc.at = trunk + fall * (PIECES[k][0] * length) + along * (0.12 if k % 2 == 0 else -0.12)
 		pc.road = grid.is_street(game.world_to_cell(pc.at))
@@ -426,10 +449,6 @@ func _cut_up() -> void:
 	tree = null
 	st = St.CUT
 	t = 0.0
-	if chips:
-		chips.emitting = false
-	if saw:
-		saw.visible = false
 	_check_open()
 
 
@@ -489,7 +508,8 @@ func _carry_step(dt: float) -> void:
 			var mid: Vector3 = pc.node.global_position
 			var to := Vector3(pc.drop.x, HANDS_Y, pc.drop.z) - mid
 			to.y = 0.0
-			var step := minf(to.length(), D.FALLEN_CARRY_SPEED * dt)
+			var pace: float = D.FALLEN_CARRY_SPEED * (D.FALLEN_LOG_PACE if pc.model == "log" else 1.0)
+			var step := minf(to.length(), pace * dt)
 			if to.length() > 0.02:
 				var dir := to.normalized()
 				mid += dir * step
@@ -499,7 +519,7 @@ func _carry_step(dt: float) -> void:
 				helper.global_position = Vector3(mid.x, 0.0, mid.z) - dir * HOLD
 				for f in [sawyer, helper]:
 					f.basis = Basis.looking_at(dir)
-					UnitKit.move_anim(f, "carry", D.FALLEN_CARRY_SPEED)
+					UnitKit.move_anim(f, "carry", pace)
 			else:
 				_phase = 3
 				_pt = 0.0
@@ -521,13 +541,14 @@ func _flat_basis(dir: Vector3) -> Basis:
 	return Basis(dir, Vector3.UP, dir.cross(Vector3.UP))
 
 
-## The nearest piece still lying on the road, or null.
+## The nearest free piece still lying on the road, or null. Logs a ladder truck working the tree can reach
+## are left to it.
 func _next_piece() -> Piece:
 	var best: Piece = null
 	var best_d := INF
 	var from: Vector3 = sawyer.global_position if sawyer else trunk
 	for pc: Piece in pieces:
-		if pc.road and pc.st == P.LYING:
+		if pc.road and pc.st == P.LYING and loose(pc) and not (pc.model == "log" and _ladder_reaches(pc)):
 			var d := from.distance_to(pc.at)
 			if d < best_d:
 				best_d = d
@@ -537,20 +558,30 @@ func _next_piece() -> Piece:
 
 # ---------------------------------------------------------------- the ladder truck's sling
 
-## Cut pieces still on the road that nobody is moving (for the ladder truck).
+## A ladder truck working this tree, set up with its crew aboard, can reach piece pc.
+func _ladder_reaches(pc: Piece) -> bool:
+	for v in game.transports:
+		if not is_instance_valid(v) or v.get("job") == null or v.job.work_fallen != self:
+			continue
+		if v.job.crew_aboard() and v.ladder.is_deployed() and v.job._lift_height(pc) >= 0.0:
+			return true
+	return false
+
+
+## Freed pieces still on the road that nobody is moving (for the ladder truck).
 func liftable() -> Array:
 	var out: Array = []
 	if st != St.CUT:
 		return out
 	for pc: Piece in pieces:
-		if pc.road and pc.st == P.LYING:
+		if pc.road and pc.st == P.LYING and loose(pc):
 			out.append(pc)
 	return out
 
 
 ## Ladder truck `by` hooks piece pc to its sling. False if it is no longer free.
 func take(pc: Piece, by: Node3D) -> bool:
-	if pc.st != P.LYING or st != St.CUT:
+	if pc.st != P.LYING or st != St.CUT or not loose(pc):
 		return false
 	pc.st = P.LIFTED
 	pc.by = by
@@ -588,7 +619,7 @@ func _lifting() -> bool:
 
 ## Nothing left on the road: it opens and the call pays.
 func _check_open() -> void:
-	if st != St.CUT:
+	if st != St.CUT or sawn < saw_need:
 		return
 	for pc: Piece in pieces:
 		if pc.road and pc.st != P.ASIDE:

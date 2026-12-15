@@ -760,7 +760,7 @@ func _fallen_tests() -> void:
 		ok = _run_fallen(f3, func(): return lad.job.crew_aboard() and not lad.ladder.busy() and lad.job.job == lad.job.Job.WORK, 300.0)
 		_run_fallen(f3, func(): return false, 10.0)
 		check("... on its own it can't saw: the tree stays as it is", ok and f3.st == f3.St.DOWN, "st %d job %d" % [f3.st, lad.job.job])
-		f3._cut_up()  # a carrier's crew has sawn it
+		f3.saw_through()  # a carrier's crew has sawn it
 		var slung := [false]
 		ok = _run_fallen(f3, func():
 			if lad.job.job == lad.job.Job.LIFT_CARRY:
@@ -775,6 +775,36 @@ func _fallen_tests() -> void:
 		ok = run_until(func(): return lad.ladder.is_stowed() and lad.job.job == lad.job.Job.IDLE, 120.0)
 		check("... then the truck packs up and stays where it is", ok and lad.is_parked() and lad.position.distance_to(at3) < 0.05,
 			"job %d" % lad.job.job)
+
+	print("  --- the ladder truck and a carrier together (Normal: the player sets the truck up)")
+	_quiet_start()
+	g = game.grid
+	game.difficulty = 1
+	game.bank = 5000
+	var f5 := _new_fallen()
+	var lad5: Node3D = game.station_mgr.spawn_vehicle("ladder")
+	if f5 != null and lad5 != null:
+		var tap5: Vector2 = game.camera.unproject_position(f5.centre())
+		game.view.send_to_fallen(lad5, tap5)
+		ok = _run_fallen(f5, func(): return lad5.path.is_empty() and not lad5.at_home and lad5.is_parked(), 300.0)
+		ok = ok and lad5.job.toggle_legs()
+		ok = ok and _run_fallen(f5, func(): return lad5.ladder.is_deployed() and not lad5.ladder.busy(), 60.0)
+		ok = ok and lad5.job.board_crew()
+		ok = ok and _run_fallen(f5, func(): return lad5.job.crew_aboard() and not lad5.ladder.busy(), 60.0)
+		check("the player sets the truck up at the tree", ok, "job %d" % lad5.job.job)
+		var van5: Node3D = game.station_mgr.spawn_vehicle("carrier")
+		game.view.send_to_fallen(van5, tap5)
+		var early := [false]
+		var crew_logs := [0]
+		ok = _run_fallen(f5, func():
+			if lad5.job.lift != null and f5.sawn < f5.saw_need:
+				early[0] = true
+			if f5._carry != null and f5._carry.model == "log":
+				crew_logs[0] += 1
+			return f5.st == f5.St.OPEN, 400.0)
+		var by_sling: int = f5.pieces.filter(func(p): return p.model == "log" and p.road).size()
+		check("... it lifts pieces by itself while the crew still saws", ok and early[0], "st %d" % f5.st)
+		check("... the crew leaves the logs to it", crew_logs[0] == 0 and by_sling > 0, "crew carried logs %d frames" % crew_logs[0])
 
 	print("  --- the shift waits for the tree")
 	_quiet_start()

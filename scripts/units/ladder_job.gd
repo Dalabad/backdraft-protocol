@@ -25,9 +25,10 @@ extends Node3D
 ## legs down a tap directs the ladder instead of driving; Legs again (or R) packs up completely,
 ## hose included, so the truck can drive off at once.
 ## Fallen tree (fallen_tree.gd): sent to one (work_fallen), it sets up there like at a cat, and the basket
-## lifts each cut piece still on the road off with a sling (LIFT_UP, LIFT_HOOK, LIFT_CARRY, LIFT_SET) and
-## sets it on the sidewalk; on Normal the player taps the tree. It cannot saw: an uncut tree waits for a
-## troop carrier's crew. Once the road is open it packs up and stays.
+## lifts each piece on the road, as soon as the crew has sawn it free, off with a sling (LIFT_UP,
+## LIFT_HOOK, LIFT_CARRY, LIFT_SET) and sets it on the sidewalk; on Normal it does so by itself once the
+## player has set it up (legs, crew), and a tap on a tree in reach makes it that tree's truck. It cannot
+## saw: an uncut tree waits for a troop carrier's crew. Once the road is open it packs up and stays.
 
 const D = preload("res://scripts/core/game_data.gd")
 const UnitKit = preload("res://scripts/world/unit_kit.gd")
@@ -308,10 +309,13 @@ func aim_at(c: Vector2i) -> bool:
 			return _fetch(v)
 	var tree := _fallen_at(c)
 	if tree != null:
-		if tree.st != tree.St.CUT:
-			game.callout("Ladder truck: the tree must be sawn up first. Send a troop carrier.")
-			return false
+		work_fallen = tree
+		_told_saw = false
 		if _try_lift(tree):
+			return true
+		if tree.liftable().is_empty():
+			game.callout("Ladder truck: waiting for a troop carrier's crew to saw the tree free.")
+			_told_saw = true
 			return true
 		game.callout("Ladder truck: no piece of the tree in reach from here. Park closer.")
 		return false
@@ -755,7 +759,11 @@ func _job_step(delta: float) -> void:
 
 func _work(delta: float) -> void:
 	if manual():
-		return  # the player picks every reach (aim_at); the gun keeps to the tile they pointed at
+		# The player picks every reach (aim_at); the gun keeps to the tile they pointed at. Sent to a fallen
+		# tree, the sling clears it by itself once the player has set the truck up.
+		if work_fallen != null and rig.is_deployed() and not rig.busy() and crew_aboard():
+			_fallen_work()
+		return
 	if not rig.is_deployed() or rig.busy() or rig.crew_walking() or rig.crew_in_basket < LT.CREW:
 		return
 	if rig.mode == LT.Mode.RESCUE:
@@ -832,7 +840,7 @@ func _cat_point(v: Node3D) -> Vector3:
 ## Easy: the next piece of a fallen tree in reach goes on the sling. The tree it was sent to: says once
 ## that it needs sawing first, and packs up (staying parked) once the road is open. True when busy with it.
 func _fallen_work() -> bool:
-	if _try_lift(null):
+	if _try_lift(work_fallen if manual() else null):
 		return true
 	if work_fallen == null:
 		return false
@@ -842,9 +850,9 @@ func _fallen_work() -> bool:
 			leave(Callable())
 			game.callout("Ladder truck: the road is clear. Packing up; it stays here.")
 		return true
-	if work_fallen.st != work_fallen.St.CUT and not _told_saw:
+	if work_fallen.liftable().is_empty() and work_fallen.st == work_fallen.St.DOWN and not _told_saw:
 		_told_saw = true
-		game.callout("Ladder truck: waiting for a troop carrier's crew to saw up the tree.")
+		game.callout("Ladder truck: waiting for a troop carrier's crew to saw the tree free.")
 	return false
 
 

@@ -92,7 +92,7 @@ func _run() -> void:
 	var lad: Node3D = game.station_mgr.spawn_vehicle("ladder")
 	game.view.send_to_fallen(lad, game.camera.unproject_position(f.centre()))
 	_held(f, func(): return lad.job.crew_aboard() and not lad.ladder.busy(), 300.0)
-	f._cut_up()
+	f.saw_through()
 	var lifted := _held(f, func(): return lad.job.job == lad.job.Job.LIFT_CARRY, 120.0)
 	game.step(0.8)
 	await _shot("7_sling", 8.0, f.centre())

@@ -498,7 +498,7 @@ func send_to_fallen(sel: Node3D, screen: Vector2) -> bool:
 		if sel.order_move(f.ladder_spot()):
 			sel.job.work_fallen = f
 			game.callout("Ladder truck: going to lift the tree off the road." if f.st == f.St.CUT
-				else "Ladder truck: going to the fallen tree. It lifts the pieces once a carrier's crew has sawn it up.")
+				else "Ladder truck: going to the fallen tree. It lifts the pieces as a carrier's crew saws them free.")
 		return true
 	if sel.kind == MobileUnitScript.Kind.TRANSPORT:
 		if game.station_mgr.carrier_role(sel) == "attack" and not game.station_mgr.set_carrier_role(sel, "rescue"):

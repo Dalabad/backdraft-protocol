@@ -741,14 +741,16 @@ const ENDLESS_BIN_EVERY := 11
 ## Fallen tree (fallen_tree.gd, a "fallen" alarm; Incidents node 3): a roadside tree snaps in the wind
 ## and falls across the street; the road tiles under it are closed (grid.blocked_set) and a stump stays.
 ## A troop carrier's rescue crew saws it into pieces (FALLEN_SAW_TIME, faster with the cutting
-## training) and carries them to the sidewalk; a ladder truck lifts cut pieces off with a sling from its
-## basket (FALLEN_LIFT_TIME a piece). Once no piece lies on the road it opens again and the call pays
+## training; each cut frees a piece at once, from the crown end) and carries them to the sidewalk, logs
+## only slowly (FALLEN_LOG_PACE of their pace); a ladder truck lifts the pieces off with a sling from its
+## basket (FALLEN_LIFT_TIME a piece), and the crew leaves the logs it can reach to it. Once no piece lies on the road it opens again and the call pays
 ## MONEY_FALLEN; the pieces are gone FALLEN_CLEAR_DELAY seconds later. Left for FALLEN_CRASH_TIME
 ## seconds with nobody at work on it, a car drives into the tree (a crash call starts there).
 ## Endless mode: every ENDLESS_FALLEN_EVERY-th alarm is a fallen tree (unless an earlier rule takes the turn).
 const FALLEN_SAW_TIME := 8.0
 const FALLEN_FALL_TIME := 1.6
 const FALLEN_CARRY_SPEED := 0.8   # units per second, two crew carrying a piece between them
+const FALLEN_LOG_PACE := 0.4      # share of that pace with a heavy log
 const FALLEN_LIFT_TIME := 1.0     # seconds the sling takes to lift a piece off the ground (and to set it down)
 const FALLEN_CRASH_TIME := 90.0
 const FALLEN_CLEAR_DELAY := 6.0
