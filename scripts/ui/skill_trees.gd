@@ -148,6 +148,8 @@ func open() -> void:
 
 func close() -> void:
 	visible = false
+	if hud.end_panel != null and hud.end_panel.visible:
+		hud.end_panel.refresh_wallet()  # stars spent here leave the end card's count
 
 
 ## The first node that isn't owned (the one to look at first).

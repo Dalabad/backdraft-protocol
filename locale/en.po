@@ -1399,7 +1399,7 @@ msgid "shift_done.skill_trees"
 msgstr "Skill trees"
 
 msgid "shift_done.skill_trees_wallet"
-msgstr "Skill trees  %s"
+msgstr "Stars  %s"
 
 msgid "shift_done.star_cap"
 msgstr "(at most %d a shift)"

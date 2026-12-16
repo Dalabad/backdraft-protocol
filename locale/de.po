@@ -1838,7 +1838,7 @@ msgstr "Freischalten"
 
 #. en: Skill trees  %s
 msgid "shift_done.skill_trees_wallet"
-msgstr "Freischalten %s"
+msgstr "Sterne %s"
 
 #. en: (at most %d a shift)
 msgid "shift_done.star_cap"

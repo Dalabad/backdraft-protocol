@@ -125,7 +125,7 @@ func setup(h: Node, g: Node) -> void:
 	v.add_child(bh)
 	next_button = hud.pill_button(bh, "next", tr("shift_done.next_shift"), Color(0.3, 0.7, 0.32), Color(0.1, 0.37, 0.14), 300,
 		func(): game.start_mission(game.difficulty, -1))
-	trees_button = hud.pill_button(bh, "tree", tr("shift_done.skill_trees"), Color(0.93, 0.6, 0.12), Color(0.55, 0.32, 0.0), 330,
+	trees_button = hud.pill_button(bh, "trophy", tr("shift_done.skill_trees"), Color(0.93, 0.6, 0.12), Color(0.55, 0.32, 0.0), 330,
 		func(): hud.skill_trees.open())
 	menu_button = hud.pill_button(bh, "home", tr("controls.menu"), hud.HUD_NAVY_LIGHT, hud.HUD_DEEP, 220, hud.show_menu)
 	# Helmet badge on the top edge, half over the rim (as on the fail card).
@@ -140,6 +140,11 @@ func setup(h: Node, g: Node) -> void:
 	helm.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	badge.add_child(helm)
 	hud.place(helm, 0, 0, 1, 1, 16, 18, -16, -14)
+
+
+## The skill trees button shows the stars left to spend (again after the skill trees page closes).
+func refresh_wallet() -> void:
+	trees_button.text = tr("shift_done.skill_trees_wallet") % D.num(game.career.wallet())
 
 
 ## Fill and show the card for the shift that just ended; stars pop in, then the bar fills.
@@ -168,7 +173,7 @@ func show_for(score: int, best: int) -> void:
 	cap_label.text = tr("shift_done.star_cap") % D.ENDLESS_STAR_CAP
 	total_label.text = tr("shift_done.total") % D.num(c.lifetime)
 	score_label.text = tr("shift_done.score") % [D.num(score), D.num(best)]
-	trees_button.text = tr("shift_done.skill_trees_wallet") % D.num(c.wallet())
+	refresh_wallet()
 	bar.setup(c.lifetime, c.lifetime_at_start)
 	visible = true
 	# Stars pop in one by one, then the new stars fill the bar.
