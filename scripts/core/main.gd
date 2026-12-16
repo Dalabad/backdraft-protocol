@@ -147,6 +147,7 @@ var score_lines: Array[String] = []
 var hover := Vector2i(-1, -1)
 var alarm_waiting := false  # next alarm is held back because the fire cap is reached
 var par_time := 0.0  # clock star: win within this many seconds (set per shift)
+var last_fire_b := -1  # building of the last fire alarm (a flare-up never hits it next)
 var open_calls := 0  # incidents going on at the last schedule check
 var next_call_at := 0.0  # no alarm before this mission time (D.CALL_PAUSE_MIN..MAX after a call ends)
 var rng := RandomNumberGenerator.new()
@@ -501,6 +502,7 @@ func start_mission(diff: int, seed_value := -1, demo_run := false) -> void:
 	alarm_waiting = false
 	open_calls = 0
 	next_call_at = 0.0
+	last_fire_b = -1
 	par_time = D.STAR_PAR_BASE + float(D.DIFFICULTY[difficulty].par_per_call) * schedule.size()
 	daylight.update(light_time())
 	town.build()

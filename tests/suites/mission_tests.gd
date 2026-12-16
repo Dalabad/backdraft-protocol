@@ -175,6 +175,16 @@ func _flareup_tests() -> void:
 	g.fuel[g.idx(spot)] = 1.0
 	game.out_at[spot] = game.mission_time - 10.0
 	game.incident_dir.flareup()
+	var other := -1
+	for i in g.intensity.size():
+		if g.intensity[i] > 0.0:
+			other = g.bld[i]
+	check("flare-up never hits the house of the last fire again: a new fire elsewhere",
+		not g.is_burning(spot) and other >= 0 and other != lit, "building %d" % other)
+	for i in g.intensity.size():
+		g.intensity[i] = 0.0
+	game.out_at[spot] = game.mission_time - 10.0
+	game.incident_dir.flareup()
 	check("flare-up relights a spot put out seconds ago", g.is_burning(spot))
 	g.intensity[g.idx(spot)] = 0.0
 	game.out_at[spot] = game.mission_time - D.FLAREUP_WINDOW - 5.0

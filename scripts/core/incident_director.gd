@@ -123,7 +123,9 @@ func dispatch(ev: Dictionary) -> void:
 		else:
 			outbreak(0, int(ev.trapped))  # crashes locked (Incidents tree): a house fire instead
 	elif ev.kind == "car_fire":
-		if not game.incident_on("car_fire") or not car_fire():
+		if not game.incident_on("car_fire"):
+			outbreak(0, 0)  # car fires locked (Incidents tree): a house fire instead
+		elif not car_fire():
 			flareup()  # no car parked in a lot right now
 	elif ev.kind == "cat":
 		if not game.incident_on("cat") or not cat_call():
@@ -182,6 +184,7 @@ func outbreak(mobile: int, trapped: int) -> bool:
 	var tiles: Array = grid.building_tiles[b]
 	var origin: Vector2i = tiles[game.rng.randi_range(0, tiles.size() - 1)]
 	grid.ignite(origin, -1, 0.35, false, false, true)
+	game.last_fire_b = b
 	var extra := ""
 	for k in mobile:
 		game.spawn_victim(VictimScript.Kind.MOBILE, tiles[game.rng.randi_range(0, tiles.size() - 1)])
@@ -947,15 +950,17 @@ func flareup() -> void:
 		var ob := grid.bld[i]
 		if game.mission_time - float(game.out_at[t]) > D.FLAREUP_WINDOW or (ob >= 0 and grid.building_destroyed[ob]):
 			game.out_at.erase(t)
-		elif grid.intensity[i] <= 0.0 and grid.fuel[i] > 0.2:
-			cand.append(t)
+		elif grid.intensity[i] <= 0.0 and grid.fuel[i] > 0.2 and (ob < 0 or ob != game.last_fire_b):
+			cand.append(t)  # never the house of the last fire alarm again
 	if cand.is_empty():
-		outbreak(0, 0)  # nothing put out lately: a new fire somewhere else
+		outbreak(0, 0)  # nothing put out lately (but that house): a new fire somewhere else
 		return
 	var c: Vector2i = cand[game.rng.randi_range(0, cand.size() - 1)]
 	game.out_at.erase(c)
 	grid.ignite(c, grid.ftype[grid.idx(c)], 0.4, false, false, true)
 	var b := grid.bld[grid.idx(c)]
+	if b >= 0:
+		game.last_fire_b = b
 	var where := (tr("radio.where.building") % grid.building_names[b]) if b >= 0 else tr("radio.where.tile") % c
 	game.callout(tr("radio.flare_up") % where)
 	game.visuals_dirty = true

@@ -1470,6 +1470,11 @@ func _career_tests() -> void:
 	var acc_before: int = game.accidents.size()
 	game.incident_dir.dispatch({"kind": "accident", "trapped": 0, "fire": false})
 	check("no car crash while Car crash is locked", game.accidents.size() == acc_before)
+	var cf_before: int = game.car_fires.size()
+	var b_before: int = game.last_fire_b
+	game.incident_dir.dispatch({"kind": "car_fire"})
+	check("a car fire alarm while car fires are locked: a house fire instead", game.car_fires.size() == cf_before
+		and game.last_fire_b >= 0 and game.last_fire_b != b_before, "building %d -> %d" % [b_before, game.last_fire_b])
 	check("no CO2 on C while electrical is locked", game.next_agent(D.Agent.FOAM) == D.Agent.WATER)
 	check("electric node waits for the one before it", c.unlock_block("electric") == "before")
 	var gq := FireGrid.new()
