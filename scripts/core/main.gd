@@ -133,8 +133,8 @@ var tmap := TestMap.new(self)  # test_map.gd: the debug test map
 var coach := PracticeCoach.new(self)  # practice_coach.gd: the guided practice shift
 var street_lamps: Array = []  # OmniLight3D per lamp post
 var lamp_roads := {}          # Vector2i road tile -> true: a street lamp stands at its kerb
-## The menu city is for watching: fires burn a while, crews take their time.
-const DEMO_SPRAY_MULT := 0.35   # streams knock fires down this much slower
+## The menu city is for watching: its streams run a little stronger than a shift's, so its fires come and go.
+const DEMO_SPRAY_MULT := 1.2   # stream strength there (about the pace of a real shift)
 var alarms_run := 0      # alarms that have gone off this mission
 var endless_wave := 0    # alarms generated beyond D.SCHEDULE
 var victims_saved := 0
@@ -146,7 +146,11 @@ var last_score := -1
 var score_lines: Array[String] = []
 var hover := Vector2i(-1, -1)
 var alarm_waiting := false  # next alarm is held back because the fire cap is reached
+var par_time := 0.0  # clock star: win within this many seconds (set per shift)
+var open_calls := 0  # incidents going on at the last schedule check
+var next_call_at := 0.0  # no alarm before this mission time (D.CALL_PAUSE_MIN..MAX after a call ends)
 var rng := RandomNumberGenerator.new()
+var pause_rng := RandomNumberGenerator.new()  # call pauses only, so they never shift other random picks
 var warn_cooldown := {}
 ## Tile -> mission_time it was put out: flare-ups only relight recent ones.
 var out_at := {}
@@ -460,6 +464,7 @@ func start_mission(diff: int, seed_value := -1, demo_run := false) -> void:
 	if seed_value < 0:
 		seed_value = randi()
 	rng.seed = seed_value
+	pause_rng.seed = seed_value
 	grid = FireGrid.new()
 	grid.map = TestMap.layout() if test_map else Districts.layout(district, city_seed)
 	grid.electric = incident_on("electric")
@@ -494,6 +499,9 @@ func start_mission(diff: int, seed_value := -1, demo_run := false) -> void:
 	endless_wave = 0
 	incident_dir.extend_endless()
 	alarm_waiting = false
+	open_calls = 0
+	next_call_at = 0.0
+	par_time = D.STAR_PAR_BASE + float(D.DIFFICULTY[difficulty].par_per_call) * schedule.size()
 	daylight.update(light_time())
 	town.build()
 	station_mgr.roll_in_vehicles()
@@ -1928,7 +1936,7 @@ func _earn_stars(victory: bool) -> void:
 		for k in career.shift_stars:
 			last_stars.append("clock")
 		return
-	last_stars = CareerScript.shift_goals(victory, victims_lost, buildings_lost, mission_time)
+	last_stars = CareerScript.shift_goals(victory, victims_lost, buildings_lost, mission_time, par_time)
 	career.add(last_stars.size())
 
 

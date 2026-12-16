@@ -198,13 +198,14 @@ func add(n: int) -> void:
 
 
 ## The goals (D.STAR_GOALS ids) a finished normal shift met, one star each.
-static func shift_goals(won: bool, victims_lost: int, buildings_lost: int, time: float) -> Array[String]:
+## `par`: the shift's clock star time (main.par_time).
+static func shift_goals(won: bool, victims_lost: int, buildings_lost: int, time: float, par: float) -> Array[String]:
 	var out: Array[String] = []
 	if victims_lost == 0:
 		out.append("heart")
 	if buildings_lost == 0:
 		out.append("house")
-	if won and time <= D.STAR_PAR_TIME:
+	if won and time <= par:
 		out.append("clock")
 	out.append("shift")
 	return out

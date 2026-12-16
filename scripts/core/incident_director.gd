@@ -85,10 +85,15 @@ func refresh_fire_cap() -> void:
 
 ## Runs due alarms, but never more fire sites at once than the difficulty allows:
 ## a due alarm waits until a site is put out. Keeps the fire load affordable.
+## Each call that ends gives the player D.CALL_PAUSE_MIN..MAX seconds before the next alarm.
 func run_schedule() -> void:
 	var grid: FireGrid = game.grid
 	game.alarm_waiting = false
-	if game.schedule.is_empty() or game.mission_time < float(game.schedule[0].t):
+	var open := incidents()
+	if open < game.open_calls:
+		game.next_call_at = maxf(game.next_call_at, game.mission_time + game.pause_rng.randf_range(D.CALL_PAUSE_MIN, D.CALL_PAUSE_MAX))
+	game.open_calls = open
+	if game.schedule.is_empty() or game.mission_time < maxf(float(game.schedule[0].t), game.next_call_at):
 		return
 	var cfg: Dictionary = D.DIFFICULTY[game.difficulty]
 	refresh_fire_cap()
@@ -102,6 +107,7 @@ func run_schedule() -> void:
 	game.alarms_run += 1
 	game.audio.play_ui("alarm", -2.0)
 	dispatch(ev)
+	game.open_calls = incidents()
 	extend_endless()
 	if not game.schedule.is_empty():
 		game.schedule[0].t = maxf(float(game.schedule[0].t), game.mission_time + D.MIN_EVENT_GAP)

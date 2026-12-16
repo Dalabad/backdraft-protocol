@@ -626,6 +626,7 @@ func _mission_tests() -> void:
 	# The player picks the engine's agent; the wrong one holds fire instead of feeding it.
 	game.start_mission(1, 7)
 	game.money = 5000.0
+	game.grid.spread_mult = 0.0  # one burning tile each: the check is the agent, not the pace
 	for ft in [D.Fire.OIL, D.Fire.ELECTRIC, D.Fire.NORMAL]:
 		var eb := _building_with(game.grid, ft)
 		var etiles: Array = game.grid.building_tiles[eb]
@@ -643,8 +644,8 @@ func _mission_tests() -> void:
 				and eng.attack.holding and game.grid.burning_count() == burning0, "target %s holding %s" % [eng.target, eng.attack.holding])
 		eng.set_agent(ft)
 		check("engine's attack crew follows its agent", eng.attack._agent() == ft)
-		var put_out := run_until(func(): return not game.grid.is_burning(ec), 30.0)
-		check("engine set to %s puts out the %s fire" % [D.AGENT_NAMES[ft], D.FIRE_NAMES[ft]], eng != null and eng.agent == ft and put_out)
+		var put_out := run_until(func(): return not game.grid.is_burning(ec), 240.0)
+		check("engine set to %s puts out the %s fire" % [D.AGENT_NAMES[ft], D.FIRE_NAMES[ft]], eng != null and eng.agent == ft and put_out, "%d burning, ec %s %.2f, target %s, crew %s, tank %s" % [game.grid.burning_count(), ec, game.grid.intensity[game.grid.idx(ec)], eng.target, eng.attack.target, eng.get("tank")])
 
 	# Tank: an engine parked out of hose reach sprays from its tank, runs dry, refills at a source, comes back.
 	game.start_mission(1, 7)
@@ -923,7 +924,7 @@ func _water_hose_crew() -> void:
 		run_until(func(): return a.st == HoseCrewScript.St.LAYING, 20.0) and a.cell == src_tile, "at %s, source %s" % [a.cell, src_tile])
 	check("crew lays the hose walking back to its spot", run_until(func(): return a.is_deployed(), 20.0) and a.cell == Vector2i(11, 5))
 	check("crew walks to the source, lays hose back, gets water", run_until(func(): return a.wet, 40.0), "st %d" % a.st)
-	check("continuous stream knocks the fire down", run_until(func(): return not g.is_burning(fire_c), 20.0))
+	check("continuous stream knocks the fire down", run_until(func(): return not g.is_burning(fire_c), 80.0))
 
 	# Wrong agent: a charged water crew next to an oil fire holds its fire.
 	var oil_c := Vector2i(-1, -1)

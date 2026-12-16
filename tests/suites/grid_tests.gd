@@ -114,7 +114,7 @@ func _grid_tests() -> void:
 	g = r[0]
 	c = r[1]
 	var out := false
-	for k in 5:
+	for k in 60:
 		out = g.apply_agent(c, D.Agent.FOAM, 0.2).extinguished or out
 	check("foam extinguishes oil", out and not g.is_burning(c))
 
@@ -124,7 +124,7 @@ func _grid_tests() -> void:
 	g.apply_agent(c, D.Agent.WATER, 0.2)
 	check("water on electrical is worse", g.intensity[g.idx(c)] > 0.5)
 	out = false
-	for k in 8:
+	for k in 60:
 		out = g.apply_agent(c, D.Agent.CO2, 0.2).extinguished or out
 	check("CO2 extinguishes electrical", out and not g.is_burning(c))
 
@@ -132,7 +132,7 @@ func _grid_tests() -> void:
 	g = r[0]
 	c = r[1]
 	out = false
-	for k in 5:
+	for k in 60:
 		out = g.apply_agent(c, D.Agent.WATER, 0.2).extinguished or out
 	check("water extinguishes normal", out)
 

@@ -446,7 +446,7 @@ func _crew_tests() -> void:
 		and (eng._kerb_sign() == 0.0 or absf(eng.pass_side) > 0.3),
 		"lane %s heading %s side %.2f" % [lane, heading, eng.pass_side])
 	check("deck gun and hand line put the fire out", run_until(func():
-		return g.building_tiles[g.bld[g.idx(fire_c)]].all(func(bt): return not g.is_burning(bt)), 90.0))
+		return g.building_tiles[g.bld[g.idx(fire_c)]].all(func(bt): return not g.is_burning(bt)), 240.0))
 	for i in g.intensity.size():
 		g.intensity[i] = 0.0  # nothing left smouldering nearby
 	check("incident clear: crews pack up and board, beacons go off", run_until(func():
@@ -959,11 +959,11 @@ func _career_tests() -> void:
 	sv.dir = tdir
 	sv.active = 1
 	# Star goals of a normal shift.
-	var all4: Array = CareerS.shift_goals(true, 0, 0, D.STAR_PAR_TIME - 1.0)
+	var all4: Array = CareerS.shift_goals(true, 0, 0, 299.0, 300.0)
 	check("a perfect quick win earns all four stars", all4 == ["heart", "house", "clock", "shift"], str(all4))
-	var slow: Array = CareerS.shift_goals(true, 1, 0, D.STAR_PAR_TIME + 1.0)
+	var slow: Array = CareerS.shift_goals(true, 1, 0, 301.0, 300.0)
 	check("a slow win with a victim lost: house + shift", slow == ["house", "shift"], str(slow))
-	var lost: Array = CareerS.shift_goals(false, 0, 3, 10.0)
+	var lost: Array = CareerS.shift_goals(false, 0, 3, 10.0, 300.0)
 	check("a lost shift still earns the shift star (no clock)", lost == ["heart", "shift"], str(lost))
 	# A slot from before stars starts with one star per shift played.
 	var old := ConfigFile.new()
@@ -1045,7 +1045,7 @@ func _career_tests() -> void:
 		and met.size() == game.last_stars.size(), "%d tiles, %d met" % [tl.size(), met.size()])
 	var clock_tile: Array = tl.filter(func(t): return t.get_meta("goal", "") == "clock")
 	check("the Fast tile shows time taken against the target", clock_tile.size() == 1
-		and str(clock_tile[0].get_meta("time", "")).ends_with(" / 6:00"), str(clock_tile[0].get_meta("time", "")) if clock_tile.size() == 1 else "")
+		and str(clock_tile[0].get_meta("time", "")).ends_with(" / " + sd.clock_text(game.par_time)), str(clock_tile[0].get_meta("time", "")) if clock_tile.size() == 1 else "")
 	check("the big bar fills from where the shift began", is_equal_approx(sd.bar.shown, float(c.lifetime))
 		and is_equal_approx(sd.bar.before, float(c.lifetime_at_start)))
 	var bb = sd.bar

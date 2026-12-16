@@ -39,6 +39,14 @@ const TYPE_GROWTH := [1.0, 1.3, 0.8]
 const SPREAD_BASE := 0.03  # a burning tile sets its neighbour alight after ~25s (Normal)
 const GROWTH := 0.02
 const BURN_RATE := 0.003
+## Knock-down pace on buildings and yards (fire_grid.apply_agent; not car, bin or grass fires):
+## one engine at work (deck gun plus hand line, ENGINE_FLOW + HANDLINE_FLOW) puts out a fully
+## burning tile in KNOCKDOWN_TILE_TIME seconds, and the last burning tile of a fire (none other
+## within LAST_TILE_RADIUS tiles) in LAST_TILE_TIME, as its hidden embers take longer. A tile
+## under a stream that helps does not grow back while it is hit (the water cools it).
+const KNOCKDOWN_TILE_TIME := 10.0
+const LAST_TILE_TIME := 20.0
+const LAST_TILE_RADIUS := 2
 ## Per tick, unburnt tiles cool down a little (so brief exposure fades).
 const EXPOSURE_DECAY := 0.999
 const EMBER_CHANCE := 0.0015
@@ -372,6 +380,10 @@ const CREW_WALK_SPEED := 1.1
 const STRETCHER_PACE := 0.8  # a rescue crew carrying a stretcher goes at this share of CREW_WALK_SPEED
 ## Minimum gap between alarms, so a deferred backlog doesn't land all at once.
 const MIN_EVENT_GAP := 20.0
+## Breathing room: once a call is over, the next alarm comes no sooner than this many
+## seconds later (a random pick in the range; incident_director.run_schedule).
+const CALL_PAUSE_MIN := 15.0
+const CALL_PAUSE_MAX := 30.0
 ## A flare-up relights only a spot put out at most this long ago (s); with none, a fresh
 ## outbreak starts in a building that has not burned yet.
 const FLAREUP_WINDOW := 90.0
@@ -489,16 +501,18 @@ const DIFFICULTY := [
 	# tiles_per_bay: each bay past the first two allows this many more burning tiles.
 	# Optional (missing or 0 = no limit; Hard has none):
 	# max_sites_cap / max_tiles_cap: ceilings on the two caps above, however big the station.
+	# par_per_call: clock star seconds per alarm in the shift (STAR_PAR_BASE; Easy takes its
+	#   calls one at a time, so it gets the most).
 	# extra_site_vehicles / extra_site_ready: more than one incident at once only while the
 	#   station owns at least extra_site_vehicles vehicles (bays with one) AND at least
 	#   extra_site_ready of them stand ready in their bay (not out at the first incident).
 	{"name": "difficulty.easy", "best": "Easy", "spread": 0.6, "max_victims_lost": 5, "max_buildings_lost": 3, "max_sites": 1, "max_tiles": 10,
-		"bays_per_site": 0, "tiles_per_bay": 0},
+		"bays_per_site": 0, "tiles_per_bay": 0, "par_per_call": 90.0},
 	{"name": "common.normal", "best": "Normal", "spread": 0.85, "max_victims_lost": 3, "max_buildings_lost": 2, "max_sites": 2, "max_tiles": 14,
 		"bays_per_site": 0, "tiles_per_bay": 4, "max_sites_cap": 2, "max_tiles_cap": 22,
-		"extra_site_vehicles": 3, "extra_site_ready": 1},
+		"extra_site_vehicles": 3, "extra_site_ready": 1, "par_per_call": 55.0},
 	{"name": "difficulty.hard", "best": "Hard", "spread": 1.0, "max_victims_lost": 2, "max_buildings_lost": 2, "max_sites": 3, "max_tiles": 18,
-		"bays_per_site": 1, "tiles_per_bay": 5},
+		"bays_per_site": 1, "tiles_per_bay": 5, "par_per_call": 50.0},
 ]
 
 ## Mission timeline (game seconds). Finite, so "all fires out" can end the mission.
@@ -553,7 +567,9 @@ static func num(n: int) -> String:
 
 
 const STAR_GOALS := ["heart", "house", "clock", "shift"]
-const STAR_PAR_TIME := 360.0  # seconds (draft)
+## Clock star: the shift is won within STAR_PAR_BASE seconds plus the difficulty's par_per_call
+## for every alarm in its schedule (more unlocked incidents bring more alarms; main.par_time).
+const STAR_PAR_BASE := 60.0
 const ENDLESS_STAR_BLOCK := 300.0
 const ENDLESS_STAR_CAP := 8
 ## The big bar: lifetime stars unlock these. Bays and districts stay locked until their

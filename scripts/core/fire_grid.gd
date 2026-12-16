@@ -110,6 +110,7 @@ var intensity := PackedFloat32Array()
 var ftype := PackedInt32Array()
 var known := PackedByteArray()       # fire type revealed on this tile
 var ever_burned := PackedByteArray()
+var cooled := PackedByteArray()     # 1: a helpful stream hit the tile since the last tick (no growth)
 var exposure := PackedFloat32Array()  # heat a tile has soaked up from burning neighbours; ignites at 1.0
 
 var building_names: Array[String] = []
@@ -333,6 +334,8 @@ func setup(seed_value: int, spread_multiplier: float) -> void:
 	known.resize(n)
 	ever_burned.resize(n)
 	exposure.resize(n)
+	cooled.resize(n)
+	cooled.fill(0)
 	# Building ids: each connected patch of one letter is a building (so letters can be
 	# reused across the map). Apartment blocks first (by letter, then reading order),
 	# then houses in reading order.
@@ -1109,7 +1112,10 @@ func tick() -> Dictionary:
 		var c := cell_of(i)
 		var t := ftype[i]
 		var lawn := lawn_set.has(c)
-		intensity[i] = minf(1.0, intensity[i] + D.GROWTH * D.TYPE_GROWTH[t] * (D.GRASS_GROWTH if lawn else 1.0) * wet_growth)
+		if cooled[i] == 1:
+			cooled[i] = 0
+		else:
+			intensity[i] = minf(1.0, intensity[i] + D.GROWTH * D.TYPE_GROWTH[t] * (D.GRASS_GROWTH if lawn else 1.0) * wet_growth)
 		if pinned.has(c):
 			continue  # never burns down and never spreads
 		fuel[i] -= D.BURN_RATE * intensity[i] * (D.GRASS_BURN if lawn else 1.0)
@@ -1170,6 +1176,11 @@ func apply_agent(c: Vector2i, agent: int, amount: float) -> Dictionary:
 	res.hit = true
 	var t := ftype[i]
 	var eff: float = D.EFFECT[agent][t]
+	if eff < 0.0 and _structure_fire(c):
+		cooled[i] = 1
+		amount *= 1.0 / ((D.ENGINE_FLOW + D.HANDLINE_FLOW) * D.KNOCKDOWN_TILE_TIME)
+		if _last_tile(c):
+			amount *= D.KNOCKDOWN_TILE_TIME / D.LAST_TILE_TIME
 	intensity[i] = clampf(intensity[i] + eff * amount, 0.0, 1.0)
 	if pinned.has(c):
 		intensity[i] = maxf(intensity[i], PIN_FLOOR)  # knocked back, never out
@@ -1191,6 +1202,21 @@ func apply_agent(c: Vector2i, agent: int, amount: float) -> Dictionary:
 			res.spill_cleared = true
 	return res
 
+
+## A fire on a building or yard tile (D.KNOCKDOWN_TILE_TIME pace), not a car, bin or grass fire.
+func _structure_fire(c: Vector2i) -> bool:
+	return not car_fire_set.has(c) and not bin_fire_set.has(c) and not lawn_set.has(c)
+
+
+## True if no other building or yard tile burns within D.LAST_TILE_RADIUS tiles of c.
+func _last_tile(c: Vector2i) -> bool:
+	var r := D.LAST_TILE_RADIUS
+	for y in range(c.y - r, c.y + r + 1):
+		for x in range(c.x - r, c.x + r + 1):
+			var n := Vector2i(x, y)
+			if n != c and in_bounds(n) and intensity[idx(n)] > 0.0 and _structure_fire(n):
+				return false
+	return true
 
 
 ## True if this agent knocks down the fire on tile c (false if it would make it worse).

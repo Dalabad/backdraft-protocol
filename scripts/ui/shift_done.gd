@@ -229,9 +229,10 @@ func _goal_tile(goal: String, met: bool) -> TextureRect:
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		l.custom_minimum_size.x = room
 	if goal == "clock":
-		# Time taken against the target, e.g. "4:12 / 6:00" (green under, red over).
+		# Time taken against the target, e.g. "4:12 / 6:00" (green under, red over). Seconds
+		# round up, so a shift just over the target never reads as equal to it.
 		var t := hud.label(v, 22) as Label
-		t.text = "%s / %s" % [clock_text(game.mission_time), clock_text(D.STAR_PAR_TIME)]
+		t.text = "%s / %s" % [clock_text(ceilf(game.mission_time)), clock_text(game.par_time)]
 		t.add_theme_color_override("font_color", Color(0.55, 0.9, 0.5) if met else Color(1.0, 0.5, 0.45))
 		t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		tile.get_parent().set_meta("time", t.text)
