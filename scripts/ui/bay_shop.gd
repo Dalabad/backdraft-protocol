@@ -9,6 +9,7 @@ extends RefCounted
 
 const D = preload("res://scripts/core/game_data.gd")
 const Icons = preload("res://scripts/ui/icons.gd")
+const BUY_GREEN := Color(0.2, 0.62, 0.24)  # the same green as the HUD's shop button
 
 var hud: CanvasLayer
 var game: Node
@@ -167,6 +168,7 @@ func refresh_station() -> void:
 		if kind == "":
 			var b := _station_button(row, tr("station.buy"))
 			hud.set_icon(b, Icons.tex("coin", 32))
+			_color_button(b, BUY_GREEN)
 			b.set_meta("bay", k)
 			b.pressed.connect(func(): hud.picker.open_buy(k))
 		else:
@@ -175,6 +177,7 @@ func refresh_station() -> void:
 			wb.set_meta("swap", k)
 			wb.pressed.connect(func(): hud.picker.open_swap(k))
 			var sb := _station_button(row, tr("station.sell") % D.num(int(int(D.VEHICLE_INFO[kind].cost) * D.VEHICLE_RESALE)))
+			_color_button(sb, hud.MENU_RED)
 			_confirm_button(sb, "sell%d" % k, func(): game.station_mgr.sell_vehicle(k))
 	var cost: int = game.station_mgr.next_bay_cost()
 	if cost >= 0:
@@ -203,6 +206,17 @@ func _station_button(parent: Control, text: String) -> Button:
 	b.custom_minimum_size = Vector2(0, hud.TOUCH_MIN)
 	parent.add_child(b)
 	return b
+
+
+## Fills a station button with `col` and white text: buying is green, selling red.
+func _color_button(b: Button, col: Color) -> void:
+	for st in ["normal", "hover", "pressed", "hover_pressed"]:
+		var c: Color = col.lightened(0.1) if st == "hover" else (col.darkened(0.1) if st.ends_with("pressed") else col)
+		var sb: StyleBoxFlat = hud.menu_box(c, 16, col.darkened(0.25), 2, col.darkened(0.45), 2 if st == "pressed" else 4)
+		sb.set_content_margin_all(8)
+		b.add_theme_stylebox_override(st, sb)
+	for f in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color"]:
+		b.add_theme_color_override(f, Color.WHITE)
 
 
 ## Station: the bays, buying and selling between shifts.
