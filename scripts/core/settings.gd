@@ -29,8 +29,8 @@ const UI_SIZES := [{"name": "Small", "f": 0.85}, {"name": "Normal", "f": 1.0}, {
 ## Languages offered in the Settings card, in picker order: locale code, flag icon and the
 ## language's own name (never translated, so a player finds their language in any locale).
 const LANGUAGES := [
-	{"code": "de", "icon": "flag_de", "name": "Deutsch"},
-	{"code": "en", "icon": "flag_en", "name": "English"},
+	{"code": "de", "icon": "flag_de", "name": "DE"},
+	{"code": "en", "icon": "flag_en", "name": "EN"},
 ]
 const DEFAULTS := {"vol_all": 1.0, "vol_fx": 1.0, "vol_music": 0.8, "fullscreen": false, "quality": 2, "ui_size": 1,
 	"arrows": true, "labels": true, "read_aloud": false, "language": "de"}

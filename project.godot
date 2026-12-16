@@ -35,7 +35,6 @@ project/assembly_name="Backdraft Protocol"
 [internationalization]
 
 locale/translations=PackedStringArray("res://locale/de.po", "res://locale/en.po")
-locale/fallback="en"
 
 [rendering]
 

@@ -1627,7 +1627,7 @@ msgid "tree.bbq.name"
 msgstr "Station BBQ"
 
 msgid "tree.bin.desc"
-msgstr "A new call: a bin burns at the kerb. Small and quick: a crew's fire extinguisher puts it out."
+msgstr "A bin burns at the kerb. Small and quick: a crew's fire extinguisher puts it out."
 
 msgid "tree.bin.name"
 msgstr "Bin fire"
@@ -1639,7 +1639,7 @@ msgid "tree.car_fire.name"
 msgstr "Car fire"
 
 msgid "tree.cat.desc"
-msgstr "A new call: a cat is stuck up a tree. Bring a ladder and get it down."
+msgstr "A cat is stuck up a tree. Bring a ladder and get it down."
 
 msgid "tree.cat.name"
 msgstr "Cat in a tree"
@@ -1675,7 +1675,7 @@ msgid "tree.electric.name"
 msgstr "Electric fire"
 
 msgid "tree.fallen.desc"
-msgstr "A new call: a tree blocks the road. Cut it up and clear it."
+msgstr "A tree blocks the road. Cut it up and clear it."
 
 msgid "tree.fallen.name"
 msgstr "Fallen tree"
@@ -1693,7 +1693,7 @@ msgid "tree.flag.name"
 msgstr "Station flag"
 
 msgid "tree.flood.desc"
-msgstr "A new call: a burst pipe or a broken hydrant floods the street. Shut the water off, then an engine's crew pumps it away."
+msgstr "A burst pipe or a broken hydrant floods the street. Shut the water off, then an engine's crew pumps it away."
 
 msgid "tree.flood.name"
 msgstr "Flooding"
@@ -1711,13 +1711,13 @@ msgid "tree.fuel_leak.name"
 msgstr "Car crash"
 
 msgid "tree.gas.desc"
-msgstr "A new call: gas in a building. Keep sparks away and get everyone out."
+msgstr "Gas in a building. Keep sparks away and get everyone out."
 
 msgid "tree.gas.name"
 msgstr "Gas leak"
 
 msgid "tree.grass.desc"
-msgstr "A new call: the park grass burns and spreads fast. Stop it before the houses."
+msgstr "The park grass burns and spreads fast. Stop it before the houses."
 
 msgid "tree.grass.name"
 msgstr "Grass fire"
@@ -1826,7 +1826,7 @@ msgid "trees.why.before"
 msgstr "Unlock the one before it first."
 
 msgid "trees.why.owned"
-msgstr "You have it!"
+msgstr "You have it unlocked!"
 
 msgid "trees.why.soon"
 msgstr "Coming soon."

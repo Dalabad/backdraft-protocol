@@ -26,11 +26,11 @@ msgstr "wird gebaut %d s"
 
 #. en: in bay
 msgid "bay.status.in_bay"
-msgstr "in der Halle"
+msgstr "in der Garage"
 
 #. en: in bay, no crew
 msgid "bay.status.in_bay_no_crew"
-msgstr "in der Halle, keine Besatzung"
+msgstr "in der Garage, keine Besatzung"
 
 #. en: lost
 msgid "bay.status.lost"
@@ -164,16 +164,16 @@ msgid "help.keys_text"
 msgstr ""
 "STEUERUNG (TOUCH: Jede Taste hat auch einen Knopf auf dem Bildschirm)\n"
 "  Tippe ein Fahrzeug oder einen Trupp an, dann tippe, wohin es soll (ein Feld, ein Opfer, ein Feuer,\n"
-"  seine Halle, um es heimzuschicken). Tippe eine andere Einheit an, um sie zu wählen; tippe die gewählte\n"
+"  seine Garage, um es heimzuschicken). Tippe eine andere Einheit an, um sie zu wählen; tippe die gewählte\n"
 "  noch einmal an (oder X), um sie loszulassen. Ein Trupp, der seinen geparkten Wagen antippt, steigt ein.\n"
 "  Mit einem Finger ziehen: Karte schieben, zwei Finger auseinander: zoomen, zwei Finger drehen: Ansicht drehen.\n"
 "  WASD / Pfeiltasten   Kamera schieben        Mausrad / + -   zoomen\n"
 "  Mittlere Maustaste halten + seitlich ziehen   Kamera drehen, um andere Seiten zu sehen\n"
 "  Pfeile am Bildschirmrand zeigen auf Feuer außerhalb des Bildes: Klick darauf springt dorthin\n"
-"  1-5 / Hallenkarten   das Fahrzeug in dieser Halle der FEUERWACHE wählen\n"
+"  1-5 / Garagenkarten   das Fahrzeug in dieser Garage der FEUERWACHE wählen\n"
 "  Maus: Klick wirkt wie Tippen (wählen, dann klicken, wohin); Rechtsklick schickt auch los\n"
 "  I     Detailanzeige ein / aus (Feld, Hinweise zur Einheit)\n"
-"  R   das gewählte Fahrzeug zurück in seine Halle schicken (es setzt zurück, bereit zum Ausrücken)\n"
+"  R   das gewählte Fahrzeug zurück in seine Garage schicken (es setzt zurück, bereit zum Ausrücken)\n"
 "  C   Löschmittel des gewählten Löschfahrzeugs wechseln: Wasser / Schaum / CO2 (Wasserwerfer und Angriffstrupp)\n"
 "  T   Trupp des gewählten Mannschaftswagens wechseln: Rettung oder Angriff (Handleitung)\n"
 "  Löschfahrzeuge haben zwei Trupps: Einer legt die Versorgungsleitung, einer greift mit der Handleitung an\n"
@@ -186,7 +186,7 @@ msgstr ""
 "  Person (8 s) und trägt sie dann hinaus. Ausgelaufenes Benzin entzündet sich durch Feuer oder den Funken\n"
 "  eines vorbeifahrenden Autos: Bedecke es mit Schaum. Ein auslaufendes Auto fängt von selbst Feuer, wenn es nicht eingeschäumt wird.\n"
 "  Ist alles sicher, räumen Abschleppwagen die Straße (+$150)\n"
-"  Die Wache wächst: Baue Hallen und kaufe Fahrzeuge mit deinem Verdienst (Hallenkarten oder das\n"
+"  Die Wache wächst: Baue Garagen und kaufe Fahrzeuge mit deinem Verdienst (Garagenkarten oder das\n"
 "  Wachen-Fenster im Hauptmenü). Das Geld bleibt von Einsatz zu Einsatz erhalten.\n"
 "\n"
 "WASSERVERSORGUNG\n"
@@ -275,7 +275,7 @@ msgstr "Handleitung vom Löschfahrzeug (%d Felder Schlauch). Tippe (Rechtsklick)
 
 #. en: C: switch agent (Water / Foam / CO2). Two crews: one lays the supply line, one attacks on a hand line. Sprays from its tank (%ds), refills at a hydrant/pond. Hooks up to a hydrant/pond, or relays from another hooked-up engine, in reach and feeds up to %d hose crews or engines. Tap (right-click) to move. R: back to its bay.
 msgid "hint.engine"
-msgstr "C: Löschmittel wechseln (Wasser / Schaum / CO2). Zwei Trupps: Einer legt die Versorgungsleitung, einer greift mit der Handleitung an. Spritzt aus dem Tank (%d s), füllt an Hydrant/Teich nach. Schließt an Hydrant/Teich an oder wird von einem angeschlossenen Löschfahrzeug in Reichweite versorgt und versorgt bis zu %d Schlauchtrupps oder Fahrzeuge. Tippe (Rechtsklick) zum Bewegen. R: zurück in die Halle."
+msgstr "C: Löschmittel wechseln (Wasser / Schaum / CO2). Zwei Trupps: Einer legt die Versorgungsleitung, einer greift mit der Handleitung an. Spritzt aus dem Tank (%d s), füllt an Hydrant/Teich nach. Schließt an Hydrant/Teich an oder wird von einem angeschlossenen Löschfahrzeug in Reichweite versorgt und versorgt bis zu %d Schlauchtrupps oder Fahrzeuge. Tippe (Rechtsklick) zum Bewegen. R: zurück in die Garage."
 
 #. en: Tap (right-click) a road/yard tile to relocate. Within hose reach of their source they take the hose along; otherwise they fetch water again. Tap (right-click) their van to get in. R: back to the station.
 msgid "hint.hose_crew"
@@ -526,7 +526,7 @@ msgstr "\nfüllt Tank %d%%"
 
 #. en: \nin bay
 msgid "label.engine.in_bay"
-msgstr "\nin der Halle"
+msgstr "\nin der Garage"
 
 #. en: \nlaying hose
 msgid "label.engine.laying_hose"
@@ -617,16 +617,16 @@ msgstr "Wache"
 
 #. en:   $%s  ·  %d bays
 msgid "menu.station_pill"
-msgstr "  $%s  ·  %d Hallen"
+msgstr "  $%s  ·  %d Garagen"
 
 # ---- picker
 #. en: Bay %d
 msgid "picker.bay"
-msgstr "Halle %d"
+msgstr "Garage %d"
 
 #. en: Bay %d: pick a vehicle
 msgid "picker.buy_title"
-msgstr "Halle %d: Wähle ein Fahrzeug"
+msgstr "Garage %d: Wähle ein Fahrzeug"
 
 #. en: You have $%s.
 msgid "picker.cash"
@@ -634,7 +634,7 @@ msgstr "Du hast $%s."
 
 #. en: In bay
 msgid "picker.in_bay"
-msgstr "In der Halle"
+msgstr "In der Garage"
 
 #. en: Troop carriers
 msgid "picker.row.carriers"
@@ -666,7 +666,7 @@ msgstr "Du bekommst $%s dafür zurück (den halben Preis)."
 
 #. en: Bay %d: swap your %s
 msgid "picker.swap_title"
-msgstr "Halle %d: %s tauschen"
+msgstr "Garage %d: %s tauschen"
 
 #. en: Tap again
 msgid "picker.tap_again"
@@ -720,7 +720,7 @@ msgstr "%s zurück an der Wache."
 
 #. en: %s back in bay %d.
 msgid "radio.back_in_bay"
-msgstr "%s zurück in Halle %d."
+msgstr "%s zurück in Garage %d."
 
 #. en: Dispatch: A bin is on fire%s! Send a troop carrier with a fire extinguisher, or an engine.
 msgid "radio.bin"
@@ -1412,15 +1412,15 @@ msgstr "%s: noch %d Sterne auf dem großen Balken."
 
 #. en: Construction of bay %d started: ready in %ds.
 msgid "radio.station.bay_construction"
-msgstr "Bau von Halle %d hat begonnen: fertig in %d s."
+msgstr "Bau von Garage %d hat begonnen: fertig in %d s."
 
 #. en: Bay %d is ready. Buy a vehicle for it.
 msgid "radio.station.bay_ready"
-msgstr "Halle %d ist fertig. Kauf ein Fahrzeug dafür."
+msgstr "Garage %d ist fertig. Kauf ein Fahrzeug dafür."
 
 #. en: Not enough money for a new bay ($%s).
 msgid "radio.station.no_money_bay"
-msgstr "Nicht genug Geld für eine neue Halle ($%s)."
+msgstr "Nicht genug Geld für eine neue Garage ($%s)."
 
 #. en: Not enough money for a %s ($%s).
 msgid "radio.station.no_money_vehicle"
@@ -1428,7 +1428,7 @@ msgstr "Nicht genug Geld für: %s ($%s)."
 
 #. en: New %s delivered to bay %d.
 msgid "radio.station.vehicle_delivered"
-msgstr "Neu geliefert: %s in Halle %d."
+msgstr "Neu geliefert: %s in Garage %d."
 
 #. en: Dispatch: A storm is coming! Lightning, wind and rain: small fires, fallen trees and crashes all over town. The rain slows the fires down.
 msgid "radio.storm"
@@ -1611,7 +1611,7 @@ msgstr "Funksprüche vorlesen"
 
 #. en: Helpers
 msgid "settings.helpers.title"
-msgstr "Helfer"
+msgstr "Hilfe"
 
 #. en: Town, day or night and how hard are picked on New game: they belong to one save.
 msgid "settings.note.per_save"
@@ -1619,11 +1619,11 @@ msgstr "Stadt, Tag oder Nacht und wie schwer wählst du bei Neues Spiel: Sie geh
 
 #. en: Button size
 msgid "settings.screen.button_size.name"
-msgstr "Knopfgröße"
+msgstr "Textgröße"
 
 #. en: Bigger is easier on a tablet
 msgid "settings.screen.button_size.note"
-msgstr "Größer ist leichter auf dem Tablet"
+msgstr "Größerer Text ist leichter lesbar"
 
 #. en: Full screen
 msgid "settings.screen.fullscreen.name"
@@ -1639,7 +1639,7 @@ msgstr "Schnell"
 
 #. en: Fastest
 msgid "settings.screen.look.fastest"
-msgstr "Am schnellsten"
+msgstr "Einfach"
 
 #. en: Look
 msgid "settings.screen.look.name"
@@ -1647,7 +1647,7 @@ msgstr "Aussehen"
 
 #. en: Prettier needs a faster computer
 msgid "settings.screen.look.note"
-msgstr "Schöner braucht einen schnelleren Computer"
+msgstr "Wie gut soll das Spiel aussehen?"
 
 #. en: Pretty
 msgid "settings.screen.look.pretty"
@@ -1708,7 +1708,7 @@ msgstr "Heutige Schicht"
 
 #. en: Until
 msgid "setup.shift.until"
-msgstr "Bis"
+msgstr "Ziel"
 
 #. en: When
 msgid "setup.shift.when"
@@ -1752,7 +1752,7 @@ msgstr "Ersetzen?"
 
 #. en: slot %d starts over
 msgid "setup.start.replace_note"
-msgstr "Speicherstand %d fängt neu an"
+msgstr "Wache %d wird überschrieben"
 
 #. en: Start
 msgid "setup.start.start"
@@ -1834,11 +1834,11 @@ msgstr "%s   Bestwert %s"
 
 #. en: Skill trees
 msgid "shift_done.skill_trees"
-msgstr "Fähigkeiten"
+msgstr "Freischalten"
 
 #. en: Skill trees  %s
 msgid "shift_done.skill_trees_wallet"
-msgstr "Fähigkeiten  %s"
+msgstr "Freischalten %s"
 
 #. en: (at most %d a shift)
 msgid "shift_done.star_cap"
@@ -1863,23 +1863,23 @@ msgstr "Gesamt: %s"
 # ---- shop
 #. en: Every bay has a vehicle.
 msgid "shop.all_bays_full"
-msgstr "Jede Halle hat ein Fahrzeug."
+msgstr "Jede Garage hat ein Fahrzeug."
 
 #. en: Bay %d: buy a vehicle\nfrom $%s
 msgid "shop.bay_buy"
-msgstr "Halle %d: Fahrzeug kaufen\nab $%s"
+msgstr "Garage %d: Fahrzeug kaufen\nab $%s"
 
 #. en: Bay %d\n%d stars needed
 msgid "shop.bay_locked"
-msgstr "Halle %d\n%d Sterne nötig"
+msgstr "Garage %d\n%d Sterne nötig"
 
 #. en: Bay %d\n%s
 msgid "shop.bay_status"
-msgstr "Halle %d\n%s"
+msgstr "Garage %d\n%s"
 
 #. en: Build bay %d\n$%s (%ds)
 msgid "shop.build_bay"
-msgstr "Halle %d bauen\n$%s (%ds)"
+msgstr "Garage %d bauen\n$%s (%ds)"
 
 #. en: Tap again to confirm\n
 msgid "shop.tap_again"
@@ -1887,11 +1887,11 @@ msgstr "Zum Bestätigen nochmal tippen\n"
 
 #. en: Shop
 msgid "shop.title"
-msgstr "Laden"
+msgstr "Einkaufen"
 
 #. en: Shop: vehicles and bays
 msgid "shop.tooltip"
-msgstr "Laden: Fahrzeuge und Hallen"
+msgstr "Einkaufen: Fahrzeuge und Garagen"
 
 # ---- stars
 #. en:  · clean 5 minutes!
@@ -1901,7 +1901,7 @@ msgstr " · 5 saubere Minuten!"
 # ---- station
 #. en: All %d bays built.
 msgid "station.all_bays_built"
-msgstr "Alle %d Hallen gebaut."
+msgstr "Alle %d Garagen gebaut."
 
 #. en: Bank: $%s
 msgid "station.bank"
@@ -1913,15 +1913,15 @@ msgstr "leer"
 
 #. en: Bay %d: %d stars needed
 msgid "station.bay_locked"
-msgstr "Halle %d: %d Sterne nötig"
+msgstr "Garage %d: %d Sterne nötig"
 
 #. en: Bay %d: %s
 msgid "station.bay_row"
-msgstr "Halle %d: %s"
+msgstr "Garage %d: %s"
 
 #. en: Build bay %d  $%s
 msgid "station.build_bay"
-msgstr "Halle %d bauen  $%s"
+msgstr "Garage %d bauen  $%s"
 
 #. en: Buy
 msgid "station.buy"
@@ -1929,7 +1929,7 @@ msgstr "Kaufen"
 
 #. en: Every vehicle lives in its own bay. Earn money on missions (put out fires, rescue victims) to grow the station. During a mission, bays take %ds to build.
 msgid "station.hint"
-msgstr "Jedes Fahrzeug hat seine eigene Halle. Verdiene Geld bei Einsätzen (Feuer löschen, Opfer retten), damit die Wache wächst. Während eines Einsatzes dauert der Bau einer Halle %d s."
+msgstr "Jedes Fahrzeug hat seine eigene Garage. Verdiene Geld bei Einsätzen (Feuer löschen, Opfer retten), damit die Wache wächst. Während eines Einsatzes dauert der Bau einer Garage %d s."
 
 #. en: Sell +$%s
 msgid "station.sell"
@@ -2137,9 +2137,9 @@ msgstr "Trupps ohne Einsatz grillen an der Wache, oben auf dem Dach oder drauße
 msgid "tree.bbq.name"
 msgstr "Wachen-Grillfest"
 
-#. en: A new call: a bin burns at the kerb. Small and quick: a crew's fire extinguisher puts it out.
+#. en: a bin burns at the kerb. Small and quick: a crew's fire extinguisher puts it out.
 msgid "tree.bin.desc"
-msgstr "Ein neuer Einsatz: Ein Mülleimer brennt am Straßenrand. Klein und schnell: Der Feuerlöscher eines Trupps löscht ihn."
+msgstr "Ein Mülleimer brennt am Straßenrand. Klein und schnell: Der Feuerlöscher eines Trupps löscht ihn."
 
 #. en: Bin fire
 msgid "tree.bin.name"
@@ -2153,9 +2153,9 @@ msgstr "Ein geparktes Auto brennt auf einem Parkplatz."
 msgid "tree.car_fire.name"
 msgstr "Autobrand"
 
-#. en: A new call: a cat is stuck up a tree. Bring a ladder and get it down.
+#. en: a cat is stuck up a tree. Bring a ladder and get it down.
 msgid "tree.cat.desc"
-msgstr "Ein neuer Einsatz: Eine Katze sitzt im Baum fest. Bring eine Leiter und hol sie herunter."
+msgstr "Eine Katze sitzt im Baum fest. Bring eine Leiter und hol sie herunter."
 
 #. en: Cat in a tree
 msgid "tree.cat.name"
@@ -2179,7 +2179,7 @@ msgstr "Deko"
 
 #. en: A black and white sheepdog sits by the bays. It runs a lap when a truck leaves and wags its tail when one comes back.
 msgid "tree.dog.desc"
-msgstr "Ein schwarz-weißer Hütehund sitzt bei den Hallen. Er läuft eine Runde, wenn ein Fahrzeug ausrückt, und wedelt mit dem Schwanz, wenn eins zurückkommt."
+msgstr "Ein schwarz-weißer Hütehund sitzt bei den Garagentoren. Er läuft eine Runde, wenn ein Fahrzeug ausrückt, und wedelt mit dem Schwanz, wenn eins zurückkommt."
 
 #. en: Station dog
 msgid "tree.dog.name"
@@ -2201,9 +2201,9 @@ msgstr "Feuer mit blauen Funken, und CO2 zum Löschen."
 msgid "tree.electric.name"
 msgstr "Elektrobrand"
 
-#. en: A new call: a tree blocks the road. Cut it up and clear it.
+#. en: a tree blocks the road. Cut it up and clear it.
 msgid "tree.fallen.desc"
-msgstr "Ein neuer Einsatz: Ein Baum versperrt die Straße. Zersäge ihn und räum ihn weg."
+msgstr "Ein Baum versperrt die Straße. Zersäge ihn und räum ihn weg."
 
 #. en: Fallen tree
 msgid "tree.fallen.name"
@@ -2225,9 +2225,9 @@ msgstr "Eine Fahne mit dem Helm weht auf deinem Schlauchturm."
 msgid "tree.flag.name"
 msgstr "Wachenfahne"
 
-#. en: A new call: a burst pipe or a broken hydrant floods the street. Shut the water off, then an engine's crew pumps it away.
+#. en: a burst pipe or a broken hydrant floods the street. Shut the water off, then an engine's crew pumps it away.
 msgid "tree.flood.desc"
-msgstr "Ein neuer Einsatz: Ein geplatztes Rohr oder ein kaputter Hydrant überflutet die Straße. Dreh das Wasser ab, dann pumpt der Trupp eines Löschfahrzeugs es weg."
+msgstr "Ein geplatztes Rohr oder ein kaputter Hydrant überflutet die Straße. Dreh das Wasser ab, dann pumpt der Trupp eines Löschfahrzeugs es weg."
 
 #. en: Flooding
 msgid "tree.flood.name"
@@ -2249,17 +2249,17 @@ msgstr "Autos stoßen auf der Straße zusammen: Befreie die Menschen und schäum
 msgid "tree.fuel_leak.name"
 msgstr "Autounfall"
 
-#. en: A new call: gas in a building. Keep sparks away and get everyone out.
+#. en: gas in a building. Keep sparks away and get everyone out.
 msgid "tree.gas.desc"
-msgstr "Ein neuer Einsatz: Gas in einem Haus. Halte Funken fern und hol alle heraus."
+msgstr "Gas in einem Haus. Halte Funken fern und hol alle heraus."
 
 #. en: Gas leak
 msgid "tree.gas.name"
 msgstr "Gasleck"
 
-#. en: A new call: the park grass burns and spreads fast. Stop it before the houses.
+#. en: the park grass burns and spreads fast. Stop it before the houses.
 msgid "tree.grass.desc"
-msgstr "Ein neuer Einsatz: Das Gras im Park brennt und breitet sich schnell aus. Stopp es vor den Häusern."
+msgstr "Das Gras im Park brennt und breitet sich schnell aus. Stopp es vor den Häusern."
 
 #. en: Grass fire
 msgid "tree.grass.name"
@@ -2295,7 +2295,7 @@ msgstr "Einsätze"
 
 #. en: Coloured lights over the bay doors, in the colours of the season. They glow at night.
 msgid "tree.lights.desc"
-msgstr "Bunte Lichter über den Hallentoren, in den Farben der Jahreszeit. Sie leuchten in der Nacht."
+msgstr "Bunte Lichter über den Garagentoren, in den Farben der Jahreszeit. Sie leuchten in der Nacht."
 
 #. en: Seasonal lights
 msgid "tree.lights.name"
@@ -2351,7 +2351,7 @@ msgstr "Größerer Tank"
 
 #. en: Bay doors open and crews unpack and pack their hoses 40% faster.
 msgid "tree.turnout.desc"
-msgstr "Hallentore öffnen sich, und Trupps packen ihre Schläuche 40% schneller aus und ein."
+msgstr "Garagentore öffnen sich, und Trupps packen ihre Schläuche 40% schneller aus und ein."
 
 #. en: Faster turnout
 msgid "tree.turnout.name"
@@ -2402,9 +2402,9 @@ msgstr "Freischalten  %d"
 msgid "trees.why.before"
 msgstr "Schalte zuerst das davor frei."
 
-#. en: You have it!
+#. en: You have it unlocked!
 msgid "trees.why.owned"
-msgstr "Hast du schon!"
+msgstr "Hast du schon freigeschalten!"
 
 #. en: Coming soon.
 msgid "trees.why.soon"
@@ -2502,7 +2502,7 @@ msgstr ", angeschlossen, füllt den Tank"
 
 #. en: , in its bay
 msgid "unit.engine.in_bay"
-msgstr ", in seiner Halle"
+msgstr ", in seiner Garage"
 
 #. en: , laying supply line back
 msgid "unit.engine.laying"
@@ -2526,7 +2526,7 @@ msgstr ", Trupps packen zusammen, bevor es losfahren kann"
 
 #. en: , returning to its bay
 msgid "unit.engine.returning"
-msgstr ", kehrt in seine Halle zurück"
+msgstr ", kehrt in seine Garage zurück"
 
 #. en: , on tank water: park within %d tiles of a hydrant or pond to hook up
 msgid "unit.engine.tank_no_supply"
@@ -2598,7 +2598,7 @@ msgstr "unterwegs"
 
 #. en: in its bay
 msgid "unit.ladder.in_bay"
-msgstr "in seiner Halle"
+msgstr "in seiner Garage"
 
 #. en: parking
 msgid "unit.ladder.parking"
@@ -2626,7 +2626,7 @@ msgstr "unterwegs"
 
 #. en: in its bay
 msgid "unit.transport.in_bay"
-msgstr "in seiner Halle"
+msgstr "in seiner Garage"
 
 #. en: parked
 msgid "unit.transport.parked"
@@ -2655,15 +2655,15 @@ msgstr "Platz für ein weiteres Fahrzeug."
 
 #. en: Bay 3
 msgid "unlock.bay_3.name"
-msgstr "Halle 3"
+msgstr "Garage 3"
 
 #. en: Bay 4
 msgid "unlock.bay_4.name"
-msgstr "Halle 4"
+msgstr "Garage 4"
 
 #. en: Bay 5
 msgid "unlock.bay_5.name"
-msgstr "Halle 5"
+msgstr "Garage 5"
 
 #. en: Three more troop carriers to buy: an off-road one, a pickup and an oldtimer bus.
 msgid "unlock.carrier_models.desc"
