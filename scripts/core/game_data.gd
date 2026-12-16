@@ -43,9 +43,10 @@ const BURN_RATE := 0.003
 ## one engine at work (deck gun plus hand line, ENGINE_FLOW + HANDLINE_FLOW) puts out a fully
 ## burning tile in KNOCKDOWN_TILE_TIME seconds, and the last burning tile of a fire (none other
 ## within LAST_TILE_RADIUS tiles) in LAST_TILE_TIME, as its hidden embers take longer. A tile
-## under a stream that helps does not grow back while it is hit (the water cools it).
-const KNOCKDOWN_TILE_TIME := 10.0
-const LAST_TILE_TIME := 20.0
+## under a stream that helps, and the tiles next to it, do not grow while it is hit (the water
+## cools them).
+const KNOCKDOWN_TILE_TIME := 5.0
+const LAST_TILE_TIME := 10.0
 const LAST_TILE_RADIUS := 2
 ## Per tick, unburnt tiles cool down a little (so brief exposure fades).
 const EXPOSURE_DECAY := 0.999

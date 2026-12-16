@@ -110,7 +110,7 @@ var intensity := PackedFloat32Array()
 var ftype := PackedInt32Array()
 var known := PackedByteArray()       # fire type revealed on this tile
 var ever_burned := PackedByteArray()
-var cooled := PackedByteArray()     # 1: a helpful stream hit the tile since the last tick (no growth)
+var cooled := PackedByteArray()     # 1: a helpful stream hit the tile or a neighbour since the last tick (no growth)
 var exposure := PackedFloat32Array()  # heat a tile has soaked up from burning neighbours; ignites at 1.0
 
 var building_names: Array[String] = []
@@ -1112,9 +1112,7 @@ func tick() -> Dictionary:
 		var c := cell_of(i)
 		var t := ftype[i]
 		var lawn := lawn_set.has(c)
-		if cooled[i] == 1:
-			cooled[i] = 0
-		else:
+		if cooled[i] == 0:
 			intensity[i] = minf(1.0, intensity[i] + D.GROWTH * D.TYPE_GROWTH[t] * (D.GRASS_GROWTH if lawn else 1.0) * wet_growth)
 		if pinned.has(c):
 			continue  # never burns down and never spreads
@@ -1157,6 +1155,7 @@ func tick() -> Dictionary:
 		if gone * 2 >= tiles.size():
 			building_destroyed[b] = true
 			destroyed.append(b)
+	cooled.fill(0)  # streams mark it again until the next tick
 	return {"ignited": ignited, "burnt": burnt, "destroyed": destroyed}
 
 
@@ -1178,6 +1177,10 @@ func apply_agent(c: Vector2i, agent: int, amount: float) -> Dictionary:
 	var eff: float = D.EFFECT[agent][t]
 	if eff < 0.0 and _structure_fire(c):
 		cooled[i] = 1
+		for d in DIRS:
+			var n: Vector2i = c + d
+			if in_bounds(n):
+				cooled[idx(n)] = 1
 		amount *= 1.0 / ((D.ENGINE_FLOW + D.HANDLINE_FLOW) * D.KNOCKDOWN_TILE_TIME)
 		if _last_tile(c):
 			amount *= D.KNOCKDOWN_TILE_TIME / D.LAST_TILE_TIME
