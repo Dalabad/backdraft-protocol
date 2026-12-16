@@ -1617,10 +1617,6 @@ msgstr "Funksprüche vorlesen"
 msgid "settings.helpers.title"
 msgstr "Helfer"
 
-#. en: For this device, the same in all three saves
-msgid "settings.note.device_wide"
-msgstr "Für dieses Gerät, in allen drei Speicherständen gleich"
-
 #. en: Town, day or night and how hard are picked on New game: they belong to one save.
 msgid "settings.note.per_save"
 msgstr "Stadt, Tag oder Nacht und wie schwer wählst du bei Neues Spiel: Sie gehören zu einem Speicherstand."

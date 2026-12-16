@@ -1233,9 +1233,6 @@ msgstr "Say the radio messages"
 msgid "settings.helpers.title"
 msgstr "Helpers"
 
-msgid "settings.note.device_wide"
-msgstr "For this device, the same in all three saves"
-
 msgid "settings.note.per_save"
 msgstr "Town, day or night and how hard are picked on New game: they belong to one save."
 

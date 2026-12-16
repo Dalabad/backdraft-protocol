@@ -25,10 +25,6 @@ func build() -> void:
 	hud.settings_panel = made[0]
 	var v: VBoxContainer = made[1]
 	var head: HBoxContainer = v.get_child(0)
-	var note: Label = hud.label(head, 16)
-	note.text = tr("settings.note.device_wide")
-	note.add_theme_color_override("font_color", hud.MENU_MUTED)
-	head.move_child(note, 2)
 	var st = game.settings
 	_language_row(head)
 	# The logo: 7 taps switch the debug modal on or off (for exported games and tablets).
@@ -149,7 +145,7 @@ func _tile_look(b: Button) -> void:
 
 
 ## Language picker in the card's header, before the close button: one tile per language
-## with its flag (players may not read yet) and its own name; the current one is picked.
+## showing only its flag (players may not read yet); the current one is picked.
 ## Picking another one rebuilds the menu in that language (main.set_language).
 func _language_row(head: HBoxContainer) -> void:
 	var st = game.settings
@@ -163,10 +159,8 @@ func _language_row(head: HBoxContainer) -> void:
 		b.focus_mode = Control.FOCUS_NONE
 		b.custom_minimum_size = Vector2(0, hud.TOUCH_MIN)
 		b.icon = Icons.tex(lang.icon, 40)
-		b.text = lang.name
 		b.tooltip_text = lang.name
 		b.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED  # a language's own name stays as it is
-		b.add_theme_font_size_override("font_size", 16)
 		_tile_look(b)
 		b.pressed.connect(func(): game.set_language(lang.code))
 		head.add_child(b)
