@@ -655,8 +655,9 @@ func _bin_tests() -> void:
 # ------------------------------------------------------------------ fallen tree
 
 ## A fallen tree call started now (Incidents node 3 on), already lying across the road; null if no tree fits.
-func _new_fallen() -> Node3D:
-	if not game.incident_dir.fallen_tree():
+## A fallen tree at a random roadside tree, or at the one nearest `near` when given.
+func _new_fallen(near := Vector2i(-1, -1)) -> Node3D:
+	if not game.incident_dir.fallen_tree("", near):
 		return null
 	var f: Node3D = game.fallen_trees.back()
 	run_until(func(): return f.st != f.St.FALLING, D.FALLEN_FALL_TIME + 1.0)
@@ -859,7 +860,7 @@ func _fallen_tests() -> void:
 	g = game.grid
 	game.difficulty = 1
 	game.bank = 5000
-	var f5 := _new_fallen()
+	var f5 := _new_fallen(Vector2i(28, 27))  # room beside the tree for the truck and the carrier
 	var lad5: Node3D = game.station_mgr.spawn_vehicle("ladder")
 	if f5 != null and lad5 != null:
 		var tap5: Vector2 = game.camera.unproject_position(f5.centre())
@@ -922,8 +923,9 @@ func _fallen_tests() -> void:
 
 # ---------------------------------------------------------------- grass fire
 
-func _new_grass() -> Node3D:
-	if not game.incident_dir.grass_fire():
+## A grass fire on a random open lawn, or on the one nearest `near` when given.
+func _new_grass(near := Vector2i(-1, -1)) -> Node3D:
+	if not game.incident_dir.grass_fire("", near):
 		return null
 	return game.grass_fires.back()
 
@@ -1009,7 +1011,7 @@ func _grass_tests() -> void:
 	print("  --- an engine")
 	_quiet_start()
 	g = game.grid
-	f = _new_grass()
+	f = _new_grass(Vector2i(15, 20))  # a compact lawn near the station: the deck gun reaches all of it
 	game.step(15.0)  # the alarm, then it sets off
 	var eng: Node3D = game.station_mgr.bay_vehicle(0)
 	eng.order_move(f.van_spot())

@@ -1,13 +1,13 @@
 extends RefCounted
 ## Coarse tile grid. Each tile holds one fire state (intensity + type).
 ## Spread depends only on tile material and fire type (no wind).
-## The map also marks water sources: hydrants on roads, ponds in yards,
-## the fire station lot ('S') where every unit starts, and the hospital lot ('+')
-## where the ambulances (EMS) start.
+## The map also marks water sources: hydrants on roads, ponds (2 x 2 tiles, only in the
+## station park; see districts.station_park) and a lake, the fire station lot ('S') where
+## every unit starts, and the hospital lot ('+') where the ambulances (EMS) start.
 
 const D = preload("res://scripts/core/game_data.gd")
 
-## '.' road, ',' yard, ';' garden (yard with flower beds), 'H' hydrant (road), 'W' pond (yard),
+## '.' road, ',' yard, ';' garden (yard with flower beds), 'H' hydrant (road), 'W' pond (yard; 2 x 2 tiles at least),
 ## '~' lake in a park (a big water source; nobody walks or drives across it),
 ## 'S' fire station: one bay per row, 4 tiles deep along X (a 7.5 u bay holds the longest
 ##     vehicle), bays open east onto the road; never burns. Elm Park has two rows.
@@ -45,7 +45,7 @@ const MAP := [
 	"..,,,,,,..,,,,,,..,,,,,,..ggG,ii..,LLLL,.,,mm,;;..",
 	"..,AAA,,H.,BBBB,..,CCC,,..gg,;ii..,LLLL,H,,mm,;;..",
 	"..,AAA,,..,BBBB,..,CCC,,..;;,;;;..,LLLL,_,,,,,,,..",
-	"..,AAA,,..,,,W,,..,CCC,,..jj,;kk..,;;;;,.,;;,nn,..",
+	"..,AAA,,.H,,,,,,..,CCC,,..jj,;kk..,;;;;,.,;;,nn,..",
 	"..,,,,,,..,,,,,@@@@,,,,,..jjG,kk..,,,,,,.,;;Gnn,H.",
 	"...............@**@.......................,,,,,,..",
 	"...............@**@...........H..............>....",
@@ -60,7 +60,7 @@ const MAP := [
 	"..,,,;rr..99G;;,..;;,,;;..44,55,..,MMMM,..,,,+++..",
 	"..,,,,,,H.,,,,,,..yy,,zz..;;;;;;..,%%%%,..;;,+++..",
 	"..aa,;;,..,;;,,,..yy,Gzz..66,,77..,%%%%,..bb,+++..",
-	"..aaG;;,..,;;,,,..,,,,,,..66,G77.H;%%%%W..bbG,,,..",
+	"..aaG;;,..,;;,,,..,,,,,,..66,G77.H;%%%%,H.bbG,,,..",
 	"....................H.............................",
 	"..................................................",
 	"..,,,,,,..ccG,dd..####==..,;;,,;..,QQQQ,,,,,,,,,..",
@@ -74,21 +74,21 @@ const MAP := [
 	"..ooG;pp..,UUUU,..ss,ttG..,VVVV,..wwG;xx..yy,Gzz..",
 	"..,,,,,,..,UUUU,..;;;;;;..,%%%%,..,,,,,,..;;,;;,..",
 	"..;;,,,,..,,,,,,..uu,,vv..,%%%%,..,XXX,,..;;,,,,..",
-	"..;;W;,,..qq,Grr..uuG,vv..,%%%%,..,XXX,,..,,,,,,H.",
-	"..................................................",
+	"..;;;;,,..qq,Grr..uuG,vv..,%%%%,..,XXX,,..,,,,,,H.",
+	"....H.............................................",
 	"......................H...........................",
 	"..,,,,,,..11,22,..,ZZZZ,..55,;66..,,,,,,..aa,;bb..",
 	"..,YYY,,..11G22,..,ZZZZ,..55G;66..,KKK,,..aaG;bb..",
 	"..,YYY,,..;;,;;,..,%%%%,..;;,;;;..,KKK,,..,,,,,,..",
-	"..,YYY,,..33,,44..,%%%%W..77,88,..,KKK,,..cc,dd,..",
+	"..,YYY,,..33,,44..,%%%%,H.77,88,..,KKK,,..cc,dd,..",
 	"..,,,,,,..33,G44..,%%%%,..77,88G..,,,,,,..ccGdd,..",
 	"..............................H...................",
 	"....H.............................................",
 	"..,,,,,,..ee,;ff..gg,hh,..,,,,,,..ii,;jj..hh,;ii..",
 	"..,JJJJ,..eeG;ff..ggGhh,..,IIII,..iiG;jj..hhG;ii..",
 	"..,JJJJ,..;;,,;;..,,,,,,..,IIII,..;;,;;,..;;,;;,..",
-	"..,,,,,,..;;W,;;..,,,,,,..,,,,,,..,,,,,,..,,,,,,H.",
-	"..........................H.......................",
+	"..,,,,,,..;;;,;;..,,,,,,..,,,,,,..,,,,,,..,,,,,,H.",
+	"............H.............H.......................",
 	"..................................................",
 ]
 const DIRS := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]

@@ -216,7 +216,8 @@ func _grid_tests() -> void:
 	var kinds := {}
 	for wp in g.water_points:
 		kinds[wp.kind] = true
-	check("map has hydrants, ponds and a lake", kinds.has(D.Src.HYDRANT) and kinds.has(D.Src.POND) and kinds.has(D.Src.LAKE)
+	# Ponds are 2 x 2 and only in the station park (districts.station_park): the plain map has none.
+	check("map has hydrants and a lake, no small ponds", kinds.has(D.Src.HYDRANT) and not kinds.has(D.Src.POND) and kinds.has(D.Src.LAKE)
 		and g.water_points.size() >= 4, "%d sources" % g.water_points.size())
 	# The lake: several tiles of water in a park, never burns, nobody crosses it.
 	var lake_ok := g.lake_set.size() >= 4

@@ -442,8 +442,8 @@ func on_bin_fire_cleared(f: Node3D) -> void:
 
 ## An open lawn catches fire (Incidents node 4): a grass tile with grass all round it, away from fire and
 ## other incidents; its lawn is the grass around it (D.GRASS_LAWN_TILES within D.GRASS_LAWN_RADIUS).
-## False if there is no such lawn.
-func grass_fire(msg := "") -> bool:
+## False if there is no such lawn. `near` (tests): start on the open lawn tile nearest it instead of a random one.
+func grass_fire(msg := "", near := Vector2i(-1, -1)) -> bool:
 	var grid: FireGrid = game.grid
 	if game.test_map:
 		for old in game.grass_fires.duplicate():
@@ -467,6 +467,10 @@ func grass_fire(msg := "") -> bool:
 	if cands.is_empty():
 		return false
 	var start: Vector2i = cands[game.rng.randi_range(0, cands.size() - 1)]
+	if near.x >= 0:
+		for c in cands:
+			if (c - near).length_squared() < (start - near).length_squared():
+				start = c
 	var lawn: Array[Vector2i] = [start]
 	var seen := {start: true}
 	var k := 0
@@ -515,8 +519,9 @@ func on_grass_regrown(f: Node3D) -> void:
 
 
 ## A healthy tree right beside a street snaps and falls across it (Incidents node 3), away from fire,
-## other incidents and traffic. False if there is no such tree.
-func fallen_tree(msg := "") -> bool:
+## other incidents and traffic. False if there is no such tree. `near` (tests): the tree nearest it
+## instead of a random one.
+func fallen_tree(msg := "", near := Vector2i(-1, -1)) -> bool:
 	var grid: FireGrid = game.grid
 	var veg = game.vegetation
 	if veg == null:
@@ -546,6 +551,10 @@ func fallen_tree(msg := "") -> bool:
 	if cands.is_empty():
 		return false
 	var pick: Array = cands[game.rng.randi_range(0, cands.size() - 1)]
+	if near.x >= 0:
+		for cand in cands:
+			if (cand[0] - near).length_squared() < (pick[0] - near).length_squared():
+				pick = cand
 	var c: Vector2i = pick[0]
 	var f := FallenTreeScript.new()
 	game.world.add_child(f)

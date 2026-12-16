@@ -909,7 +909,7 @@ func _water_reach() -> void:
 
 func _water_hose_crew() -> void:
 	var g := _scenario("hose crew lays its line and sprays")
-	# Crew A lays a line to the nearest source (the pond); it doesn't spray until charged.
+	# Crew A lays a line to the nearest source (a hydrant); it doesn't spray until charged.
 	game.deploy_hose_crew(Vector2i(11, 5), D.Agent.WATER)
 	var a: Node3D = game.crews[game.crews.size() - 1]
 	var van: Node3D = a.riding
