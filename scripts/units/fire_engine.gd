@@ -78,7 +78,7 @@ var _hold_said := -100.0
 func _init() -> void:
 	kind = Kind.ENGINE
 	vtype = "engine"
-	speed = 2.5
+	speed = D.ENGINE_SPEED
 
 
 ## Stat `key` of this engine's type (D.VEHICLE_INFO).

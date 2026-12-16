@@ -737,6 +737,13 @@ func _test_poles_off_walk(label: String) -> void:
 ## in a garage's way, no car standing crosswise on a road for long, no two cars inside
 ## each other on the road.
 func _traffic_flow_tests() -> void:
+	# Fire service vehicles and the ambulance outpace the cars, the slowest type included.
+	var slowest := D.AMBULANCE_SPEED
+	for t in D.VEHICLE_INFO:
+		var base: float = D.ENGINE_SPEED if D.vehicle_kind(t) == "engine" else D.TRANSPORT_SPEED
+		slowest = minf(slowest, base * float(D.VEHICLE_INFO[t].speed))
+	check("every emergency vehicle drives faster than the cars", slowest >= D.CAR_SPEED * D.EMERGENCY_PACE,
+		"slowest %.2f, cars %.2f tiles/s" % [slowest, D.CAR_SPEED])
 	for r in [["elm", 1], ["maple", 0], ["random", 11]]:
 		game.district = r[0]
 		game.city_seed = r[1]

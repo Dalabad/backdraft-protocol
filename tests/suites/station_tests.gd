@@ -1837,7 +1837,7 @@ func _ladder_truck_tests() -> void:
 	var stars: int = game.career.lifetime
 	var info: Dictionary = D.VEHICLE_INFO.get("ladder", {})
 	check("ladder: stats, size, beacon fit and rear axle are all there", not info.is_empty() and D.vehicle_kind("ladder") == "ladder"
-		and info.cost == 900 and is_equal_approx(float(info.speed), 0.8) and not info.deck_gun and info.tank == 0.0
+		and info.cost == 900 and is_equal_approx(float(info.speed), 0.85) and not info.deck_gun and info.tank == 0.0
 		and D.VEHICLE_SIZE.has("ladder") and D.VEHICLE_STRETCH.has("ladder") and D.VEHICLE_REAR_AXLE.has("ladder")
 		and D.fits_bay("ladder"))
 	check("ladder: outrigger width is data for placing it", is_equal_approx(D.LADDER_OUTRIGGER_WIDTH, 3.0) and is_equal_approx(LT.outrigger_width(), 3.0)

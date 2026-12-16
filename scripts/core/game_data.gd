@@ -91,6 +91,7 @@ const AMBULANCE_LOAD_TIME := 2.0  # seconds to load the patient
 ## Crew transport: hose and rescue crews ride out of the station in a van, which
 ## drops them at the kerb nearest their job and parks there.
 const TRANSPORT_SPEED := 3.0        # tiles per second
+const ENGINE_SPEED := 3.0           # tiles per second, times the engine type's speed
 const TRANSPORT_UNLOAD_TIME := 0.8  # seconds for the crew to get out
 const CREW_RIDE_MIN_TILES := 12    # crews walk shorter moves; longer ones they ride their van
 
@@ -140,7 +141,7 @@ const VEHICLE_INFO := {
 	# Ladder truck (PLAN.md P12): no deck gun, no tank; its crew is the vehicle's own (handled like a
 	# carrier's). reach: storeys its basket gets to (the five rising bars on its card).
 	"ladder": {"name": "vehicle.ladder.name", "short": "vehicle.short.ladder", "tag": "DLK", "kind": "ladder", "model": "ladder", "cost": 900,
-		"lock": "ladder", "speed": 0.8, "tank": 0.0, "deck_gun": false, "reach": 5},
+		"lock": "ladder", "speed": 0.85, "tank": 0.0, "deck_gun": false, "reach": 5},
 }
 
 ## Lights and sirens by vehicle age: today's vehicles carry the LED light bar (red/blue double flash)
@@ -444,7 +445,10 @@ const PED_CLEAR := 3.0
 const STOP_WAIT := 0.8
 const JUNCTION_MAX_WAIT := 5.0
 const QUIET_SLOW := 0.65
+## Every fire service vehicle and the ambulance drive clearly faster than the cars (at least
+## EMERGENCY_PACE times CAR_SPEED, the slowest type included; city_tests checks it).
 const CAR_SPEED := 2.0          # tiles per second
+const EMERGENCY_PACE := 1.25
 const CAR_SPAWN_GAP := 0.7      # seconds between new cars while below the target
 const CAR_GIVE_UP := 12.0       # stuck this long: the car parks up (or tries another way)
 const CAR_YIELD_DIST := 3       # pull over for beacons this many tiles away
