@@ -399,6 +399,7 @@ func _start_crew_job(u: Node3D) -> void:
 	crew_cell = u.cell
 	st = St.CREW
 	t = 0.0
+	crew.site_job = ["t_cat", "status.rescuing_cat"]
 	if crew.model:
 		crew.model.visible = false
 	# The ladder leans on the crown just under the cat, its foot out past the crown's edge.
@@ -508,8 +509,10 @@ func _end_crew_job() -> void:
 	ladder = null
 	footer = null
 	climber = null
-	if crew != null and is_instance_valid(crew) and crew.model:
-		crew.model.visible = true
+	if crew != null and is_instance_valid(crew):
+		crew.site_job = []
+		if crew.model:
+			crew.model.visible = true
 	crew = null
 
 

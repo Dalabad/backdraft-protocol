@@ -1541,6 +1541,9 @@ msgstr "Placing pump"
 msgid "status.pumping"
 msgstr "Pumping"
 
+msgid "status.rescuing_cat"
+msgstr "Rescuing cat"
+
 msgid "status.rolling_up"
 msgstr "Rolling up"
 

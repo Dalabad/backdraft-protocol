@@ -2026,6 +2026,9 @@ msgid "status.pumping"
 msgstr "Pumpt"
 
 #. en: Rolling up
+msgid "status.rescuing_cat"
+msgstr "Rettet die Katze"
+
 msgid "status.rolling_up"
 msgstr "Rollt auf"
 
