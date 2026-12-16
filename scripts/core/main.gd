@@ -1525,8 +1525,11 @@ func on_unit_returned(u: Node3D) -> void:
 		if u.kind == MobileUnitScript.Kind.TRANSPORT:
 			u.st = CrewTransportScript.St.HOME
 			var c = u.dropped
-			if not u.loaded and c != null and is_instance_valid(c) and c.alive and c.at_home:
-				_board_at_home(c, u)
+			if not u.loaded and c != null and is_instance_valid(c) and c.alive:
+				if c.at_home:
+					_board_at_home(c, u)
+				elif c.riding == null:
+					c.order_return()  # back without its crew: they walk home and get in there
 		else:
 			u._update_label()
 		callout(tr("radio.back_in_bay") % [tr(D.VEHICLE_INFO[u.vtype if D.VEHICLE_INFO.has(u.vtype) else ("engine" if u.kind == MobileUnitScript.Kind.ENGINE else "carrier")].name), u.bay + 1])

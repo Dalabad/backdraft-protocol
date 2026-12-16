@@ -482,6 +482,15 @@ func _return_now() -> bool:
 		return false
 	pending_dest = Vector2i(-1, -1)
 	pending_victim = null
+	# Its own crew is already walking over to get in: they ride home once on board
+	# (driving off now would leave them on foot, waiting for a carrier that is gone).
+	if bay >= 0 and waiting == dropped and _crew_ok(dropped):
+		if home_after_board:
+			return false
+		home_after_board = true
+		dropped.returning = true
+		game.callout(tr("radio.carrier.crew_getting_in"))
+		return true
 	# A carrier never leaves its own crew behind: they walk over and get in first.
 	if bay >= 0 and not loaded and _crew_ok(dropped) and waiting == null:
 		if st == St.PARKED and dropped.order_return():

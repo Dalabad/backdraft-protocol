@@ -289,6 +289,19 @@ func _accident_tests() -> void:
 		run_until(func(): return van6.st == van6.St.RETURNING and van6.loaded and van6.path.size() > 3, 60.0)
 		check("selecting the crew on board of a carrier going home and giving a target works too",
 			crew6.order_move(spots[1]) and van6.st == van6.St.TO_DROP, "st %d" % van6.st)
+		run_until(func(): return van6.st == van6.St.PARKED and crew6.riding == null, 120.0)
+		van6.order_return()  # crew walks over to get in
+		van6.order_return()  # sent home again before they are in
+		check("carrier sent home twice while its crew gets in: it waits for them",
+			van6.st == van6.St.PICKUP and van6.waiting == crew6 and van6.home_after_board, "st %d" % van6.st)
+		check("... and drives them home", run_until(func(): return van6.at_home and van6.loaded, 150.0)
+			and crew6.riding == van6, "van at %s st %d, crew at %s" % [van6.cell, van6.st, crew6.cell])
+		van6.order_move(spots[0])
+		run_until(func(): return van6.st == van6.St.PARKED and crew6.riding == null, 120.0)
+		van6._go_home()  # back without its crew (it should never happen; the crew must not be stranded)
+		check("a carrier back in its bay without its crew: the crew walks home and gets in", run_until(func():
+			return van6.at_home and van6.loaded and crew6.riding == van6, 200.0),
+			"van st %d, crew at %s returning %s" % [van6.st, crew6.cell, crew6.returning])
 
 	print("  --- a parked car on fire (car fire call)")
 	_quiet_start()

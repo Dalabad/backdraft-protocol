@@ -217,6 +217,8 @@ func _on_dismount() -> void:
 			_path_to({s: true}, true)
 	elif ride_dest.x >= 0:
 		order_move(ride_dest)
+	elif returning:
+		_go_to_station()  # the ride home fell through: walk
 
 
 func on_sim_tick() -> void:
