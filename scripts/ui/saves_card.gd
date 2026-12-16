@@ -21,7 +21,7 @@ func _init(h: CanvasLayer) -> void:
 
 ## Saves: three slot cards side by side.
 func build() -> void:
-	var made: Array = hud.menu_card("Saves", "saves", 980, 560)
+	var made: Array = hud.menu_card(tr("saves.title"), "saves", 980, 560)
 	hud.saves_panel = made[0]
 	row = HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -68,7 +68,7 @@ func refresh() -> void:
 		badge.custom_minimum_size = Vector2(72, 72)
 		if not info.used:
 			var nb := Button.new()
-			nb.text = "New"
+			nb.text = tr("saves.new")
 			nb.icon = Icons.tex("build", 64)
 			nb.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			nb.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
@@ -86,11 +86,11 @@ func refresh() -> void:
 			if str(kind) != "":
 				hud.icon_rect(vr, str(kind), 40)
 		hud.label(v, 24).text = "$%s" % D.num(int(info.bank))
-		var tr := HBoxContainer.new()
-		tr.add_theme_constant_override("separation", 6)
-		v.add_child(tr)
-		hud.icon_rect(tr, "trophy", 32)
-		hud.label(tr, 20).text = D.num(int(info.best))
+		var best_row := HBoxContainer.new()
+		best_row.add_theme_constant_override("separation", 6)
+		v.add_child(best_row)
+		hud.icon_rect(best_row, "trophy", 32)
+		hud.label(best_row, 20).text = D.num(int(info.best))
 		var when: Label = hud.label(v, 15)
 		when.text = game.saves.when_text(int(info.last_played))
 		when.add_theme_color_override("font_color", Color(0.45, 0.38, 0.32))
@@ -101,7 +101,7 @@ func refresh() -> void:
 		bh.add_theme_constant_override("separation", 8)
 		v.add_child(bh)
 		var play := Button.new()
-		play.text = " Play"
+		play.text = tr("saves.play")
 		play.icon = Icons.tex("play", 32)
 		play.custom_minimum_size = Vector2(0, 64)
 		play.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -119,10 +119,10 @@ func refresh() -> void:
 		del.icon = Icons.tex("trash", 32)
 		del.custom_minimum_size = Vector2(64, 64)
 		del.focus_mode = Control.FOCUS_NONE
-		del.tooltip_text = "Delete"
+		del.tooltip_text = tr("saves.delete")
 		var key := "del%d" % k
 		if hud.confirm_pending(key):
-			del.text = "Sure?"
+			del.text = tr("saves.sure")
 			del.modulate = Color(1.0, 0.75, 0.4)
 		del.pressed.connect(func():
 			if hud.confirm_pending(key):

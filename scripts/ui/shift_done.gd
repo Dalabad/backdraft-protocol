@@ -11,10 +11,10 @@ const Icons = preload("res://scripts/ui/icons.gd")
 const BigBarScript = preload("res://scripts/ui/big_bar.gd")
 
 const GOALS := {
-	"heart": ["heart", "heart", "Nobody lost"],
-	"house": ["house", "burnt", "No house lost"],
-	"clock": ["clock", "clock", "Fast"],
-	"shift": ["station", "station", "Shift done"],
+	"heart": ["heart", "heart", "shift_done.goal.nobody_lost"],
+	"house": ["house", "burnt", "shift_done.goal.no_house_lost"],
+	"clock": ["clock", "clock", "shift_done.goal.fast"],
+	"shift": ["station", "station", "shift_done.goal.shift_done"],
 }  # goal -> [picture when met, picture when missed, words]
 const POP_START := 0.35  # s before the first star pops in
 const POP_GAP := 0.35    # s between stars
@@ -70,7 +70,7 @@ func setup(h: Node, g: Node) -> void:
 	legend.alignment = BoxContainer.ALIGNMENT_CENTER
 	legend.add_theme_constant_override("separation", 8)
 	v.add_child(legend)
-	for part in [["clock", "every 5 minutes on shift"], ["heart", "+1 if nobody is lost in them"]]:
+	for part in [["clock", tr("shift_done.legend.minutes")], ["heart", tr("shift_done.legend.nobody_lost")]]:
 		hud.icon_rect(legend, "star", 30)
 		hud.icon_rect(legend, part[0], 30)
 		var ll: Label = hud.label(legend, 20)
@@ -101,7 +101,7 @@ func setup(h: Node, g: Node) -> void:
 	plus_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	hud.icon_rect(ch, "star", 34)
 	var this_shift: Label = hud.label(ch, 20)
-	this_shift.text = "this shift"
+	this_shift.text = tr("shift_done.this_shift")
 	this_shift.add_theme_color_override("font_color", Color(0.87, 0.9, 1.0))
 	this_shift.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	cap_label = hud.label(sum, 16)
@@ -123,11 +123,11 @@ func setup(h: Node, g: Node) -> void:
 	bh.alignment = BoxContainer.ALIGNMENT_CENTER
 	bh.add_theme_constant_override("separation", 18)
 	v.add_child(bh)
-	next_button = hud.pill_button(bh, "next", "Next shift", Color(0.3, 0.7, 0.32), Color(0.1, 0.37, 0.14), 300,
+	next_button = hud.pill_button(bh, "next", tr("shift_done.next_shift"), Color(0.3, 0.7, 0.32), Color(0.1, 0.37, 0.14), 300,
 		func(): game.start_mission(game.difficulty, -1))
-	trees_button = hud.pill_button(bh, "tree", "Skill trees", Color(0.93, 0.6, 0.12), Color(0.55, 0.32, 0.0), 330,
+	trees_button = hud.pill_button(bh, "tree", tr("shift_done.skill_trees"), Color(0.93, 0.6, 0.12), Color(0.55, 0.32, 0.0), 330,
 		func(): hud.skill_trees.open())
-	menu_button = hud.pill_button(bh, "home", "Menu", hud.HUD_NAVY_LIGHT, hud.HUD_DEEP, 220, hud.show_menu)
+	menu_button = hud.pill_button(bh, "home", tr("controls.menu"), hud.HUD_NAVY_LIGHT, hud.HUD_DEEP, 220, hud.show_menu)
 	# Helmet badge on the top edge, half over the rim (as on the fail card).
 	var badge := Panel.new()
 	badge.add_theme_stylebox_override("panel", hud.menu_box(hud.HUD_CREAM, 60, hud.HUD_GOLD, 5, hud.HUD_DEEP, 6))
@@ -151,12 +151,12 @@ func show_for(score: int, best: int) -> void:
 	var stars: Array[TextureRect] = []
 	var earned := 0
 	if game.endless:
-		title.text = "%d minutes on shift!" % int(game.mission_time / 60.0)
+		title.text = tr("shift_done.title.endless") % int(game.mission_time / 60.0)
 		earned = c.shift_stars
 		stars = _endless_tiles(c)
 		plus_label.text = "+%s" % D.num(earned)
 	else:
-		title.text = "Shift done!"
+		title.text = tr("shift_done.title.done")
 		earned = game.last_stars.size()
 		for g in D.STAR_GOALS:
 			var s := _goal_tile(g, g in game.last_stars)
@@ -165,10 +165,10 @@ func show_for(score: int, best: int) -> void:
 		plus_label.text = "+%s" % D.num(earned)
 	legend.visible = game.endless
 	cap_label.visible = game.endless and earned >= D.ENDLESS_STAR_CAP
-	cap_label.text = "(at most %d a shift)" % D.ENDLESS_STAR_CAP
-	total_label.text = "Total: %s" % D.num(c.lifetime)
-	score_label.text = "%s   Best %s" % [D.num(score), D.num(best)]
-	trees_button.text = "Skill trees  %s" % D.num(c.wallet())
+	cap_label.text = tr("shift_done.star_cap") % D.ENDLESS_STAR_CAP
+	total_label.text = tr("shift_done.total") % D.num(c.lifetime)
+	score_label.text = tr("shift_done.score") % [D.num(score), D.num(best)]
+	trees_button.text = tr("shift_done.skill_trees_wallet") % D.num(c.wallet())
 	bar.setup(c.lifetime, c.lifetime_at_start)
 	visible = true
 	# Stars pop in one by one, then the new stars fill the bar.
@@ -220,9 +220,14 @@ func _goal_tile(goal: String, met: bool) -> TextureRect:
 	v.add_child(row)
 	hud.icon_rect(row, info[0] if met else info[1], 34)
 	var l: Label = hud.label(row, 17)
-	l.text = info[2]
+	l.text = tr(info[2])
 	l.add_theme_color_override("font_color", hud.HUD_CREAM if met else Color(0.6, 0.65, 0.78))
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	# Words longer than the tile (German) wrap onto two lines beside the picture.
+	var room := TILE_W - 20.0 - 34.0 - 6.0
+	if l.get_minimum_size().x > room:
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.custom_minimum_size.x = room
 	if goal == "clock":
 		# Time taken against the target, e.g. "4:12 / 6:00" (green under, red over).
 		var t := hud.label(v, 22) as Label

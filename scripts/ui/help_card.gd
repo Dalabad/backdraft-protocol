@@ -4,7 +4,7 @@ extends PanelContainer
 ## as picture buttons (a tick once watched), "All keys" for keyboard players, and from
 ## the main menu "Try it": a practice shift that is never saved (practice_coach.gd start_practice).
 ##
-## A lesson: name, icon, caption, len (seconds, then it loops), actors (an icon with
+## A lesson: name and caption (translation keys), icon, len (seconds, then it loops), actors (an icon with
 ## keyframes [t, x, y] or [t, x, y, scale] in stage pixels; scale 0 hides it), hand
 ## (fingertip keyframes [t, x, y]), taps (times the hand taps: a ring pops) and hose
 ## ([from, to, t0, t1]: a hose line growing from `from` to `to`).
@@ -14,13 +14,13 @@ const Icons = preload("res://scripts/ui/icons.gd")
 const STAGE := Vector2(600, 400)
 const ACTOR := 64
 const LESSONS := [
-	{"name": "Drive to a fire", "icon": "engine", "caption": "Tap the truck. Tap the fire.", "len": 5.0,
+	{"name": "help.lesson.drive.name", "icon": "engine", "caption": "help.lesson.drive.caption", "len": 5.0,
 		"actors": [
 			{"icon": "engine", "keys": [[0, 120, 300], [2.4, 120, 300], [3.8, 390, 190]]},
 			{"icon": "fire_normal", "keys": [[0, 470, 120]]}],
 		"hand": [[0, 330, 380], [0.8, 120, 300], [1.3, 120, 300], [2.0, 470, 125], [2.6, 470, 125], [3.4, 330, 380]],
 		"taps": [1.0, 2.2]},
-	{"name": "Get water", "icon": "hydrant", "caption": "Water comes from the red hydrant.", "len": 6.0,
+	{"name": "help.lesson.water.name", "icon": "hydrant", "caption": "help.lesson.water.caption", "len": 6.0,
 		"actors": [
 			{"icon": "hydrant", "keys": [[0, 110, 300]]},
 			{"icon": "engine", "keys": [[0, 330, 250]]},
@@ -31,21 +31,21 @@ const LESSONS := [
 		"hand": [[0, 200, 390], [0.6, 115, 290], [1.8, 115, 290], [2.4, 200, 390]],
 		"taps": [0.8],
 		"hose": [[110, 300], [330, 250], 0.8, 2.0]},
-	{"name": "Save people", "icon": "ambulance", "caption": "Tap the carrier. Tap the person.", "len": 7.0,
+	{"name": "help.lesson.rescue.name", "icon": "ambulance", "caption": "help.lesson.rescue.caption", "len": 7.0,
 		"actors": [
 			{"icon": "carrier", "keys": [[0, 110, 310], [2.4, 110, 310], [3.6, 390, 230]]},
 			{"icon": "person", "keys": [[0, 460, 160, 1.0], [4.0, 460, 160, 1.0], [5.0, 510, 300, 1.0], [5.1, 510, 300, 0]]},
 			{"icon": "ambulance", "keys": [[0, 520, 320], [5.4, 520, 320], [6.4, 720, 320]]}],
 		"hand": [[0, 300, 390], [0.8, 110, 310], [1.3, 110, 310], [2.0, 460, 165], [2.6, 460, 165], [3.4, 300, 390]],
 		"taps": [1.0, 2.2]},
-	{"name": "Car crash", "icon": "crash", "caption": "Cut them free, then the tow truck clears the road.", "len": 7.4,
+	{"name": "help.lesson.crash.name", "icon": "crash", "caption": "help.lesson.crash.caption", "len": 7.4,
 		"actors": [
 			{"icon": "carrier", "keys": [[0, 100, 310], [2.4, 100, 310], [3.6, 320, 290]]},
 			{"icon": "crash", "keys": [[0, 410, 240], [5.6, 410, 240], [6.8, 760, 240]]},
 			{"icon": "tow_truck", "keys": [[0, 720, 240], [4.2, 720, 240], [5.2, 480, 240], [5.6, 480, 240], [6.8, 830, 240]]}],
 		"hand": [[0, 300, 390], [0.8, 100, 310], [1.3, 100, 310], [2.0, 410, 245], [2.6, 410, 245], [3.4, 300, 390]],
 		"taps": [1.0, 2.2]},
-	{"name": "Pick the spray", "icon": "foam", "caption": "Each fire needs its own spray.", "len": 5.6,
+	{"name": "help.lesson.spray.name", "icon": "foam", "caption": "help.lesson.spray.caption", "len": 5.6,
 		"actors": [
 			{"icon": "fire_normal", "keys": [[0, 150, 120, 1.0], [1.4, 150, 120, 1.0], [2.0, 150, 130, 0.3]]},
 			{"icon": "fire_oil", "keys": [[0, 300, 120, 1.0], [2.6, 300, 120, 1.0], [3.2, 300, 130, 0.3]]},
@@ -90,13 +90,13 @@ func setup(h: Node, g: Node) -> void:
 	v.add_child(head)
 	hud.icon_rect(head, "help", 44)
 	var title: Label = hud.label(head, 32)
-	title.text = "Show me how"
+	title.text = tr("help.title")
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var close := Button.new()
 	close.icon = Icons.tex("close", 28)
 	close.custom_minimum_size = Vector2(hud.TOUCH_MIN, hud.TOUCH_MIN)
 	close.focus_mode = Control.FOCUS_NONE
-	close.tooltip_text = "Close"
+	close.tooltip_text = tr("common.close")
 	close.pressed.connect(hud.toggle_help)
 	head.add_child(close)
 	var body := HBoxContainer.new()
@@ -158,7 +158,7 @@ func _build_stage(parent: Control) -> void:
 	row.add_theme_constant_override("separation", 14)
 	stage_box.add_child(row)
 	var again: Button = hud.square_button(row, "play", func(): t = 0.0)
-	again.tooltip_text = "Play again"
+	again.tooltip_text = tr("help.play_again")
 	caption = hud.label(row, 24)
 	caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -169,7 +169,7 @@ func _build_stage(parent: Control) -> void:
 	keys_view.visible = false
 	left.add_child(keys_view)
 	var kl: Label = hud.label(keys_view, 13)
-	kl.text = hud.HELP_TEXT
+	kl.text = tr("help.keys_text")
 	kl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	kl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
@@ -181,7 +181,7 @@ func _build_lessons(parent: Control) -> void:
 	parent.add_child(right)
 	for k in LESSONS.size():
 		var b := Button.new()
-		b.text = "  " + str(LESSONS[k].name)
+		b.text = "  " + tr(LESSONS[k].name)
 		b.icon = Icons.tex(LESSONS[k].icon, 40)
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.custom_minimum_size = Vector2(0, 62)
@@ -191,7 +191,7 @@ func _build_lessons(parent: Control) -> void:
 		right.add_child(b)
 		lesson_buttons.append(b)
 	keys_button = Button.new()
-	keys_button.text = "  All keys"
+	keys_button.text = tr("help.all_keys")
 	keys_button.icon = Icons.tex("keys", 40)
 	keys_button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	keys_button.custom_minimum_size = Vector2(0, 62)
@@ -203,7 +203,7 @@ func _build_lessons(parent: Control) -> void:
 	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	right.add_child(gap)
 	try_button = Button.new()
-	try_button.text = "  Try it: practice shift"
+	try_button.text = tr("help.practice")
 	try_button.icon = Icons.tex("play", 32)
 	try_button.custom_minimum_size = Vector2(0, 72)
 	try_button.focus_mode = Control.FOCUS_NONE
@@ -241,7 +241,7 @@ func play(k: int) -> void:
 		stage.add_child(r)
 		stage.move_child(r, hose.get_index())  # under the hose, ring and hand
 		actors.append(r)
-	caption.text = LESSONS[lesson].caption
+	caption.text = tr(LESSONS[lesson].caption)
 	_pose()
 	_refresh_buttons()
 
@@ -262,7 +262,7 @@ func _refresh_buttons() -> void:
 		var mark := ""
 		if watched.has(k) and not on:
 			mark = "   ✓"
-		b.text = "  " + str(LESSONS[k].name) + mark
+		b.text = "  " + tr(LESSONS[k].name) + mark
 	keys_button.add_theme_stylebox_override("normal", hud.menu_box(
 		Color(1.0, 0.95, 0.93) if keys_view.visible else Color.WHITE, 16,
 		hud.MENU_RED if keys_view.visible else Color.WHITE, 4 if keys_view.visible else 0, Color(0, 0, 0, 0), 0))

@@ -162,10 +162,10 @@ func order(c: Vector2i, v: Node3D, drive: Callable) -> bool:
 		if src != null:
 			return pick_source(src)
 	if person != null:
-		game.callout("Ladder truck: someone is in the basket. Wait until they are down.")
+		game.callout(tr("radio.ladder.basket_busy"))
 		return false
 	if lift != null:
-		game.callout("Ladder truck: a piece of the tree is on the sling. Wait until it is down.")
+		game.callout(tr("radio.ladder.tree_on_sling"))
 		return false
 	var aim: Vector2i = v.cell if v != null else c
 	# Legs down: a tap only ever directs the ladder. Packing up is the player's call (Legs, or the crew
@@ -174,14 +174,14 @@ func order(c: Vector2i, v: Node3D, drive: Callable) -> bool:
 		if manual():
 			return aim_at(aim)
 		if person != null or job in [Job.UP, Job.STEP_IN, Job.DOWN, Job.STEP_OUT]:
-			game.callout("Ladder truck: busy with a rescue. Wait until they are down.")
+			game.callout(tr("radio.ladder.busy_rescue"))
 			return false
 		if not crew_aboard() or rig.crew_walking():
-			game.callout("Ladder truck: the crew is getting into the basket. Wait a moment.")
+			game.callout(tr("radio.ladder.crew_boarding_wait"))
 			return false
 		job = Job.WORK  # set up with the crew aboard: whatever the job was doing, the player's tap leads
 		if not can_reach(aim):
-			game.callout("Ladder truck: that is outside the ring it reaches. To move, pack up first (Legs).")
+			game.callout(tr("radio.ladder.outside_ring_move"))
 			return false
 		return _reach_from_here(aim)
 	var b: int = game.grid.bld[game.grid.idx(v.cell if v != null else c)]
@@ -191,7 +191,7 @@ func order(c: Vector2i, v: Node3D, drive: Callable) -> bool:
 	leave(func() -> void:
 		_set_work(b, v)
 		drive.call(c, v))
-	game.callout("Ladder truck: packing up (crew off the basket, ladder in, hose back), then it drives.")
+	game.callout(tr("radio.ladder.packing_then_drive"))
 	return true
 
 
@@ -253,22 +253,22 @@ func _stands() -> bool:
 ## Returns true when the order was taken.
 func toggle_legs() -> bool:
 	if not _stands():
-		game.callout("Ladder truck: park it at the job first, then put the legs down.")
+		game.callout(tr("radio.ladder.park_first"))
 		return false
 	if job == Job.LEAVING or rig.busy() or rig.crew_walking():
-		game.callout("Ladder truck: wait until the ladder has stopped moving.")
+		game.callout(tr("radio.ladder.wait_moving"))
 		return false
 	if rig.is_stowed():
 		rig.deploy()
 		_packed = false
 		job = Job.IDLE
-		game.callout("Ladder truck: legs down. Now board the crew (B).")
+		game.callout(tr("radio.ladder.legs_down"))
 		return true
 	if person != null:
-		game.callout("Ladder truck: someone is in the basket. Wait until they are down.")
+		game.callout(tr("radio.ladder.basket_busy"))
 		return false
 	leave(Callable())
-	game.callout("Ladder truck: packing up (crew off the basket, ladder in, legs up, hose back).")
+	game.callout(tr("radio.ladder.packing_full"))
 	return true
 
 
@@ -278,15 +278,15 @@ func board_crew() -> bool:
 	if crew_aboard() and legs_down():
 		return toggle_legs()
 	if not _stands() or not rig.is_deployed() or rig.busy() or job == Job.LEAVING:
-		game.callout("Ladder truck: put the legs down first (G).")
+		game.callout(tr("radio.ladder.legs_first"))
 		return false
 	if crew_aboard():
-		game.callout("Ladder truck: the crew is already in the basket.")
+		game.callout(tr("radio.ladder.already_boarded"))
 		return false
 	if rig.crew_walking() or not rig.go_ground():
 		return false
 	job = Job.BOARD
-	game.callout("Ladder truck: crew boarding the basket.")
+	game.callout(tr("radio.ladder.boarding"))
 	return true
 
 
@@ -295,13 +295,13 @@ func board_crew() -> bool:
 ## before the crew is aboard, while the ladder moves on its own, or when c is out of reach.
 func aim_at(c: Vector2i) -> bool:
 	if not rig.is_deployed() or job == Job.LEAVING:
-		game.callout("Ladder truck: wait until the legs are down.")
+		game.callout(tr("radio.ladder.wait_legs"))
 		return false
 	if not crew_aboard() or job == Job.BOARD:
-		game.callout("Ladder truck: board the crew first (B).")
+		game.callout(tr("radio.ladder.board_first"))
 		return false
 	if job != Job.WORK and job != Job.IDLE:
-		game.callout("Ladder truck: busy with a rescue. Wait until they are down.")
+		game.callout(tr("radio.ladder.busy_rescue"))
 		return false
 	if rig.mode == LT.Mode.RESCUE:
 		var v := _high_victim_at(c)
@@ -314,13 +314,13 @@ func aim_at(c: Vector2i) -> bool:
 		if _try_lift(tree):
 			return true
 		if tree.liftable().is_empty():
-			game.callout("Ladder truck: waiting for a troop carrier's crew to saw the tree free.")
+			game.callout(tr("radio.ladder.waiting_saw"))
 			_told_saw = true
 			return true
-		game.callout("Ladder truck: no piece of the tree in reach from here. Park closer.")
+		game.callout(tr("radio.ladder.no_tree_piece"))
 		return false
 	if not can_reach(c):
-		game.callout("Ladder truck: that is outside the ring it reaches. Park closer.")
+		game.callout(tr("radio.ladder.outside_ring"))
 		return false
 	var g: Dictionary = _pose_toward(c)
 	aim_cell = c
@@ -387,7 +387,7 @@ func _high_victim_at(c: Vector2i) -> Node3D:
 func _fetch(v: Node3D) -> bool:
 	var g: Dictionary = LT.pose_for(rig.to_local(_window_point(v)))
 	if not g.ok:
-		game.callout("Ladder truck: floor %d is out of reach from here. Park closer." % v.storey)
+		game.callout(tr("radio.ladder.floor_out_of_reach") % v.storey)
 		return false
 	person = v
 	aim_cell = Vector2i(-1, -1)
@@ -406,7 +406,7 @@ func set_agent(a: int) -> void:
 		spray_fx = null  # made again in the new agent's colour on the next spray
 	target = Vector2i(-1, -1)
 	_retarget = 0.0
-	game.callout("Ladder truck: the gun switched to %s." % D.AGENT_NAMES[a])
+	game.callout(tr("radio.ladder.gun_agent") % tr(D.AGENT_NAMES[a]))
 
 
 ## Hook the hose to `src` (a WaterPoint or a parked engine) if it is in reach of an intake.
@@ -415,17 +415,17 @@ func pick_source(src) -> bool:
 		return true
 	var reach := _reach_of(src)
 	if reach.dist > reach.max:
-		game.callout("Ladder truck: that %s is too far for the hose (%d tiles at most)." % [_src_name(src), int(reach.max)])
+		game.callout(tr("radio.ladder.source_too_far") % [_src_name(src), int(reach.max)])
 		return false
 	if src is WaterPointScript and game.outlets_used(src) >= src.max_outlets():
-		game.callout("Ladder truck: every outlet of that hydrant is in use.")
+		game.callout(tr("radio.ladder.hydrant_full"))
 		return false
 	if not (src is WaterPointScript) and not _engine_can_feed(src):
-		game.callout("Ladder truck: that engine can't feed it now.")
+		game.callout(tr("radio.ladder.engine_cannot_feed"))
 		return false
 	_drop_source()
 	_hook(src, reach.side)
-	game.callout("Ladder truck: hose to the %s." % _src_name(src))
+	game.callout(tr("radio.ladder.hose_to") % _src_name(src))
 	return true
 
 
@@ -440,7 +440,7 @@ func in_reach(src) -> bool:
 
 
 func _src_name(src) -> String:
-	return src.display_name().to_lower() if src is WaterPointScript else "fire engine"
+	return src.supply_name() if src is WaterPointScript else tr("supply.engine")
 
 
 # ---------------------------------------------------------------- every frame
@@ -772,7 +772,7 @@ func _work(delta: float) -> void:
 			var g: Dictionary = LT.pose_for(rig.to_local(_window_point(v)))
 			if not g.ok:
 				_skip[v] = true
-				game.callout("Ladder truck: floor %d is out of reach from here. Park closer." % v.storey)
+				game.callout(tr("radio.ladder.floor_out_of_reach") % v.storey)
 				return
 			person = v
 			rig.move_to(g.turn, g.elev, g.ext)
@@ -849,12 +849,12 @@ func _fallen_work() -> bool:
 		# Packs up only with nothing else here (a truck that took the tree on at a fire stays set up).
 		if not game.demo and work_bld < 0 and _next_high_victim() == null and _fire_to_reach().x < 0:
 			leave(Callable())
-			game.callout("Ladder truck: the road is clear. Packing up; it stays here.")
+			game.callout(tr("radio.ladder.road_clear"))
 			return true
 		return false
 	if work_fallen.liftable().is_empty() and work_fallen.st == work_fallen.St.DOWN and not _told_saw:
 		_told_saw = true
-		game.callout("Ladder truck: waiting for a troop carrier's crew to saw the tree free.")
+		game.callout(tr("radio.ladder.waiting_saw"))
 	return false
 
 
@@ -951,12 +951,12 @@ func _lift_step(delta: float) -> void:
 			if k >= 1.0:
 				node.basis = lift.drop_basis.scaled(node.scale)
 				var pc = lift
-				var tr := lift_tree
+				var tree_node := lift_tree
 				lift = null
 				lift_tree = null
 				_show_sling(false)
 				job = Job.WORK
-				tr.set_down(pc)
+				tree_node.set_down(pc)
 				return
 	_show_sling(true)
 
@@ -1009,17 +1009,17 @@ func _trees_near() -> Array:
 	var axis := LT.pt(LT.AXIS_A, 0.0, 0.0)
 	var reach := (LT.ladder_length(1.0) + LT.BASKET_MID + 1.0) * LT.U
 	for c in veg.trees:
-		var tr = veg.trees[c]
-		if not is_instance_valid(tr) or not tr.visible:
+		var tree_node = veg.trees[c]
+		if not is_instance_valid(tree_node) or not tree_node.visible:
 			continue
-		var lp: Vector3 = rig.to_local(tr.global_position)
+		var lp: Vector3 = rig.to_local(tree_node.global_position)
 		var h := 4.0
 		var r := 1.0
-		var mi := tr as MeshInstance3D
+		var mi := tree_node as MeshInstance3D
 		if mi != null and mi.mesh != null:
 			var box: AABB = mi.mesh.get_aabb()
-			h = box.end.y * tr.scale.y
-			r = maxf(box.size.x, box.size.z) * 0.5 * tr.scale.x
+			h = box.end.y * tree_node.scale.y
+			r = maxf(box.size.x, box.size.z) * 0.5 * tree_node.scale.x
 		if Vector2(lp.x - axis.x, lp.z - axis.z).length() > reach + r:
 			continue
 		out.append({"c": lp + Vector3(0.0, h * 0.65, 0.0), "r": r, "h": h * 0.35})
@@ -1031,9 +1031,9 @@ func _trees_near() -> Array:
 func _ladder_hits(trees: Array, t: float, el: float, e: float) -> int:
 	if trees.is_empty():
 		return 0
-	var tr := deg_to_rad(t)
+	var turn_rad := deg_to_rad(t)
 	var er := deg_to_rad(el)
-	var dir := Vector3(sin(tr), 0.0, -cos(tr))
+	var dir := Vector3(sin(turn_rad), 0.0, -cos(turn_rad))
 	var hinge := LT.pt(LT.AXIS_A, 0.0, LT.HINGE_H)
 	var tip := hinge + (dir * cos(er) + Vector3.UP * sin(er)) * LT.ladder_length(e) * LT.U
 	var pts: Array = []
@@ -1238,7 +1238,7 @@ func _person_out() -> void:
 	job = Job.WORK
 	if _done_here(cat):
 		leave(Callable())
-		game.callout("Ladder truck: all down. Packing up; it stays here.")
+		game.callout(tr("radio.ladder.all_down"))
 
 
 ## After a cat rescue: nothing is left for the basket here (nobody else waiting high up nearby, no fire

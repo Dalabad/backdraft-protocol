@@ -125,7 +125,7 @@ func _check_route_ahead() -> void:
 
 
 func display_name() -> String:
-	return "Car"
+	return tr("unit.car")
 
 
 ## Drive `p` (tiles after the current one), ending as end_kind says.

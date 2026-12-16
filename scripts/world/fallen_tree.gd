@@ -315,7 +315,7 @@ func advance(dt: float) -> void:
 				_look_for_crew()
 			elif not _crew_still_here():
 				_end_crew_job()
-				game.callout("The crew left the fallen tree: the road is still shut.")
+				game.callout(tr("radio.tree.crew_left"))
 			if crew != null:
 				_work(dt)
 			_crash_step(dt)
@@ -406,7 +406,7 @@ func _start_crew_job(u: Node3D) -> void:
 	sawyer.add_child(saw)
 	_make_chips()
 	_carry = null
-	game.callout("Crew sawing up the fallen tree." if st == St.DOWN else "Crew clearing the road.")
+	game.callout(tr("radio.tree.sawing") if st == St.DOWN else tr("radio.tree.clearing"))
 
 
 func _crew_still_here() -> bool:
@@ -442,10 +442,10 @@ func _work(dt: float) -> void:
 	if st != St.DOWN and st != St.CUT:
 		_end_crew_job()
 	elif sawn < saw_need:
-		crew.site_job = ["do_saw", "Sawing"]
+		crew.site_job = ["do_saw", "status.sawing"]
 		_saw_step(dt)
 	else:
-		crew.site_job = ["t_fallen", "Clearing road"]
+		crew.site_job = ["t_fallen", "status.clearing_road"]
 		_carry_step(dt)
 
 
@@ -468,7 +468,7 @@ func _saw_step(dt: float) -> void:
 	if sawn >= saw_need:
 		saw.visible = false
 		chips.emitting = false
-		game.callout("Tree sawn up: carry the pieces off the road.")
+		game.callout(tr("radio.tree.sawn"))
 
 
 ## Figure f walks toward world point `to` (ground); true once there, facing `look`, playing `anim`.

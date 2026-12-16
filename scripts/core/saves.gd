@@ -159,8 +159,8 @@ static func when_text(unix: int) -> String:
 	var now := int(Time.get_unix_time_from_system()) + bias
 	var day := func(t: int) -> String: return Time.get_date_string_from_unix_time(t)
 	if day.call(unix) == day.call(now):
-		return "Today"
+		return TranslationServer.translate("saves.when.today")
 	if day.call(unix) == day.call(now - 86400):
-		return "Yesterday"
+		return TranslationServer.translate("saves.when.yesterday")
 	var d := Time.get_date_dict_from_unix_time(unix)
 	return "%d.%d.%d" % [d.day, d.month, d.year]

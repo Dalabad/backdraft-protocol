@@ -86,20 +86,20 @@ func agent_changed() -> void:
 func display_name() -> String:
 	var where := ""
 	match st:
-		St.ABOARD: where = " (on the engine)"
-		St.TO_ENGINE: where = " (walking back to the engine)"
+		St.ABOARD: where = tr("unit.attack_crew.on_engine")
+		St.TO_ENGINE: where = tr("unit.attack_crew.walking_back")
 		_:
 			if not path.is_empty():
-				where = " (moving the hand line)"
+				where = tr("unit.attack_crew.moving")
 			elif not _has_water():
-				where = " (no water: engine tank empty)"
+				where = tr("unit.attack_crew.no_water")
 			elif holding:
-				where = " (holding: wrong agent for the fire in range)"
-	return "Attack Crew, %s%s" % [D.AGENT_NAMES[_agent()], where]
+				where = tr("unit.attack_crew.holding")
+	return tr("unit.attack_crew.name") % [tr(D.AGENT_NAMES[_agent()]), where]
 
 
 func order_hint() -> String:
-	return "Hand line off their engine (%d tiles of hose). Tap (right-click) a tile to move them. C: switch the engine's agent. R: back on the engine." % D.ATTACK_HOSE_REACH
+	return tr("hint.attack_crew") % D.ATTACK_HOSE_REACH
 
 
 func passable(c: Vector2i) -> bool:
@@ -200,11 +200,11 @@ func order_move(c: Vector2i) -> bool:
 	if not _engine_ok():
 		return _path_to({c: true})
 	if engine.is_packing() or engine.path.size() > 0:
-		game.callout("Attack crew: the engine is on the move.")
+		game.callout(tr("radio.attack_crew.engine_moving"))
 		return false
 	var reach := _reach()
 	if not reach.has(c):
-		game.callout("Attack crew: their hose reaches %d tiles from the engine. Move the engine closer." % D.ATTACK_HOSE_REACH)
+		game.callout(tr("radio.attack_crew.hose_reach") % D.ATTACK_HOSE_REACH)
 		return false
 	if st == St.ABOARD:
 		_get_out()
@@ -341,22 +341,22 @@ func crew_status() -> Array:
 	var ag := Icons.agent(_agent())
 	var warn := Color(1, 0.85, 0.3)
 	if st == St.TO_ENGINE:
-		return status("engine", "Back to truck", ag)
+		return status("engine", "status.back_to_truck", ag)
 	if st != St.OUT:
-		return status("engine", "On the truck", ag)
+		return status("engine", "status.on_truck", ag)
 	if not path.is_empty():
-		return status("do_walk", "Walking", ag)
+		return status("do_walk", "status.walking", ag)
 	if not site_job.is_empty():
 		return status(site_job[0], site_job[1], ag)
 	if not _has_water():
-		return status("pipe_dry", "No water", ag, warn)
+		return status("pipe_dry", "status.no_water", ag, warn)
 	if holding:
-		return status("cross", "Wrong agent", ag, warn)
+		return status("cross", "status.wrong_agent", ag, warn)
 	if target.x >= 0:
 		return status("attack", spray_text(_agent()), ag)
 	if _minding_pumps():
-		return status("pump", "Pumping", ag)
-	return status("clock", "Standing by", ag)
+		return status("pump", "status.pumping", ag)
+	return status("clock", "status.standing_by", ag)
 
 
 func die() -> void:

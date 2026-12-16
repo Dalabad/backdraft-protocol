@@ -49,10 +49,10 @@ func build() -> void:
 	v.add_theme_constant_override("separation", 22)
 	card.add_child(v)
 	var title: Label = hud.hud_label(v, 64, hud.HUD_GOLD)
-	title.text = "Oh no!"
+	title.text = tr("fail.title")
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var sub: Label = hud.label(v, 22)
-	sub.text = "The fire won this time. Let's try again!"
+	sub.text = tr("fail.subtitle")
 	sub.add_theme_color_override("font_color", Color(0.85, 0.88, 1.0))
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	star_row = hud.star_row(v)
@@ -68,9 +68,9 @@ func build() -> void:
 	bh.alignment = BoxContainer.ALIGNMENT_CENTER
 	bh.add_theme_constant_override("separation", 24)
 	v.add_child(bh)
-	again = hud.pill_button(bh, "retry", "Again", Color(0.3, 0.7, 0.32), Color(0.1, 0.37, 0.14), 300,
+	again = hud.pill_button(bh, "retry", tr("fail.again"), Color(0.3, 0.7, 0.32), Color(0.1, 0.37, 0.14), 300,
 		func(): game.start_mission(game.difficulty, -1))
-	menu = hud.pill_button(bh, "house", "Menu", hud.HUD_NAVY_LIGHT, hud.HUD_DEEP, 220, hud.show_menu)
+	menu = hud.pill_button(bh, "house", tr("controls.menu"), hud.HUD_NAVY_LIGHT, hud.HUD_DEEP, 220, hud.show_menu)
 	# Helmet badge on the top edge, half over the rim.
 	var badge := Panel.new()
 	badge.add_theme_stylebox_override("panel", hud.menu_box(hud.HUD_CREAM, 60, hud.HUD_GOLD, 5, hud.HUD_DEEP, 6))

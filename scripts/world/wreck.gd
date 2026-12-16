@@ -202,19 +202,19 @@ func on_sim_tick(dt: float) -> void:
 				covered = false
 		if covered:
 			leak_left = -1.0
-			game.callout("Crew: the leaking car is foamed. No more risk of it lighting up.")
+			game.callout(tr("radio.crash.foamed"))
 		else:
 			leak_left -= dt
 			if leak_left <= 0.0:
 				leak_left = -1.0
 				grid.ignite(tiles[0], D.Fire.OIL, 0.3, true, true, true)
-				game.callout("Radio: the crashed car has caught fire! Foam it (C to switch agent).")
+				game.callout(tr("radio.crash.car_on_fire"))
 				game.visuals_dirty = true
 	# Sparks: anything driving through spilt fuel may light it.
 	for c in spills:
 		if grid.spill_set.has(c) and not grid.is_burning(c) and _vehicle_on(c) and _rng.randf() < D.SPILL_SPARK_CHANCE:
 			grid.ignite(c, D.Fire.OIL, 0.3, true, true, true)
-			game.callout("Radio: a spark lit the fuel spill at the crash!")
+			game.callout(tr("radio.crash.spill_lit"))
 			game.visuals_dirty = true
 	var left := spills_left()
 	if left != _spills_shown:  # a spill was foamed or burnt off: redraw the pools
@@ -227,7 +227,7 @@ func on_sim_tick(dt: float) -> void:
 				break
 	if st == St.ACTIVE and trapped_left() == 0 and not burning() and spills_left() == 0:
 		st = St.TOWING
-		game.callout("Crash scene safe. Tow trucks on their way to clear the road.")
+		game.callout(tr("radio.crash.safe"))
 	if st == St.TOWING:
 		if not _tows_sent and game.traffic:
 			_tows_sent = true
@@ -288,16 +288,16 @@ func _char() -> void:
 func _update_label() -> void:
 	if label == null:
 		return
-	var lines: Array[String] = ["CRASH"]
+	var lines: Array[String] = [tr("label.crash")]
 	var n := trapped_left()
 	if n > 0:
-		lines.append("%d trapped" % n)
+		lines.append(tr("label.crash.trapped") % n)
 	if burning():
-		lines.append("on fire")
+		lines.append(tr("label.crash.on_fire"))
 	elif leak_left > 0.0:
-		lines.append("fuel leak %ds" % int(ceil(leak_left)))
+		lines.append(tr("label.crash.leak") % int(ceil(leak_left)))
 	elif spills_left() > 0:
-		lines.append("fuel spill: foam")
+		lines.append(tr("label.crash.spill"))
 	elif st == St.TOWING:
-		lines.append("tow on the way")
+		lines.append(tr("label.crash.tow"))
 	label.text = "\n".join(lines)

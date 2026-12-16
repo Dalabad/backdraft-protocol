@@ -1,0 +1,2825 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: Backdraft Protocol\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Language: de\n"
+
+# ---- agent
+#. en: CO2
+msgid "agent.co2"
+msgstr "CO2"
+
+#. en: Foam
+msgid "agent.foam"
+msgstr "Schaum"
+
+#. en: Water
+msgid "agent.water"
+msgstr "Wasser"
+
+# ---- bay
+#. en: building %ds
+msgid "bay.status.building"
+msgstr "wird gebaut %d s"
+
+#. en: in bay
+msgid "bay.status.in_bay"
+msgstr "in der Halle"
+
+#. en: in bay, no crew
+msgid "bay.status.in_bay_no_crew"
+msgstr "in der Halle, keine Besatzung"
+
+#. en: lost
+msgid "bay.status.lost"
+msgstr "verloren"
+
+#. en: not built
+msgid "bay.status.not_built"
+msgstr "nicht gebaut"
+
+#. en: out
+msgid "bay.status.out"
+msgstr "unterwegs"
+
+#. en: returning
+msgid "bay.status.returning"
+msgstr "kehrt zurück"
+
+# ---- common
+#. en: Close
+msgid "common.close"
+msgstr "Schließen"
+
+#. en: Normal
+msgid "common.normal"
+msgstr "Normal"
+
+#. en: Today's
+msgid "common.todays"
+msgstr "Heute"
+
+# ---- controls
+#. en: Crew into the basket [B]
+msgid "controls.board"
+msgstr "Trupp in den Korb [B]"
+
+#. en: Fast [F]
+msgid "controls.fast"
+msgstr "Schnell [F]"
+
+#. en: Water at the gun: park within 3 tiles of a hydrant, or tap an engine
+msgid "controls.ladder_water"
+msgstr "Wasser am Werfer: höchstens 3 Felder vom Hydranten parken, oder ein Löschfahrzeug antippen"
+
+#. en: Legs down / pack up [G]
+msgid "controls.legs"
+msgstr "Stützen runter / einpacken [G]"
+
+#. en: Let go [Esc]
+msgid "controls.let_go"
+msgstr "Loslassen [Esc]"
+
+#. en: Menu
+msgid "controls.menu"
+msgstr "Menü"
+
+#. en: Pause [P]
+msgid "controls.pause"
+msgstr "Pause [P]"
+
+#. en: Slow [Space]
+msgid "controls.slow"
+msgstr "Langsam [Leertaste]"
+
+#. en: To station [R]
+msgid "controls.to_station"
+msgstr "Zur Wache [R]"
+
+# ---- difficulty
+#. en: Easy
+msgid "difficulty.easy"
+msgstr "Leicht"
+
+#. en: Hard
+msgid "difficulty.hard"
+msgstr "Schwer"
+
+# ---- district
+#. en: Elm Park
+msgid "district.elm"
+msgstr "Ulmenpark"
+
+#. en: The first town
+msgid "district.elm.note"
+msgstr "Die erste Stadt"
+
+#. en: Maple Hill
+msgid "district.maple"
+msgstr "Ahornhügel"
+
+#. en: Same every time
+msgid "district.maple.note"
+msgstr "Jedes Mal gleich"
+
+#. en: Random city
+msgid "district.random"
+msgstr "Zufallsstadt"
+
+#. en: New streets
+msgid "district.random.note"
+msgstr "Neue Straßen"
+
+# ---- fail
+#. en: Again
+msgid "fail.again"
+msgstr "Nochmal"
+
+#. en: The fire won this time. Let's try again!
+msgid "fail.subtitle"
+msgstr "Diesmal hat das Feuer gewonnen. Versuchen wir es noch einmal!"
+
+#. en: Oh no!
+msgid "fail.title"
+msgstr "Oh nein!"
+
+# ---- fire
+#. en: Electrical
+msgid "fire.type.electrical"
+msgstr "Elektrisch"
+
+#. en: Oil / grease
+msgid "fire.type.oil"
+msgstr "Öl / Fett"
+
+# ---- help
+#. en:   All keys
+msgid "help.all_keys"
+msgstr "  Alle Tasten"
+
+#. en: CONTROLS (TOUCH: every key also has a button on screen)\n  Tap a vehicle or crew to select it, then tap where it should go (a tile, a victim, a fire,\n  its bay to send it home). Tap another unit to select that one; tap the selected one again\n  (or X) to let go. A crew tapping its parked van gets in. Drag one finger to pan,\n  pinch to zoom, twist two fingers to turn the view.\n  WASD / arrows   pan camera        Mouse wheel / + -   zoom\n  Hold middle mouse + drag sideways   turn the camera to see other sides\n  Arrows on the screen edge point to fires out of view: click one to jump there\n  1-5 / bay cards   select the vehicle in that FIRE STATION bay\n  Mouse: click works like a tap (select, then click where to go); right-click also sends\n  I     show / hide the details panel (tile, unit hints)\n  R   send the selected vehicle back to its bay (it backs in, ready to roll out again)\n  C   switch the selected engine's agent: Water / Foam / CO2 (deck gun and attack crew)\n  T   switch the selected troop carrier's crew between Rescue and Attack (hand line)\n  Fire Engines have two crews: one lays the supply line, one attacks on a hand line\n  Troop Carriers bring their crew to the kerb nearest the job: tap (right-click) a victim with the\n  carrier (or the crew) selected; the crew carries them out on a stretcher, an ambulance does the rest\n  Vehicles never leave their crews behind: moving or sending one home packs up first\n  The city lives by the clock (top bar): busy streets at rush hour, quiet at night.\n  Cars pull onto the kerb for vehicles with beacons on; people cross at the zebras\n  CAR CRASHES (amber arrow): the wreck blocks the road. A rescue crew cuts each trapped\n  person free (8s), then carries them out. Spilt fuel lights from fire or a passing car's\n  spark: cover it with Foam. A leaking car catches fire on its own unless it is foamed.\n  Once it is safe, tow trucks clear the road (+$150)\n  The station grows: build bays and buy vehicles with what you earn (bay cards, or the\n  station panel in the main menu). Money carries over from mission to mission.\n\nWATER SUPPLY\n  Crews and engines first go to a water source within 8 tiles of their spot,\n  couple up, then lay the hose back to their spot. Only then can crews spray.\n  Engines carry a 20s tank: they park and spray from it right away while a crew member\n  walks to the source and lays the line back, then climbs aboard. Hooked up they spray\n  without limit. Empty tank: the engine drives to the source itself to hook up or refill.\n  Moving within hose reach of the same source? They drag the charged line along.\n  Sources: red hydrants (2 lines), ponds (2), a hooked-up engine (3),\n  or a tap on another crew's charged line (2). Moving a source cuts the crews behind it.\n  Esc   deselect\n  F     fast-forward x4 between alarms (drops back to 1x on a new alarm)\n  Space slow-motion\n  P     pause                         F1  toggle this help\n  L     show / hide the radio log history (latest messages fade out on their own)\n  M     sound on / off\n\nREAD THE FIRE BEFORE YOU COMMIT\n  Clean flames            Normal (wood, paper) -> Water. Anything helps.\n  Heavy black smoke       Oil / grease         -> Foam.  WATER SPREADS IT.\n  Blue electric sparks    Electrical           -> CO2.   Water and foam make it worse.\nEngines and crews spray the hottest fire in range that their agent knocks down, and\nhold fire on types their agent would make worse: switch the agent to match the fire.\nOnly a limited number of fires burn at once: new alarms wait until you clear one.\n\nWin: survive the outbreaks and put every fire out.\nLose: too many victims lost or buildings collapsed.
+msgid "help.keys_text"
+msgstr ""
+"STEUERUNG (TOUCH: Jede Taste hat auch einen Knopf auf dem Bildschirm)\n"
+"  Tippe ein Fahrzeug oder einen Trupp an, dann tippe, wohin es soll (ein Feld, ein Opfer, ein Feuer,\n"
+"  seine Halle, um es heimzuschicken). Tippe eine andere Einheit an, um sie zu wählen; tippe die gewählte\n"
+"  noch einmal an (oder X), um sie loszulassen. Ein Trupp, der seinen geparkten Wagen antippt, steigt ein.\n"
+"  Mit einem Finger ziehen: Karte schieben, zwei Finger auseinander: zoomen, zwei Finger drehen: Ansicht drehen.\n"
+"  WASD / Pfeiltasten   Kamera schieben        Mausrad / + -   zoomen\n"
+"  Mittlere Maustaste halten + seitlich ziehen   Kamera drehen, um andere Seiten zu sehen\n"
+"  Pfeile am Bildschirmrand zeigen auf Feuer außerhalb des Bildes: Klick darauf springt dorthin\n"
+"  1-5 / Hallenkarten   das Fahrzeug in dieser Halle der FEUERWACHE wählen\n"
+"  Maus: Klick wirkt wie Tippen (wählen, dann klicken, wohin); Rechtsklick schickt auch los\n"
+"  I     Detailanzeige ein / aus (Feld, Hinweise zur Einheit)\n"
+"  R   das gewählte Fahrzeug zurück in seine Halle schicken (es setzt zurück, bereit zum Ausrücken)\n"
+"  C   Löschmittel des gewählten Löschfahrzeugs wechseln: Wasser / Schaum / CO2 (Wasserwerfer und Angriffstrupp)\n"
+"  T   Trupp des gewählten Mannschaftswagens wechseln: Rettung oder Angriff (Handleitung)\n"
+"  Löschfahrzeuge haben zwei Trupps: Einer legt die Versorgungsleitung, einer greift mit der Handleitung an\n"
+"  Mannschaftswagen bringen ihren Trupp an den Straßenrand nahe dem Einsatz: Tippe (Rechtsklick) ein Opfer\n"
+"  an, während der Wagen (oder der Trupp) gewählt ist; der Trupp trägt es auf der Trage hinaus, ein Rettungswagen macht den Rest\n"
+"  Fahrzeuge lassen ihre Trupps nie zurück: Wer fährt oder heimkehrt, packt erst zusammen\n"
+"  Die Stadt lebt nach der Uhr (obere Leiste): volle Straßen im Berufsverkehr, ruhig in der Nacht.\n"
+"  Autos fahren für Fahrzeuge mit Blaulicht an den Rand; Menschen gehen am Zebrastreifen über die Straße\n"
+"  AUTOUNFÄLLE (gelber Pfeil): Das Wrack blockiert die Straße. Ein Rettungstrupp befreit jede eingeklemmte\n"
+"  Person (8 s) und trägt sie dann hinaus. Ausgelaufenes Benzin entzündet sich durch Feuer oder den Funken\n"
+"  eines vorbeifahrenden Autos: Bedecke es mit Schaum. Ein auslaufendes Auto fängt von selbst Feuer, wenn es nicht eingeschäumt wird.\n"
+"  Ist alles sicher, räumen Abschleppwagen die Straße (+$150)\n"
+"  Die Wache wächst: Baue Hallen und kaufe Fahrzeuge mit deinem Verdienst (Hallenkarten oder das\n"
+"  Wachen-Fenster im Hauptmenü). Das Geld bleibt von Einsatz zu Einsatz erhalten.\n"
+"\n"
+"WASSERVERSORGUNG\n"
+"  Trupps und Löschfahrzeuge gehen zuerst zu einer Wasserquelle bis 8 Felder von ihrem Platz,\n"
+"  kuppeln an und legen dann den Schlauch zurück zu ihrem Platz. Erst dann können Trupps spritzen.\n"
+"  Löschfahrzeuge haben einen Tank für 20 s: Sie parken und spritzen sofort daraus, während ein\n"
+"  Feuerwehrmann zur Quelle läuft, die Leitung zurücklegt und dann wieder aufsteigt. Angeschlossen spritzen sie\n"
+"  ohne Ende. Tank leer: Das Fahrzeug fährt selbst zur Quelle, um anzuschließen oder nachzufüllen.\n"
+"  Bewegung in Schlauchreichweite derselben Quelle? Sie ziehen die gefüllte Leitung mit.\n"
+"  Quellen: rote Hydranten (2 Leitungen), Teiche (2), ein angeschlossenes Löschfahrzeug (3),\n"
+"  oder ein Abzweig an der gefüllten Leitung eines anderen Trupps (2). Wer eine Quelle bewegt, trennt die Trupps dahinter.\n"
+"  Esc   loslassen\n"
+"  F     schneller Vorlauf x4 zwischen Alarmen (zurück auf 1x bei neuem Alarm)\n"
+"  Leertaste Zeitlupe\n"
+"  P     Pause                         F1  diese Hilfe ein / aus\n"
+"  L     Funkverlauf ein / aus (neueste Meldungen verblassen von selbst)\n"
+"  M     Ton an / aus\n"
+"\n"
+"LIES DAS FEUER, BEVOR DU LOSLEGST\n"
+"  Klare Flammen           Normal (Holz, Papier) -> Wasser. Alles hilft.\n"
+"  Dicker schwarzer Rauch  Öl / Fett             -> Schaum. WASSER VERTEILT ES.\n"
+"  Blaue Funken            Elektrisch            -> CO2.    Wasser und Schaum machen es schlimmer.\n"
+"Löschfahrzeuge und Trupps spritzen auf das heißeste Feuer in Reichweite, das ihr Löschmittel bekämpft, und\n"
+"halten bei Feuern still, die ihr Löschmittel schlimmer machen würde: Wechsle das Löschmittel passend zum Feuer.\n"
+"Nur eine begrenzte Zahl von Feuern brennt gleichzeitig: Neue Alarme warten, bis du eins gelöscht hast.\n"
+"\n"
+"Sieg: Überstehe die Ausbrüche und lösche jedes Feuer.\n"
+"Niederlage: zu viele Opfer verloren oder Gebäude eingestürzt."
+
+#. en: Cut them free, then the tow truck clears the road.
+msgid "help.lesson.crash.caption"
+msgstr "Befreie sie, dann räumt der Abschleppwagen die Straße."
+
+#. en: Car crash
+msgid "help.lesson.crash.name"
+msgstr "Autounfall"
+
+#. en: Tap the truck. Tap the fire.
+msgid "help.lesson.drive.caption"
+msgstr "Tippe das Fahrzeug an. Tippe das Feuer an."
+
+#. en: Drive to a fire
+msgid "help.lesson.drive.name"
+msgstr "Zum Feuer fahren"
+
+#. en: Tap the carrier. Tap the person.
+msgid "help.lesson.rescue.caption"
+msgstr "Tippe den Mannschaftswagen an. Tippe die Person an."
+
+#. en: Save people
+msgid "help.lesson.rescue.name"
+msgstr "Menschen retten"
+
+#. en: Each fire needs its own spray.
+msgid "help.lesson.spray.caption"
+msgstr "Jedes Feuer braucht sein eigenes Löschmittel."
+
+#. en: Pick the spray
+msgid "help.lesson.spray.name"
+msgstr "Das richtige Löschmittel"
+
+#. en: Water comes from the red hydrant.
+msgid "help.lesson.water.caption"
+msgstr "Das Wasser kommt aus dem roten Hydranten."
+
+#. en: Get water
+msgid "help.lesson.water.name"
+msgstr "Wasser holen"
+
+#. en: Play again
+msgid "help.play_again"
+msgstr "Nochmal abspielen"
+
+#. en:   Try it: practice shift
+msgid "help.practice"
+msgstr "  Probier es aus: Übungsschicht"
+
+#. en: Show me how
+msgid "help.title"
+msgstr "Zeig mir, wie es geht"
+
+# ---- hint
+#. en: Hand line off their engine (%d tiles of hose). Tap (right-click) a tile to move them. C: switch the engine's agent. R: back on the engine.
+msgid "hint.attack_crew"
+msgstr "Handleitung vom Löschfahrzeug (%d Felder Schlauch). Tippe (Rechtsklick) ein Feld an, um sie zu bewegen. C: Löschmittel des Fahrzeugs wechseln. R: zurück aufs Fahrzeug."
+
+#. en: C: switch agent (Water / Foam / CO2). Two crews: one lays the supply line, one attacks on a hand line. Sprays from its tank (%ds), refills at a hydrant/pond. Hooks up to a hydrant/pond, or relays from another hooked-up engine, in reach and feeds up to %d hose crews or engines. Tap (right-click) to move. R: back to its bay.
+msgid "hint.engine"
+msgstr "C: Löschmittel wechseln (Wasser / Schaum / CO2). Zwei Trupps: Einer legt die Versorgungsleitung, einer greift mit der Handleitung an. Spritzt aus dem Tank (%d s), füllt an Hydrant/Teich nach. Schließt an Hydrant/Teich an oder wird von einem angeschlossenen Löschfahrzeug in Reichweite versorgt und versorgt bis zu %d Schlauchtrupps oder Fahrzeuge. Tippe (Rechtsklick) zum Bewegen. R: zurück in die Halle."
+
+#. en: Tap (right-click) a road/yard tile to relocate. Within hose reach of their source they take the hose along; otherwise they fetch water again. Tap (right-click) their van to get in. R: back to the station.
+msgid "hint.hose_crew"
+msgstr "Tippe (Rechtsklick) ein Straßen- oder Hoffeld an, um den Platz zu wechseln. In Schlauchreichweite ihrer Quelle nehmen sie den Schlauch mit, sonst holen sie neu Wasser. Tippe (Rechtsklick) ihren Wagen an, um einzusteigen. R: zurück zur Wache."
+
+#. en: Tap a building or a person at a high window: it parks, sets up and reaches out (rescue or attack mode, T). Tap a hydrant or an engine in reach for water. R: back to the station.
+msgid "hint.ladder"
+msgstr "Tippe ein Gebäude oder eine Person an einem hohen Fenster an: Sie parkt, baut auf und fährt aus (Rettungs- oder Angriffsmodus, T). Tippe einen Hydranten oder ein Löschfahrzeug in Reichweite für Wasser an. R: zurück zur Wache."
+
+#. en: Tap a tile to park there. Then G: legs down, B: crew into the basket, and tap a fire or a high window: the ladder reaches for it (rescue or attack mode, T). G again packs up. Tap a hydrant or an engine in reach for water. R: back to the station.
+msgid "hint.ladder_manual"
+msgstr "Tippe ein Feld zum Parken an. Dann G: Stützen runter, B: Trupp in den Korb, und tippe ein Feuer oder ein hohes Fenster an: Die Leiter fährt dorthin (Rettungs- oder Angriffsmodus, T). G nochmal packt zusammen. Tippe einen Hydranten oder ein Löschfahrzeug in Reichweite für Wasser an. R: zurück zur Wache."
+
+#. en: Tap (right-click) a victim to rescue, a burning bin to put it out, burning grass to beat it out, or a tile to move. Only enters a building to reach a victim. Tap (right-click) their van to get in. R: back to the station (with their troop carrier).
+msgid "hint.rescue_crew"
+msgstr "Tippe (Rechtsklick) ein Opfer zum Retten an, einen brennenden Mülleimer zum Löschen, brennendes Gras zum Ausschlagen oder ein Feld zum Hingehen. Betritt ein Gebäude nur, um ein Opfer zu erreichen. Tippe (Rechtsklick) ihren Wagen an, um einzusteigen. R: zurück zur Wache (mit ihrem Mannschaftswagen)."
+
+#. en: Tap (right-click) a tile to drive there and park at the nearest kerb (a crew on board gets out there); tap a victim to send the crew in. Move a crew onto the van to load it. R: back to the station.
+msgid "hint.transport"
+msgstr "Tippe (Rechtsklick) ein Feld an, um hinzufahren und am nächsten Straßenrand zu parken (ein Trupp an Bord steigt dort aus); tippe ein Opfer an, um den Trupp hineinzuschicken. Bewege einen Trupp auf den Wagen, um ihn einzuladen. R: zurück zur Wache."
+
+# ---- info
+#. en: Bldg 
+msgid "info.building_short"
+msgstr "Geb. "
+
+#. en:   COLLAPSED
+msgid "info.collapsed"
+msgstr "  EINGESTÜRZT"
+
+#. en:  (collapsed)
+msgid "info.collapsed_short"
+msgstr " (eingestürzt)"
+
+#. en: I: details
+msgid "info.details"
+msgstr "I: Details"
+
+#. en:   FIRE %d%%  (sparks = electrical, black smoke = oil)
+msgid "info.fire_long"
+msgstr "  FEUER %d%%  (Funken = elektrisch, schwarzer Rauch = Öl)"
+
+#. en:   FIRE %d%% %s
+msgid "info.fire_short"
+msgstr "  FEUER %d%% %s"
+
+#. en: ELECTRICAL
+msgid "info.fire_tag.electrical"
+msgstr "ELEKTRO"
+
+#. en: normal
+msgid "info.fire_tag.normal"
+msgstr "normal"
+
+#. en: OIL
+msgid "info.fire_tag.oil"
+msgstr "ÖL"
+
+#. en:   Fuel: %d%%
+msgid "info.fuel"
+msgstr "  Brennstoff: %d%%"
+
+#. en: (I: hide details)
+msgid "info.hide_details"
+msgstr "(I: Details ausblenden)"
+
+#. en: Flames: Water | Black smoke: Foam | Sparks: CO2
+msgid "info.legend"
+msgstr "Flammen: Wasser | Schwarzer Rauch: Schaum | Funken: CO2"
+
+#. en: Building
+msgid "info.material.building"
+msgstr "Gebäude"
+
+#. en: Road
+msgid "info.material.road"
+msgstr "Straße"
+
+#. en: Yard
+msgid "info.material.yard"
+msgstr "Hof"
+
+#. en: SELECTED: %s
+msgid "info.selected"
+msgstr "AUSGEWÄHLT: %s"
+
+#. en: Tile %d,%d  %s%s
+msgid "info.tile"
+msgstr "Feld %d,%d  %s%s"
+
+#. en: cut off
+msgid "info.victim.cut_off"
+msgstr "abgeschnitten"
+
+#. en: CUT OFF - send a Rescue Crew
+msgid "info.victim.cut_off_long"
+msgstr "ABGESCHNITTEN - schick einen Rettungstrupp"
+
+#. en:  inside
+msgid "info.victim.inside"
+msgstr " drinnen"
+
+#. en:   Victim%s: %s
+msgid "info.victim.line"
+msgstr "  Opfer%s: %s"
+
+#. en: Victim: 
+msgid "info.victim.short"
+msgstr "Opfer: "
+
+#. en: trapped
+msgid "info.victim.trapped"
+msgstr "eingeschlossen"
+
+#. en: TRAPPED - select a Rescue Crew, then tap (right-click) this building
+msgid "info.victim.trapped_long"
+msgstr "EINGESCHLOSSEN - wähle einen Rettungstrupp, dann tippe (Rechtsklick) auf dieses Gebäude"
+
+#. en: walking out
+msgid "info.victim.walking_out"
+msgstr "geht hinaus"
+
+#. en: walking to exit
+msgid "info.victim.walking_to_exit"
+msgstr "geht zum Ausgang"
+
+#. en: %s %d/%d free
+msgid "info.water.free_short"
+msgstr "%s %d/%d frei"
+
+#. en:   %s: %d of %d lines free
+msgid "info.water.lines_free"
+msgstr "  %s: %d von %d Anschlüssen frei"
+
+# ---- job
+#. en: all out
+msgid "job.all_out"
+msgstr "alle unterwegs"
+
+#. en: At the station
+msgid "job.at_station"
+msgstr "An der Wache"
+
+#. en: Bldg %s
+msgid "job.building"
+msgstr "Geb. %s"
+
+#. en: Cat
+msgid "job.cat"
+msgstr "Katze"
+
+#. en: The city's ambulance: not yours to steer
+msgid "job.city_ambulance"
+msgstr "Der Rettungswagen der Stadt: Den steuerst du nicht"
+
+#. en: The city's tow truck: not yours to steer
+msgid "job.city_tow_truck"
+msgstr "Der Abschleppwagen der Stadt: Den steuerst du nicht"
+
+#. en: Coming back
+msgid "job.coming_back"
+msgstr "Kommt zurück"
+
+#. en: Crash
+msgid "job.crash"
+msgstr "Unfall"
+
+#. en: On the road
+msgid "job.on_the_road"
+msgstr "Unterwegs"
+
+#. en: coming back
+msgid "job.status.coming_back"
+msgstr "kommt zurück"
+
+#. en: driving
+msgid "job.status.driving"
+msgstr "fährt"
+
+#. en: no crew
+msgid "job.status.no_crew"
+msgstr "keine Besatzung"
+
+#. en: on the job
+msgid "job.status.on_the_job"
+msgstr "im Einsatz"
+
+#. en: ready
+msgid "job.status.ready"
+msgstr "bereit"
+
+#. en: %s (key %d)
+msgid "job.vehicle_key"
+msgstr "%s (Taste %d)"
+
+#. en: %s (key %d): %s
+msgid "job.vehicle_key_status"
+msgstr "%s (Taste %d): %s"
+
+#. en: Yard fire
+msgid "job.yard_fire"
+msgstr "Hofbrand"
+
+# ---- label
+#. en: EMS
+msgid "label.ambulance"
+msgstr "RTW"
+
+#. en: CRASH
+msgid "label.crash"
+msgstr "UNFALL"
+
+#. en: fuel leak %ds
+msgid "label.crash.leak"
+msgstr "Benzin läuft aus %d s"
+
+#. en: on fire
+msgid "label.crash.on_fire"
+msgstr "brennt"
+
+#. en: fuel spill: foam
+msgid "label.crash.spill"
+msgstr "Benzin: Schaum!"
+
+#. en: tow on the way
+msgid "label.crash.tow"
+msgstr "Abschleppwagen kommt"
+
+#. en: %d trapped
+msgid "label.crash.trapped"
+msgstr "%d eingeklemmt"
+
+#. en: \ncharging
+msgid "label.engine.charging"
+msgstr "\nfüllt Leitung"
+
+#. en: \ncrew laying hose
+msgid "label.engine.crew_laying"
+msgstr "\nTrupp legt Schlauch"
+
+#. en: \nfetching water
+msgid "label.engine.fetching_water"
+msgstr "\nholt Wasser"
+
+#. en: \nfilling tank %d%%
+msgid "label.engine.filling_tank"
+msgstr "\nfüllt Tank %d%%"
+
+#. en: \nin bay
+msgid "label.engine.in_bay"
+msgstr "\nin der Halle"
+
+#. en: \nlaying hose
+msgid "label.engine.laying_hose"
+msgstr "\nlegt Schlauch"
+
+#. en: \nno tank: needs a hydrant
+msgid "label.engine.no_tank"
+msgstr "\nkein Tank: braucht einen Hydranten"
+
+#. en: \npacking up
+msgid "label.engine.packing"
+msgstr "\npackt zusammen"
+
+#. en: \nrefill run
+msgid "label.engine.refill_run"
+msgstr "\nfährt nachfüllen"
+
+#. en: \nrefilling
+msgid "label.engine.refilling"
+msgstr "\nfüllt nach"
+
+#. en: \nreturning
+msgid "label.engine.returning"
+msgstr "\nkehrt zurück"
+
+#. en: \ntank %d%%
+msgid "label.engine.tank"
+msgstr "\nTank %d%%"
+
+#. en: \nTANK EMPTY
+msgid "label.engine.tank_empty"
+msgstr "\nTANK LEER"
+
+#. en: CUT OFF!
+msgid "label.victim.cut_off"
+msgstr "ABGESCHNITTEN!"
+
+#. en: HELP!
+msgid "label.victim.help"
+msgstr "HILFE!"
+
+#. en: HELP!\nfloor %d
+msgid "label.victim.help_floor"
+msgstr "HILFE!\nStock %d"
+
+#. en: waiting for\nambulance
+msgid "label.victim.waiting_ambulance"
+msgstr "wartet auf\nRettungswagen"
+
+# ---- log
+#. en: \n(L to hide history)
+msgid "log.hide_history"
+msgstr "\n(L: Verlauf ausblenden)"
+
+# ---- looks
+#. en: Back to the skill trees
+msgid "looks.back"
+msgstr "Zurück zu den Fähigkeiten"
+
+#. en: Station
+msgid "looks.station"
+msgstr "Wache"
+
+#. en: A new station is built when the next shift starts.
+msgid "looks.style_note"
+msgstr "Eine neue Wache wird gebaut, wenn die nächste Schicht beginnt."
+
+#. en: Looks
+msgid "looks.title"
+msgstr "Aussehen"
+
+#. en: Uniform
+msgid "looks.uniform"
+msgstr "Uniform"
+
+# ---- menu
+#. en: New
+msgid "menu.new"
+msgstr "Neu"
+
+#. en: Play
+msgid "menu.play"
+msgstr "Spielen"
+
+#. en: Skill trees   %s ★
+msgid "menu.skill_trees_wallet"
+msgstr "Fähigkeiten   %s ★"
+
+#. en: Station
+msgid "menu.station"
+msgstr "Wache"
+
+#. en:   $%s  ·  %d bays
+msgid "menu.station_pill"
+msgstr "  $%s  ·  %d Hallen"
+
+# ---- picker
+#. en: Bay %d
+msgid "picker.bay"
+msgstr "Halle %d"
+
+#. en: Bay %d: pick a vehicle
+msgid "picker.buy_title"
+msgstr "Halle %d: Wähle ein Fahrzeug"
+
+#. en: You have $%s.
+msgid "picker.cash"
+msgstr "Du hast $%s."
+
+#. en: In bay
+msgid "picker.in_bay"
+msgstr "In der Halle"
+
+#. en: Troop carriers
+msgid "picker.row.carriers"
+msgstr "Mannschaftswagen"
+
+#. en: Fire engines
+msgid "picker.row.engines"
+msgstr "Löschfahrzeuge"
+
+#. en: Ladder trucks
+msgid "picker.row.ladders"
+msgstr "Drehleitern"
+
+#. en: Swap $%s
+msgid "picker.swap_cost"
+msgstr "Tauschen $%s"
+
+#. en: Swap +$%s
+msgid "picker.swap_gain"
+msgstr "Tauschen +$%s"
+
+#. en: $%s, minus $%s for your old one
+msgid "picker.swap_price_note"
+msgstr "$%s, minus $%s für dein altes"
+
+#. en: You get $%s back for it (half its price).
+msgid "picker.swap_refund"
+msgstr "Du bekommst $%s dafür zurück (den halben Preis)."
+
+#. en: Bay %d: swap your %s
+msgid "picker.swap_title"
+msgstr "Halle %d: %s tauschen"
+
+#. en: Tap again
+msgid "picker.tap_again"
+msgstr "Nochmal tippen"
+
+# ---- practice
+#. en: Well done! You put out the fire.
+msgid "practice.step.done"
+msgstr "Gut gemacht! Du hast das Feuer gelöscht."
+
+#. en: The crew gets water. Wait a moment...
+msgid "practice.step.getting_water"
+msgstr "Der Trupp holt Wasser. Warte einen Moment ..."
+
+#. en: Spraying! Keep going until the fire is out.
+msgid "practice.step.spraying"
+msgstr "Es wird gelöscht! Weiter so, bis das Feuer aus ist."
+
+#. en: Tap the fire engine.
+msgid "practice.step.tap_engine"
+msgstr "Tippe das Löschfahrzeug an."
+
+#. en: Now tap the fire.
+msgid "practice.step.tap_fire"
+msgstr "Jetzt tippe das Feuer an."
+
+# ---- radio
+#. en: Radio: %s is making the fire at %s WORSE!
+msgid "radio.agent_worse"
+msgstr "Funk: %s macht das Feuer bei %s SCHLIMMER!"
+
+#. en:  Burning liquid is splashing.
+msgid "radio.agent_worse.splash"
+msgstr " Brennende Flüssigkeit spritzt."
+
+#. en: Ambulance on scene, loading the patient.
+msgid "radio.ambulance.on_scene"
+msgstr "Rettungswagen vor Ort, lädt den Patienten ein."
+
+#. en: Attack crew: the engine is on the move.
+msgid "radio.attack_crew.engine_moving"
+msgstr "Angriffstrupp: Das Löschfahrzeug fährt los."
+
+#. en: Attack crew: their hose reaches %d tiles from the engine. Move the engine closer.
+msgid "radio.attack_crew.hose_reach"
+msgstr "Angriffstrupp: Ihr Schlauch reicht %d Felder vom Fahrzeug. Fahr das Fahrzeug näher heran."
+
+#. en: %s back at the station.
+msgid "radio.back_at_station"
+msgstr "%s zurück an der Wache."
+
+#. en: %s back in bay %d.
+msgid "radio.back_in_bay"
+msgstr "%s zurück in Halle %d."
+
+#. en: Dispatch: A bin is on fire%s! Send a troop carrier with a fire extinguisher, or an engine.
+msgid "radio.bin"
+msgstr "Leitstelle: Ein Mülleimer brennt%s! Schick einen Mannschaftswagen mit Feuerlöscher oder ein Löschfahrzeug."
+
+#. en: The bin burnt out.
+msgid "radio.bin.burnt_out"
+msgstr "Der Mülleimer ist ausgebrannt."
+
+#. en:  by a bench
+msgid "radio.bin.by_bench"
+msgstr " an einer Bank"
+
+#. en:  by a bus stop
+msgid "radio.bin.by_bus_stop"
+msgstr " an einer Bushaltestelle"
+
+#. en:  by a house
+msgid "radio.bin.by_house"
+msgstr " an einem Haus"
+
+#. en: Bin fire out. +$%s
+msgid "radio.bin.out"
+msgstr "Mülleimerbrand gelöscht. +$%s"
+
+#. en: Radio: The bin fire has spread to Building %s!
+msgid "radio.bin.spread_building"
+msgstr "Funk: Der Mülleimerbrand ist auf Gebäude %s übergesprungen!"
+
+#. en: Radio: The bin fire has spread to the grass!
+msgid "radio.bin.spread_grass"
+msgstr "Funk: Der Mülleimerbrand ist auf die Wiese übergesprungen!"
+
+#. en: Radio: Building %s has collapsed!
+msgid "radio.building_collapsed"
+msgstr "Funk: Gebäude %s ist eingestürzt!"
+
+#. en: Dispatch: A parked car is on fire at the shops! Send an engine with water.
+msgid "radio.car_fire"
+msgstr "Leitstelle: Ein geparktes Auto brennt bei den Läden! Schick ein Löschfahrzeug mit Wasser."
+
+#. en: The car burnt out. A tow truck comes for it.
+msgid "radio.car_fire.burnt_out"
+msgstr "Das Auto ist ausgebrannt. Ein Abschleppwagen holt es."
+
+#. en: Car fire out. +$%s. A tow truck comes for the car.
+msgid "radio.car_fire.out"
+msgstr "Autobrand gelöscht. +$%s. Ein Abschleppwagen holt das Auto."
+
+#. en: Troop carrier: the crew can't get back in now.
+msgid "radio.carrier.crew_cannot_get_in"
+msgstr "Mannschaftswagen: Der Trupp kann gerade nicht wieder einsteigen."
+
+#. en: Troop carrier: the crew has to get back in first.
+msgid "radio.carrier.crew_first"
+msgstr "Mannschaftswagen: Der Trupp muss erst wieder einsteigen."
+
+#. en: Troop carrier: crew getting back in before it moves.
+msgid "radio.carrier.crew_getting_in"
+msgstr "Mannschaftswagen: Der Trupp steigt wieder ein, bevor er losfährt."
+
+#. en: This carrier has no crew to fetch the cat.
+msgid "radio.carrier.no_crew_cat"
+msgstr "Dieser Mannschaftswagen hat keinen Trupp, um die Katze zu holen."
+
+#. en: This carrier has no crew for the flood.
+msgid "radio.carrier.no_crew_flood"
+msgstr "Dieser Mannschaftswagen hat keinen Trupp für die Überschwemmung."
+
+#. en: This carrier has no crew for the gas leak.
+msgid "radio.carrier.no_crew_gas"
+msgstr "Dieser Mannschaftswagen hat keinen Trupp für das Gasleck."
+
+#. en: This carrier has no crew to saw up the tree.
+msgid "radio.carrier.no_crew_tree"
+msgstr "Dieser Mannschaftswagen hat keinen Trupp, um den Baum zu zersägen."
+
+#. en: Carrier crew: %s.
+msgid "radio.carrier.role"
+msgstr "Mannschaftswagen-Trupp: %s."
+
+#. en: on the hand line with %s
+msgid "radio.carrier.role_attack"
+msgstr "an der Handleitung mit %s"
+
+#. en: on rescue
+msgid "radio.carrier.role_rescue"
+msgstr "bei der Rettung"
+
+#. en: Carrier crew switched to %s.
+msgid "radio.carrier.switched_agent"
+msgstr "Trupp des Mannschaftswagens wechselt auf %s."
+
+#. en: Troop carrier taking its crew to the bin fire.
+msgid "radio.carrier.to_bin"
+msgstr "Mannschaftswagen bringt seinen Trupp zum Mülleimerbrand."
+
+#. en: Troop carrier taking its crew to the cat.
+msgid "radio.carrier.to_cat"
+msgstr "Mannschaftswagen bringt seinen Trupp zur Katze."
+
+#. en: Troop carrier taking its crew to the crash.
+msgid "radio.carrier.to_crash"
+msgstr "Mannschaftswagen bringt seinen Trupp zum Unfall."
+
+#. en: Troop carrier going to the flood: its crew shuts off the water. The pumps are on the engines.
+msgid "radio.carrier.to_flood"
+msgstr "Mannschaftswagen fährt zur Überschwemmung: Sein Trupp dreht das Wasser ab. Die Pumpen sind auf den Löschfahrzeugen."
+
+#. en: Troop carrier taking its crew to the gas leak. It parks well away from the house.
+msgid "radio.carrier.to_gas"
+msgstr "Mannschaftswagen bringt seinen Trupp zum Gasleck. Er parkt weit weg vom Haus."
+
+#. en: Troop carrier taking its crew to the grass fire with fire beaters.
+msgid "radio.carrier.to_grass"
+msgstr "Mannschaftswagen bringt seinen Trupp mit Feuerpatschen zum Wiesenbrand."
+
+#. en: Troop carrier taking its crew to the fallen tree.
+msgid "radio.carrier.to_tree"
+msgstr "Mannschaftswagen bringt seinen Trupp zum umgestürzten Baum."
+
+#. en: Troop carrier taking its crew to the victim.
+msgid "radio.carrier.to_victim"
+msgstr "Mannschaftswagen bringt seinen Trupp zum Opfer."
+
+#. en: Troop carrier turning round for the new job.
+msgid "radio.carrier.turning"
+msgstr "Mannschaftswagen wendet für den neuen Einsatz."
+
+#. en: Carrier crew: get the victim out first.
+msgid "radio.carrier.victim_first"
+msgstr "Mannschaftswagen-Trupp: Erst das Opfer hinausbringen."
+
+#. en: Carrier crew: wait until they stand still.
+msgid "radio.carrier.wait_still"
+msgstr "Mannschaftswagen-Trupp: Warte, bis sie stillstehen."
+
+#. en: Dispatch: A cat is stuck up a tree! Send a troop carrier, or the ladder truck.
+msgid "radio.cat"
+msgstr "Leitstelle: Eine Katze sitzt im Baum fest! Schick einen Mannschaftswagen oder die Drehleiter."
+
+#. en: The cat climbed down the tree by itself.
+msgid "radio.cat.climbed_down"
+msgstr "Die Katze ist von selbst vom Baum geklettert."
+
+#. en: The crew left the tree: the cat is still up there.
+msgid "radio.cat.crew_left"
+msgstr "Der Trupp hat den Baum verlassen: Die Katze sitzt noch oben."
+
+#. en: Crew putting up a ladder to fetch the cat.
+msgid "radio.cat.ladder_up"
+msgstr "Trupp stellt eine Leiter auf, um die Katze zu holen."
+
+#. en: A cat in a tree needs a ladder: send a troop carrier or the ladder truck.
+msgid "radio.cat.needs_ladder"
+msgstr "Eine Katze im Baum braucht eine Leiter: Schick einen Mannschaftswagen oder die Drehleiter."
+
+#. en: Cat rescued! +$%s
+msgid "radio.cat.rescued"
+msgstr "Katze gerettet! +$%s"
+
+#. en: Dispatch: Car crash! %s, road blocked.
+msgid "radio.crash"
+msgstr "Leitstelle: Autounfall! %s, Straße gesperrt."
+
+#. en: Radio: the crashed car has caught fire! Foam it (C to switch agent).
+msgid "radio.crash.car_on_fire"
+msgstr "Funk: Das Unfallauto hat Feuer gefangen! Schäum es ein (C wechselt das Löschmittel)."
+
+#. en: Road open again: crash cleared. +$%s
+msgid "radio.crash.cleared"
+msgstr "Straße wieder frei: Unfall geräumt. +$%s"
+
+#. en: Crew: the leaking car is foamed. No more risk of it lighting up.
+msgid "radio.crash.foamed"
+msgstr "Trupp: Das auslaufende Auto ist eingeschäumt. Keine Brandgefahr mehr."
+
+#. en:  Fuel on the road: foam it before it lights.
+msgid "radio.crash.fuel"
+msgstr " Benzin auf der Straße: Schäum es ein, bevor es brennt."
+
+#. en: A car
+msgid "radio.crash.one_car"
+msgstr "Ein Auto"
+
+#. en: Crash scene safe. Tow trucks on their way to clear the road.
+msgid "radio.crash.safe"
+msgstr "Unfallstelle gesichert. Abschleppwagen sind unterwegs, um die Straße zu räumen."
+
+#. en: Radio: a spark lit the fuel spill at the crash!
+msgid "radio.crash.spill_lit"
+msgstr "Funk: Ein Funke hat das ausgelaufene Benzin am Unfall entzündet!"
+
+#. en:  %d trapped: send a rescue crew to cut them free.
+msgid "radio.crash.trapped"
+msgstr " %d eingeklemmt: Schick einen Rettungstrupp, um sie zu befreien."
+
+#. en: Two cars
+msgid "radio.crash.two_cars"
+msgstr "Zwei Autos"
+
+#. en: Crew is boxed in! Clear a route.
+msgid "radio.crew.boxed_in"
+msgstr "Der Trupp ist eingeschlossen! Mach einen Weg frei."
+
+#. en: Crew is cutting the victim free from the wreck (%ds).
+msgid "radio.crew.cutting_free"
+msgstr "Trupp befreit das Opfer aus dem Wrack (%d s)."
+
+#. en: Crew going back for the next person.
+msgid "radio.crew.next_person"
+msgstr "Trupp geht zurück zur nächsten Person."
+
+#. en: %s crew relocating.
+msgid "radio.crew.relocating"
+msgstr "%s-Trupp wechselt den Platz."
+
+#. en: Crew has the victim on a stretcher. Carrying them out to the kerb.
+msgid "radio.crew.stretcher"
+msgstr "Trupp hat das Opfer auf der Trage. Sie tragen es zum Straßenrand."
+
+#. en: Crew going over to put out the bin with the extinguisher.
+msgid "radio.crew.to_bin"
+msgstr "Trupp geht hin, um den Mülleimer mit dem Feuerlöscher zu löschen."
+
+#. en: Crew going over to fetch the cat.
+msgid "radio.crew.to_cat"
+msgstr "Trupp geht hin, um die Katze zu holen."
+
+#. en: Crew moving to the crash to free the people trapped.
+msgid "radio.crew.to_crash"
+msgstr "Trupp geht zum Unfall, um die Eingeklemmten zu befreien."
+
+#. en: Crew going over to the gas leak.
+msgid "radio.crew.to_gas"
+msgstr "Trupp geht zum Gasleck."
+
+#. en: Crew going over to beat out the grass fire.
+msgid "radio.crew.to_grass"
+msgstr "Trupp geht hin, um den Wiesenbrand auszuschlagen."
+
+#. en: Crew going over to shut off the water.
+msgid "radio.crew.to_shut_water"
+msgstr "Trupp geht hin, um das Wasser abzudrehen."
+
+#. en: Crew going over to saw up the fallen tree.
+msgid "radio.crew.to_tree"
+msgstr "Trupp geht hin, um den umgestürzten Baum zu zersägen."
+
+#. en: Crew moving to rescue the victim.
+msgid "radio.crew.to_victim"
+msgstr "Trupp geht zur Rettung des Opfers."
+
+#. en: Crew walking over to fetch the cat.
+msgid "radio.crew.walking_to_cat"
+msgstr "Trupp läuft hin, um die Katze zu holen."
+
+#. en: Crew walking over to saw up the fallen tree.
+msgid "radio.crew.walking_to_tree"
+msgstr "Trupp läuft hin, um den umgestürzten Baum zu zersägen."
+
+#. en: %s walking over to get in the van.
+msgid "radio.crew.walking_to_van"
+msgstr "%s geht zum Wagen und steigt ein."
+
+#. en: Engine: filling the tank here.
+msgid "radio.engine.filling_here"
+msgstr "Löschfahrzeug: füllt hier den Tank."
+
+#. en: Engine: fire out here, crews packing up.
+msgid "radio.engine.fire_out_packing"
+msgstr "Löschfahrzeug: Feuer hier aus, Trupps packen zusammen."
+
+#. en: Parking well away from the gas: an engine's sparks could set it off. Its crew can help.
+msgid "radio.engine.gas_park_away"
+msgstr "Parkt weit weg vom Gas: Die Funken eines Löschfahrzeugs könnten es entzünden. Sein Trupp kann helfen."
+
+#. en: Engine heading back to the station.
+msgid "radio.engine.heading_home"
+msgstr "Löschfahrzeug kehrt zur Wache zurück."
+
+#. en: Engine holding: %s would make the fire worse (%s). Switch to %s (C).
+msgid "radio.engine.holding"
+msgstr "Löschfahrzeug wartet: %s würde das Feuer schlimmer machen (%s). Wechsle auf %s (C)."
+
+#. en: The parking lot is full. Park next to it.
+msgid "radio.engine.lot_full"
+msgstr "Der Parkplatz ist voll. Park daneben."
+
+#. en: No room to park next to that building.
+msgid "radio.engine.no_room"
+msgstr "Kein Platz zum Parken neben diesem Gebäude."
+
+#. en: Engine can't park on the wreck. Park it next to the crash.
+msgid "radio.engine.not_on_wreck"
+msgstr "Das Löschfahrzeug kann nicht auf dem Wrack parken. Park es neben dem Unfall."
+
+#. en: Engine: crews packing up before it moves.
+msgid "radio.engine.packing_before_move"
+msgstr "Löschfahrzeug: Trupps packen zusammen, bevor es losfährt."
+
+#. en: Engine: crews packing up, then back to the station.
+msgid "radio.engine.packing_home"
+msgstr "Löschfahrzeug: Trupps packen zusammen, dann zurück zur Wache."
+
+#. en: Engine spraying from its tank: crew laying %d tiles of hose from the %s.
+msgid "radio.engine.spraying_from_tank"
+msgstr "Löschfahrzeug spritzt aus dem Tank: Trupp legt %d Felder Schlauch von der Wasserquelle (%s)."
+
+#. en: Engine: incident clear, crews aboard. Standing by.
+msgid "radio.engine.standing_by"
+msgstr "Löschfahrzeug: Einsatz erledigt, Trupps an Bord. Bereit."
+
+#. en: Engine switched to %s.
+msgid "radio.engine.switched_agent"
+msgstr "Löschfahrzeug wechselt auf %s."
+
+#. en: Engine tank empty: heading to the nearest hydrant or pond to refill.
+msgid "radio.engine.tank_empty"
+msgstr "Tank des Löschfahrzeugs leer: fährt zum nächsten Hydranten oder Teich zum Nachfüllen."
+
+#. en: Engine going to the flood: its crew sets up the pumps.
+msgid "radio.engine.to_flood"
+msgstr "Löschfahrzeug fährt zur Überschwemmung: Sein Trupp baut die Pumpen auf."
+
+#. en: Engine driving to the %s to hook up (%d tiles of hose).
+msgid "radio.engine.to_source"
+msgstr "Löschfahrzeug fährt zur Wasserquelle (%s) zum Anschließen (%d Felder Schlauch)."
+
+#. en: Dispatch: A tree has fallen across the road! Send a troop carrier to saw it up; the ladder truck can lift the pieces.
+msgid "radio.fallen_tree"
+msgstr "Leitstelle: Ein Baum ist auf die Straße gestürzt! Schick einen Mannschaftswagen zum Zersägen; die Drehleiter kann die Stücke heben."
+
+#. en: Dispatch: A car crashed into the fallen tree! 1 trapped: send a rescue crew to cut them free.
+msgid "radio.fallen_tree.car_crash"
+msgstr "Leitstelle: Ein Auto ist in den umgestürzten Baum gefahren! 1 eingeklemmt: Schick einen Rettungstrupp, um die Person zu befreien."
+
+#. en: Road clear: fallen tree moved aside. +$%s
+msgid "radio.fallen_tree.cleared"
+msgstr "Straße frei: Der umgestürzte Baum ist zur Seite geräumt. +$%s"
+
+#. en: Radio: Flare-up at %s! Hot spot re-ignited.
+msgid "radio.flare_up"
+msgstr "Funk: Wieder aufgeflammt bei %s! Ein Glutnest brennt erneut."
+
+#. en: Dispatch: The rain floods the cellar of Building %s! Send an engine: its crew pumps the water away.
+msgid "radio.flood.cellar"
+msgstr "Leitstelle: Der Regen überflutet den Keller von Gebäude %s! Schick ein Löschfahrzeug: Sein Trupp pumpt das Wasser weg."
+
+#. en: Water pumped away. +$%s
+msgid "radio.flood.done"
+msgstr "Wasser abgepumpt. +$%s"
+
+#. en: Dispatch: A broken hydrant floods the street! Shut it off, then an engine's crew pumps the water away.
+msgid "radio.flood.hydrant"
+msgstr "Leitstelle: Ein kaputter Hydrant überflutet die Straße! Dreh ihn ab, dann pumpt der Trupp eines Löschfahrzeugs das Wasser weg."
+
+#. en: Dispatch: A burst pipe floods Building %s! Shut off the water at the kerb, then an engine's crew pumps it away.
+msgid "radio.flood.pipe"
+msgstr "Leitstelle: Ein geplatztes Rohr überflutet Gebäude %s! Dreh das Wasser am Straßenrand ab, dann pumpt der Trupp eines Löschfahrzeugs es weg."
+
+#. en: Pump running.
+msgid "radio.flood.pump_running"
+msgstr "Pumpe läuft."
+
+#. en: The pumps are on the engines: send an engine to pump the water away.
+msgid "radio.flood.pumps_on_engines"
+msgstr "Die Pumpen sind auf den Löschfahrzeugen: Schick ein Löschfahrzeug, um das Wasser abzupumpen."
+
+#. en: The pumps are on the engines: send an engine's crew.
+msgid "radio.flood.send_engine_crew"
+msgstr "Die Pumpen sind auf den Löschfahrzeugen: Schick den Trupp eines Löschfahrzeugs."
+
+#. en: Water shut off. Now pump the water away.
+msgid "radio.flood.shut_pump_now"
+msgstr "Wasser abgedreht. Jetzt das Wasser abpumpen."
+
+#. en: Water shut off: the pumps are winning now.
+msgid "radio.flood.shut_pumps_winning"
+msgstr "Wasser abgedreht: Jetzt gewinnen die Pumpen."
+
+#. en:  The water still pours in: shut it off or the pump only holds it.
+msgid "radio.flood.still_pouring"
+msgstr " Das Wasser strömt noch nach: Dreh es ab, sonst hält die Pumpe es nur auf."
+
+#. en: Dispatch: The rain floods a street! Send an engine: its crew pumps the water away.
+msgid "radio.flood.street"
+msgstr "Leitstelle: Der Regen überflutet eine Straße! Schick ein Löschfahrzeug: Sein Trupp pumpt das Wasser weg."
+
+#. en: Dispatch: Gas smell at Building %s, %d people inside! Send a troop carrier: get them out, shut the gas valve, put cones on the road. Engines park well away: sparks!
+msgid "radio.gas"
+msgstr "Leitstelle: Gasgeruch in Gebäude %s, %d Menschen drinnen! Schick einen Mannschaftswagen: Hol sie heraus, dreh das Gasventil zu, stell Pylonen auf die Straße. Löschfahrzeuge parken weit weg: Funken!"
+
+#. en: Cones out: the road in front of the gas leak is closed.
+msgid "radio.gas.cones_done"
+msgstr "Pylonen aufgestellt: Die Straße vor dem Gasleck ist gesperrt."
+
+#. en: Cones out on one side. The other side still needs them.
+msgid "radio.gas.cones_one_side"
+msgstr "Pylonen auf einer Seite aufgestellt. Die andere Seite braucht noch welche."
+
+#. en: A passing car set the gas off!
+msgid "radio.gas.exploded_car"
+msgstr "Ein vorbeifahrendes Auto hat das Gas entzündet!"
+
+#. en: The gas in the house has gone off!
+msgid "radio.gas.exploded_house"
+msgstr "Das Gas im Haus ist explodiert!"
+
+#. en: A spark from a vehicle near the house set the gas off!
+msgid "radio.gas.exploded_vehicle"
+msgstr "Ein Funke von einem Fahrzeug am Haus hat das Gas entzündet!"
+
+#. en: Dispatch: %s Building %s is on fire.
+msgid "radio.gas.fire"
+msgstr "Leitstelle: %s Gebäude %s brennt."
+
+#. en: Gas off and the fire at Building %s is out.
+msgid "radio.gas.fire_out"
+msgstr "Gas aus, und das Feuer in Gebäude %s ist gelöscht."
+
+#. en:  %d trapped inside: send a rescue crew.
+msgid "radio.gas.fire_trapped"
+msgstr " %d Menschen eingeschlossen: Schick einen Rettungstrupp."
+
+#. en: Crew at the door: the residents are leaving the house.
+msgid "radio.gas.residents_leaving"
+msgstr "Trupp an der Tür: Die Bewohner verlassen das Haus."
+
+#. en: Gas leak made safe. +$%s
+msgid "radio.gas.safe"
+msgstr "Gasleck gesichert. +$%s"
+
+#. en:  Shut the gas valve, or the fire keeps lighting again.
+msgid "radio.gas.shut_valve"
+msgstr " Dreh das Gasventil zu, sonst entzündet sich das Feuer immer wieder."
+
+#. en: Gas valve shut: no more gas flows into Building %s.
+msgid "radio.gas.valve_shut"
+msgstr "Gasventil zu: Kein Gas strömt mehr in Gebäude %s."
+
+#. en: Dispatch: Grass fire! It spreads fast: send a troop carrier with fire beaters, or an engine.
+msgid "radio.grass"
+msgstr "Leitstelle: Wiesenbrand! Er breitet sich schnell aus: Schick einen Mannschaftswagen mit Feuerpatschen oder ein Löschfahrzeug."
+
+#. en: Grass fire out. +$%s
+msgid "radio.grass.out"
+msgstr "Wiesenbrand gelöscht. +$%s"
+
+#. en:  by van
+msgid "radio.hose_crew.by_van"
+msgstr " mit dem Wagen"
+
+#. en: %s crew packing up and heading back to the station%s.
+msgid "radio.hose_crew.going_home"
+msgstr "%s-Trupp packt zusammen und kehrt zur Wache zurück%s."
+
+#. en: %s crew holding: %s would make the fire worse (%s). Send %s.
+msgid "radio.hose_crew.holding"
+msgstr "%s-Trupp wartet: %s würde das Feuer schlimmer machen (%s). Schick %s."
+
+#. en: Hose crews set up on a free road or yard tile with a water source in hose reach.
+msgid "radio.hose_crew.need_source"
+msgstr "Schlauchtrupps bauen auf einem freien Straßen- oder Hoffeld mit einer Wasserquelle in Schlauchreichweite auf."
+
+#. en: No free water source within %d tiles of hose there.
+msgid "radio.hose_crew.no_source"
+msgstr "Dort gibt es keine freie Wasserquelle in %d Feldern Schlauch."
+
+#. en: Hose crews set up on a free road or yard tile that isn't burning.
+msgid "radio.hose_crew.not_burning"
+msgstr "Schlauchtrupps bauen auf einem freien Straßen- oder Hoffeld auf, das nicht brennt."
+
+#. en: Crew route blocked. Setting up where they stand.
+msgid "radio.hose_crew.route_blocked"
+msgstr "Weg des Trupps blockiert. Er baut dort auf, wo er steht."
+
+#. en: Radio: A hose crew was overrun by fire!
+msgid "radio.hose_crew_overrun"
+msgstr "Funk: Ein Schlauchtrupp wurde vom Feuer überrollt!"
+
+#. en: The hospital lot is for ambulances only.
+msgid "radio.hospital_lot"
+msgstr "Der Parkplatz am Krankenhaus ist nur für Rettungswagen."
+
+#. en: Ladder truck: all down. Packing up; it stays here.
+msgid "radio.ladder.all_down"
+msgstr "Drehleiter: Alle unten. Packt zusammen; sie bleibt hier."
+
+#. en: Ladder truck: the crew is already in the basket.
+msgid "radio.ladder.already_boarded"
+msgstr "Drehleiter: Der Trupp ist schon im Korb."
+
+#. en: Ladder truck: someone is in the basket. Wait until they are down.
+msgid "radio.ladder.basket_busy"
+msgstr "Drehleiter: Jemand ist im Korb. Warte, bis er unten ist."
+
+#. en: Ladder truck: someone is in the basket. Mode stays until they are down.
+msgid "radio.ladder.basket_busy_mode"
+msgstr "Drehleiter: Jemand ist im Korb. Der Modus bleibt, bis er unten ist."
+
+#. en: Ladder truck: board the crew first (B).
+msgid "radio.ladder.board_first"
+msgstr "Drehleiter: Erst den Trupp einsteigen lassen (B)."
+
+#. en: Ladder truck: crew boarding the basket.
+msgid "radio.ladder.boarding"
+msgstr "Drehleiter: Trupp steigt in den Korb."
+
+#. en: Ladder truck: busy with a rescue. Wait until they are down.
+msgid "radio.ladder.busy_rescue"
+msgstr "Drehleiter: mit einer Rettung beschäftigt. Warte, bis die Person unten ist."
+
+#. en: Ladder truck: the crew is getting into the basket. Wait a moment.
+msgid "radio.ladder.crew_boarding_wait"
+msgstr "Drehleiter: Der Trupp steigt in den Korb. Warte einen Moment."
+
+#. en: Ladder truck: that engine can't feed it now.
+msgid "radio.ladder.engine_cannot_feed"
+msgstr "Drehleiter: Dieses Löschfahrzeug kann sie gerade nicht versorgen."
+
+#. en: Ladder truck: floor %d is out of reach from here. Park closer.
+msgid "radio.ladder.floor_out_of_reach"
+msgstr "Drehleiter: Stockwerk %d ist von hier nicht erreichbar. Park näher."
+
+#. en: Ladder truck: the gun switched to %s.
+msgid "radio.ladder.gun_agent"
+msgstr "Drehleiter: Der Werfer wechselt auf %s."
+
+#. en: Ladder truck: hose to the %s.
+msgid "radio.ladder.hose_to"
+msgstr "Drehleiter: Schlauch zur Wasserquelle (%s)."
+
+#. en: Ladder truck: every outlet of that hydrant is in use.
+msgid "radio.ladder.hydrant_full"
+msgstr "Drehleiter: Alle Anschlüsse dieses Hydranten sind belegt."
+
+#. en: Ladder truck: legs down. Now board the crew (B).
+msgid "radio.ladder.legs_down"
+msgstr "Drehleiter: Stützen unten. Jetzt den Trupp einsteigen lassen (B)."
+
+#. en: Ladder truck: put the legs down first (G).
+msgid "radio.ladder.legs_first"
+msgstr "Drehleiter: Erst die Stützen runter (G)."
+
+#. en: Ladder truck: %s.
+msgid "radio.ladder.mode"
+msgstr "Drehleiter: %s."
+
+#. en: attack, deck gun up
+msgid "radio.ladder.mode_attack"
+msgstr "Angriff, Werfer oben"
+
+#. en: rescue, gun folded
+msgid "radio.ladder.mode_rescue"
+msgstr "Rettung, Werfer eingeklappt"
+
+#. en: Ladder truck: no piece of the tree in reach from here. Park closer.
+msgid "radio.ladder.no_tree_piece"
+msgstr "Drehleiter: Von hier ist kein Stück vom Baum erreichbar. Park näher."
+
+#. en: Ladder truck: that is outside the ring it reaches. Park closer.
+msgid "radio.ladder.outside_ring"
+msgstr "Drehleiter: Das liegt außerhalb ihrer Reichweite. Park näher."
+
+#. en: Ladder truck: that is outside the ring it reaches. To move, pack up first (Legs).
+msgid "radio.ladder.outside_ring_move"
+msgstr "Drehleiter: Das liegt außerhalb ihrer Reichweite. Zum Umparken erst zusammenpacken (Stützen)."
+
+#. en: Ladder truck: packing up (crew off the basket, ladder in, legs up, hose back).
+msgid "radio.ladder.packing_full"
+msgstr "Drehleiter: packt zusammen (Trupp aus dem Korb, Leiter ein, Stützen hoch, Schlauch zurück)."
+
+#. en: Ladder truck: packing up, then back to the station.
+msgid "radio.ladder.packing_home"
+msgstr "Drehleiter: packt zusammen, dann zurück zur Wache."
+
+#. en: Ladder truck: packing up (crew off the basket, ladder in, hose back), then it drives.
+msgid "radio.ladder.packing_then_drive"
+msgstr "Drehleiter: packt zusammen (Trupp aus dem Korb, Leiter ein, Schlauch zurück), dann fährt sie."
+
+#. en: Ladder truck: park it at the job first, then put the legs down.
+msgid "radio.ladder.park_first"
+msgstr "Drehleiter: Park sie erst am Einsatzort, dann die Stützen runter."
+
+#. en: Ladder truck: the road is clear. Packing up; it stays here.
+msgid "radio.ladder.road_clear"
+msgstr "Drehleiter: Die Straße ist frei. Packt zusammen; sie bleibt hier."
+
+#. en: Ladder truck: that %s is too far for the hose (%d tiles at most).
+msgid "radio.ladder.source_too_far"
+msgstr "Drehleiter: Diese Wasserquelle (%s) ist zu weit für den Schlauch (höchstens %d Felder)."
+
+#. en: Ladder truck: going for the cat.
+msgid "radio.ladder.to_cat"
+msgstr "Drehleiter: fährt zur Katze."
+
+#. en: Ladder truck: going to the fallen tree. It lifts the pieces as a carrier's crew saws them free.
+msgid "radio.ladder.to_fallen_tree"
+msgstr "Drehleiter: fährt zum umgestürzten Baum. Sie hebt die Stücke, sobald der Trupp eines Mannschaftswagens sie freisägt."
+
+#. en: Ladder truck: going to lift the tree off the road.
+msgid "radio.ladder.to_lift_tree"
+msgstr "Drehleiter: fährt hin, um den Baum von der Straße zu heben."
+
+#. en: Ladder truck: a piece of the tree is on the sling. Wait until it is down.
+msgid "radio.ladder.tree_on_sling"
+msgstr "Drehleiter: Ein Stück vom Baum hängt am Seil. Warte, bis es unten ist."
+
+#. en: Ladder truck: wait until the legs are down.
+msgid "radio.ladder.wait_legs"
+msgstr "Drehleiter: Warte, bis die Stützen unten sind."
+
+#. en: Ladder truck: wait until the ladder has stopped moving.
+msgid "radio.ladder.wait_moving"
+msgstr "Drehleiter: Warte, bis die Leiter stillsteht."
+
+#. en: Ladder truck: waiting for a troop carrier's crew to saw the tree free.
+msgid "radio.ladder.waiting_saw"
+msgstr "Drehleiter: wartet, bis der Trupp eines Mannschaftswagens den Baum freisägt."
+
+#. en: Dispatch: Fire reported on the block. Read the fire: %sheavy black smoke = oil, clean flames = normal.
+msgid "radio.mission_start"
+msgstr "Leitstelle: Feuer im Viertel gemeldet. Lies das Feuer: %sdicker schwarzer Rauch = Öl, klare Flammen = normal."
+
+#. en: blue sparks = electrical, 
+msgid "radio.mission_start.electric"
+msgstr "blaue Funken = elektrisch, "
+
+#. en: %s: no route back to the station.
+msgid "radio.no_route_home"
+msgstr "%s: kein Weg zurück zur Wache."
+
+#. en: %s: no safe route there.
+msgid "radio.no_safe_route"
+msgstr "%s: kein sicherer Weg dorthin."
+
+#. en: New alarm: back to normal speed.
+msgid "radio.normal_speed"
+msgstr "Neuer Alarm: zurück zur normalen Geschwindigkeit."
+
+#. en: Dispatch: New outbreak at Building %s.%s
+msgid "radio.outbreak"
+msgstr "Leitstelle: Neuer Brand in Gebäude %s.%s"
+
+#. en:  %d trapped inside. Send a rescue crew.
+msgid "radio.outbreak.trapped"
+msgstr " %d Menschen eingeschlossen. Schick einen Rettungstrupp."
+
+#. en: Radio: Power is back around Building %s.
+msgid "radio.power_back"
+msgstr "Funk: Rund um Gebäude %s ist der Strom wieder da."
+
+#. en: Radio: Electrical fire at Building %s has knocked out the power nearby.
+msgid "radio.power_out"
+msgstr "Funk: Der Elektrobrand in Gebäude %s hat in der Nähe den Strom ausfallen lassen."
+
+#. en: Dispatch: Practice! A small fire near the station.
+msgid "radio.practice"
+msgstr "Leitstelle: Übung! Ein kleines Feuer bei der Wache."
+
+#. en: Floor %d is too high for a rescue crew: send the ladder truck.
+msgid "radio.rescue_crew.floor_too_high"
+msgstr "Stockwerk %d ist zu hoch für einen Rettungstrupp: Schick die Drehleiter."
+
+#. en: Rescue Crew heading back to the station by van.
+msgid "radio.rescue_crew.home_by_van"
+msgstr "Rettungstrupp fährt mit dem Wagen zurück zur Wache."
+
+#. en: Rescue crews only enter a building to reach a victim. Tap (right-click) the victim.
+msgid "radio.rescue_crew.only_for_victims"
+msgstr "Rettungstrupps betreten ein Gebäude nur, um ein Opfer zu erreichen. Tippe (Rechtsklick) das Opfer an."
+
+#. en: Rescue Crew: get the victim out first.
+msgid "radio.rescue_crew.victim_first"
+msgstr "Rettungstrupp: Erst das Opfer hinausbringen."
+
+#. en: Rescue Crew walking back to the station.
+msgid "radio.rescue_crew.walking_home"
+msgstr "Rettungstrupp geht zurück zur Wache."
+
+#. en: Not enough money for the %s.
+msgid "radio.shop.no_money_for"
+msgstr "Nicht genug Geld für: %s."
+
+#. en: %s: %d more stars on the big bar.
+msgid "radio.shop.vehicle_locked"
+msgstr "%s: noch %d Sterne auf dem großen Balken."
+
+#. en: Construction of bay %d started: ready in %ds.
+msgid "radio.station.bay_construction"
+msgstr "Bau von Halle %d hat begonnen: fertig in %d s."
+
+#. en: Bay %d is ready. Buy a vehicle for it.
+msgid "radio.station.bay_ready"
+msgstr "Halle %d ist fertig. Kauf ein Fahrzeug dafür."
+
+#. en: Not enough money for a new bay ($%s).
+msgid "radio.station.no_money_bay"
+msgstr "Nicht genug Geld für eine neue Halle ($%s)."
+
+#. en: Not enough money for a %s ($%s).
+msgid "radio.station.no_money_vehicle"
+msgstr "Nicht genug Geld für: %s ($%s)."
+
+#. en: New %s delivered to bay %d.
+msgid "radio.station.vehicle_delivered"
+msgstr "Neu geliefert: %s in Halle %d."
+
+#. en: Dispatch: A storm is coming! Lightning, wind and rain: small fires, fallen trees and crashes all over town. The rain slows the fires down.
+msgid "radio.storm"
+msgstr "Leitstelle: Ein Sturm zieht auf! Blitze, Wind und Regen: kleine Feuer, umgestürzte Bäume und Unfälle in der ganzen Stadt. Der Regen bremst die Feuer."
+
+#. en: Dispatch: A car skidded on the wet road and crashed! 1 trapped: send a rescue crew to cut them free.
+msgid "radio.storm.crash"
+msgstr "Leitstelle: Ein Auto ist auf der nassen Straße ins Rutschen gekommen und verunglückt! 1 eingeklemmt: Schick einen Rettungstrupp, um die Person zu befreien."
+
+#. en: Dispatch: Lightning hit the grass, it is on fire! The rain slows it: send a troop carrier with fire beaters, or an engine.
+msgid "radio.storm.grass"
+msgstr "Leitstelle: Der Blitz hat in die Wiese eingeschlagen, sie brennt! Der Regen bremst das Feuer: Schick einen Mannschaftswagen mit Feuerpatschen oder ein Löschfahrzeug."
+
+#. en: Dispatch: Lightning hit Building %s! A small fire on the roof: put it out before it grows.
+msgid "radio.storm.lightning"
+msgstr "Leitstelle: Der Blitz hat in Gebäude %s eingeschlagen! Ein kleines Feuer auf dem Dach: Lösch es, bevor es wächst."
+
+#. en: Radio: The storm has passed.
+msgid "radio.storm.passed"
+msgstr "Funk: Der Sturm ist vorbei."
+
+#. en: Dispatch: The wind blew a tree over, it blocks the road! Send a troop carrier to saw it up.
+msgid "radio.storm.tree"
+msgstr "Leitstelle: Der Wind hat einen Baum umgeweht, er blockiert die Straße! Schick einen Mannschaftswagen zum Zersägen."
+
+#. en: Crew transport heading back to the station%s.
+msgid "radio.transport.heading_home"
+msgstr "Mannschaftstransport kehrt zur Wache zurück%s."
+
+#. en: Crew transport: no kerb to park at near there.
+msgid "radio.transport.no_kerb"
+msgstr "Mannschaftstransport: kein Straßenrand zum Parken in der Nähe."
+
+#. en: Crew transport: a crew is getting in. Wait for them.
+msgid "radio.transport.wait_crew"
+msgstr "Mannschaftstransport: Ein Trupp steigt ein. Warte auf ihn."
+
+#. en:  with its crew
+msgid "radio.transport.with_crew"
+msgstr " mit seinem Trupp"
+
+#. en: Crew clearing the road.
+msgid "radio.tree.clearing"
+msgstr "Trupp räumt die Straße."
+
+#. en: The crew left the fallen tree: the road is still shut.
+msgid "radio.tree.crew_left"
+msgstr "Der Trupp hat den umgestürzten Baum verlassen: Die Straße ist noch gesperrt."
+
+#. en: A fallen tree needs chainsaws: send a troop carrier, or the ladder truck to lift it.
+msgid "radio.tree.needs_saws"
+msgstr "Ein umgestürzter Baum braucht Kettensägen: Schick einen Mannschaftswagen, oder die Drehleiter zum Anheben."
+
+#. en: Crew sawing up the fallen tree.
+msgid "radio.tree.sawing"
+msgstr "Trupp zersägt den umgestürzten Baum."
+
+#. en: Tree sawn up: carry the pieces off the road.
+msgid "radio.tree.sawn"
+msgstr "Baum zersägt: Trag die Stücke von der Straße."
+
+#. en: Radio: %s caught in the flames and lost!
+msgid "radio.unit_lost"
+msgstr "Funk: %s von den Flammen erfasst und verloren!"
+
+#. en: That van can't take them now (someone is on board or getting in).
+msgid "radio.van.cannot_take"
+msgstr "Dieser Wagen kann sie gerade nicht mitnehmen (jemand ist an Bord oder steigt ein)."
+
+#. en: Radio: Victim lost. They %s.
+msgid "radio.victim_lost"
+msgstr "Funk: Opfer verloren. Die Person %s."
+
+#. en: was caught in the collapse of Building %s
+msgid "radio.victim_lost.collapse"
+msgstr "wurde vom Einsturz von Gebäude %s erfasst"
+
+#. en: was overcome by the fire
+msgid "radio.victim_lost.fire"
+msgstr "wurde vom Feuer überwältigt"
+
+#. en: was lost with the crew
+msgid "radio.victim_lost.with_crew"
+msgstr "ging mit dem Trupp verloren"
+
+#. en: Crew: victim is out. Ambulance dispatched from the hospital.
+msgid "radio.victim_out_ambulance"
+msgstr "Trupp: Das Opfer ist draußen. Ein Rettungswagen kommt vom Krankenhaus."
+
+#. en: %s Victim safe. +$%s
+msgid "radio.victim_safe"
+msgstr "%s Opfer in Sicherheit. +$%s"
+
+#. en: Civilian reached an exit.
+msgid "radio.victim_safe.civilian"
+msgstr "Eine Person hat einen Ausgang erreicht."
+
+#. en: Crew:
+msgid "radio.victim_safe.crew"
+msgstr "Trupp:"
+
+#. en: Radio: %s lost water. Reconnecting to the nearest source.
+msgid "radio.water_lost"
+msgstr "Funk: %s hat kein Wasser mehr. Schließt an die nächste Quelle an."
+
+#. en: Building %s
+msgid "radio.where.building"
+msgstr "Gebäude %s"
+
+#. en: tile %s
+msgid "radio.where.tile"
+msgstr "Feld %s"
+
+#. en: the yard
+msgid "radio.where.yard"
+msgstr "dem Hof"
+
+# ---- role
+#. en: Attack
+msgid "role.attack"
+msgstr "Angriff"
+
+#. en: Rescue
+msgid "role.rescue"
+msgstr "Rettung"
+
+# ---- saves
+#. en: Delete
+msgid "saves.delete"
+msgstr "Löschen"
+
+#. en: New
+msgid "saves.new"
+msgstr "Neu"
+
+#. en:  Play
+msgid "saves.play"
+msgstr " Spielen"
+
+#. en: Sure?
+msgid "saves.sure"
+msgstr "Sicher?"
+
+#. en: Saves
+msgid "saves.title"
+msgstr "Speicherstände"
+
+#. en: Today
+msgid "saves.when.today"
+msgstr "Heute"
+
+#. en: Yesterday
+msgid "saves.when.yesterday"
+msgstr "Gestern"
+
+# ---- settings
+#. en: Arrows to fires
+msgid "settings.helpers.arrows.name"
+msgstr "Pfeile zu Feuern"
+
+#. en: Point to fires off screen
+msgid "settings.helpers.arrows.note"
+msgstr "Zeigen auf Feuer außerhalb des Bildes"
+
+#. en: Names on the map
+msgid "settings.helpers.labels.name"
+msgstr "Namen auf der Karte"
+
+#. en: Numbers over houses and trucks
+msgid "settings.helpers.labels.note"
+msgstr "Nummern über Häusern und Fahrzeugen"
+
+#. en: Read out loud
+msgid "settings.helpers.read_aloud.name"
+msgstr "Vorlesen"
+
+#. en: Say the radio messages
+msgid "settings.helpers.read_aloud.note"
+msgstr "Funksprüche vorlesen"
+
+#. en: Helpers
+msgid "settings.helpers.title"
+msgstr "Helfer"
+
+#. en: For this device, the same in all three saves
+msgid "settings.note.device_wide"
+msgstr "Für dieses Gerät, in allen drei Speicherständen gleich"
+
+#. en: Town, day or night and how hard are picked on New game: they belong to one save.
+msgid "settings.note.per_save"
+msgstr "Stadt, Tag oder Nacht und wie schwer wählst du bei Neues Spiel: Sie gehören zu einem Speicherstand."
+
+#. en: Button size
+msgid "settings.screen.button_size.name"
+msgstr "Knopfgröße"
+
+#. en: Bigger is easier on a tablet
+msgid "settings.screen.button_size.note"
+msgstr "Größer ist leichter auf dem Tablet"
+
+#. en: Full screen
+msgid "settings.screen.fullscreen.name"
+msgstr "Vollbild"
+
+#. en: Hide the window edges
+msgid "settings.screen.fullscreen.note"
+msgstr "Fensterränder ausblenden"
+
+#. en: Fast
+msgid "settings.screen.look.fast"
+msgstr "Schnell"
+
+#. en: Fastest
+msgid "settings.screen.look.fastest"
+msgstr "Am schnellsten"
+
+#. en: Look
+msgid "settings.screen.look.name"
+msgstr "Aussehen"
+
+#. en: Prettier needs a faster computer
+msgid "settings.screen.look.note"
+msgstr "Schöner braucht einen schnelleren Computer"
+
+#. en: Pretty
+msgid "settings.screen.look.pretty"
+msgstr "Schön"
+
+#. en: Screen
+msgid "settings.screen.title"
+msgstr "Bild"
+
+#. en: Everything
+msgid "settings.sound.all.name"
+msgstr "Alles"
+
+#. en: How loud the whole game is
+msgid "settings.sound.all.note"
+msgstr "Wie laut das ganze Spiel ist"
+
+#. en: Trucks and fire
+msgid "settings.sound.fx.name"
+msgstr "Fahrzeuge und Feuer"
+
+#. en: Sirens, engines, water, crackling
+msgid "settings.sound.fx.note"
+msgstr "Sirenen, Motoren, Wasser, Knistern"
+
+#. en: Music
+msgid "settings.sound.music.name"
+msgstr "Musik"
+
+#. en: Soft in the menu, softer in a shift
+msgid "settings.sound.music.note"
+msgstr "Leise im Menü, noch leiser in einer Schicht"
+
+#. en: Sound
+msgid "settings.sound.title"
+msgstr "Ton"
+
+#. en: Settings
+msgid "settings.title"
+msgstr "Einstellungen"
+
+# ---- setup
+#. en: Endless: until too much burns
+msgid "setup.shift.endless"
+msgstr "Endlos: bis zu viel brennt"
+
+#. en: How many fires
+msgid "setup.shift.how_many_fires"
+msgstr "Wie viele Feuer"
+
+#. en: Mission: a set number of alarms
+msgid "setup.shift.mission"
+msgstr "Einsatz: eine feste Zahl von Alarmen"
+
+#. en: Play uses these again next time
+msgid "setup.shift.note"
+msgstr "Spielen nutzt sie beim nächsten Mal wieder"
+
+#. en: Today's shift
+msgid "setup.shift.title"
+msgstr "Heutige Schicht"
+
+#. en: Until
+msgid "setup.shift.until"
+msgstr "Bis"
+
+#. en: When
+msgid "setup.shift.when"
+msgstr "Wann"
+
+#. en: Empty
+msgid "setup.slot.empty"
+msgstr "Leer"
+
+#. en: A brand-new station
+msgid "setup.slot.empty_note"
+msgstr "Eine ganz neue Wache"
+
+#. en: Your station, trucks and money live in this slot
+msgid "setup.slot.note"
+msgstr "Wache, Fahrzeuge und Geld liegen hier"
+
+#. en: Where is your fire station saved?
+msgid "setup.slot.question"
+msgstr "Wo speicherst du deine Wache?"
+
+#. en: $%s  ·  %d trucks
+msgid "setup.slot.used"
+msgstr "$%s  ·  %d Fahrzeuge"
+
+#. en: Used: starting here wipes it
+msgid "setup.slot.used_note"
+msgstr "Belegt: wird überschrieben"
+
+#. en: in slot %d
+msgid "setup.start.in_slot"
+msgstr "in Speicherstand %d"
+
+#. en: Replace?
+msgid "setup.start.replace"
+msgstr "Ersetzen?"
+
+#. en: slot %d starts over
+msgid "setup.start.replace_note"
+msgstr "Speicherstand %d fängt neu an"
+
+#. en: Start
+msgid "setup.start.start"
+msgstr "Start"
+
+#. en: New game
+msgid "setup.title"
+msgstr "Neues Spiel"
+
+#. en: Kept in slot %d
+msgid "setup.town.kept_in_slot"
+msgstr "Gespeichert in Speicherstand %d"
+
+#. en: Which town?
+msgid "setup.town.question"
+msgstr "Welche Stadt?"
+
+# ---- sheet
+#. en: End shift
+msgid "sheet.end_shift"
+msgstr "Schicht beenden"
+
+#. en: Pinch: zoom\nTwist two fingers: turn
+msgid "sheet.gesture_hint"
+msgstr "Zwei Finger zusammen: zoomen\nZwei Finger drehen: drehen"
+
+#. en: Help
+msgid "sheet.help"
+msgstr "Hilfe"
+
+#. en: Info
+msgid "sheet.info"
+msgstr "Info"
+
+#. en: Muted
+msgid "sheet.muted"
+msgstr "Stumm"
+
+#. en: Radio log
+msgid "sheet.radio_log"
+msgstr "Funkverlauf"
+
+#. en: Sound
+msgid "sheet.sound"
+msgstr "Ton"
+
+# ---- shift_done
+#. en: Fast
+msgid "shift_done.goal.fast"
+msgstr "Schnell"
+
+#. en: No house lost
+msgid "shift_done.goal.no_house_lost"
+msgstr "Kein Haus verloren"
+
+#. en: Nobody lost
+msgid "shift_done.goal.nobody_lost"
+msgstr "Niemand verloren"
+
+#. en: Shift done
+msgid "shift_done.goal.shift_done"
+msgstr "Schicht geschafft"
+
+#. en: every 5 minutes on shift
+msgid "shift_done.legend.minutes"
+msgstr "alle 5 Minuten im Dienst"
+
+#. en: +1 if nobody is lost in them
+msgid "shift_done.legend.nobody_lost"
+msgstr "+1, wenn dabei niemand verloren geht"
+
+#. en: Next shift
+msgid "shift_done.next_shift"
+msgstr "Nächste Schicht"
+
+#. en: %s   Best %s
+msgid "shift_done.score"
+msgstr "%s   Bestwert %s"
+
+#. en: Skill trees
+msgid "shift_done.skill_trees"
+msgstr "Fähigkeiten"
+
+#. en: Skill trees  %s
+msgid "shift_done.skill_trees_wallet"
+msgstr "Fähigkeiten  %s"
+
+#. en: (at most %d a shift)
+msgid "shift_done.star_cap"
+msgstr "(höchstens %d pro Schicht)"
+
+#. en: this shift
+msgid "shift_done.this_shift"
+msgstr "diese Schicht"
+
+#. en: Shift done!
+msgid "shift_done.title.done"
+msgstr "Schicht geschafft!"
+
+#. en: %d minutes on shift!
+msgid "shift_done.title.endless"
+msgstr "%d Minuten im Dienst!"
+
+#. en: Total: %s
+msgid "shift_done.total"
+msgstr "Gesamt: %s"
+
+# ---- shop
+#. en: Every bay has a vehicle.
+msgid "shop.all_bays_full"
+msgstr "Jede Halle hat ein Fahrzeug."
+
+#. en: Bay %d: buy a vehicle\nfrom $%s
+msgid "shop.bay_buy"
+msgstr "Halle %d: Fahrzeug kaufen\nab $%s"
+
+#. en: Bay %d\n%d stars needed
+msgid "shop.bay_locked"
+msgstr "Halle %d\n%d Sterne nötig"
+
+#. en: Bay %d\n%s
+msgid "shop.bay_status"
+msgstr "Halle %d\n%s"
+
+#. en: Build bay %d\n$%s (%ds)
+msgid "shop.build_bay"
+msgstr "Halle %d bauen\n$%s (%ds)"
+
+#. en: Tap again to confirm\n
+msgid "shop.tap_again"
+msgstr "Zum Bestätigen nochmal tippen\n"
+
+#. en: Shop
+msgid "shop.title"
+msgstr "Laden"
+
+#. en: Shop: vehicles and bays
+msgid "shop.tooltip"
+msgstr "Laden: Fahrzeuge und Hallen"
+
+# ---- stars
+#. en:  · clean 5 minutes!
+msgid "stars.clean_toast"
+msgstr " · 5 saubere Minuten!"
+
+# ---- station
+#. en: All %d bays built.
+msgid "station.all_bays_built"
+msgstr "Alle %d Hallen gebaut."
+
+#. en: Bank: $%s
+msgid "station.bank"
+msgstr "Konto: $%s"
+
+#. en: empty
+msgid "station.bay_empty"
+msgstr "leer"
+
+#. en: Bay %d: %d stars needed
+msgid "station.bay_locked"
+msgstr "Halle %d: %d Sterne nötig"
+
+#. en: Bay %d: %s
+msgid "station.bay_row"
+msgstr "Halle %d: %s"
+
+#. en: Build bay %d  $%s
+msgid "station.build_bay"
+msgstr "Halle %d bauen  $%s"
+
+#. en: Buy
+msgid "station.buy"
+msgstr "Kaufen"
+
+#. en: Every vehicle lives in its own bay. Earn money on missions (put out fires, rescue victims) to grow the station. During a mission, bays take %ds to build.
+msgid "station.hint"
+msgstr "Jedes Fahrzeug hat seine eigene Halle. Verdiene Geld bei Einsätzen (Feuer löschen, Opfer retten), damit die Wache wächst. Während eines Einsatzes dauert der Bau einer Halle %d s."
+
+#. en: Sell +$%s
+msgid "station.sell"
+msgstr "Verkaufen +$%s"
+
+#. en: Start over (new station)
+msgid "station.start_over"
+msgstr "Neu anfangen (neue Wache)"
+
+#. en: Swap
+msgid "station.swap"
+msgstr "Tauschen"
+
+#. en: Fire station
+msgid "station.title"
+msgstr "Feuerwache"
+
+# ---- station_style
+#. en: Modern glass
+msgid "station_style.modern"
+msgstr "Modernes Glas"
+
+#. en: Old brick
+msgid "station_style.old_brick"
+msgstr "Alter Backstein"
+
+#. en: Village
+msgid "station_style.village"
+msgstr "Dorf"
+
+# ---- status
+#. en: Back to truck
+msgid "status.back_to_truck"
+msgstr "Zurück zum Fahrzeug"
+
+#. en: Beating fire
+msgid "status.beating_fire"
+msgstr "Schlägt Feuer aus"
+
+#. en: Carrying out
+msgid "status.carrying_out"
+msgstr "Trägt hinaus"
+
+#. en: Clearing road
+msgid "status.clearing_road"
+msgstr "Räumt die Straße"
+
+#. en: Cutting free
+msgid "status.cutting_free"
+msgstr "Befreit"
+
+#. en: Extinguishing
+msgid "status.extinguishing"
+msgstr "Löscht"
+
+#. en: Fetching water
+msgid "status.fetching_water"
+msgstr "Holt Wasser"
+
+#. en: Gas off
+msgid "status.gas_off"
+msgstr "Dreht Gas ab"
+
+#. en: Getting people out
+msgid "status.getting_people_out"
+msgstr "Holt Menschen heraus"
+
+#. en: Going home
+msgid "status.going_home"
+msgstr "Fährt heim"
+
+#. en: Laying hose
+msgid "status.laying_hose"
+msgstr "Legt Schlauch"
+
+#. en: Moving hose
+msgid "status.moving_hose"
+msgstr "Zieht Schlauch um"
+
+#. en: No water
+msgid "status.no_water"
+msgstr "Kein Wasser"
+
+#. en: On the truck
+msgid "status.on_truck"
+msgstr "Auf dem Fahrzeug"
+
+#. en: Placing pump
+msgid "status.placing_pump"
+msgstr "Stellt Pumpe auf"
+
+#. en: Pumping
+msgid "status.pumping"
+msgstr "Pumpt"
+
+#. en: Rolling up
+msgid "status.rolling_up"
+msgstr "Rollt auf"
+
+#. en: Saving victim
+msgid "status.saving_victim"
+msgstr "Rettet"
+
+#. en: Sawing
+msgid "status.sawing"
+msgstr "Sägt"
+
+#. en: Setting cones
+msgid "status.setting_cones"
+msgstr "Stellt Pylonen auf"
+
+#. en: Setting up
+msgid "status.setting_up"
+msgstr "Baut auf"
+
+#. en: Spraying CO2
+msgid "status.spraying_co2"
+msgstr "Spritzt CO2"
+
+#. en: Spraying foam
+msgid "status.spraying_foam"
+msgstr "Spritzt Schaum"
+
+#. en: Spraying water
+msgid "status.spraying_water"
+msgstr "Spritzt Wasser"
+
+#. en: Standing by
+msgid "status.standing_by"
+msgstr "Wartet"
+
+#. en: Walking
+msgid "status.walking"
+msgstr "Geht"
+
+#. en: Water off
+msgid "status.water_off"
+msgstr "Dreht Wasser ab"
+
+#. en: Working
+msgid "status.working"
+msgstr "Arbeitet"
+
+#. en: Wrong agent
+msgid "status.wrong_agent"
+msgstr "Falsches Löschmittel"
+
+# ---- supply
+#. en: fire engine
+msgid "supply.engine"
+msgstr "Löschfahrzeug"
+
+#. en: hydrant
+msgid "supply.hydrant"
+msgstr "Hydrant"
+
+#. en: lake
+msgid "supply.lake"
+msgstr "See"
+
+#. en: pond
+msgid "supply.pond"
+msgstr "Teich"
+
+#. en: source
+msgid "supply.source"
+msgstr "Quelle"
+
+# ---- time_of_day
+#. en: Day
+msgid "time_of_day.day"
+msgstr "Tag"
+
+#. en: Day to night
+msgid "time_of_day.day_to_night"
+msgstr "Tag bis Nacht"
+
+#. en: Night
+msgid "time_of_day.night"
+msgstr "Nacht"
+
+#. en: Sunset
+msgid "time_of_day.sunset"
+msgstr "Abend"
+
+# ---- top
+#. en: ENDLESS  ·  ALARM %d
+msgid "top.alarms_endless"
+msgstr "ENDLOS  ·  ALARM %d"
+
+#. en: ALARMS LEFT  %d
+msgid "top.alarms_left"
+msgstr "NOCH %d ALARME"
+
+#. en:   ·  PUT A FIRE OUT FIRST
+msgid "top.put_fire_out_first"
+msgstr "  ·  ERST EIN FEUER LÖSCHEN"
+
+# ---- tree
+#. en: Crews with nothing to do grill at the station, up on the roof or out in the park.
+msgid "tree.bbq.desc"
+msgstr "Trupps ohne Einsatz grillen an der Wache, oben auf dem Dach oder draußen im Park."
+
+#. en: Station BBQ
+msgid "tree.bbq.name"
+msgstr "Wachen-Grillfest"
+
+#. en: A new call: a bin burns at the kerb. Small and quick: a crew's fire extinguisher puts it out.
+msgid "tree.bin.desc"
+msgstr "Ein neuer Einsatz: Ein Mülleimer brennt am Straßenrand. Klein und schnell: Der Feuerlöscher eines Trupps löscht ihn."
+
+#. en: Bin fire
+msgid "tree.bin.name"
+msgstr "Mülleimerbrand"
+
+#. en: A parked car burns in a lot.
+msgid "tree.car_fire.desc"
+msgstr "Ein geparktes Auto brennt auf einem Parkplatz."
+
+#. en: Car fire
+msgid "tree.car_fire.name"
+msgstr "Autobrand"
+
+#. en: A new call: a cat is stuck up a tree. Bring a ladder and get it down.
+msgid "tree.cat.desc"
+msgstr "Ein neuer Einsatz: Eine Katze sitzt im Baum fest. Bring eine Leiter und hol sie herunter."
+
+#. en: Cat in a tree
+msgid "tree.cat.name"
+msgstr "Katze im Baum"
+
+#. en: Crew
+msgid "tree.crew.name"
+msgstr "Mannschaft"
+
+#. en: People stuck in crashed cars are cut free 25% faster.
+msgid "tree.cutting.desc"
+msgstr "Menschen in Unfallautos werden 25% schneller befreit."
+
+#. en: Faster cutting
+msgid "tree.cutting.name"
+msgstr "Schneller schneiden"
+
+#. en: Decoration
+msgid "tree.decoration.name"
+msgstr "Deko"
+
+#. en: A black and white sheepdog sits by the bays. It runs a lap when a truck leaves and wags its tail when one comes back.
+msgid "tree.dog.desc"
+msgstr "Ein schwarz-weißer Hütehund sitzt bei den Hallen. Er läuft eine Runde, wenn ein Fahrzeug ausrückt, und wedelt mit dem Schwanz, wenn eins zurückkommt."
+
+#. en: Station dog
+msgid "tree.dog.name"
+msgstr "Wachenhund"
+
+#. en: Your fire engines and crew trucks drive 10% faster.
+msgid "tree.driving.desc"
+msgstr "Deine Löschfahrzeuge und Mannschaftswagen fahren 10% schneller."
+
+#. en: Faster driving
+msgid "tree.driving.name"
+msgstr "Schneller fahren"
+
+#. en: Fires with blue sparks, and CO2 to put them out.
+msgid "tree.electric.desc"
+msgstr "Feuer mit blauen Funken, und CO2 zum Löschen."
+
+#. en: Electric fire
+msgid "tree.electric.name"
+msgstr "Elektrobrand"
+
+#. en: A new call: a tree blocks the road. Cut it up and clear it.
+msgid "tree.fallen.desc"
+msgstr "Ein neuer Einsatz: Ein Baum versperrt die Straße. Zersäge ihn und räum ihn weg."
+
+#. en: Fallen tree
+msgid "tree.fallen.name"
+msgstr "Umgestürzter Baum"
+
+#. en: Fireworks over the station after a 4-star shift.
+msgid "tree.fireworks.desc"
+msgstr "Feuerwerk über der Wache nach einer 4-Sterne-Schicht."
+
+#. en: Fireworks
+msgid "tree.fireworks.name"
+msgstr "Feuerwerk"
+
+#. en: A flag with the helmet waves on your hose tower.
+msgid "tree.flag.desc"
+msgstr "Eine Fahne mit dem Helm weht auf deinem Schlauchturm."
+
+#. en: Station flag
+msgid "tree.flag.name"
+msgstr "Wachenfahne"
+
+#. en: A new call: a burst pipe or a broken hydrant floods the street. Shut the water off, then an engine's crew pumps it away.
+msgid "tree.flood.desc"
+msgstr "Ein neuer Einsatz: Ein geplatztes Rohr oder ein kaputter Hydrant überflutet die Straße. Dreh das Wasser ab, dann pumpt der Trupp eines Löschfahrzeugs es weg."
+
+#. en: Flooding
+msgid "tree.flood.name"
+msgstr "Überschwemmung"
+
+#. en: Pink, yellow and purple flowers under the office windows.
+msgid "tree.flowers.desc"
+msgstr "Rosa, gelbe und lila Blumen unter den Bürofenstern."
+
+#. en: Flower boxes
+msgid "tree.flowers.name"
+msgstr "Blumenkästen"
+
+#. en: Cars crash on the road: cut people free and foam the leaking fuel before it burns.
+msgid "tree.fuel_leak.desc"
+msgstr "Autos stoßen auf der Straße zusammen: Befreie die Menschen und schäume das auslaufende Benzin ein, bevor es brennt."
+
+#. en: Car crash
+msgid "tree.fuel_leak.name"
+msgstr "Autounfall"
+
+#. en: A new call: gas in a building. Keep sparks away and get everyone out.
+msgid "tree.gas.desc"
+msgstr "Ein neuer Einsatz: Gas in einem Haus. Halte Funken fern und hol alle heraus."
+
+#. en: Gas leak
+msgid "tree.gas.name"
+msgstr "Gasleck"
+
+#. en: A new call: the park grass burns and spreads fast. Stop it before the houses.
+msgid "tree.grass.desc"
+msgstr "Ein neuer Einsatz: Das Gras im Park brennt und breitet sich schnell aus. Stopp es vor den Häusern."
+
+#. en: Grass fire
+msgid "tree.grass.name"
+msgstr "Wiesenbrand"
+
+#. en: Hoses go onto hydrants and fill with water 30% faster.
+msgid "tree.hookup.desc"
+msgstr "Schläuche kommen 30% schneller an den Hydranten und füllen sich schneller mit Wasser."
+
+#. en: Quick hook-up
+msgid "tree.hookup.name"
+msgstr "Schnell anschließen"
+
+#. en: Hoses reach 2 tiles further.
+msgid "tree.hose.desc"
+msgstr "Schläuche reichen 2 Felder weiter."
+
+#. en: Longer hose
+msgid "tree.hose.name"
+msgstr "Längerer Schlauch"
+
+#. en: An old fire hydrant sprays water. Kids splash in it, and the dog comes to play.
+msgid "tree.hydrant.desc"
+msgstr "Ein alter Hydrant spritzt Wasser. Kinder planschen darin, und der Hund kommt zum Spielen."
+
+#. en: Hydrant fountain
+msgid "tree.hydrant.name"
+msgstr "Hydranten-Brunnen"
+
+#. en: Incidents
+msgid "tree.incidents.name"
+msgstr "Einsätze"
+
+#. en: Coloured lights over the bay doors, in the colours of the season. They glow at night.
+msgid "tree.lights.desc"
+msgstr "Bunte Lichter über den Hallentoren, in den Farben der Jahreszeit. Sie leuchten in der Nacht."
+
+#. en: Seasonal lights
+msgid "tree.lights.name"
+msgstr "Festbeleuchtung"
+
+#. en: Pick another building for your fire station.
+msgid "tree.paint.desc"
+msgstr "Wähle ein anderes Gebäude für deine Feuerwache."
+
+#. en: Station styles
+msgid "tree.paint.name"
+msgstr "Wachen-Stile"
+
+#. en: 20% more water comes out of every hose.
+msgid "tree.pump.desc"
+msgstr "Aus jedem Schlauch kommt 20% mehr Wasser."
+
+#. en: Stronger pump
+msgid "tree.pump.name"
+msgstr "Stärkere Pumpe"
+
+#. en: Four bronze firefighters raise a hose together on the street corner by the station.
+msgid "tree.statue.desc"
+msgstr "Vier Feuerwehrleute aus Bronze halten zusammen einen Schlauch hoch, an der Straßenecke bei der Wache."
+
+#. en: Firefighter statue
+msgid "tree.statue.name"
+msgstr "Feuerwehr-Statue"
+
+#. en: A storm comes: lightning starts small fires, trees fall and cars skid all over town. The rain slows the fires down.
+msgid "tree.storm.desc"
+msgstr "Ein Sturm kommt: Blitze entfachen kleine Feuer, Bäume stürzen um und Autos rutschen überall in der Stadt. Der Regen bremst die Feuer."
+
+#. en: Storm night
+msgid "tree.storm.name"
+msgstr "Sturmnacht"
+
+#. en: Crews carry people out on the stretcher 20% faster.
+msgid "tree.stretcher.desc"
+msgstr "Trupps tragen Menschen 20% schneller auf der Trage hinaus."
+
+#. en: Quick stretcher
+msgid "tree.stretcher.name"
+msgstr "Schnelle Trage"
+
+#. en: Fire engines carry 30% more water.
+msgid "tree.tank.desc"
+msgstr "Löschfahrzeuge haben 30% mehr Wasser dabei."
+
+#. en: Bigger tank
+msgid "tree.tank.name"
+msgstr "Größerer Tank"
+
+#. en: Bay doors open and crews unpack and pack their hoses 40% faster.
+msgid "tree.turnout.desc"
+msgstr "Hallentore öffnen sich, und Trupps packen ihre Schläuche 40% schneller aus und ein."
+
+#. en: Faster turnout
+msgid "tree.turnout.name"
+msgstr "Schneller ausrücken"
+
+#. en: Pick how your crews are dressed.
+msgid "tree.uniforms.desc"
+msgstr "Wähle, wie deine Trupps angezogen sind."
+
+#. en: Uniforms
+msgid "tree.uniforms.name"
+msgstr "Uniformen"
+
+#. en: 5% better at everything above.
+msgid "tree.veteran.desc"
+msgstr "5% besser in allem darüber."
+
+#. en: Veteran crews
+msgid "tree.veteran.name"
+msgstr "Erfahrene Trupps"
+
+#. en: Crews walk 15% faster.
+msgid "tree.walk.desc"
+msgstr "Trupps laufen 15% schneller."
+
+#. en: Faster walking
+msgid "tree.walk.name"
+msgstr "Schneller laufen"
+
+# ---- trees
+#. en: Back
+msgid "trees.back"
+msgstr "Zurück"
+
+#. en: Pick
+msgid "trees.pick"
+msgstr "Wählen"
+
+#. en: Soon!
+msgid "trees.soon"
+msgstr "Bald!"
+
+#. en: Unlock  %d
+msgid "trees.unlock"
+msgstr "Freischalten  %d"
+
+#. en: Unlock the one before it first.
+msgid "trees.why.before"
+msgstr "Schalte zuerst das davor frei."
+
+#. en: You have it!
+msgid "trees.why.owned"
+msgstr "Hast du schon!"
+
+#. en: Coming soon.
+msgid "trees.why.soon"
+msgstr "Kommt bald."
+
+#. en: Earn more stars on your shifts.
+msgid "trees.why.stars"
+msgstr "Verdiene mehr Sterne in deinen Schichten."
+
+# ---- uniform
+#. en: Beige
+msgid "uniform.beige"
+msgstr "Beige"
+
+#. en: Black + yellow
+msgid "uniform.black"
+msgstr "Schwarz + Gelb"
+
+#. en: Navy
+msgid "uniform.navy"
+msgstr "Dunkelblau"
+
+#. en: Red
+msgid "uniform.red"
+msgstr "Rot"
+
+# ---- unit
+#. en: Ambulance (loading patient)
+msgid "unit.ambulance.loading"
+msgstr "Rettungswagen (lädt Patienten ein)"
+
+#. en: Ambulance (responding)
+msgid "unit.ambulance.responding"
+msgstr "Rettungswagen (auf Anfahrt)"
+
+#. en: Ambulance (to hospital)
+msgid "unit.ambulance.to_hospital"
+msgstr "Rettungswagen (zum Krankenhaus)"
+
+#. en:  (holding: wrong agent for the fire in range)
+msgid "unit.attack_crew.holding"
+msgstr " (wartet: falsches Löschmittel für das Feuer in Reichweite)"
+
+#. en:  (moving the hand line)
+msgid "unit.attack_crew.moving"
+msgstr " (verlegt die Handleitung)"
+
+#. en: Attack Crew, %s%s
+msgid "unit.attack_crew.name"
+msgstr "Angriffstrupp, %s%s"
+
+#. en:  (no water: engine tank empty)
+msgid "unit.attack_crew.no_water"
+msgstr " (kein Wasser: Tank des Fahrzeugs leer)"
+
+#. en:  (on the engine)
+msgid "unit.attack_crew.on_engine"
+msgstr " (auf dem Fahrzeug)"
+
+#. en:  (walking back to the engine)
+msgid "unit.attack_crew.walking_back"
+msgstr " (geht zurück zum Fahrzeug)"
+
+#. en: Car
+msgid "unit.car"
+msgstr "Auto"
+
+#. en: , charging the line
+msgid "unit.engine.charging"
+msgstr ", füllt die Leitung"
+
+#. en: , crew %s
+msgid "unit.engine.crew"
+msgstr ", Trupp %s"
+
+#. en: laying the supply line back
+msgid "unit.engine.crew_laying"
+msgstr "legt die Versorgungsleitung zurück"
+
+#. en: walking to the %s
+msgid "unit.engine.crew_walking"
+msgstr "geht zur Wasserquelle (%s)"
+
+#. en: , driving
+msgid "unit.engine.driving"
+msgstr ", fährt"
+
+#. en: , refilling the tank
+msgid "unit.engine.filling"
+msgstr ", füllt den Tank nach"
+
+#. en: , hooked up, filling the tank
+msgid "unit.engine.hooked_filling"
+msgstr ", angeschlossen, füllt den Tank"
+
+#. en: , in its bay
+msgid "unit.engine.in_bay"
+msgstr ", in seiner Halle"
+
+#. en: , laying supply line back
+msgid "unit.engine.laying"
+msgstr ", legt die Versorgungsleitung zurück"
+
+#. en: %s (using %s%s)
+msgid "unit.engine.name"
+msgstr "%s (mit %s%s)"
+
+#. en: %s (using %s%s, tank %d%%)
+msgid "unit.engine.name_tank"
+msgstr "%s (mit %s%s, Tank %d%%)"
+
+#. en: , no tank: park within %d tiles of a hydrant or pond to hook up
+msgid "unit.engine.no_tank_no_supply"
+msgstr ", kein Tank: höchstens %d Felder von Hydrant oder Teich parken, um anzuschließen"
+
+#. en: , crews packing up before it can leave
+msgid "unit.engine.packing"
+msgstr ", Trupps packen zusammen, bevor es losfahren kann"
+
+#. en: , returning to its bay
+msgid "unit.engine.returning"
+msgstr ", kehrt in seine Halle zurück"
+
+#. en: , on tank water: park within %d tiles of a hydrant or pond to hook up
+msgid "unit.engine.tank_no_supply"
+msgstr ", Tankwasser: höchstens %d Felder von Hydrant oder Teich parken, um anzuschließen"
+
+#. en: , tank empty: driving to refill
+msgid "unit.engine.to_refill"
+msgstr ", Tank leer: fährt zum Nachfüllen"
+
+#. en: , driving to the %s to hook up
+msgid "unit.engine.to_source"
+msgstr ", fährt zur Wasserquelle (%s) zum Anschließen"
+
+#. en:  (charging the line)
+msgid "unit.hose_crew.charging"
+msgstr " (füllt die Leitung)"
+
+#. en:  (moving with the hose)
+msgid "unit.hose_crew.dragging"
+msgstr " (zieht mit dem Schlauch um)"
+
+#. en:  (holding - wrong agent for the fire in range)
+msgid "unit.hose_crew.holding"
+msgstr " (wartet - falsches Löschmittel für das Feuer in Reichweite)"
+
+#. en:  (idle - no fire in range)
+msgid "unit.hose_crew.idle"
+msgstr " (bereit - kein Feuer in Reichweite)"
+
+#. en:  (laying hose back)
+msgid "unit.hose_crew.laying"
+msgstr " (legt den Schlauch zurück)"
+
+#. en: %s Crew%s
+msgid "unit.hose_crew.name"
+msgstr "%s-Trupp%s"
+
+#. en:  (no water - out of hose reach)
+msgid "unit.hose_crew.out_of_reach"
+msgstr " (kein Wasser - außer Schlauchreichweite)"
+
+#. en:  (packing up)
+msgid "unit.hose_crew.packing"
+msgstr " (packt zusammen)"
+
+#. en:  (relocating)
+msgid "unit.hose_crew.relocating"
+msgstr " (wechselt den Platz)"
+
+#. en:  (setting up)
+msgid "unit.hose_crew.setting_up"
+msgstr " (baut auf)"
+
+#. en:  (going to the water source)
+msgid "unit.hose_crew.to_source"
+msgstr " (geht zur Wasserquelle)"
+
+#. en:  (no water - waiting on supply)
+msgid "unit.hose_crew.waiting_supply"
+msgstr " (kein Wasser - wartet auf Versorgung)"
+
+#. en: at work
+msgid "unit.ladder.at_work"
+msgstr "im Einsatz"
+
+#. en: en route
+msgid "unit.ladder.en_route"
+msgstr "unterwegs"
+
+#. en: in its bay
+msgid "unit.ladder.in_bay"
+msgstr "in seiner Halle"
+
+#. en: parking
+msgid "unit.ladder.parking"
+msgstr "parkt"
+
+#. en: returning
+msgid "unit.ladder.returning"
+msgstr "kehrt zurück"
+
+#. en:  (carrying victim out to the ambulance)
+msgid "unit.rescue_crew.carrying"
+msgstr " (trägt das Opfer zum Rettungswagen)"
+
+#. en: Rescue Crew
+msgid "unit.rescue_crew.name"
+msgstr "Rettungstrupp"
+
+#. en:  - %s on board
+msgid "unit.transport.crew_on_board"
+msgstr " - %s an Bord"
+
+#. en: en route
+msgid "unit.transport.en_route"
+msgstr "unterwegs"
+
+#. en: in its bay
+msgid "unit.transport.in_bay"
+msgstr "in seiner Halle"
+
+#. en: parked
+msgid "unit.transport.parked"
+msgstr "geparkt"
+
+#. en: picking up its crew
+msgid "unit.transport.picking_up"
+msgstr "holt seinen Trupp ab"
+
+#. en: returning
+msgid "unit.transport.returning"
+msgstr "kehrt zurück"
+
+#. en: unloading
+msgid "unit.transport.unloading"
+msgstr "lädt aus"
+
+#. en: %s (%s)
+msgid "unit.with_state"
+msgstr "%s (%s)"
+
+# ---- unlock
+#. en: Room for one more truck.
+msgid "unlock.bay.desc"
+msgstr "Platz für ein weiteres Fahrzeug."
+
+#. en: Bay 3
+msgid "unlock.bay_3.name"
+msgstr "Halle 3"
+
+#. en: Bay 4
+msgid "unlock.bay_4.name"
+msgstr "Halle 4"
+
+#. en: Bay 5
+msgid "unlock.bay_5.name"
+msgstr "Halle 5"
+
+#. en: Three more troop carriers to buy: an off-road one, a pickup and an oldtimer bus.
+msgid "unlock.carrier_models.desc"
+msgstr "Drei weitere Mannschaftswagen zum Kaufen: ein Geländewagen, ein Pick-up und ein Oldtimer-Bus."
+
+#. en: Carrier models
+msgid "unlock.carrier_models.name"
+msgstr "Mannschaftswagen-Modelle"
+
+#. en: Three more fire engines to buy: a big city engine, a 1990s one and an oldtimer.
+msgid "unlock.engine_models.desc"
+msgstr "Drei weitere Löschfahrzeuge zum Kaufen: ein Großstadt-Fahrzeug, eins aus den 90ern und ein Oldtimer."
+
+#. en: New fire engines
+msgid "unlock.engine_models.name"
+msgstr "Neue Löschfahrzeuge"
+
+#. en: A shiny gold paint for your fire engine.
+msgid "unlock.golden_engine.desc"
+msgstr "Eine glänzende Goldlackierung für dein Löschfahrzeug."
+
+#. en: Golden engine
+msgid "unlock.golden_engine.name"
+msgstr "Goldenes Löschfahrzeug"
+
+#. en: Great!
+msgid "unlock.great"
+msgstr "Super!"
+
+#. en: in the shop
+msgid "unlock.in_shop"
+msgstr "im Laden"
+
+#. en: in the shop: $%s
+msgid "unlock.in_shop_price"
+msgstr "im Laden: $%s"
+
+#. en: Its basket reaches people high up in tall buildings.
+msgid "unlock.ladder.desc"
+msgstr "Ihr Korb erreicht Menschen hoch oben in großen Häusern."
+
+#. en: Ladder truck
+msgid "unlock.ladder.name"
+msgstr "Drehleiter"
+
+#. en: A new town to play in. Pick it on New game.
+msgid "unlock.maple.desc"
+msgstr "Eine neue Stadt zum Spielen. Wähle sie bei Neues Spiel."
+
+#. en: NEW!
+msgid "unlock.new"
+msgstr "NEU!"
+
+#. en: on New game
+msgid "unlock.on_new_game"
+msgstr "bei Neues Spiel"
+
+#. en: New streets every time. Pick it on New game.
+msgid "unlock.random.desc"
+msgstr "Jedes Mal neue Straßen. Wähle sie bei Neues Spiel."
+
+#. en: %s stars
+msgid "unlock.stars"
+msgstr "%s Sterne"
+
+# ---- vehicle
+#. en: Troop Carrier
+msgid "vehicle.carrier.name"
+msgstr "Mannschaftswagen"
+
+#. en: Off-road Carrier
+msgid "vehicle.carrier_4x4.name"
+msgstr "Geländewagen"
+
+#. en: Oldtimer Bus
+msgid "vehicle.carrier_mtf.name"
+msgstr "Oldtimer-Bus"
+
+#. en: Pickup Carrier
+msgid "vehicle.carrier_mzf.name"
+msgstr "Pick-up"
+
+#. en: Crew transport
+msgid "vehicle.crew_transport"
+msgstr "Mannschaftstransport"
+
+#. en: Fire Engine
+msgid "vehicle.engine.name"
+msgstr "Löschfahrzeug"
+
+#. en: Big City Engine
+msgid "vehicle.engine_gtlf.name"
+msgstr "Großstadt-Löschfahrzeug"
+
+#. en: Oldtimer Engine
+msgid "vehicle.engine_lf16.name"
+msgstr "Oldtimer-Löschfahrzeug"
+
+#. en: 1990s Engine
+msgid "vehicle.engine_lf8.name"
+msgstr "90er-Löschfahrzeug"
+
+#. en: Ladder Truck
+msgid "vehicle.ladder.name"
+msgstr "Drehleiter"
+
+#. en: 1990s
+msgid "vehicle.short.1990s"
+msgstr "90er"
+
+#. en: Big city
+msgid "vehicle.short.big_city"
+msgstr "Großstadt"
+
+#. en: Ladder
+msgid "vehicle.short.ladder"
+msgstr "Leiter"
+
+#. en: Off-road
+msgid "vehicle.short.off_road"
+msgstr "Gelände"
+
+#. en: Oldtimer
+msgid "vehicle.short.oldtimer"
+msgstr "Oldtimer"
+
+#. en: Pickup
+msgid "vehicle.short.pickup"
+msgstr "Pick-up"
+
+# ---- water_source
+#. en: Hydrant
+msgid "water_source.hydrant"
+msgstr "Hydrant"
+
+#. en: Lake
+msgid "water_source.lake"
+msgstr "See"
+
+#. en: Pond
+msgid "water_source.pond"
+msgstr "Teich"
+
+# ---- world
+#. en: FIRE STATION
+msgid "world.sign.fire_station"
+msgstr "FEUERWACHE"
+
+#. en: HOSPITAL
+msgid "world.sign.hospital"
+msgstr "KRANKENHAUS"

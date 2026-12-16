@@ -243,7 +243,7 @@ func _build_hospital() -> void:
 	l.pixel_size = 0.012
 	l.font_size = 56
 	l.outline_size = 14
-	l.text = "HOSPITAL"
+	l.text = tr("world.sign.hospital")
 	l.modulate = Color(0.6, 0.8, 1.0)
 	l.position = center + Vector3(0, D.HOSPITAL_TOP + 2.8, 0)
 	game.world.add_child(l)
@@ -338,10 +338,10 @@ func update_power() -> void:
 					out[n] = true
 	for b in hit:
 		if not outage_buildings.has(b):
-			game.callout("Radio: Electrical fire at Building %s has knocked out the power nearby." % grid.building_names[b])
+			game.callout(tr("radio.power_out") % grid.building_names[b])
 	for b in outage_buildings:
 		if not hit.has(b):
-			game.callout("Radio: Power is back around Building %s." % grid.building_names[b])
+			game.callout(tr("radio.power_back") % grid.building_names[b])
 	outage_buildings = hit
 	# Windows: only touch tiles whose state changed.
 	for i in game.block_meshes.size():

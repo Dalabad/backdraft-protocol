@@ -385,7 +385,7 @@ func _start_climb_down() -> void:
 	st = St.CLIMB_DOWN
 	t = 0.0
 	_from = cat.position
-	game.callout("The cat climbed down the tree by itself.")
+	game.callout(tr("radio.cat.climbed_down"))
 
 
 # ---------------------------------------------------------------- the crew's ladder
@@ -422,7 +422,7 @@ func _start_crew_job(u: Node3D) -> void:
 		add_child(f)
 	footer.position = _foot + lean * 0.45
 	climber.position = _foot + lean * 0.45 + lean.cross(Vector3.UP) * 0.45
-	game.callout("Crew putting up a ladder to fetch the cat.")
+	game.callout(tr("radio.cat.ladder_up"))
 
 
 ## A crew rescue frame: everything placed from the time into the job (t).
@@ -431,7 +431,7 @@ func _crew_step() -> void:
 		_end_crew_job()
 		st = St.WAITING
 		cat.position = seat
-		game.callout("The crew left the tree: the cat is still up there.")
+		game.callout(tr("radio.cat.crew_left"))
 		return
 	var a := T_RAISE
 	var b := a + _t_climb

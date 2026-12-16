@@ -16,8 +16,8 @@ extends "res://scripts/units/mobile_unit.gd"
 const HoseLineScript = preload("res://scripts/fx/hose_line.gd")
 
 enum St { DEPLOYED, PACKING, MOVING, DEPLOYING, TO_SOURCE, LAYING, CHARGING }
-const STATE_TXT := ["", " (packing up)", " (relocating)", " (setting up)", " (going to the water source)",
-	" (laying hose back)", " (charging the line)"]
+const STATE_TXT := ["", "unit.hose_crew.packing", "unit.hose_crew.relocating", "unit.hose_crew.setting_up", "unit.hose_crew.to_source",
+	"unit.hose_crew.laying", "unit.hose_crew.charging"]
 
 var dest := Vector2i(-1, -1)  # reserved target tile while relocating
 var agent: int = D.Agent.WATER
@@ -101,18 +101,18 @@ func set_agent(a: int) -> void:
 
 
 func display_name() -> String:
-	var state_txt: String = STATE_TXT[st]
+	var state_txt: String = tr(STATE_TXT[st]) if STATE_TXT[st] != "" else ""
 	if dragging:
-		state_txt = " (moving with the hose)"
+		state_txt = tr("unit.hose_crew.dragging")
 	elif st == St.DEPLOYED and not wet:
-		state_txt = " (no water - out of hose reach)" if supply == null else " (no water - waiting on supply)"
+		state_txt = tr("unit.hose_crew.out_of_reach") if supply == null else tr("unit.hose_crew.waiting_supply")
 	elif st == St.DEPLOYED and idle_time > 2.0:
-		state_txt = " (holding - wrong agent for the fire in range)" if holding else " (idle - no fire in range)"
-	return "%s Crew%s" % [D.AGENT_NAMES[agent], state_txt]
+		state_txt = tr("unit.hose_crew.holding") if holding else tr("unit.hose_crew.idle")
+	return tr("unit.hose_crew.name") % [tr(D.AGENT_NAMES[agent]), state_txt]
 
 
 func order_hint() -> String:
-	return "Tap (right-click) a road/yard tile to relocate. Within hose reach of their source they take the hose along; otherwise they fetch water again. Tap (right-click) their van to get in. R: back to the station."
+	return tr("hint.hose_crew")
 
 
 func occupies(c: Vector2i) -> bool:
@@ -256,7 +256,7 @@ func order_move(c: Vector2i) -> bool:
 	if riding != null:
 		# Still on board: the transport takes them nearer the new spot instead.
 		if not game.can_deploy_crew(c, self) or game.find_supply(c, self).is_empty():
-			game.callout("Hose crews set up on a free road or yard tile with a water source in hose reach.")
+			game.callout(tr("radio.hose_crew.need_source"))
 			return false
 		dest = c
 		riding.retarget(c)
@@ -269,10 +269,10 @@ func order_move(c: Vector2i) -> bool:
 	if c == cell and st == St.DEPLOYED:
 		return false
 	if not game.can_deploy_crew(c, self):
-		game.callout("Hose crews set up on a free road or yard tile that isn't burning.")
+		game.callout(tr("radio.hose_crew.not_burning"))
 		return false
 	if game.grid.bfs_path(cell, {c: true}, passable).is_empty():
-		game.callout("%s: no safe route there." % display_name())
+		game.callout(tr("radio.no_safe_route") % display_name())
 		return false
 	if _can_drag_to(c):
 		dest = c
@@ -284,7 +284,7 @@ func order_move(c: Vector2i) -> bool:
 		_update_label()
 		return true
 	if game.find_supply(c, self).is_empty():
-		game.callout("No free water source within %d tiles of hose there." % game.hose_reach())
+		game.callout(tr("radio.hose_crew.no_source") % game.hose_reach())
 		return false
 	dest = c
 	_drop_line()
@@ -317,7 +317,7 @@ func _head_out() -> void:
 			returning = false
 			dest = cell
 			_plan_route()
-			game.callout("%s: no route back to the station." % display_name())
+			game.callout(tr("radio.no_route_home") % display_name())
 		_update_label()
 		return
 	if _ride_if_far(dest):
@@ -347,7 +347,7 @@ func order_return() -> bool:
 	returning = true
 	var v: Node3D = van if van != null and is_instance_valid(van) and van.call_to_board(self, true) else null
 	_pack_and_go(v)
-	game.callout("%s crew packing up and heading back to the station%s." % [D.AGENT_NAMES[agent], " by van" if v else ""])
+	game.callout(tr("radio.hose_crew.going_home") % [tr(D.AGENT_NAMES[agent]), tr("radio.hose_crew.by_van") if v else ""])
 	return true
 
 
@@ -392,23 +392,23 @@ func crew_status() -> Array:
 	var ag := Icons.agent(agent)
 	var warn := Color(1, 0.85, 0.3)
 	if returning:
-		return status("home", "Going home", ag)
+		return status("home", "status.going_home", ag)
 	if dragging:
-		return status("t_hose", "Moving hose", ag, warn)
+		return status("t_hose", "status.moving_hose", ag, warn)
 	match st:
-		St.PACKING: return status("t_hose", "Rolling up", ag, warn)
-		St.MOVING: return status("do_walk", "Walking", ag, warn)
-		St.DEPLOYING: return status("t_hose", "Setting up", ag, warn)
-		St.TO_SOURCE: return status("hydrant", "Fetching water", ag, warn)
-		St.LAYING: return status("t_hose", "Laying hose", ag, warn)
-		St.CHARGING: return status("pump", "Pumping", ag, warn)
+		St.PACKING: return status("t_hose", "status.rolling_up", ag, warn)
+		St.MOVING: return status("do_walk", "status.walking", ag, warn)
+		St.DEPLOYING: return status("t_hose", "status.setting_up", ag, warn)
+		St.TO_SOURCE: return status("hydrant", "status.fetching_water", ag, warn)
+		St.LAYING: return status("t_hose", "status.laying_hose", ag, warn)
+		St.CHARGING: return status("pump", "status.pumping", ag, warn)
 	if not wet:
-		return status("pipe_dry", "No water", ag, Color(1, 0.4, 0.3))
+		return status("pipe_dry", "status.no_water", ag, Color(1, 0.4, 0.3))
 	if holding:
-		return status("cross", "Wrong agent", ag, warn)
+		return status("cross", "status.wrong_agent", ag, warn)
 	if target.x >= 0:
 		return status("attack", spray_text(agent), ag)
-	return status("clock", "Standing by", ag, warn if idle_time > 2.0 else Color(1, 1, 1))
+	return status("clock", "status.standing_by", ag, warn if idle_time > 2.0 else Color(1, 1, 1))
 
 
 ## No super(): a crew overrun by fire is handled by the game (it drops the crew).
@@ -440,7 +440,7 @@ func on_sim_tick() -> void:
 					break
 			_plan_route()
 			if path.is_empty() and st == St.MOVING:
-				game.callout("Crew route blocked. Setting up where they stand.")
+				game.callout(tr("radio.hose_crew.route_blocked"))
 			break
 
 
@@ -598,8 +598,8 @@ func _set_holding(v: bool) -> void:
 	holding = v
 	if v:
 		var ft: int = game.grid.ftype[game.grid.idx(game.grid.find_target(cell, D.HANDLINE_RANGE))]
-		game.callout("%s crew holding: %s would make the %s fire worse. Send %s." % [
-			D.AGENT_NAMES[agent], D.AGENT_NAMES[agent], D.FIRE_NAMES[ft].to_lower(), D.AGENT_NAMES[ft]])
+		game.callout(tr("radio.hose_crew.holding") % [
+			tr(D.AGENT_NAMES[agent]), tr(D.AGENT_NAMES[agent]), tr(D.FIRE_NAMES[ft]), tr(D.AGENT_NAMES[ft])])
 	_update_label()
 
 

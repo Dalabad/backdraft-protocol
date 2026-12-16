@@ -721,7 +721,7 @@ func _fallen_tests() -> void:
 		and f.tasks.tasks.all(func(tk): return tk.props.size() >= 2 and tk.props.all(func(c): return not c.visible)))
 	var said := {}  # status texts shown above the crew (mobile_unit.crew_status)
 	var ok := _run_fallen(f, func():
-		said[crew.crew_status()[1]] = true
+		said[tr(crew.crew_status()[1])] = true
 		return f.crew != null, 240.0)
 	check("the crew's status says it walks there and sets cones", said.has("Walking") and said.has("Setting cones"),
 		"%s" % [said.keys()])

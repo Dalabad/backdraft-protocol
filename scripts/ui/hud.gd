@@ -4,60 +4,6 @@ extends CanvasLayer
 
 const D = preload("res://scripts/core/game_data.gd")
 
-const HELP_TEXT := """CONTROLS (TOUCH: every key also has a button on screen)
-  Tap a vehicle or crew to select it, then tap where it should go (a tile, a victim, a fire,
-  its bay to send it home). Tap another unit to select that one; tap the selected one again
-  (or X) to let go. A crew tapping its parked van gets in. Drag one finger to pan,
-  pinch to zoom, twist two fingers to turn the view.
-  WASD / arrows   pan camera        Mouse wheel / + -   zoom
-  Hold middle mouse + drag sideways   turn the camera to see other sides
-  Arrows on the screen edge point to fires out of view: click one to jump there
-  1-5 / bay cards   select the vehicle in that FIRE STATION bay
-  Mouse: click works like a tap (select, then click where to go); right-click also sends
-  I     show / hide the details panel (tile, unit hints)
-  R   send the selected vehicle back to its bay (it backs in, ready to roll out again)
-  C   switch the selected engine's agent: Water / Foam / CO2 (deck gun and attack crew)
-  T   switch the selected troop carrier's crew between Rescue and Attack (hand line)
-  Fire Engines have two crews: one lays the supply line, one attacks on a hand line
-  Troop Carriers bring their crew to the kerb nearest the job: tap (right-click) a victim with the
-  carrier (or the crew) selected; the crew carries them out on a stretcher, an ambulance does the rest
-  Vehicles never leave their crews behind: moving or sending one home packs up first
-  The city lives by the clock (top bar): busy streets at rush hour, quiet at night.
-  Cars pull onto the kerb for vehicles with beacons on; people cross at the zebras
-  CAR CRASHES (amber arrow): the wreck blocks the road. A rescue crew cuts each trapped
-  person free (8s), then carries them out. Spilt fuel lights from fire or a passing car's
-  spark: cover it with Foam. A leaking car catches fire on its own unless it is foamed.
-  Once it is safe, tow trucks clear the road (+$150)
-  The station grows: build bays and buy vehicles with what you earn (bay cards, or the
-  station panel in the main menu). Money carries over from mission to mission.
-
-WATER SUPPLY
-  Crews and engines first go to a water source within 8 tiles of their spot,
-  couple up, then lay the hose back to their spot. Only then can crews spray.
-  Engines carry a 20s tank: they park and spray from it right away while a crew member
-  walks to the source and lays the line back, then climbs aboard. Hooked up they spray
-  without limit. Empty tank: the engine drives to the source itself to hook up or refill.
-  Moving within hose reach of the same source? They drag the charged line along.
-  Sources: red hydrants (2 lines), ponds (2), a hooked-up engine (3),
-  or a tap on another crew's charged line (2). Moving a source cuts the crews behind it.
-  Esc   deselect
-  F     fast-forward x4 between alarms (drops back to 1x on a new alarm)
-  Space slow-motion
-  P     pause                         F1  toggle this help
-  L     show / hide the radio log history (latest messages fade out on their own)
-  M     sound on / off
-
-READ THE FIRE BEFORE YOU COMMIT
-  Clean flames            Normal (wood, paper) -> Water. Anything helps.
-  Heavy black smoke       Oil / grease         -> Foam.  WATER SPREADS IT.
-  Blue electric sparks    Electrical           -> CO2.   Water and foam make it worse.
-Engines and crews spray the hottest fire in range that their agent knocks down, and
-hold fire on types their agent would make worse: switch the agent to match the fire.
-Only a limited number of fires burn at once: new alarms wait until you clear one.
-
-Win: survive the outbreaks and put every fire out.
-Lose: too many victims lost or buildings collapsed."""
-
 const FireIndicatorsScript = preload("res://scripts/ui/fire_indicators.gd")
 const Districts = preload("res://scripts/core/districts.gd")
 const Icons = preload("res://scripts/ui/icons.gd")
@@ -392,9 +338,9 @@ func _build_menu() -> void:
 	menu_panel.add_child(nav)
 	place(nav, 0.5, 1, 0.5, 1, -400, -250, 400, -40)
 	menu_nav = nav
-	_round_button(nav, "new", "New", 112, Color(1.0, 0.54, 0.12), Color(0.72, 0.35, 0.03), setup_card.open_setup)
-	_round_button(nav, "play", "Play", 150, MENU_RED, MENU_RED_DARK, play_quick)
-	_round_button(nav, "station", "Station", 112, Color(0.18, 0.49, 0.88), Color(0.1, 0.31, 0.58), _open_station)
+	_round_button(nav, "new", tr("menu.new"), 112, Color(1.0, 0.54, 0.12), Color(0.72, 0.35, 0.03), setup_card.open_setup)
+	_round_button(nav, "play", tr("menu.play"), 150, MENU_RED, MENU_RED_DARK, play_quick)
+	_round_button(nav, "station", tr("menu.station"), 112, Color(0.18, 0.49, 0.88), Color(0.1, 0.31, 0.58), _open_station)
 
 	# Top left: settings.
 	var gear := square_button(menu_panel, "gear", settings_card.open)
@@ -532,7 +478,7 @@ func menu_card(title: String, icon: String, w: float, h: float) -> Array:
 	close.icon = Icons.tex("close", 28)
 	close.custom_minimum_size = Vector2(TOUCH_MIN, TOUCH_MIN)
 	close.focus_mode = Control.FOCUS_NONE
-	close.tooltip_text = "Close"
+	close.tooltip_text = tr("common.close")
 	close.pressed.connect(close_cards)
 	head.add_child(close)
 	card.visible = false
@@ -645,7 +591,7 @@ func _refresh_menu() -> void:
 	menu_badge.offset_top = 28 + sin(t * 2.1) * 6.0
 	menu_badge.offset_bottom = menu_badge.offset_top + MENU_LOGO_H
 	menu_pill.icon = Icons.tex("slot_%d" % game.saves.active, 44)
-	menu_pill.text = "  $%s  ·  %d bays" % [D.num(game.bank), game.station_mgr.bays_built()]
+	menu_pill.text = tr("menu.station_pill") % [D.num(game.bank), game.station_mgr.bays_built()]
 	saves_card.refresh()
 
 
@@ -859,7 +805,7 @@ func refresh_guide() -> void:
 	if k <= 0:
 		guide_hand.visible = false
 		return
-	guide_label.text = game.PRACTICE_STEPS[k]
+	guide_label.text = tr(game.PRACTICE_STEPS[k])
 	for i in guide_dots.size():
 		var c: Color = Color(0.18, 0.64, 0.29) if i + 1 < k or k == 5 else (MENU_RED if i + 1 == k else Color(0.88, 0.83, 0.75))
 		guide_dots[i].add_theme_stylebox_override("panel", menu_box(c, 999, c, 0, Color(0, 0, 0, 0), 0))
@@ -937,7 +883,7 @@ func _refresh_log() -> void:
 	log_panel.visible = true
 	var txt := "\n".join(lines)
 	if log_expanded:
-		txt += "\n(L to hide history)"
+		txt += tr("log.hide_history")
 	if log_label.text != txt:
 		log_label.text = txt
 		log_panel.offset_top = log_panel.offset_bottom  # shrink back; grows upward to fit the text
@@ -961,7 +907,7 @@ func refresh() -> void:
 	bay_shop.refresh_shop()
 	play_controls.refresh_actions()
 	var m: bool = game.audio.muted
-	var mt := "Muted" if m else "Sound"
+	var mt := tr("sheet.muted") if m else tr("sheet.sound")
 	if mute_button.text != mt:
 		mute_button.text = mt
 		mute_button.icon = Icons.tex("muted" if m else "sound", 36)
@@ -983,36 +929,36 @@ func info_text() -> String:
 	var lines: Array[String] = []
 	var g = game.grid
 	if game.selected and is_instance_valid(game.selected):
-		lines.append("SELECTED: %s" % game.selected.display_name())
+		lines.append(tr("info.selected") % game.selected.display_name())
 		lines.append("  " + game.selected.order_hint())
 	var c: Vector2i = game.hover
 	if g.in_bounds(c):
 		var i: int = g.idx(c)
 		var b: int = g.bld[i]
-		var mname: String = ["Road", "Yard", "Building"][g.mat[i]]
+		var mname: String = [tr("info.material.road"), tr("info.material.yard"), tr("info.material.building")][g.mat[i]]
 		lines.append("")
-		lines.append("Tile %d,%d  %s%s" % [c.x, c.y, mname, (" " + g.building_names[b]) if b >= 0 else ""])
+		lines.append(tr("info.tile") % [c.x, c.y, mname, (" " + g.building_names[b]) if b >= 0 else ""])
 		if b >= 0 and g.building_destroyed[b]:
-			lines.append("  COLLAPSED")
-		lines.append("  Fuel: %d%%" % int(g.fuel[i] / maxf(0.01, D.START_FUEL[g.mat[i]]) * 100.0))
+			lines.append(tr("info.collapsed"))
+		lines.append(tr("info.fuel") % int(g.fuel[i] / maxf(0.01, D.START_FUEL[g.mat[i]]) * 100.0))
 		if g.intensity[i] > 0.0:
-			lines.append("  FIRE %d%%  (sparks = electrical, black smoke = oil)" % int(g.intensity[i] * 100.0))
+			lines.append(tr("info.fire_long") % int(g.intensity[i] * 100.0))
 		var tw = game.crew_at(c)
 		if tw:
 			lines.append("  %s" % tw.display_name())
 		var v = game.victim_near(c)
 		if v:
-			var vtxt: String = "TRAPPED - select a Rescue Crew, then tap (right-click) this building" if v.kind == 1 \
-				else ("CUT OFF - send a Rescue Crew" if v.cut_off else "walking to exit")
-			lines.append("  Victim%s: %s" % ["" if v.cell == c else " inside", vtxt])
+			var vtxt: String = tr("info.victim.trapped_long") if v.kind == 1 \
+				else (tr("info.victim.cut_off_long") if v.cut_off else tr("info.victim.walking_to_exit"))
+			lines.append(tr("info.victim.line") % ["" if v.cell == c else tr("info.victim.inside"), vtxt])
 		for wp in game.water_points:
 			if wp.cell == c:
-				lines.append("  %s: %d of %d lines free" % [wp.display_name(), wp.max_outlets() - game.outlets_used(wp), wp.max_outlets()])
+				lines.append(tr("info.water.lines_free") % [wp.display_name(), wp.max_outlets() - game.outlets_used(wp), wp.max_outlets()])
 	if game.preview_supply != "":
 		lines.insert(0, game.preview_supply)
 	lines.append("")
-	lines.append("Flames: Water | Black smoke: Foam | Sparks: CO2")
-	lines.append("(I: hide details)")
+	lines.append(tr("info.legend"))
+	lines.append(tr("info.hide_details"))
 	return "\n".join(lines)
 
 
@@ -1025,20 +971,20 @@ func _info_short() -> String:
 	if g.in_bounds(c):
 		var i: int = g.idx(c)
 		var b: int = g.bld[i]
-		var what: String = ("Bldg " + g.building_names[b]) if b >= 0 else ["Road", "Yard", "Building"][g.mat[i]]
+		var what: String = (tr("info.building_short") + g.building_names[b]) if b >= 0 else [tr("info.material.road"), tr("info.material.yard"), tr("info.material.building")][g.mat[i]]
 		if b >= 0 and g.building_destroyed[b]:
-			what += " (collapsed)"
+			what += tr("info.collapsed_short")
 		if g.intensity[i] > 0.0:
-			what += "  FIRE %d%% %s" % [int(g.intensity[i] * 100.0), ["normal", "OIL", "ELECTRICAL"][g.ftype[i]]]
+			what += tr("info.fire_short") % [int(g.intensity[i] * 100.0), [tr("info.fire_tag.normal"), tr("info.fire_tag.oil"), tr("info.fire_tag.electrical")][g.ftype[i]]]
 		parts.append(what)
 		var v = game.victim_near(c)
 		if v:
-			parts.append("Victim: " + ("trapped" if v.kind == 1 else ("cut off" if v.cut_off else "walking out")))
+			parts.append(tr("info.victim.short") + (tr("info.victim.trapped") if v.kind == 1 else (tr("info.victim.cut_off") if v.cut_off else tr("info.victim.walking_out"))))
 		for wp in game.water_points:
 			if wp.cell == c:
-				parts.append("%s %d/%d free" % [wp.display_name(), wp.max_outlets() - game.outlets_used(wp), wp.max_outlets()])
+				parts.append(tr("info.water.free_short") % [wp.display_name(), wp.max_outlets() - game.outlets_used(wp), wp.max_outlets()])
 	if parts.is_empty():
-		return "I: details"
+		return tr("info.details")
 	return "\n".join(parts)
 
 
@@ -1118,7 +1064,7 @@ func star_toast(n: int, clean: bool) -> void:
 		icon_rect(star_toast_row, "star", 40)
 	if clean:
 		icon_rect(star_toast_row, "heart", 34)
-	star_toast_label.text = "+%d%s" % [n, " · clean 5 minutes!" if clean else ""]
+	star_toast_label.text = "+%d%s" % [n, tr("stars.clean_toast") if clean else ""]
 	star_toast_panel.visible = true
 	_star_toast_ms = Time.get_ticks_msec()
 
@@ -1161,7 +1107,7 @@ func _build_debug() -> void:
 
 func refresh_debug_bits() -> void:
 	if station_trees_button and station_panel.visible:
-		var st_txt := "Skill trees   %s ★" % D.num(game.career.wallet())
+		var st_txt := tr("menu.skill_trees_wallet") % D.num(game.career.wallet())
 		if station_trees_button.text != st_txt:
 			station_trees_button.text = st_txt
 	debug_tag.visible = game.career.debug_used

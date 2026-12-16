@@ -147,23 +147,25 @@ func _frame() -> void:
 
 func display_name() -> String:
 	if ladder != null:
-		var what: String = ["en route", "parking", "at work", "returning", "parking", "in its bay"][st]
-		return "Ladder truck (%s)" % what
-	var txt: String = ["Crew transport (en route)", "Crew transport (unloading)", "Crew transport (parked)",
-		"Crew transport (returning)", "Crew transport (picking up its crew)", "Troop carrier (in its bay)"][st]
-	if bay >= 0 and st != St.HOME:
-		txt = txt.replace("Crew transport", "Troop carrier")
+		var what: String = ["unit.ladder.en_route", "unit.ladder.parking", "unit.ladder.at_work", "unit.ladder.returning",
+			"unit.ladder.parking", "unit.ladder.in_bay"][st]
+		return tr("unit.with_state") % [tr("vehicle.ladder.name"), tr(what)]
+	var state: String = ["unit.transport.en_route", "unit.transport.unloading", "unit.transport.parked",
+		"unit.transport.returning", "unit.transport.picking_up", "unit.transport.in_bay"][st]
+	# A station's own van is a troop carrier; one without a bay is a plain crew transport.
+	var who := tr("vehicle.carrier.name") if bay >= 0 or st == St.HOME else tr("vehicle.crew_transport")
+	var txt: String = tr("unit.with_state") % [who, tr(state)]
 	if loaded and _crew_ok(crew):
-		txt += " - %s on board" % crew.display_name()
+		txt += tr("unit.transport.crew_on_board") % crew.display_name()
 	return txt
 
 
 func order_hint() -> String:
 	if ladder != null:
 		if job != null and job.manual():
-			return "Tap a tile to park there. Then G: legs down, B: crew into the basket, and tap a fire or a high window: the ladder reaches for it (rescue or attack mode, T). G again packs up. Tap a hydrant or an engine in reach for water. R: back to the station."
-		return "Tap a building or a person at a high window: it parks, sets up and reaches out (rescue or attack mode, T). Tap a hydrant or an engine in reach for water. R: back to the station."
-	return "Tap (right-click) a tile to drive there and park at the nearest kerb (a crew on board gets out there); tap a victim to send the crew in. Move a crew onto the van to load it. R: back to the station."
+			return tr("hint.ladder_manual")
+		return tr("hint.ladder")
+	return tr("hint.transport")
 
 
 func drives() -> bool:
@@ -428,7 +430,7 @@ func _drive_to(c: Vector2i, victim: Node3D = null) -> bool:
 	if st == St.UNLOADING or backing > 1:
 		return false
 	if _drop_tile(c).x < 0:
-		game.callout("Crew transport: no kerb to park at near there.")
+		game.callout(tr("radio.transport.no_kerb"))
 		return false
 	# Never drive off without its own crew: they get back in first, then it goes.
 	if not loaded and _crew_ok(dropped) and bay >= 0:
@@ -442,18 +444,18 @@ func _drive_to(c: Vector2i, victim: Node3D = null) -> bool:
 		if st == St.PARKED and dropped.order_board(self):
 			pending_dest = c
 			pending_victim = victim
-			game.callout("Troop carrier: crew getting back in before it moves.")
+			game.callout(tr("radio.carrier.crew_getting_in"))
 			return true
-		game.callout("Troop carrier: the crew can't get back in now.")
+		game.callout(tr("radio.carrier.crew_cannot_get_in"))
 		return false
 	if waiting != null:
-		game.callout("Crew transport: a crew is getting in. Wait for them.")
+		game.callout(tr("radio.transport.wait_crew"))
 		return false
 	target = c
 	if loaded and _crew_ok(crew):
 		crew.ride_to(c, victim)
 	if st == St.RETURNING:
-		game.callout("Troop carrier turning round for the new job.")
+		game.callout(tr("radio.carrier.turning"))
 	_leave_home()
 	st = St.TO_DROP
 	light_bar.active = true
@@ -467,10 +469,10 @@ func order_return() -> bool:
 		if st == St.RETURNING or st == St.HOME:
 			return false
 		if job.busy_rescuing():
-			game.callout("Ladder truck: someone is in the basket. Wait until they are down.")
+			game.callout(tr("radio.ladder.basket_busy"))
 			return false
 		job.leave(func() -> void: _return_now())
-		game.callout("Ladder truck: packing up, then back to the station.")
+		game.callout(tr("radio.ladder.packing_home"))
 		return true
 	return _return_now()
 
@@ -484,14 +486,14 @@ func _return_now() -> bool:
 	if bay >= 0 and not loaded and _crew_ok(dropped) and waiting == null:
 		if st == St.PARKED and dropped.order_return():
 			return true
-		game.callout("Troop carrier: the crew has to get back in first.")
+		game.callout(tr("radio.carrier.crew_first"))
 		return false
 	if waiting != null:
 		var w := waiting
 		release(w)
 		if _crew_ok(w):
 			w.ride_cancelled()
-	game.callout("Crew transport heading back to the station%s." % (" with its crew" if loaded else ""))
+	game.callout(tr("radio.transport.heading_home") % (tr("radio.transport.with_crew") if loaded else ""))
 	_go_home(loaded and _crew_ok(crew))
 	return true
 

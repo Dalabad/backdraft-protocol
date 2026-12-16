@@ -44,24 +44,24 @@ func _setup_extra() -> void:
 ## What the crew is doing, most specific first (see mobile_unit.crew_status).
 func crew_status() -> Array:
 	if returning:
-		return status("home", "Going home", BADGE)
+		return status("home", "status.going_home", BADGE)
 	if carrying != null:
-		return status("do_carry", "Carrying out", BADGE)
+		return status("do_carry", "status.carrying_out", BADGE)
 	if cutting != null:
-		return status("do_cut", "Cutting free", BADGE)
+		return status("do_cut", "status.cutting_free", BADGE)
 	if not site_job.is_empty():
 		return status(site_job[0], site_job[1], BADGE)
 	if target_victim != null:
-		return status("rescue", "Saving victim", BADGE)
+		return status("rescue", "status.saving_victim", BADGE)
 	if not beaters.is_empty() and beaters[0].visible:
-		return status("t_grass", "Beating fire", BADGE)
+		return status("t_grass", "status.beating_fire", BADGE)
 	if extinguisher != null and extinguisher.visible:
-		return status("attack", "Extinguishing", Icons.agent(D.Agent.CO2))
+		return status("attack", "status.extinguishing", Icons.agent(D.Agent.CO2))
 	if not path.is_empty():
-		return status("do_walk", "Walking", BADGE)
+		return status("do_walk", "status.walking", BADGE)
 	if _minding_pumps():
-		return status("pump", "Pumping", BADGE)
-	return status("clock", "Standing by", BADGE)
+		return status("pump", "status.pumping", BADGE)
+	return status("clock", "status.standing_by", BADGE)
 
 
 ## The stretcher team while carrying a victim, the plain crew otherwise.
@@ -77,11 +77,11 @@ func _set_crew_model(carry: bool) -> void:
 
 
 func display_name() -> String:
-	return "Rescue Crew" + (" (carrying victim out to the ambulance)" if carrying else "")
+	return tr("unit.rescue_crew.name") + (tr("unit.rescue_crew.carrying") if carrying else "")
 
 
 func order_hint() -> String:
-	return "Tap (right-click) a victim to rescue, a burning bin to put it out, burning grass to beat it out, or a tile to move. Only enters a building to reach a victim. Tap (right-click) their van to get in. R: back to the station (with their troop carrier)."
+	return tr("hint.rescue_crew")
 
 
 func passable(c: Vector2i) -> bool:
@@ -116,7 +116,7 @@ func order_move(c: Vector2i) -> bool:
 	cutting = null
 	scene = {}
 	if not _may_enter(game.grid.bld[game.grid.idx(c)]):
-		game.callout("Rescue crews only enter a building to reach a victim. Tap (right-click) the victim.")
+		game.callout(tr("radio.rescue_crew.only_for_victims"))
 		return false
 	if riding != null:
 		ride_dest = c
@@ -133,7 +133,7 @@ func order_rescue(v: Node3D) -> bool:
 	if carrying:
 		return false
 	if v.needs_ladder():
-		game.callout("Floor %d is too high for a rescue crew: send the ladder truck." % v.storey)
+		game.callout(tr("radio.rescue_crew.floor_too_high") % v.storey)
 		return false
 	returning = false
 	if cutting != v:
@@ -170,7 +170,7 @@ func order_board(v: Node3D) -> bool:
 ## R: back to the station, by van if it is parked and free, else on foot.
 func order_return() -> bool:
 	if carrying:
-		game.callout("Rescue Crew: get the victim out first.")
+		game.callout(tr("radio.rescue_crew.victim_first"))
 		return false
 	if riding != null:
 		return riding.order_return()
@@ -183,10 +183,10 @@ func order_return() -> bool:
 		boarding = van
 		if not _path_to({van.cell: true}, true):
 			path.clear()
-		game.callout("Rescue Crew heading back to the station by van.")
+		game.callout(tr("radio.rescue_crew.home_by_van"))
 		return true
 	if _go_to_station():
-		game.callout("Rescue Crew walking back to the station.")
+		game.callout(tr("radio.rescue_crew.walking_home"))
 		return true
 	return false
 
@@ -254,23 +254,23 @@ func _arrived() -> void:
 		var nxt: Node3D = game.next_victim_at(scene, self) if not scene.is_empty() else null
 		scene = {}
 		if nxt and order_rescue(nxt):
-			game.callout("Crew going back for the next person.")
+			game.callout(tr("radio.crew.next_person"))
 		return
 	if cutting:
 		return  # still cutting them free (see _idle)
 	if target_victim and is_instance_valid(target_victim) and target_victim.is_active() and target_victim.cell == cell:
 		if target_victim.pinned > 0.0:
 			cutting = target_victim
-			game.callout("Crew is cutting the victim free from the wreck (%ds)." % int(ceil(target_victim.pinned)))
+			game.callout(tr("radio.crew.cutting_free") % int(ceil(target_victim.pinned)))
 			return
 		carrying = target_victim
 		scene = game.victim_scene(carrying)
 		target_victim = null
 		_set_crew_model(true)
 		carrying.pick_up(self)
-		game.callout("Crew has the victim on a stretcher. Carrying them out to the kerb.")
+		game.callout(tr("radio.crew.stretcher"))
 		if not _path_to(game.drop_tiles()):
-			game.callout("Crew is boxed in! Clear a route.")
+			game.callout(tr("radio.crew.boxed_in"))
 
 
 ## Cutting a victim free from a wreck: work on the spot until they come loose, then lift them out.
@@ -387,6 +387,6 @@ func _bin_in_reach() -> Node3D:
 
 func die() -> void:
 	if carrying and is_instance_valid(carrying):
-		game.on_victim_lost(carrying, "was lost with the crew")
+		game.on_victim_lost(carrying, tr("radio.victim_lost.with_crew"))
 	carrying = null
 	super()

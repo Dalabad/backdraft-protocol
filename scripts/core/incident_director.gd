@@ -98,7 +98,7 @@ func run_schedule() -> void:
 	var ev: Dictionary = game.schedule.pop_front()
 	if game.fast_forward:
 		game.fast_forward = false
-		game.callout("New alarm: back to normal speed.")
+		game.callout(tr("radio.normal_speed"))
 	game.alarms_run += 1
 	game.audio.play_ui("alarm", -2.0)
 	dispatch(ev)
@@ -187,8 +187,8 @@ func outbreak(mobile: int, trapped: int) -> bool:
 				far = c
 		for k in trapped:
 			_place_high(game.spawn_victim(VictimScript.Kind.TRAPPED, far))
-		extra = " %d trapped inside. Send a rescue crew." % trapped
-	game.callout("Dispatch: New outbreak at Building %s.%s" % [grid.building_names[b], extra])
+		extra = tr("radio.outbreak.trapped") % trapped
+	game.callout(tr("radio.outbreak") % [grid.building_names[b], extra])
 	game.visuals_dirty = true
 	return true
 
@@ -205,12 +205,12 @@ func accident(trapped: int, fire: bool, msg := "") -> bool:
 	game.audio.play_at("crash", game.cell_to_world(at[0]))
 	w.setup(game, at, trapped, fire)
 	game.accidents.append(w)
-	var what := "Two cars" if at.size() > 1 else "A car"
+	var what := tr("radio.crash.two_cars") if at.size() > 1 else tr("radio.crash.one_car")
 	if msg.is_empty():
-		msg = "Dispatch: Car crash! %s, road blocked." % what
+		msg = tr("radio.crash") % what
 	if trapped > 0:
-		msg += " %d trapped: send a rescue crew to cut them free." % trapped
-	msg += " Fuel on the road: foam it before it lights."
+		msg += tr("radio.crash.trapped") % trapped
+	msg += tr("radio.crash.fuel")
 	game.callout(msg)
 	game.visuals_dirty = true
 	return true
@@ -277,7 +277,7 @@ func car_fire() -> bool:
 	game.world.add_child(f)
 	f.setup(game, car)
 	game.car_fires.append(f)
-	game.callout("Dispatch: A parked car is on fire at the shops! Send an engine with water.")
+	game.callout(tr("radio.car_fire"))
 	game.visuals_dirty = true
 	return true
 
@@ -286,9 +286,9 @@ func car_fire() -> bool:
 func on_car_fire_out(f: Node3D) -> void:
 	if f.put_out:
 		game.money += D.MONEY_CAR_FIRE
-		game.callout("Car fire out. +$%s. A tow truck comes for the car." % D.num(D.MONEY_CAR_FIRE))
+		game.callout(tr("radio.car_fire.out") % D.num(D.MONEY_CAR_FIRE))
 	else:
-		game.callout("The car burnt out. A tow truck comes for it.")
+		game.callout(tr("radio.car_fire.burnt_out"))
 	game.visuals_dirty = true
 
 
@@ -311,13 +311,13 @@ func cat_call() -> bool:
 		taken[k.tile] = true
 	var cands: Array = []
 	for c: Vector2i in veg.trees:
-		var tr: Node3D = veg.trees[c]
-		if int(veg.tree_state.get(c, 1)) != 0 or not tr.visible or taken.has(c) or grid.station_set.has(c):
+		var tree_node: Node3D = veg.trees[c]
+		if int(veg.tree_state.get(c, 1)) != 0 or not tree_node.visible or taken.has(c) or grid.station_set.has(c):
 			continue
 		var road := _road_beside(c)
 		if road.x < 0 or _fire_within(c, 3):
 			continue
-		cands.append([c, tr, road])
+		cands.append([c, tree_node, road])
 	if cands.is_empty():
 		return false
 	var pick: Array = cands[game.rng.randi_range(0, cands.size() - 1)]
@@ -325,7 +325,7 @@ func cat_call() -> bool:
 	game.world.add_child(k)
 	k.setup(game, pick[0], pick[1], pick[2])
 	game.cat_calls.append(k)
-	game.callout("Dispatch: A cat is stuck up a tree! Send a troop carrier, or the ladder truck.")
+	game.callout(tr("radio.cat"))
 	return true
 
 
@@ -373,9 +373,9 @@ func bin_fire(where := "") -> bool:
 	game.world.add_child(f)
 	f.setup(game, pick[0], pick[1], pick[2], pick[3])
 	game.bin_fires.append(f)
-	game.callout("Dispatch: A bin is on fire%s! Send a troop carrier with a fire extinguisher, or an engine."
-		% (" by a bus stop" if pick[3] != null and pick[3].get_meta("prop", "") == "bus_stop" else
-			(" by a bench" if pick[3] != null else " by a house")))
+	game.callout(tr("radio.bin")
+		% (tr("radio.bin.by_bus_stop") if pick[3] != null and pick[3].get_meta("prop", "") == "bus_stop" else
+			(tr("radio.bin.by_bench") if pick[3] != null else tr("radio.bin.by_house"))))
 	game.visuals_dirty = true
 	return true
 
@@ -406,9 +406,9 @@ func _house_at(c: Vector2i) -> bool:
 func on_bin_fire_out(f: Node3D) -> void:
 	if f.put_out:
 		game.money += D.MONEY_BIN
-		game.callout("Bin fire out. +$%s" % D.num(D.MONEY_BIN))
+		game.callout(tr("radio.bin.out") % D.num(D.MONEY_BIN))
 	else:
-		game.callout("The bin burnt out.")
+		game.callout(tr("radio.bin.burnt_out"))
 	game.visuals_dirty = true
 
 
@@ -418,9 +418,9 @@ func on_bin_fire_spread(f: Node3D) -> void:
 	if grid.ignite(f.house, D.Fire.NORMAL, 0.25, false, false, true):
 		var b := grid.bld[grid.idx(f.house)]
 		if b >= 0:
-			game.callout("Radio: The bin fire has spread to Building %s!" % grid.building_names[b])
+			game.callout(tr("radio.bin.spread_building") % grid.building_names[b])
 		else:
-			game.callout("Radio: The bin fire has spread to the grass!")
+			game.callout(tr("radio.bin.spread_grass"))
 		game.visuals_dirty = true
 
 
@@ -474,7 +474,7 @@ func grass_fire(msg := "") -> bool:
 	game.world.add_child(f)
 	f.setup(game, start, lawn)
 	game.grass_fires.append(f)
-	game.callout(msg if not msg.is_empty() else "Dispatch: Grass fire! It spreads fast: send a troop carrier with fire beaters, or an engine.")
+	game.callout(msg if not msg.is_empty() else tr("radio.grass"))
 	game.visuals_dirty = true
 	return true
 
@@ -494,7 +494,7 @@ func _lawn_ok(c: Vector2i) -> bool:
 ## Grass fire f no longer burns on its lawn: the call is over.
 func on_grass_out(f: Node3D) -> void:
 	game.money += D.MONEY_GRASS
-	game.callout("Grass fire out. +$%s" % D.num(D.MONEY_GRASS))
+	game.callout(tr("radio.grass.out") % D.num(D.MONEY_GRASS))
 	game.visuals_dirty = true
 
 
@@ -517,8 +517,8 @@ func fallen_tree(msg := "") -> bool:
 		taken[k.tile] = true  # never the tree a cat sits in
 	var cands: Array = []  # [tile, tree, road, closed tiles]
 	for c: Vector2i in veg.trees:
-		var tr: MeshInstance3D = veg.trees[c]
-		if int(veg.tree_state.get(c, 1)) != 0 or not tr.visible or taken.has(c) or grid.station_set.has(c) \
+		var tree_node: MeshInstance3D = veg.trees[c]
+		if int(veg.tree_state.get(c, 1)) != 0 or not tree_node.visible or taken.has(c) or grid.station_set.has(c) \
 				or grid.lot_set.has(c):
 			continue
 		if not game.test_map and (_fire_within(c, 3) or game.incident_near(c)):
@@ -530,9 +530,9 @@ func fallen_tree(msg := "") -> bool:
 			var lane: Vector2i = grid.lane_dir(road)
 			if lane.x * d.x + lane.y * d.y != 0:
 				continue  # the road runs away from the tree: it would fall along it
-			var closed := _fall_tiles(c, tr, Vector2(d))
+			var closed := _fall_tiles(c, tree_node, Vector2(d))
 			if not closed.is_empty() and _tree_crash_tile(closed).x >= 0:  # room for the crash if it is left
-				cands.append([c, tr, road, closed])
+				cands.append([c, tree_node, road, closed])
 			break
 	if cands.is_empty():
 		return false
@@ -540,10 +540,10 @@ func fallen_tree(msg := "") -> bool:
 	var c: Vector2i = pick[0]
 	var f := FallenTreeScript.new()
 	game.world.add_child(f)
-	var tr: MeshInstance3D = veg.fell(c)
-	f.setup(game, c, tr, pick[2], pick[3])
+	var tree_node: MeshInstance3D = veg.fell(c)
+	f.setup(game, c, tree_node, pick[2], pick[3])
 	game.fallen_trees.append(f)
-	game.callout(msg if not msg.is_empty() else "Dispatch: A tree has fallen across the road! Send a troop carrier to saw it up; the ladder truck can lift the pieces.")
+	game.callout(msg if not msg.is_empty() else tr("radio.fallen_tree"))
 	game.visuals_dirty = true
 	return true
 
@@ -607,7 +607,7 @@ func crash_at_tree(f: Node3D, car: Node3D) -> bool:
 		m.global_transform = Transform3D(Basis(Vector3.UP, yaw), game.cell_to_world(c) + Vector3(lane.x, 0.0, lane.y) * 0.35)
 	game.accidents.append(w)
 	f.crashed = true
-	game.callout("Dispatch: A car crashed into the fallen tree! 1 trapped: send a rescue crew to cut them free.")
+	game.callout(tr("radio.fallen_tree.car_crash"))
 	game.visuals_dirty = true
 	return true
 
@@ -634,7 +634,7 @@ func _tree_crash_tile(closed: Array[Vector2i], free_now := false) -> Vector2i:
 ## Fallen tree f is off the road: it is open again (pays).
 func on_fallen_cleared(_f: Node3D) -> void:
 	game.money += D.MONEY_FALLEN
-	game.callout("Road clear: fallen tree moved aside. +$%s" % D.num(D.MONEY_FALLEN))
+	game.callout(tr("radio.fallen_tree.cleared") % D.num(D.MONEY_FALLEN))
 	game.visuals_dirty = true
 
 
@@ -681,7 +681,7 @@ func gas_leak() -> bool:
 	game.world.add_child(f)
 	f.setup(game, b, pick[1], people)
 	game.gas_leaks.append(f)
-	game.callout("Dispatch: Gas smell at Building %s, %d people inside! Send a troop carrier: get them out, shut the gas valve, put cones on the road. Engines park well away: sparks!"
+	game.callout(tr("radio.gas")
 		% [grid.building_names[b], people.size()])
 	game.visuals_dirty = true
 	return true
@@ -690,7 +690,7 @@ func gas_leak() -> bool:
 ## Gas leak f is safe: everyone out, valve shut, the gas gone (pays).
 func on_gas_cleared(_f: Node3D) -> void:
 	game.money += D.MONEY_GAS
-	game.callout("Gas leak made safe. +$%s" % D.num(D.MONEY_GAS))
+	game.callout(tr("radio.gas.safe") % D.num(D.MONEY_GAS))
 	game.visuals_dirty = true
 
 
@@ -779,14 +779,14 @@ func _start_flood(k: int, msg := "") -> bool:
 		if msg == "":
 			match k:
 				FloodScript.Kind.PIPE:
-					msg = "Dispatch: A burst pipe floods Building %s! Shut off the water at the kerb, then an engine's crew pumps it away." \
+					msg = tr("radio.flood.pipe") \
 						% grid.building_names[cand[1]]
 				FloodScript.Kind.HYDRANT:
-					msg = "Dispatch: A broken hydrant floods the street! Shut it off, then an engine's crew pumps the water away."
+					msg = tr("radio.flood.hydrant")
 				FloodScript.Kind.DIP:
-					msg = "Dispatch: The rain floods a street! Send an engine: its crew pumps the water away."
+					msg = tr("radio.flood.street")
 				FloodScript.Kind.CELLAR:
-					msg = "Dispatch: The rain floods the cellar of Building %s! Send an engine: its crew pumps the water away." \
+					msg = tr("radio.flood.cellar") \
 						% grid.building_names[cand[1]]
 		game.callout(msg)
 		game.visuals_dirty = true
@@ -806,7 +806,7 @@ func _flood_clear(c: Vector2i) -> bool:
 ## Flood f's water is gone (pays).
 func on_flood_cleared(f: Node3D) -> void:
 	game.money += f.pay
-	game.callout("Water pumped away. +$%s" % D.num(f.pay))
+	game.callout(tr("radio.flood.done") % D.num(f.pay))
 	game.visuals_dirty = true
 
 
@@ -826,7 +826,7 @@ func storm() -> bool:
 	game.world.add_child(s)
 	s.setup(game)
 	game.storm = s
-	game.callout("Dispatch: A storm is coming! Lightning, wind and rain: small fires, fallen trees and crashes all over town. The rain slows the fires down.")
+	game.callout(tr("radio.storm"))
 	game.visuals_dirty = true
 	return true
 
@@ -836,7 +836,7 @@ func on_storm_over(s: Node3D) -> void:
 	if game.storm == s:
 		game.storm = null
 	s.queue_free()
-	game.callout("Radio: The storm has passed.")
+	game.callout(tr("radio.storm.passed"))
 
 
 ## Lightning strikes a roof (a storm call): one tile of a standing building catches fire, a small fire
@@ -870,7 +870,7 @@ func lightning_roof() -> int:
 			hit = c
 	if not grid.ignite(hit, -1, D.STORM_BOLT_HEAT, false, false, true):
 		return -1
-	game.callout("Dispatch: Lightning hit Building %s! A small fire on the roof: put it out before it grows." % grid.building_names[b])
+	game.callout(tr("radio.storm.lightning") % grid.building_names[b])
 	game.visuals_dirty = true
 	return b
 
@@ -914,7 +914,7 @@ func _fire_within(c: Vector2i, r: int) -> bool:
 func on_cat_down(k: Node3D) -> void:
 	if k.paid:
 		game.money += D.MONEY_CAT
-		game.callout("Cat rescued! +$%s" % D.num(D.MONEY_CAT))
+		game.callout(tr("radio.cat.rescued") % D.num(D.MONEY_CAT))
 
 
 ## The child has walked off with the cat: the call is over.
@@ -928,7 +928,7 @@ func on_accident_cleared(w: Node3D) -> void:
 	game.accidents.erase(w)
 	game.accidents_cleared += 1
 	game.money += D.MONEY_ACCIDENT_CLEARED
-	game.callout("Road open again: crash cleared. +$%s" % D.num(D.MONEY_ACCIDENT_CLEARED))
+	game.callout(tr("radio.crash.cleared") % D.num(D.MONEY_ACCIDENT_CLEARED))
 	w.queue_free()
 	game.visuals_dirty = true
 
@@ -950,8 +950,8 @@ func flareup() -> void:
 	game.out_at.erase(c)
 	grid.ignite(c, grid.ftype[grid.idx(c)], 0.4, false, false, true)
 	var b := grid.bld[grid.idx(c)]
-	var where := ("Building %s" % grid.building_names[b]) if b >= 0 else "tile %s" % c
-	game.callout("Radio: Flare-up at %s! Hot spot re-ignited." % where)
+	var where := (tr("radio.where.building") % grid.building_names[b]) if b >= 0 else tr("radio.where.tile") % c
+	game.callout(tr("radio.flare_up") % where)
 	game.visuals_dirty = true
 
 

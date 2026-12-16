@@ -34,7 +34,12 @@ func setup(g: Node, c: Vector2i, k: int) -> void:
 
 
 func display_name() -> String:
-	return D.SRC_NAMES[kind]
+	return tr(D.SRC_NAMES[kind])
+
+
+## The source's name inside a sentence ("driving to the hydrant"): lower case in English.
+func supply_name() -> String:
+	return tr(["supply.hydrant", "supply.pond", "supply.lake"][kind])
 
 
 func max_outlets() -> int:

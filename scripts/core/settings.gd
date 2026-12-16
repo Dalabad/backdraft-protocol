@@ -12,6 +12,8 @@ extends RefCounted
 ##   arrows                       arrows at the screen edge to fires out of view
 ##   labels                       names over buildings, vehicles and people
 ##   read_aloud                   radio messages spoken by the system voice
+##   language                     locale code from LANGUAGES (German on a fresh install);
+##                                the text itself lives in locale/<code>.po
 ## apply() pushes them all to the engine; each setter saves and applies its own.
 
 const UnitKit = preload("res://scripts/world/unit_kit.gd")
@@ -24,8 +26,14 @@ const QUALITY := [
 	{"name": "High", "msaa": Viewport.MSAA_4X, "scale": 1.0, "shadows": true, "glow": true, "atlas": 8192, "clear_glass": true},
 ]
 const UI_SIZES := [{"name": "Small", "f": 0.85}, {"name": "Normal", "f": 1.0}, {"name": "Big", "f": 1.1}]
+## Languages offered in the Settings card, in picker order: locale code, flag icon and the
+## language's own name (never translated, so a player finds their language in any locale).
+const LANGUAGES := [
+	{"code": "de", "icon": "flag_de", "name": "Deutsch"},
+	{"code": "en", "icon": "flag_en", "name": "English"},
+]
 const DEFAULTS := {"vol_all": 1.0, "vol_fx": 1.0, "vol_music": 0.8, "fullscreen": false, "quality": 2, "ui_size": 1,
-	"arrows": true, "labels": true, "read_aloud": false}
+	"arrows": true, "labels": true, "read_aloud": false, "language": "de"}
 
 var game: Node
 var values := DEFAULTS.duplicate()
@@ -40,6 +48,8 @@ func setup(g: Node) -> void:
 		values.quality = saved_q + 1  # saved before ultra low came in below Low
 	values.quality = clampi(int(values.quality), 0, QUALITY.size() - 1)
 	values.ui_size = clampi(int(values.ui_size), 0, UI_SIZES.size() - 1)
+	if language_index(str(values.language)) < 0:
+		values.language = DEFAULTS.language
 	if AudioServer.get_bus_index(MUSIC_BUS) < 0:
 		AudioServer.add_bus()
 		var i := AudioServer.bus_count - 1
@@ -61,7 +71,17 @@ func set_value(key: String, v: Variant) -> void:
 	apply()
 
 
+## Index of locale `code` in LANGUAGES, -1 if it is not offered.
+static func language_index(code: String) -> int:
+	for k in LANGUAGES.size():
+		if LANGUAGES[k].code == code:
+			return k
+	return -1
+
+
 func apply() -> void:
+	if TranslationServer.get_locale() != str(values.language):
+		TranslationServer.set_locale(str(values.language))
 	_volume("Master", float(values.vol_all))
 	_volume("Game", float(values.vol_fx))
 	_volume(MUSIC_BUS, float(values.vol_music))
@@ -100,11 +120,12 @@ static func _volume(bus: String, v: float) -> void:
 	AudioServer.set_bus_volume_db(i, linear_to_db(maxf(v, 0.0001)))  # 0 is -80 dB: silent
 
 
-## Speak a radio message (Read out loud). The "Dispatch:" prefix is left out.
+## Speak a radio message (Read out loud) in the picked language. The sender prefix
+## ("Dispatch:", "Radio:") is left out.
 func speak(text: String) -> void:
 	if not bool(values.read_aloud) or game.manual_step or DisplayServer.get_name() == "headless":
 		return
-	var voices := DisplayServer.tts_get_voices_for_language("en")
+	var voices := DisplayServer.tts_get_voices_for_language(str(values.language))
 	if voices.is_empty():
 		return
 	var t := text

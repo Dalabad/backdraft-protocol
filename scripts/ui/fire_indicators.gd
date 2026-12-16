@@ -103,23 +103,23 @@ func _process(_delta: float) -> void:
 			at = _uncover(centre + dir * t, centre, blocked)
 		var name := ""
 		if gr.get("crash", false):
-			name = "Crash"
+			name = tr("job.crash")
 		elif gr.get("cat", false):
-			name = "Cat"
+			name = tr("job.cat")
 		elif gr.get("fallen", false):
-			name = "Fallen tree"
+			name = tr("tree.fallen.name")
 		elif gr.get("gas", false):
-			name = "Gas leak"
+			name = tr("tree.gas.name")
 		elif gr.get("flood", false):
-			name = "Flooding"
+			name = tr("tree.flood.name")
 		elif gr.get("car", false):
-			name = "Car fire"
+			name = tr("tree.car_fire.name")
 		elif gr.get("bin", false):
-			name = "Bin fire"
+			name = tr("tree.bin.name")
 		elif gr.get("lawn") != null:
-			name = "Grass fire"
+			name = tr("tree.grass.name")
 		elif gr.b >= 0:
-			name = "Bldg %s" % grid.building_names[gr.b]
+			name = tr("job.building") % grid.building_names[gr.b]
 		var metres := Vector2(pos.x, pos.z).distance_to(Vector2(game.cam_target.x, game.cam_target.z))
 		sites.append({"pos": pos, "type": gr.type, "name": name, "screen": at, "car": gr.get("car", false), "cat": gr.get("cat", false),
 			"bin": gr.get("bin", false), "fallen": gr.get("fallen", false), "gas": gr.get("gas", false), "flood": gr.get("flood", false), "grass": gr.get("lawn") != null,

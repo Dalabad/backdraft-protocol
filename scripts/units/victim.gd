@@ -264,7 +264,7 @@ func on_sim_tick() -> void:
 		return
 	var b: int = game.grid.bld[game.grid.idx(cell)]
 	if b >= 0 and game.grid.building_destroyed[b]:
-		game.on_victim_lost(self, "was caught in the collapse of Building %s" % game.grid.building_names[b])
+		game.on_victim_lost(self, tr("radio.victim_lost.collapse") % game.grid.building_names[b])
 		return
 	if stay_in:
 		path.clear()
@@ -293,18 +293,18 @@ func needs_rescue() -> bool:
 
 func _update_label() -> void:
 	if st == St.WAITING:
-		label.text = "waiting for\nambulance"
+		label.text = tr("label.victim.waiting_ambulance")
 		label.modulate = Color(1, 1, 1, 0.85)
 	elif st != St.ALIVE:
 		label.text = ""
 	elif storey > 0:
-		label.text = "HELP!\nfloor %d" % storey  # up high: the ladder truck's job
+		label.text = tr("label.victim.help_floor") % storey  # up high: the ladder truck's job
 	elif kind == Kind.TRAPPED:
-		label.text = "" if pinned > 0.0 else "HELP!"  # in a wreck: its CRASH label says it
+		label.text = "" if pinned > 0.0 else tr("label.victim.help")  # in a wreck: its CRASH label says it
 	elif cut_off:
-		label.text = "CUT OFF!"
+		label.text = tr("label.victim.cut_off")
 	elif stay_in:
-		label.text = "HELP!"  # waiting inside a house full of gas (gas_leak.gd)
+		label.text = tr("label.victim.help")  # waiting inside a house full of gas (gas_leak.gd)
 	else:
 		label.text = ""
 	_place_marker()
@@ -375,7 +375,7 @@ func advance(delta: float) -> void:
 	if kind == Kind.TRAPPED and danger > 0.0 and not hurt:
 		hurt = true  # the heat got them: down on the floor
 	if danger > D.VICTIM_DEATH_TIME:
-		game.on_victim_lost(self, "was overcome by the fire")
+		game.on_victim_lost(self, tr("radio.victim_lost.fire"))
 		return
 	if st != St.ALIVE or kind != Kind.MOBILE or path.is_empty():
 		_animate()

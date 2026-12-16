@@ -299,7 +299,7 @@ func _leak_step(dt: float) -> void:
 	else:
 		level = minf(1.0, level + dt / D.GAS_RISE_TIME)
 	if level >= 1.0:
-		explode("The gas in the house has gone off!")
+		explode(tr("radio.gas.exploded_house"))
 		return
 	if level >= D.GAS_SPARK_FROM and _spark(dt):
 		return
@@ -314,12 +314,12 @@ func _spark(dt: float) -> bool:
 		if not is_instance_valid(n) or n.is_queued_for_deletion() or not n.alive or not n.drives() or n.at_home:
 			continue
 		if _dist_to_house(n.cell) <= D.GAS_SPARK_RANGE and game.rng.randf() < p:
-			explode("A spark from a vehicle near the house set the gas off!")
+			explode(tr("radio.gas.exploded_vehicle"))
 			return true
 	if game.traffic and not road_closed:
 		for car in game.traffic.cars:
 			if is_instance_valid(car) and closed.has(car.cell) and game.rng.randf() < p:
-				explode("A passing car set the gas off!")
+				explode(tr("radio.gas.exploded_car"))
 				return true
 	return false
 
@@ -357,11 +357,11 @@ func explode(why: String) -> void:
 	tasks.cancel("evac")
 	game.audio.play_at("collapse", centre())
 	_flash()
-	var msg := "Dispatch: %s Building %s is on fire." % [why, grid.building_names[b]]
+	var msg := tr("radio.gas.fire") % [why, grid.building_names[b]]
 	if trapped > 0:
-		msg += " %d trapped inside: send a rescue crew." % trapped
+		msg += tr("radio.gas.fire_trapped") % trapped
 	if not valve_shut:
-		msg += " Shut the gas valve, or the fire keeps lighting again."
+		msg += tr("radio.gas.shut_valve")
 	game.callout(msg)
 	game.visuals_dirty = true
 
@@ -387,7 +387,7 @@ func _burn_step(dt: float) -> void:
 					burning = true
 					game.visuals_dirty = true
 	if valve_shut and not burning and t > 1.0:
-		game.callout("Gas off and the fire at Building %s is out." % grid.building_names[b])
+		game.callout(tr("radio.gas.fire_out") % grid.building_names[b])
 		_finish()
 
 
@@ -398,16 +398,16 @@ func _task_done(tk: SiteTasks.Task) -> void:
 				if is_instance_valid(v) and v.st == v.St.ALIVE and v.stay_in:
 					v.stay_in = false  # they walk out through the door the crew is at, then on to safety (victim.gd)
 					v.exit_via = tk.cell
-			game.callout("Crew at the door: the residents are leaving the house.")
+			game.callout(tr("radio.gas.residents_leaving"))
 		"valve":
 			valve_shut = true
 			_relight.clear()
-			game.callout("Gas valve shut: no more gas flows into Building %s." % grid.building_names[b])
+			game.callout(tr("radio.gas.valve_shut") % grid.building_names[b])
 		"cone_a", "cone_b":
 			if tasks.is_done("cone_a") and tasks.is_done("cone_b"):
 				_close_road()
 			else:
-				game.callout("Cones out on one side. The other side still needs them.")
+				game.callout(tr("radio.gas.cones_one_side"))
 
 
 func _close_road() -> void:
@@ -416,7 +416,7 @@ func _close_road() -> void:
 		grid.blocked_set[c] = true
 		if game.traffic:
 			game.traffic.clear_tile(c)
-	game.callout("Cones out: the road in front of the gas leak is closed.")
+	game.callout(tr("radio.gas.cones_done"))
 	game.visuals_dirty = true
 
 

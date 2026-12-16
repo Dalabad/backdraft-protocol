@@ -114,7 +114,7 @@ func setup(h: Node, g: Node) -> void:
 	mr.add_theme_constant_override("separation", 6)
 	for m in D.BAR_MARKS:
 		var mb := _button(mr, str(m.stars), str(m.icon), _jump.bind(m))
-		mb.tooltip_text = str(m.name)
+		mb.tooltip_text = tr(m.name)
 		mb.set_meta("mark", m.id)
 	var mr2 := mr  # (same row: the modal must fit the screen)
 	_button(mr2, "All marks", "check", func(): _act(func(): game.career.debug_set(int(D.BAR_MARKS.back().stars))))
@@ -126,10 +126,10 @@ func setup(h: Node, g: Node) -> void:
 			game.career.debug_tree_reset(tr0.id)
 		_act(func(): pass))
 	for tree in D.TREES:
-		var tr := _row(v)
-		tr.add_theme_constant_override("separation", 4)
-		var tl: Label = hud.hud_label(tr, 18, hud.HUD_CREAM)
-		tl.text = str(tree.name)
+		var tree_row := _row(v)
+		tree_row.add_theme_constant_override("separation", 4)
+		var tl: Label = hud.hud_label(tree_row, 18, hud.HUD_CREAM)
+		tl.text = tr(tree.name)
 		tl.custom_minimum_size = Vector2(110, 0)
 		tl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		for nd in tree.nodes:
@@ -138,22 +138,22 @@ func setup(h: Node, g: Node) -> void:
 			nb.icon = Icons.tex(str(nd.icon), 30)
 			nb.custom_minimum_size = Vector2(hud.TOUCH_MIN, hud.TOUCH_MIN)
 			nb.focus_mode = Control.FOCUS_NONE
-			nb.tooltip_text = str(nd.name)
+			nb.tooltip_text = tr(nd.name)
 			nb.pressed.connect(func(): _act(func(): game.career.debug_toggle(nd.id)))
-			tr.add_child(nb)
+			tree_row.add_child(nb)
 			node_buttons[nd.id] = nb
-		_button(tr, "All", "check", func(): _act(func(): game.career.debug_tree_all(tree.id)))
-		_button(tr, "Reset", "retry", func(): _act(func(): game.career.debug_tree_reset(tree.id)))
+		_button(tree_row, "All", "check", func(): _act(func(): game.career.debug_tree_all(tree.id)))
+		_button(tree_row, "Reset", "retry", func(): _act(func(): game.career.debug_tree_reset(tree.id)))
 	# Looks: any uniform or station style, locked or not (switches its node on too).
 	var lk := _section(v, "looks", "Looks")
 	for uid in D.UNIFORMS:
-		var ub := _pick_button(lk, "u_" + uid, str(D.UNIFORMS[uid].name), func(): _act(func(): game.career.debug_uniform(uid)))
+		var ub := _pick_button(lk, "u_" + uid, tr(D.UNIFORMS[uid].name), func(): _act(func(): game.career.debug_uniform(uid)))
 		uniform_buttons[uid] = ub
 	var stl: Label = hud.hud_label(lk, 18, hud.HUD_CREAM)
 	stl.text = "  Station (next shift):"
 	stl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	for sid in D.STATION_STYLES:
-		style_buttons[sid] = _pick_button(lk, "s_" + sid, str(D.STATION_STYLES[sid].name), func(): _act(func(): game.career.debug_style(sid)))
+		style_buttons[sid] = _pick_button(lk, "s_" + sid, tr(D.STATION_STYLES[sid].name), func(): _act(func(): game.career.debug_style(sid)))
 	# Shift
 	var shr := _section(v, "mission", "Shift")  # buttons on the title row: the modal must fit the screen
 	shift_buttons.append(_button(shr, "+5 min", "fast", func(): _act(_skip_block)))
@@ -165,7 +165,7 @@ func setup(h: Node, g: Node) -> void:
 	var wr := _section(v, "day_night", "Sky")
 	for k in D.TIME_OF_DAY.size():
 		tod_buttons.append(_pick_button(wr, ["sun", "sunset", "moon", "day_night"][mini(k, 3)],
-			str(D.TIME_OF_DAY[k].name), _set_time_of_day.bind(k)))
+			tr(D.TIME_OF_DAY[k].name), _set_time_of_day.bind(k)))
 	for w in [["Fair", "sun", CloudFx.FAIR_COVER], ["Cloudy", "cloud", 0.65], ["Storm clouds", "t_storm", 1.0]]:
 		weather_buttons.append(_button(wr, str(w[0]), str(w[1]), _set_weather.bind(float(w[2]))))
 	# Incidents: one of each kind starts now, in any shift and on the test map. The house
@@ -173,7 +173,7 @@ func setup(h: Node, g: Node) -> void:
 	var ir := _section(v, "tree_incidents", "Incidents")
 	for kind in INCIDENTS:
 		var info: Dictionary = INCIDENTS[kind]
-		var ib := _button(ir, str(info.name), str(info.icon), _spawn.bind(kind))
+		var ib := _button(ir, tr(info.name), str(info.icon), _spawn.bind(kind))
 		ib.tooltip_text = str(info.tip)
 		incident_buttons[kind] = ib
 	# Test map: a fixed town with every vehicle in its bay and houses that burn for good

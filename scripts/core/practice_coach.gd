@@ -29,7 +29,7 @@ func start_practice() -> void:
 ## A small fire in a house 6 to 12 tiles from the station; the first alarm waits.
 func practice_opening() -> void:
 	var grid: FireGrid = game.grid
-	game.callout("Dispatch: Practice! A small fire near the station.")
+	game.callout(tr("radio.practice"))
 	for ev in game.schedule:
 		ev.t = float(ev.t) + 30.0  # and the guide keeps pushing them back while it runs
 	var st: Vector2i = game.station_gate()
@@ -60,7 +60,7 @@ func practice_opening() -> void:
 func set_practice_step(k: int) -> void:
 	game.practice_step = k
 	if k > 0:
-		game.settings.speak(game.PRACTICE_STEPS[k])
+		game.settings.speak(tr(game.PRACTICE_STEPS[k]))
 	if game.hud:
 		game.hud.refresh_guide()
 

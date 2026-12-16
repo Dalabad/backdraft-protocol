@@ -309,7 +309,7 @@ func right_click(screen: Vector2) -> void:
 	# even with a van next to them.
 	if game.selected.kind == MobileUnitScript.Kind.CREW and game.victim_at(c) != null:
 		if game.selected.order_rescue(game.victim_at(c)):
-			game.callout("Crew moving to rescue the victim.")
+			game.callout(tr("radio.crew.to_victim"))
 		return
 	# A crew moved onto a parked van gets in.
 	if game.selected is HoseCrewScript or game.selected.kind == MobileUnitScript.Kind.CREW:
@@ -320,30 +320,30 @@ func right_click(screen: Vector2) -> void:
 					v = t
 		if v and v.st == CrewTransportScript.St.PARKED:
 			if game.selected.order_board(v):
-				game.callout("%s walking over to get in the van." % game.selected.display_name())
+				game.callout(tr("radio.crew.walking_to_van") % game.selected.display_name())
 			else:
-				game.callout("That van can't take them now (someone is on board or getting in).")
+				game.callout(tr("radio.van.cannot_take"))
 			return
 	if grid.hospital_set.has(c):
-		game.callout("The hospital lot is for ambulances only.")
+		game.callout(tr("radio.hospital_lot"))
 		return
 	if game.selected is HoseCrewScript:
 		if game.selected.order_move(c):
-			game.callout("%s crew relocating." % D.AGENT_NAMES[game.selected.agent])
+			game.callout(tr("radio.crew.relocating") % tr(D.AGENT_NAMES[game.selected.agent]))
 		return
 	if game.selected.kind == MobileUnitScript.Kind.TRANSPORT:
 		var tv: Node3D = game.victim_near(c)
 		if tv and van_rescue_crew(game.selected) != null:
 			# Out at the kerb, they go straight for the victim (a crew out on foot gets back in first).
 			if game.selected.order_move(tv.cell, tv):
-				game.callout("Troop carrier taking its crew to the victim.")
+				game.callout(tr("radio.carrier.to_victim"))
 			return
 		game.selected.order_move(c)
 		return
 	var v: Node3D = game.victim_near(c) if game.selected.kind == MobileUnitScript.Kind.CREW else null
 	if v:
 		if game.selected.order_rescue(v):
-			game.callout("Crew moving to rescue the victim.")
+			game.callout(tr("radio.crew.to_victim"))
 	else:
 		game.selected.order_move(c)
 
@@ -374,10 +374,10 @@ func send_to_wreck(sel: Node3D, screen: Vector2) -> bool:
 		return false
 	if crew_sel:
 		if sel.order_rescue(v):
-			game.callout("Crew moving to the crash to free the people trapped.")
+			game.callout(tr("radio.crew.to_crash"))
 		return true
 	if sel.order_move(v.cell, v):
-		game.callout("Troop carrier taking its crew to the crash.")
+		game.callout(tr("radio.carrier.to_crash"))
 	return true
 
 
@@ -395,28 +395,28 @@ func send_to_cat(sel: Node3D, screen: Vector2) -> bool:
 		if sel.ladder.mode != sel.ladder.Mode.RESCUE:
 			game.station_mgr._set_ladder_mode(sel, "rescue")
 		if sel.order_move(k.ladder_spot(), k.cat):  # parks on the cat's side of the tree
-			game.callout("Ladder truck: going for the cat.")
+			game.callout(tr("radio.ladder.to_cat"))
 		return true
 	if sel.kind == MobileUnitScript.Kind.TRANSPORT:
 		if game.station_mgr.carrier_role(sel) == "attack" and not game.station_mgr.set_carrier_role(sel, "rescue"):
 			return true  # set_carrier_role said why not
 		var rc := van_rescue_crew(sel)
 		if rc == null:
-			game.callout("This carrier has no crew to fetch the cat.")
+			game.callout(tr("radio.carrier.no_crew_cat"))
 			return true
 		if not sel.loaded:
 			if rc.order_move(k.tile):  # the crew is out on foot: it goes (by van if it is far)
-				game.callout("Crew going over to fetch the cat.")
+				game.callout(tr("radio.crew.to_cat"))
 			return true
 		if sel.order_move(k.van_spot()):
 			rc.ride_to(k.tile)  # parked clear of the tree, the crew walks over to it
-			game.callout("Troop carrier taking its crew to the cat.")
+			game.callout(tr("radio.carrier.to_cat"))
 		return true
 	if sel.kind == MobileUnitScript.Kind.CREW and not (sel is HoseCrewScript):
 		if sel.order_move(k.tile):
-			game.callout("Crew walking over to fetch the cat.")
+			game.callout(tr("radio.crew.walking_to_cat"))
 		return true
-	game.callout("A cat in a tree needs a ladder: send a troop carrier or the ladder truck.")
+	game.callout(tr("radio.cat.needs_ladder"))
 	return true
 
 
@@ -456,15 +456,15 @@ func send_to_bin(sel: Node3D, screen: Vector2) -> bool:
 			return false  # an attack crew fights it with its hose like any fire
 		if not sel.loaded:
 			if rc.order_move(f.stand_tile()):
-				game.callout("Crew going over to put out the bin with the extinguisher.")
+				game.callout(tr("radio.crew.to_bin"))
 			return true
 		if sel.order_move(f.van_spot()):
 			rc.ride_to(f.stand_tile())
-			game.callout("Troop carrier taking its crew to the bin fire.")
+			game.callout(tr("radio.carrier.to_bin"))
 		return true
 	if sel.kind == MobileUnitScript.Kind.CREW and not (sel is HoseCrewScript) and sel.get("carrying") == null:
 		if sel.order_move(f.stand_tile()):
-			game.callout("Crew going over to put out the bin with the extinguisher.")
+			game.callout(tr("radio.crew.to_bin"))
 		return true
 	return false
 
@@ -489,18 +489,18 @@ func send_to_grass(sel: Node3D, screen: Vector2) -> bool:
 		if not sel.loaded:
 			if rc.order_move(s):
 				rc.beating = f
-				game.callout("Crew going over to beat out the grass fire.")
+				game.callout(tr("radio.crew.to_grass"))
 			return true
 		if sel.order_move(f.van_spot()):
 			rc.ride_to(s)
 			rc.beating = f
-			game.callout("Troop carrier taking its crew to the grass fire with fire beaters.")
+			game.callout(tr("radio.carrier.to_grass"))
 		return true
 	if sel is RescueCrewScript and sel.get("carrying") == null:
 		var s2: Vector2i = f.stand_tile(sel.cell)
 		if s2.x >= 0 and sel.order_move(s2):
 			sel.beating = f
-			game.callout("Crew going over to beat out the grass fire.")
+			game.callout(tr("radio.crew.to_grass"))
 		return true
 	return false
 
@@ -549,29 +549,29 @@ func send_to_fallen(sel: Node3D, screen: Vector2) -> bool:
 	if sel.get("ladder") != null:
 		if sel.order_move(f.ladder_spot()):
 			sel.job.work_fallen = f
-			game.callout("Ladder truck: going to lift the tree off the road." if f.st == f.St.CUT
-				else "Ladder truck: going to the fallen tree. It lifts the pieces as a carrier's crew saws them free.")
+			game.callout(tr("radio.ladder.to_lift_tree") if f.st == f.St.CUT
+				else tr("radio.ladder.to_fallen_tree"))
 		return true
 	if sel.kind == MobileUnitScript.Kind.TRANSPORT:
 		if game.station_mgr.carrier_role(sel) == "attack" and not game.station_mgr.set_carrier_role(sel, "rescue"):
 			return true  # set_carrier_role said why not
 		var rc := van_rescue_crew(sel)
 		if rc == null:
-			game.callout("This carrier has no crew to saw up the tree.")
+			game.callout(tr("radio.carrier.no_crew_tree"))
 			return true
 		if not sel.loaded:
 			if rc.order_move(f.tile):
-				game.callout("Crew going over to saw up the fallen tree.")
+				game.callout(tr("radio.crew.to_tree"))
 			return true
 		if sel.order_move(f.van_spot()):
 			rc.ride_to(f.tile)  # parked short of the tree, the crew walks over to it
-			game.callout("Troop carrier taking its crew to the fallen tree.")
+			game.callout(tr("radio.carrier.to_tree"))
 		return true
 	if sel is RescueCrewScript:
 		if sel.order_move(f.tile):
-			game.callout("Crew walking over to saw up the fallen tree.")
+			game.callout(tr("radio.crew.walking_to_tree"))
 		return true
-	game.callout("A fallen tree needs chainsaws: send a troop carrier, or the ladder truck to lift it.")
+	game.callout(tr("radio.tree.needs_saws"))
 	return true
 
 
@@ -616,7 +616,7 @@ func send_to_gas(sel: Node3D, screen: Vector2) -> bool:
 			return false
 		var spot: Vector2i = f.park_spot(2 if sel.get("ladder") != null else 1)
 		if spot.x >= 0 and sel.order_move(spot):
-			game.callout("Parking well away from the gas: an engine's sparks could set it off. Its crew can help.")
+			game.callout(tr("radio.engine.gas_park_away"))
 		return true
 	var stand: Vector2i = tk.cell if tk != null else f.door_cell
 	if sel.kind == MobileUnitScript.Kind.TRANSPORT:
@@ -624,17 +624,17 @@ func send_to_gas(sel: Node3D, screen: Vector2) -> bool:
 			return true  # set_carrier_role said why not
 		var rc := van_rescue_crew(sel)
 		if rc == null:
-			game.callout("This carrier has no crew for the gas leak.")
+			game.callout(tr("radio.carrier.no_crew_gas"))
 			return true
 		if not sel.loaded:
 			if rc.order_move(stand) and tk != null:
 				f.tasks.claim(tk, rc)
-			game.callout("Crew going over to the gas leak.")
+			game.callout(tr("radio.crew.to_gas"))
 			return true
 		var spot2: Vector2i = f.park_spot(1)
 		if spot2.x >= 0 and sel.order_move(spot2):
 			rc.ride_to(stand)  # parked well away, the crew walks over and takes on the tasks
-			game.callout("Troop carrier taking its crew to the gas leak. It parks well away from the house.")
+			game.callout(tr("radio.carrier.to_gas"))
 		return true
 	if sel is RescueCrewScript or sel is AttackCrewScript:
 		if tk == null and sel is AttackCrewScript:
@@ -672,33 +672,33 @@ func send_to_flood(sel: Node3D, screen: Vector2) -> bool:
 			if spot.x < 0 or not _vehicle_bound_for(spot, sel):
 				break
 		if spot.x >= 0 and sel.order_move(spot):
-			game.callout("Engine going to the flood: its crew sets up the pumps.")
+			game.callout(tr("radio.engine.to_flood"))
 		return true
 	var shut = f.tasks.get_task("shut")
 	var job = tk if tk != null and not tk.engine_only else (shut if shut != null and shut.open() else null)
 	if sel.kind == MobileUnitScript.Kind.TRANSPORT:
 		if job == null:
-			game.callout("The pumps are on the engines: send an engine to pump the water away.")
+			game.callout(tr("radio.flood.pumps_on_engines"))
 			return true
 		if game.station_mgr.carrier_role(sel) == "attack" and not game.station_mgr.set_carrier_role(sel, "rescue"):
 			return true  # set_carrier_role said why not
 		var rc := van_rescue_crew(sel)
 		if rc == null:
-			game.callout("This carrier has no crew for the flood.")
+			game.callout(tr("radio.carrier.no_crew_flood"))
 			return true
 		if not sel.loaded:
 			if rc.order_move(job.cell):
 				f.tasks.claim(job, rc)
-			game.callout("Crew going over to shut off the water.")
+			game.callout(tr("radio.crew.to_shut_water"))
 			return true
 		var spot2: Vector2i = f.park_spot(1)
 		if spot2.x >= 0 and sel.order_move(spot2):
 			rc.ride_to(job.cell)  # parked, the crew walks over and takes on the task
-			game.callout("Troop carrier going to the flood: its crew shuts off the water. The pumps are on the engines.")
+			game.callout(tr("radio.carrier.to_flood"))
 		return true
 	if sel is RescueCrewScript:
 		if tk != null and tk.engine_only:
-			game.callout("The pumps are on the engines: send an engine's crew.")
+			game.callout(tr("radio.flood.send_engine_crew"))
 			return true
 		if job == null:
 			return false

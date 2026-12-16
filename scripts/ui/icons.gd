@@ -30,7 +30,7 @@ const MENU := ["badge", "play", "new", "station", "help", "sound", "muted", "qui
 	"retry", "lost", "saved", "house", "burnt", "fires_out", "star", "star_empty", "bug",
 	"heart", "clock", "next", "tree", "map", "ladder", "mode_rescue", "mode_attack", "pipe", "pipe_dry", "ladder_legs", "ladder_board", "engine_gold", "check", "cross", "lock",
 	"t_cat", "t_bin", "t_fallen", "t_grass", "t_gas", "cone", "valve", "t_flood", "w_valve", "pump", "t_storm", "cloud", "t_hose", "t_pump", "t_flag", "t_paint", "t_flower", "t_dog", "t_uniform", "t_bbq", "t_hydrant", "t_statue", "t_lights", "t_fireworks", "back", "tree_incidents", "tree_crew", "tree_decoration",
-	"looks", "u_black", "u_beige", "u_red", "u_navy", "s_today", "s_old_brick", "s_village", "s_modern"]
+	"flag_de", "flag_en", "looks", "u_black", "u_beige", "u_red", "u_navy", "s_today", "s_old_brick", "s_village", "s_modern"]
 const MENU_ORANGE := Color(1.0, 0.54, 0.12)
 ## Save slot colours (badges, card borders): red, blue, green.
 const SLOT_COLORS := [Color(0.85, 0.15, 0.1), Color(0.18, 0.49, 0.88), Color(0.2, 0.65, 0.3)]
@@ -168,6 +168,17 @@ static func _pts(a: Array) -> PackedVector2Array:
 	for i in range(0, a.size(), 2):
 		out.append(Vector2(a[i], a[i + 1]))
 	return out
+
+
+## A band of width w (icon units) along a diagonal of the flag_en field (0.08..0.92 x 0.22..0.78),
+## kept inside the field: top-left to bottom-right, or bottom-left to top-right when `rising`.
+static func _diag_band(w: float, rising: bool) -> PackedVector2Array:
+	var h := w * 0.67
+	var pts := [0.08, 0.22, 0.08 + w, 0.22, 0.92, 0.78 - h, 0.92, 0.78, 0.92 - w, 0.78, 0.08, 0.22 + h]
+	if rising:
+		for i in range(1, pts.size(), 2):
+			pts[i] = 1.0 - pts[i]
+	return _pts(pts)
 
 
 ## A flame: a drop with an inner yellow core. c = centre of the round bottom, r = its radius.
@@ -581,6 +592,22 @@ static func _shapes(name: String) -> Array:
 	if name.begins_with("s_"):
 		return _station(name.trim_prefix("s_"))
 	match name:
+		"flag_de":  # language picker: black, red, gold stripes
+			return [
+				["box", _v(0.5, 0.31), _v(0.42, 0.095), 0.0, Color(0.1, 0.1, 0.1)],
+				["box", _v(0.5, 0.5), _v(0.42, 0.095), 0.0, Color(0.87, 0.0, 0.0)],
+				["box", _v(0.5, 0.69), _v(0.42, 0.095), 0.0, Color(1.0, 0.81, 0.0)],
+			]
+		"flag_en":  # language picker: the Union Jack
+			var navy := Color(0.0, 0.14, 0.49)
+			var cross := Color(0.78, 0.06, 0.18)
+			return [
+				["box", _v(0.5, 0.5), _v(0.42, 0.28), 0.0, navy],
+				["poly", _diag_band(0.1, false), white], ["poly", _diag_band(0.1, true), white],
+				["poly", _diag_band(0.035, false), cross], ["poly", _diag_band(0.035, true), cross],
+				["box", _v(0.5, 0.5), _v(0.42, 0.075), 0.0, white], ["box", _v(0.5, 0.5), _v(0.085, 0.28), 0.0, white],
+				["box", _v(0.5, 0.5), _v(0.42, 0.045), 0.0, cross], ["box", _v(0.5, 0.5), _v(0.05, 0.28), 0.0, cross],
+			]
 		"looks":  # a firefighter beside a little station (Looks page)
 			var out := _station("today")
 			for sh in out:

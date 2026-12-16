@@ -54,7 +54,7 @@ func build_top_bar() -> void:
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(row)
-	pause_button = round_button(row, "pause", 62, hud.MENU_RED, Callable(game, "toggle_pause"), "Pause [P]")
+	pause_button = round_button(row, "pause", 62, hud.MENU_RED, Callable(game, "toggle_pause"), tr("controls.pause"))
 	var chips := PanelContainer.new()
 	var csb: StyleBoxFlat = hud.menu_box(hud.HUD_NAVY, 20, hud.HUD_GOLD, 3, hud.HUD_DEEP, 6)
 	csb.content_margin_left = 4
@@ -75,8 +75,8 @@ func build_top_bar() -> void:
 	clock_label = clk[1]
 	saved_label = _chip(ch, "person", Color(0.62, 0.94, 0.6), false)[1]
 	fires_label = _chip(ch, "fire_normal", Color(1.0, 0.7, 0.35), true)[1]
-	slow_button = round_button(row, "slow", 52, hud.HUD_NAVY_LIGHT, Callable(game, "toggle_slowmo"), "Slow [Space]")
-	ff_button = round_button(row, "fast", 52, hud.HUD_NAVY_LIGHT, Callable(game, "toggle_fast_forward"), "Fast [F]")
+	slow_button = round_button(row, "slow", 52, hud.HUD_NAVY_LIGHT, Callable(game, "toggle_slowmo"), tr("controls.slow"))
+	ff_button = round_button(row, "fast", 52, hud.HUD_NAVY_LIGHT, Callable(game, "toggle_fast_forward"), tr("controls.fast"))
 	var tag := PanelContainer.new()
 	var tsb: StyleBoxFlat = hud.menu_box(hud.MENU_RED, 999, hud.HUD_INK, 3, Color(0.29, 0.03, 0.02), 4)
 	tsb.content_margin_left = 18
@@ -156,9 +156,9 @@ func refresh_top() -> void:
 		clock_icon.texture = Icons.tex(sky, 30)
 	saved_label.text = str(game.victims_saved)
 	fires_label.text = str(game.grid.burning_count())
-	var alarms := ("ENDLESS  ·  ALARM %d" % game.alarms_run) if game.endless else ("ALARMS LEFT  %d" % game.schedule.size())
+	var alarms := (tr("top.alarms_endless") % game.alarms_run) if game.endless else (tr("top.alarms_left") % game.schedule.size())
 	if game.alarm_waiting:
-		alarms += "  ·  PUT A FIRE OUT FIRST"
+		alarms += tr("top.put_fire_out_first")
 	alarm_label.text = alarms
 	var paused: bool = game.paused
 	if not pause_button.has_meta("paused") or pause_button.get_meta("paused") != paused:
@@ -177,7 +177,7 @@ func build_menu_sheet() -> void:
 	hud.controls.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.root.add_child(hud.controls)
 	hud.place(hud.controls, 0, 0, 0, 0, 0, 0, 0, 0)
-	hud.menu_button = round_button(hud.controls, "menu", 66, hud.HUD_GOLD, _toggle_sheet, "Menu")
+	hud.menu_button = round_button(hud.controls, "menu", 66, hud.HUD_GOLD, _toggle_sheet, tr("controls.menu"))
 	hud.menu_button.position = Vector2(18, 14)
 	hud.hud_menu = PanelContainer.new()
 	var sb: StyleBoxFlat = hud.menu_box(hud.HUD_NAVY, 22, hud.HUD_GOLD, 3, hud.HUD_DEEP, 6)
@@ -189,22 +189,22 @@ func build_menu_sheet() -> void:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 8)
 	hud.hud_menu.add_child(v)
-	_sheet_row(v, "radio", "Radio log", hud.toggle_log)
-	_sheet_row(v, "info", "Info", hud.toggle_info)
-	_sheet_row(v, "help", "Help", hud.toggle_help)
-	hud.mute_button = _sheet_row(v, "sound", "Sound", Callable(game, "toggle_mute"))
+	_sheet_row(v, "radio", tr("sheet.radio_log"), hud.toggle_log)
+	_sheet_row(v, "info", tr("sheet.info"), hud.toggle_info)
+	_sheet_row(v, "help", tr("sheet.help"), hud.toggle_help)
+	hud.mute_button = _sheet_row(v, "sound", tr("sheet.sound"), Callable(game, "toggle_mute"))
 	var line := ColorRect.new()
 	line.color = Color(hud.HUD_GOLD.r, hud.HUD_GOLD.g, hud.HUD_GOLD.b, 0.4)
 	line.custom_minimum_size = Vector2(0, 2)
 	v.add_child(line)
-	hud.end_shift_button = _sheet_row(v, "home", "End shift", Callable(game, "end_shift"), Color(0.77, 0.12, 0.09, 0.45))
+	hud.end_shift_button = _sheet_row(v, "home", tr("sheet.end_shift"), Callable(game, "end_shift"), Color(0.77, 0.12, 0.09, 0.45))
 	var hint := HBoxContainer.new()
 	hint.add_theme_constant_override("separation", 10)
 	v.add_child(hint)
 	hud.icon_rect(hint, "hand", 40).custom_minimum_size = Vector2(44, 44)
 	var hl: Label = hud.label(hint, 15)
 	hl.add_theme_color_override("font_color", Color(0.85, 0.83, 0.78))
-	hl.text = "Pinch: zoom\nTwist two fingers: turn"
+	hl.text = tr("sheet.gesture_hint")
 	hud.hud_menu.visible = false
 
 
@@ -263,35 +263,35 @@ func build_action_panel() -> void:
 	h.add_child(agents)
 	var agent_bg := [Color(0.6, 0.83, 1.0), Color(0.82, 0.95, 0.76), Color(0.9, 0.92, 0.96)]
 	for a in D.AGENT_NAMES.size():
-		var b := round_button(agents, Icons.agent(a), 64, agent_bg[a], Callable(game.station_mgr, "set_selected_agent").bind(a), D.AGENT_NAMES[a])
+		var b := round_button(agents, Icons.agent(a), 64, agent_bg[a], Callable(game.station_mgr, "set_selected_agent").bind(a), tr(D.AGENT_NAMES[a]))
 		agent_buttons.append(b)
 	var roles := HBoxContainer.new()
 	roles.add_theme_constant_override("separation", 10)
 	h.add_child(roles)
 	for r in ["rescue", "attack"]:
-		var b := round_button(roles, r, 64, Color(1.0, 0.93, 0.8), Callable(game.station_mgr, "set_selected_role").bind(r), r.capitalize() + " [T]")
+		var b := round_button(roles, r, 64, Color(1.0, 0.93, 0.8), Callable(game.station_mgr, "set_selected_role").bind(r), tr("role." + r) + " [T]")
 		role_buttons.append(b)
 	var modes := HBoxContainer.new()
 	modes.add_theme_constant_override("separation", 10)
 	h.add_child(modes)
-	legs_button = round_button(modes, "ladder_legs", 60, Color(1.0, 0.93, 0.8), Callable(game.station_mgr, "ladder_legs"), "Legs down / pack up [G]")
-	board_button = round_button(modes, "ladder_board", 60, Color(1.0, 0.93, 0.8), Callable(game.station_mgr, "ladder_board"), "Crew into the basket [B]")
+	legs_button = round_button(modes, "ladder_legs", 60, Color(1.0, 0.93, 0.8), Callable(game.station_mgr, "ladder_legs"), tr("controls.legs"))
+	board_button = round_button(modes, "ladder_board", 60, Color(1.0, 0.93, 0.8), Callable(game.station_mgr, "ladder_board"), tr("controls.board"))
 	for r in ["rescue", "attack"]:
-		var mb := round_button(modes, "mode_" + r, 60, Color(1.0, 0.93, 0.8), Callable(game.station_mgr, "set_selected_role").bind(r), r.capitalize() + " [T]")
+		var mb := round_button(modes, "mode_" + r, 60, Color(1.0, 0.93, 0.8), Callable(game.station_mgr, "set_selected_role").bind(r), tr("role." + r) + " [T]")
 		mode_buttons.append(mb)
 	water_icon = TextureRect.new()
 	water_icon.custom_minimum_size = Vector2(52, 52)
 	water_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	water_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	water_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	water_icon.tooltip_text = "Water at the gun: park within 3 tiles of a hydrant, or tap an engine"
+	water_icon.tooltip_text = tr("controls.ladder_water")
 	modes.add_child(water_icon)
 	var line := ColorRect.new()
 	line.color = Color(hud.HUD_GOLD.r, hud.HUD_GOLD.g, hud.HUD_GOLD.b, 0.4)
 	line.custom_minimum_size = Vector2(2, 0)
 	h.add_child(line)
-	round_button(h, "home", 60, hud.MENU_RED, Callable(game, "return_selected"), "To station [R]")
-	round_button(h, "let_go", 52, hud.HUD_NAVY_LIGHT, Callable(game, "deselect"), "Let go [Esc]")
+	round_button(h, "home", 60, hud.MENU_RED, Callable(game, "return_selected"), tr("controls.to_station"))
+	round_button(h, "let_go", 52, hud.HUD_NAVY_LIGHT, Callable(game, "deselect"), tr("controls.let_go"))
 	hud.action_panel.visible = false
 
 
@@ -313,7 +313,7 @@ func refresh_actions() -> void:
 	agent_buttons[0].get_parent().visible = show_agents
 	for a in agent_buttons.size():
 		ring(agent_buttons[a], a == int(act.agent))
-		agent_buttons[a].tooltip_text = D.AGENT_NAMES[a] + (" [C]" if a == game.next_agent(int(act.agent)) and int(act.agent) >= 0 else "")
+		agent_buttons[a].tooltip_text = tr(D.AGENT_NAMES[a]) + (" [C]" if a == game.next_agent(int(act.agent)) and int(act.agent) >= 0 else "")
 	agent_buttons[D.Agent.CO2].visible = game.incident_on("electric")  # CO2 comes with electrical fires
 	role_buttons[0].get_parent().visible = act.kind == "carrier"
 	mode_buttons[0].get_parent().visible = act.kind == "ladder"

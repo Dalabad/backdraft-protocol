@@ -2,6 +2,7 @@ extends RefCounted
 ## The main menu's Settings card for hud.gd: for this device, the same in every save.
 ## Three columns (Sound, Screen, Helpers), each row with a name and one line saying what
 ## it does; a note at the bottom points to New game for the picks that belong to a save.
+## The language flags sit in the header, beside the close button.
 ## Seven taps on its logo switch debug on or off (hud.on_settings_logo).
 ## Holds hud as `hud` (its panel, menu colours and widget helpers) and main as `game`.
 
@@ -11,6 +12,7 @@ var hud: CanvasLayer
 var game: Node
 var sliders: Dictionary = {}   # setting key -> HSlider
 var switches: Dictionary = {}  # setting key -> its switch Button
+var language_buttons: Array[Button] = []  # one flag tile per Settings.LANGUAGES entry, in order
 
 
 ## hud.setup(g) sets game before the card is built.
@@ -19,15 +21,16 @@ func _init(h: CanvasLayer) -> void:
 
 
 func build() -> void:
-	var made: Array = hud.menu_card("Settings", "gear", 1180, 600)
+	var made: Array = hud.menu_card(tr("settings.title"), "gear", 1180, 600)
 	hud.settings_panel = made[0]
 	var v: VBoxContainer = made[1]
 	var head: HBoxContainer = v.get_child(0)
 	var note: Label = hud.label(head, 16)
-	note.text = "For this device, the same in all three saves"
+	note.text = tr("settings.note.device_wide")
 	note.add_theme_color_override("font_color", hud.MENU_MUTED)
 	head.move_child(note, 2)
 	var st = game.settings
+	_language_row(head)
 	# The logo: 7 taps switch the debug modal on or off (for exported games and tablets).
 	var logo: TextureRect = head.get_child(0)
 	logo.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -37,28 +40,28 @@ func build() -> void:
 	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(cols)
 	# Sound
-	var snd := _column(cols, "sound", "Sound")
-	for row in [["vol_all", "Everything", "How loud the whole game is"],
-			["vol_fx", "Trucks and fire", "Sirens, engines, water, crackling"],
-			["vol_music", "Music", "Soft in the menu, softer in a shift"]]:
+	var snd := _column(cols, "sound", tr("settings.sound.title"))
+	for row in [["vol_all", tr("settings.sound.all.name"), tr("settings.sound.all.note")],
+			["vol_fx", tr("settings.sound.fx.name"), tr("settings.sound.fx.note")],
+			["vol_music", tr("settings.sound.music.name"), tr("settings.sound.music.note")]]:
 		_text(snd, row[1], row[2])
 		_slider(snd, "", row[0])
 	# Screen
-	var scr := _column(cols, "picture", "Screen")
-	_text(scr, "Look", "Prettier needs a faster computer")
+	var scr := _column(cols, "picture", tr("settings.screen.title"))
+	_text(scr, tr("settings.screen.look.name"), tr("settings.screen.look.note"))
 	var looks: Array = []
 	for k in st.QUALITY.size():
-		looks.append(["quality_%d" % k, ["Fastest", "Fast", "Normal", "Pretty"][k], 15])
+		looks.append(["quality_%d" % k, [tr("settings.screen.look.fastest"), tr("settings.screen.look.fast"), tr("common.normal"), tr("settings.screen.look.pretty")][k], 15])
 	_tile_row(scr, looks, int(st.get_value("quality")), func(k: int): st.set_value("quality", k))
-	_text(scr, "Button size", "Bigger is easier on a tablet")
+	_text(scr, tr("settings.screen.button_size.name"), tr("settings.screen.button_size.note"))
 	_tile_row(scr, [["", "Aa", 18], ["", "Aa", 26], ["", "Aa", 34]], int(st.get_value("ui_size")),
 		func(k: int): st.set_value("ui_size", k))
-	_switch_row(scr, "fullscreen", "Full screen", "Hide the window edges")
+	_switch_row(scr, "fullscreen", tr("settings.screen.fullscreen.name"), tr("settings.screen.fullscreen.note"))
 	# Helpers
-	var hlp := _column(cols, "hand", "Helpers")
-	_switch_row(hlp, "arrows", "Arrows to fires", "Point to fires off screen")
-	_switch_row(hlp, "labels", "Names on the map", "Numbers over houses and trucks")
-	_switch_row(hlp, "read_aloud", "Read out loud", "Say the radio messages")
+	var hlp := _column(cols, "hand", tr("settings.helpers.title"))
+	_switch_row(hlp, "arrows", tr("settings.helpers.arrows.name"), tr("settings.helpers.arrows.note"))
+	_switch_row(hlp, "labels", tr("settings.helpers.labels.name"), tr("settings.helpers.labels.note"))
+	_switch_row(hlp, "read_aloud", tr("settings.helpers.read_aloud.name"), tr("settings.helpers.read_aloud.note"))
 	# Where the other picks live.
 	var foot := PanelContainer.new()
 	var fs: StyleBoxFlat = hud.menu_box(Color(0.92, 0.95, 1.0), 14, Color.WHITE, 0, Color(0, 0, 0, 0), 0)
@@ -73,7 +76,7 @@ func build() -> void:
 	foot.add_child(fh)
 	hud.icon_rect(fh, "help", 26)
 	var fl: Label = hud.label(fh, 16)
-	fl.text = "Town, day or night and how hard are picked on New game: they belong to one save."
+	fl.text = tr("settings.note.per_save")
 	fl.add_theme_color_override("font_color", Color(0.11, 0.31, 0.58))
 
 
@@ -128,16 +131,47 @@ func _tile_row(parent: Control, items: Array, selected: int, cb: Callable) -> vo
 			b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 			b.custom_minimum_size = Vector2(0, 80)
-		b.add_theme_stylebox_override("normal", hud.menu_box(Color.WHITE, 14, hud.MENU_LINE, 2, Color(0, 0, 0, 0), 0))
-		b.add_theme_stylebox_override("hover", hud.menu_box(Color(1.0, 0.97, 0.92), 14, hud.MENU_LINE, 2, Color(0, 0, 0, 0), 0))
-		var on: StyleBoxFlat = hud.menu_box(hud.MENU_RED.lerp(Color.WHITE, 0.88), 14, hud.MENU_RED, 4, Color(0, 0, 0, 0), 0)
-		b.add_theme_stylebox_override("pressed", on)
-		b.add_theme_stylebox_override("hover_pressed", on)
-		b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-		for c in ["font_pressed_color", "font_hover_pressed_color"]:
-			b.add_theme_color_override(c, hud.MENU_INK)
+		_tile_look(b)
 		b.pressed.connect(cb.bind(k))
 		row.add_child(b)
+
+
+## White tile, red frame while picked (_tile_row and the language flags).
+func _tile_look(b: Button) -> void:
+	b.add_theme_stylebox_override("normal", hud.menu_box(Color.WHITE, 14, hud.MENU_LINE, 2, Color(0, 0, 0, 0), 0))
+	b.add_theme_stylebox_override("hover", hud.menu_box(Color(1.0, 0.97, 0.92), 14, hud.MENU_LINE, 2, Color(0, 0, 0, 0), 0))
+	var on: StyleBoxFlat = hud.menu_box(hud.MENU_RED.lerp(Color.WHITE, 0.88), 14, hud.MENU_RED, 4, Color(0, 0, 0, 0), 0)
+	b.add_theme_stylebox_override("pressed", on)
+	b.add_theme_stylebox_override("hover_pressed", on)
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	for c in ["font_pressed_color", "font_hover_pressed_color"]:
+		b.add_theme_color_override(c, hud.MENU_INK)
+
+
+## Language picker in the card's header, before the close button: one tile per language
+## with its flag (players may not read yet) and its own name; the current one is picked.
+## Picking another one rebuilds the menu in that language (main.set_language).
+func _language_row(head: HBoxContainer) -> void:
+	var st = game.settings
+	var group := ButtonGroup.new()
+	language_buttons.clear()
+	for lang in st.LANGUAGES:
+		var b := Button.new()
+		b.toggle_mode = true
+		b.button_group = group
+		b.button_pressed = lang.code == str(st.get_value("language"))
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(0, hud.TOUCH_MIN)
+		b.icon = Icons.tex(lang.icon, 40)
+		b.text = lang.name
+		b.tooltip_text = lang.name
+		b.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED  # a language's own name stays as it is
+		b.add_theme_font_size_override("font_size", 16)
+		_tile_look(b)
+		b.pressed.connect(func(): game.set_language(lang.code))
+		head.add_child(b)
+		head.move_child(b, head.get_child_count() - 2)
+		language_buttons.append(b)
 
 
 ## Name, what it does, and an on/off switch on the right.

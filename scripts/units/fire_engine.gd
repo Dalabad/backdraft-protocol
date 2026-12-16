@@ -171,43 +171,43 @@ func gives_way() -> bool:
 func display_name() -> String:
 	var water := ""
 	if run == Run.PACKING:
-		water = ", crews packing up before it can leave"
+		water = tr("unit.engine.packing")
 	elif run == Run.TO_SOURCE:
-		water = ", driving to the %s to hook up" % _supply_name()
+		water = tr("unit.engine.to_source") % _supply_name()
 	elif run == Run.LAYING:
-		water = ", laying supply line back"
+		water = tr("unit.engine.laying")
 	elif run == Run.TO_REFILL:
-		water = ", tank empty: driving to refill"
+		water = tr("unit.engine.to_refill")
 	elif run == Run.FILLING:
-		water = ", refilling the tank"
+		water = tr("unit.engine.filling")
 	elif run == Run.CREW_LAYING:
-		water = ", crew %s" % ("walking to the %s" % _supply_name() if lay_phase == Lay.OUT else "laying the supply line back")
+		water = tr("unit.engine.crew") % (tr("unit.engine.crew_walking") % _supply_name() if lay_phase == Lay.OUT else tr("unit.engine.crew_laying"))
 	elif at_home:
-		water = ", in its bay"
+		water = tr("unit.engine.in_bay")
 	elif returning or backing > 0:
-		water = ", returning to its bay"
+		water = tr("unit.engine.returning")
 	elif not path.is_empty():
-		water = ", driving"
+		water = tr("unit.engine.driving")
 	elif supply == null:
-		water = (", on tank water: park within %d tiles of a hydrant or pond to hook up" if tank_max() > 0.0
-			else ", no tank: park within %d tiles of a hydrant or pond to hook up") % game.hose_reach(self)
+		water = (tr("unit.engine.tank_no_supply") if tank_max() > 0.0
+			else tr("unit.engine.no_tank_no_supply")) % game.hose_reach(self)
 	elif not line_done:
-		water = ", charging the line"
+		water = tr("unit.engine.charging")
 	elif wet and tank < tank_max():
-		water = ", hooked up, filling the tank"
-	var name := str(stat("name"))
+		water = tr("unit.engine.hooked_filling")
+	var name := tr(str(stat("name")))
 	if tank_max() <= 0.0:
-		return "%s (using %s%s)" % [name, D.AGENT_NAMES[agent], water]
-	return "%s (using %s%s, tank %d%%)" % [name, D.AGENT_NAMES[agent], water, roundi(tank_frac() * 100.0)]
+		return tr("unit.engine.name") % [name, tr(D.AGENT_NAMES[agent]), water]
+	return tr("unit.engine.name_tank") % [name, tr(D.AGENT_NAMES[agent]), water, roundi(tank_frac() * 100.0)]
 
 
-## "hydrant", "pond" or "fire engine" (relaying from another engine).
+## "hydrant", "pond", "lake" or "fire engine" (relaying from another engine), translated.
 func _supply_name() -> String:
 	if supply == null or not is_instance_valid(supply):
-		return "source"
+		return tr("supply.source")
 	if supply.get("kind") == Kind.ENGINE:
-		return "fire engine"
-	return supply.display_name().to_lower()
+		return tr("supply.engine")
+	return supply.supply_name()
 
 
 func tank_frac() -> float:
@@ -215,7 +215,7 @@ func tank_frac() -> float:
 
 
 func order_hint() -> String:
-	return "C: switch agent (Water / Foam / CO2). Two crews: one lays the supply line, one attacks on a hand line. Sprays from its tank (%ds), refills at a hydrant/pond. Hooks up to a hydrant/pond, or relays from another hooked-up engine, in reach and feeds up to %d hose crews or engines. Tap (right-click) to move. R: back to its bay." % [roundi(tank_max()), D.OUTLETS_ENGINE]
+	return tr("hint.engine") % [roundi(tank_max()), D.OUTLETS_ENGINE]
 
 
 func set_agent(a: int) -> void:
@@ -234,7 +234,7 @@ func set_agent(a: int) -> void:
 ## Player: next agent (Water -> Foam -> CO2).
 func cycle_agent() -> void:
 	set_agent(game.next_agent(agent))
-	game.callout("Engine switched to %s." % D.AGENT_NAMES[agent])
+	game.callout(tr("radio.engine.switched_agent") % tr(D.AGENT_NAMES[agent]))
 
 
 func is_packing() -> bool:
@@ -275,7 +275,7 @@ func _wait_for_crews(then: Callable) -> bool:
 	pending = then
 	if run != Run.PACKING:
 		_start_packing()
-		game.callout("Engine: crews packing up before it moves.")
+		game.callout(tr("radio.engine.packing_before_move"))
 	return true
 
 
@@ -334,12 +334,12 @@ func _layer_status() -> void:
 	if layer_icon == null:
 		return
 	var icon := "t_hose"
-	var txt := "Laying hose"
+	var txt := tr("status.laying_hose")
 	if run == Run.PACKING:
-		txt = "Rolling up"
+		txt = tr("status.rolling_up")
 	elif run == Run.CREW_LAYING and lay_phase == Lay.OUT:
 		icon = "hydrant"
-		txt = "Fetching water"
+		txt = tr("status.fetching_water")
 	layer_icon.texture = Icons.badge(icon, Icons.agent(agent), 64)
 	layer_label.text = txt
 
@@ -374,30 +374,30 @@ func _pack_step(delta: float) -> void:
 func _update_label() -> void:
 	set_world_icon(Icons.agent(agent))
 	_layer_status()
-	var txt: String = D.AGENT_NAMES[agent]
+	var txt: String = tr(D.AGENT_NAMES[agent])
 	if at_home:
-		txt += "\nin bay"
+		txt += tr("label.engine.in_bay")
 	elif run == Run.PACKING:
-		txt += "\npacking up"
+		txt += tr("label.engine.packing")
 	elif returning or backing > 0:
-		txt += "\nreturning"
+		txt += tr("label.engine.returning")
 	elif run == Run.TO_SOURCE:
-		txt += "\nfetching water"
+		txt += tr("label.engine.fetching_water")
 	elif run == Run.LAYING:
-		txt += "\nlaying hose"
+		txt += tr("label.engine.laying_hose")
 	elif run == Run.TO_REFILL:
-		txt += "\nrefill run"
+		txt += tr("label.engine.refill_run")
 	elif run == Run.FILLING:
-		txt += "\nrefilling"
+		txt += tr("label.engine.refilling")
 	elif run == Run.CREW_LAYING:
-		txt += "\ncrew laying hose"
+		txt += tr("label.engine.crew_laying")
 		txt += _tank_text()
 	elif path.is_empty() and not wet:
 		if supply != null:
-			txt += "\ncharging"
+			txt += tr("label.engine.charging")
 		txt += _tank_text()
 	elif wet and tank < tank_max():
-		txt += "\nfilling tank %d%%" % roundi(tank_frac() * 100.0)  # hooked up: the tank climbs back up
+		txt += tr("label.engine.filling_tank") % roundi(tank_frac() * 100.0)  # hooked up: the tank climbs back up
 	label.text = txt
 	label.visible = not at_home  # parked in its bay: the bay card says it all
 	if nickname_tag:
@@ -407,8 +407,8 @@ func _update_label() -> void:
 
 func _tank_text() -> String:
 	if tank_max() <= 0.0:
-		return "\nno tank: needs a hydrant"
-	return ("\ntank %d%%" % roundi(tank_frac() * 100.0)) if tank > 0.0 else "\nTANK EMPTY"
+		return tr("label.engine.no_tank")
+	return (tr("label.engine.tank") % roundi(tank_frac() * 100.0)) if tank > 0.0 else tr("label.engine.tank_empty")
 
 
 ## Hooked up and parked: crews may connect to this engine.
@@ -441,22 +441,22 @@ func order_move(c: Vector2i) -> bool:
 		# A tap on a building: park where the hose reaches it (the autopilot's pick).
 		var spot: Vector2i = game.Autopilot._engine_spot(game, game.grid.building_tiles[b])
 		if spot.x < 0:
-			game.callout("No room to park next to that building.")
+			game.callout(tr("radio.engine.no_room"))
 			return false
 		c = spot
 	if game.grid.blocked_set.has(c):
-		game.callout("Engine can't park on the wreck. Park it next to the crash.")
+		game.callout(tr("radio.engine.not_on_wreck"))
 		return false
 	if not game.lot_ok(c, self):
 		# A tap in a parking lot: the nearest free spot (keeps the aisle and the road free).
 		var sp: Vector2i = game.free_spot_near(c, self)
 		if sp.x < 0:
-			game.callout("The parking lot is full. Park next to it.")
+			game.callout(tr("radio.engine.lot_full"))
 			return false
 		c = sp
 	c = game.park_spot(c, _park_ok, self)
 	if game.grid.bfs_path(cell, {c: true}, passable).is_empty():
-		game.callout("%s: no safe route there." % display_name())
+		game.callout(tr("radio.no_safe_route") % display_name())
 		return false
 	if _wait_for_crews(order_move.bind(c)):
 		return true
@@ -495,7 +495,7 @@ func on_sim_tick() -> void:
 			and tank < tank_max() and _source_here() and not game.incident_near(cell):
 		park = cell  # driven right onto a hydrant or pond: fill up on the spot
 		run = Run.FILLING  # (at a fire it hooks up instead, which tops up the tank too)
-		game.callout("Engine: filling the tank here.")
+		game.callout(tr("radio.engine.filling_here"))
 		_update_label()
 		return
 	if path.is_empty() and not returning and not game.incident_near(cell):
@@ -533,7 +533,7 @@ func _stand_down() -> void:
 		if run != Run.PACKING:
 			pending = _beacons_off
 			_start_packing()
-			game.callout("Engine: fire out here, crews packing up.")
+			game.callout(tr("radio.engine.fire_out_packing"))
 	elif light_bar.active:
 		_beacons_off()
 
@@ -541,7 +541,7 @@ func _stand_down() -> void:
 func _beacons_off() -> void:
 	if light_bar.active:
 		light_bar.active = false
-		game.callout("Engine: incident clear, crews aboard. Standing by.")
+		game.callout(tr("radio.engine.standing_by"))
 
 
 func _move_speed() -> float:
@@ -595,7 +595,7 @@ func _idle(delta: float) -> void:
 			if tank <= 0.0 and run == Run.CREW_LAYING:
 				_update_label()  # the line is on its way: wait for it
 			elif tank <= 0.0:
-				game.callout("Engine tank empty: heading to the nearest hydrant or pond to refill.")
+				game.callout(tr("radio.engine.tank_empty"))
 				_plan_refill()
 			elif int(tank + delta) != int(tank):
 				_update_label()
@@ -667,7 +667,7 @@ func _plan_run() -> void:
 			line_done = false
 			wet = false
 			run = Run.TO_SOURCE
-			game.callout("Engine driving to the %s to hook up (%d tiles of hose)." % [_supply_name(), hose_path.size() - 1])
+			game.callout(tr("radio.engine.to_source") % [_supply_name(), hose_path.size() - 1])
 			if path.is_empty():
 				_arrived()
 			_update_label()
@@ -689,7 +689,7 @@ func _crew_lay(r: Dictionary) -> void:
 	layer_ready()
 	layer.global_position = global_position
 	layer.visible = true
-	game.callout("Engine spraying from its tank: crew laying %d tiles of hose from the %s." % [hose_path.size() - 1, _supply_name()])
+	game.callout(tr("radio.engine.spraying_from_tank") % [hose_path.size() - 1, _supply_name()])
 	_update_label()
 
 
@@ -805,8 +805,8 @@ func _fire(delta: float) -> bool:
 			if any.x >= 0 and game.mission_time - _hold_said > 15.0:
 				_hold_said = game.mission_time
 				var ft: int = game.grid.ftype[game.grid.idx(any)]
-				game.callout("Engine holding: %s would make the %s fire worse. Switch to %s (C)." % [
-					D.AGENT_NAMES[agent], D.FIRE_NAMES[ft].to_lower(), D.AGENT_NAMES[ft]])
+				game.callout(tr("radio.engine.holding") % [
+					tr(D.AGENT_NAMES[agent]), tr(D.FIRE_NAMES[ft]), tr(D.AGENT_NAMES[ft])])
 			return false
 	var impact: Vector3 = game.impact_point(target, cell)
 	if not _aim_gun(game.cell_to_world(target), delta):
@@ -855,12 +855,12 @@ func order_return() -> bool:
 	if at_home or backing > 0:
 		return false
 	if _wait_for_crews(order_return):
-		game.callout("Engine: crews packing up, then back to the station.")
+		game.callout(tr("radio.engine.packing_home"))
 		return true
 	_unhook()
 	if not _go_to_station():
 		return false
-	game.callout("Engine heading back to the station.")
+	game.callout(tr("radio.engine.heading_home"))
 	light_bar.active = false
 	_update_label()
 	return true

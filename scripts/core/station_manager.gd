@@ -83,13 +83,13 @@ func build_bay() -> bool:
 	if cost < 0:
 		return false
 	if _cash() < cost:
-		game.callout("Not enough money for a new bay ($%s)." % D.num(cost))
+		game.callout(tr("radio.station.no_money_bay") % D.num(cost))
 		return false
 	_spend(cost)
 	var k := bays_built()
 	if game.in_mission() and game.station:
 		game.station.start_construction(k)
-		game.callout("Construction of bay %d started: ready in %ds." % [k + 1, int(D.BAY_BUILD_TIME)])
+		game.callout(tr("radio.station.bay_construction") % [k + 1, int(D.BAY_BUILD_TIME)])
 	else:
 		game.station_vehicles.append("")
 		save_station()
@@ -101,7 +101,7 @@ func _on_bay_built(k: int) -> void:
 	while game.station_vehicles.size() <= k:
 		game.station_vehicles.append("")
 	game.incident_dir.refresh_fire_cap()
-	game.callout("Bay %d is ready. Buy a vehicle for it." % (k + 1))
+	game.callout(tr("radio.station.bay_ready") % (k + 1))
 
 
 ## Stars still needed before vehicle type t is in the shop (0: it is).
@@ -121,13 +121,13 @@ func buy_vehicle(k: int, kind: String) -> bool:
 		return false
 	var cost := int(D.VEHICLE_INFO[kind].cost)
 	if _cash() < cost:
-		game.callout("Not enough money for a %s ($%s)." % [D.VEHICLE_INFO[kind].name, D.num(cost)])
+		game.callout(tr("radio.station.no_money_vehicle") % [tr(D.VEHICLE_INFO[kind].name), D.num(cost)])
 		return false
 	_spend(cost)
 	game.station_vehicles[k] = kind
 	if game.in_mission():
 		spawn_vehicle(kind, k)
-		game.callout("New %s delivered to bay %d." % [D.VEHICLE_INFO[kind].name, k + 1])
+		game.callout(tr("radio.station.vehicle_delivered") % [tr(D.VEHICLE_INFO[kind].name), k + 1])
 	else:
 		save_station()
 	return true
@@ -308,28 +308,28 @@ func bay_setting(k: int) -> String:
 	if v == null:
 		return ""
 	if v.kind == MobileUnitScript.Kind.ENGINE:
-		return D.AGENT_NAMES[v.agent]
+		return tr(D.AGENT_NAMES[v.agent])
 	if carrier_role(v) == "attack":
-		return "Attack, " + D.AGENT_NAMES[v.dropped.agent]
+		return "Attack, " + tr(D.AGENT_NAMES[v.dropped.agent])
 	return "Rescue"
 
 
 ## Short status of bay k for the HUD.
 func bay_status(k: int) -> String:
 	if bay_building(k):
-		return "building %ds" % ceili(bay_build_left(k))
+		return tr("bay.status.building") % ceili(bay_build_left(k))
 	if k >= bays_built():
-		return "not built"
+		return tr("bay.status.not_built")
 	var v := bay_vehicle(k)
 	if v == null:
-		return "empty" if game.station_vehicles[k] == "" else "lost"
+		return tr("station.bay_empty") if game.station_vehicles[k] == "" else tr("bay.status.lost")
 	if v.at_home:
 		if v.kind == MobileUnitScript.Kind.TRANSPORT and not v.loaded:
-			return "in bay, no crew"
-		return "in bay"
+			return tr("bay.status.in_bay_no_crew")
+		return tr("bay.status.in_bay")
 	if v.returning or v.backing > 0:
-		return "returning"
-	return "out"
+		return tr("bay.status.returning")
+	return tr("bay.status.out")
 
 
 ## Keys 1-5 / bay cards: select the vehicle of bay k (and look at it).
@@ -366,7 +366,7 @@ func cycle_agent() -> void:
 	var crew := _carrier_crew(s)
 	if crew is HoseCrewScript:
 		crew.set_agent(game.next_agent(crew.agent))
-		game.callout("Carrier crew switched to %s." % D.AGENT_NAMES[crew.agent])
+		game.callout(tr("radio.carrier.switched_agent") % tr(D.AGENT_NAMES[crew.agent]))
 
 
 ## What the action bar offers for the selection: {kind: "engine" | "carrier" | "crew" | "",
@@ -416,7 +416,7 @@ func set_selected_agent(a: int) -> void:
 	if s.kind == MobileUnitScript.Kind.ENGINE:
 		if s.agent != a:
 			s.set_agent(a)
-			game.callout("Engine switched to %s." % D.AGENT_NAMES[a])
+			game.callout(tr("radio.engine.switched_agent") % tr(D.AGENT_NAMES[a]))
 		return
 	if s.get("ladder") != null:
 		s.job.set_agent(a)
@@ -427,7 +427,7 @@ func set_selected_agent(a: int) -> void:
 	if crew is HoseCrewScript:
 		if crew.agent != a:
 			crew.set_agent(a)
-			game.callout("Carrier crew switched to %s." % D.AGENT_NAMES[a])
+			game.callout(tr("radio.carrier.switched_agent") % tr(D.AGENT_NAMES[a]))
 	else:
 		set_carrier_role(crew.van, "attack", a)
 
@@ -483,10 +483,10 @@ func set_carrier_role(van: Node3D, role: String, a := D.Agent.WATER) -> bool:
 	if old == null or not is_instance_valid(old) or not old.alive or carrier_role(van) == role:
 		return false
 	if old.get("carrying") != null:
-		game.callout("Carrier crew: get the victim out first.")
+		game.callout(tr("radio.carrier.victim_first"))
 		return false
 	if old.boarding != null or (old.riding == null and not old.path.is_empty()):
-		game.callout("Carrier crew: wait until they stand still.")
+		game.callout(tr("radio.carrier.wait_still"))
 		return false
 	var aboard: bool = old.riding == van
 	var home_wait: bool = old.at_home
@@ -525,7 +525,7 @@ func set_carrier_role(van: Node3D, role: String, a := D.Agent.WATER) -> bool:
 		game._set_selected(n)
 	old.alive = false
 	old.queue_free()
-	game.callout("Carrier crew: %s." % ("on the hand line with %s" % D.AGENT_NAMES[a] if role == "attack" else "on rescue"))
+	game.callout(tr("radio.carrier.role") % (tr("radio.carrier.role_attack") % tr(D.AGENT_NAMES[a]) if role == "attack" else tr("radio.carrier.role_rescue")))
 	return true
 
 
@@ -558,6 +558,6 @@ func ladder_board() -> void:
 func _set_ladder_mode(van: Node3D, role: String) -> void:
 	var rig = van.ladder
 	if not rig.set_mode(rig.Mode.ATTACK if role == "attack" else rig.Mode.RESCUE):
-		game.callout("Ladder truck: someone is in the basket. Mode stays until they are down.")
+		game.callout(tr("radio.ladder.basket_busy_mode"))
 		return
-	game.callout("Ladder truck: %s." % ("attack, deck gun up" if role == "attack" else "rescue, gun folded"))
+	game.callout(tr("radio.ladder.mode") % (tr("radio.ladder.mode_attack") if role == "attack" else tr("radio.ladder.mode_rescue")))

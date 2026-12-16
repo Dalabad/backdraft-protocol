@@ -64,13 +64,13 @@ func setup(h: Node, g: Node) -> void:
 	back.custom_minimum_size = Vector2(84, 84)
 	back.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	back.focus_mode = Control.FOCUS_NONE
-	back.tooltip_text = "Back"
+	back.tooltip_text = tr("trees.back")
 	for st in ["normal", "hover", "pressed"]:
 		back.add_theme_stylebox_override(st, hud.menu_box(hud.HUD_NAVY_LIGHT if st != "pressed" else hud.HUD_NAVY, 42, hud.HUD_INK, 3, hud.HUD_DEEP, 6))
 	back.pressed.connect(close)
 	top.add_child(back)
 	var t: Label = hud.hud_label(top, 46, hud.HUD_GOLD)
-	t.text = "Skill trees"
+	t.text = tr("shift_done.skill_trees")
 	t.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	var chip := _chip(top)
 	hud.icon_rect(chip.get_child(0), "star", 40)
@@ -210,7 +210,7 @@ func _tree_row(t: Dictionary) -> void:
 	var hi: TextureRect = hud.icon_rect(hv, str(t.icon), 50)
 	hi.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	var hn: Label = hud.hud_label(hv, 26, hud.HUD_CREAM)
-	hn.text = str(t.name)
+	hn.text = tr(t.name)
 	hn.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var hc: Label = hud.label(hv, 15)
 	hc.text = "%d / %d" % [c.tree_count(t.id), t.nodes.size()]
@@ -252,7 +252,7 @@ func _node(lane: Control, nd: Dictionary, k: int) -> void:
 	b.focus_mode = Control.FOCUS_NONE
 	b.icon = Icons.tex(str(nd.icon), 58)
 	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	b.tooltip_text = str(nd.name)
+	b.tooltip_text = tr(nd.name)
 	b.set_meta("node", id)
 	b.set_meta("state", block)
 	var bgc: Color = OWNED_BG if owned else (READY_BG if ready else LOCKED_BG)
@@ -299,13 +299,13 @@ func _node(lane: Control, nd: Dictionary, k: int) -> void:
 		under.add_child(pr)
 		if block == "soon":
 			var sl: Label = hud.hud_label(pr, 18, Color(0.6, 0.65, 0.78))
-			sl.text = "Soon!"
+			sl.text = tr("trees.soon")
 		else:
 			hud.icon_rect(pr, "star", 20)
 			var cl: Label = hud.hud_label(pr, 20, hud.HUD_GOLD if ready else Color(0.6, 0.65, 0.78))
 			cl.text = str(D.TREE_COSTS[k])
 	var nl: Label = hud.label(under, 14)
-	nl.text = str(nd.name)
+	nl.text = tr(nd.name)
 	nl.add_theme_color_override("font_color", hud.HUD_CREAM if owned or ready else Color(0.6, 0.65, 0.78))
 	nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	nl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -318,11 +318,11 @@ func _fill_detail() -> void:
 		return
 	var nd: Dictionary = info.node
 	detail_pic.texture = Icons.tex(str(nd.icon), 92)
-	detail_name.text = str(nd.name)
+	detail_name.text = tr(nd.name)
 	var block: String = game.career.unlock_block(selected)
-	var why := {"owned": "You have it!", "soon": "Coming soon.", "before": "Unlock the one before it first.",
-		"stars": "Earn more stars on your shifts."}
-	detail_desc.text = str(nd.desc) + ("" if block == "" else "\n" + str(why[block]))
+	var why := {"owned": tr("trees.why.owned"), "soon": tr("trees.why.soon"), "before": tr("trees.why.before"),
+		"stars": tr("trees.why.stars")}
+	detail_desc.text = tr(nd.desc) + ("" if block == "" else "\n" + str(why[block]))
 	var pick: bool = block == "owned" and selected in PICK_NODES
 	unlock_button.disabled = block != "" and not pick
 	# Owned: hidden but still taking its place, so the text keeps the same width
@@ -330,7 +330,7 @@ func _fill_detail() -> void:
 	var hide: bool = block == "owned" and not pick
 	unlock_button.modulate.a = 0.0 if hide else 1.0
 	unlock_button.mouse_filter = Control.MOUSE_FILTER_IGNORE if hide else Control.MOUSE_FILTER_STOP
-	unlock_button.text = "Pick" if pick else "Unlock  %d" % int(info.cost)
+	unlock_button.text = tr("trees.pick") if pick else tr("trees.unlock") % int(info.cost)
 	unlock_button.icon = Icons.tex("looks" if pick else "star", 52)
 	unlock_button.set_meta("block", block)
 

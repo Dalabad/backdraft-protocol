@@ -82,7 +82,7 @@ func setup(h: Node, g: Node) -> void:
 	var bh := HBoxContainer.new()
 	bh.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.add_child(bh)
-	great = hud.pill_button(bh, "check", "Great!", Color(0.3, 0.7, 0.32), Color(0.1, 0.37, 0.14), 320, next)
+	great = hud.pill_button(bh, "check", tr("unlock.great"), Color(0.3, 0.7, 0.32), Color(0.1, 0.37, 0.14), 320, next)
 	# The red NEW! ribbon over the top rim, a little tilted.
 	var ribbon := PanelContainer.new()
 	var rsb: StyleBoxFlat = hud.menu_box(Color(0.85, 0.16, 0.11), 20, hud.HUD_INK, 4, hud.HUD_DEEP, 6)
@@ -95,7 +95,7 @@ func setup(h: Node, g: Node) -> void:
 	ribbon.rotation_degrees = -4.0
 	ribbon.pivot_offset = Vector2(120, 42)
 	var rl: Label = hud.hud_label(ribbon, 52, hud.HUD_CREAM)
-	rl.text = "NEW!"
+	rl.text = tr("unlock.new")
 	rl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	rl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 
@@ -113,22 +113,22 @@ func next() -> void:
 		mark = {}
 		return
 	mark = queue.pop_front()
-	title.text = str(mark.name)
+	title.text = tr(mark.name)
 	pic.texture = Icons.tex(str(mark.icon), 220)
 	use_pic.texture = Icons.tex(str(mark.get("use", "check")), 130)
-	words.text = str(mark.get("for", ""))
+	words.text = tr(mark.get("for", "")) if mark.has("for") else ""
 	for c in chips.get_children():
 		chips.remove_child(c)
 		c.queue_free()
-	_chip("star", "%s stars" % D.num(int(mark.stars)))
+	_chip("star", tr("unlock.stars") % D.num(int(mark.stars)))
 	if mark.get("soon", false):
-		_chip("clock", "Soon!")
+		_chip("clock", tr("trees.soon"))
 	elif mark.get("where", "") == "bay":
-		_chip("coin", "in the shop: $%s" % D.num(int(D.BAY_COSTS[int(mark.bay)])))
+		_chip("coin", tr("unlock.in_shop_price") % D.num(int(D.BAY_COSTS[int(mark.bay)])))
 	elif mark.get("where", "") == "vehicles":
-		_chip("coin", "in the shop")
+		_chip("coin", tr("unlock.in_shop"))
 	elif mark.get("where", "") == "district":
-		_chip("new", "on New game")
+		_chip("new", tr("unlock.on_new_game"))
 	visible = true
 
 

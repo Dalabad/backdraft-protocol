@@ -911,6 +911,8 @@ func _save_tests() -> void:
 	check("Big UI scales the controls", is_equal_approx(game.get_window().content_scale_factor, 1.1))
 	game.use_slot(2)
 	st.setup(game)
+	st.values.language = "en"  # a fresh slot dir starts German; the suites read English text
+	st.apply()
 	check("settings are the same in every slot and come back", int(st.get_value("quality")) == 3 and int(st.get_value("ui_size")) == 2)
 	var sw: Dictionary = game.hud.settings_card.switches
 	check("Helpers: a switch per helper, big enough to tap", sw.size() >= 3 and (sw["labels"] as Button).custom_minimum_size.y >= 48)
@@ -931,6 +933,8 @@ func _save_tests() -> void:
 	for k in st.DEFAULTS:
 		sv.set_global("settings", k, st.DEFAULTS[k])
 	st.setup(game)
+	st.values.language = "en"  # defaults start German; the suites read English text
+	st.apply()
 	game.hud.close_cards()
 	for f in DirAccess.get_files_at(tdir):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(tdir.path_join(f)))

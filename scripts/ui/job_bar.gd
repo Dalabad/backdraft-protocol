@@ -87,7 +87,7 @@ func setup(h: Node, g: Node) -> void:
 	shop_button.focus_mode = Control.FOCUS_NONE
 	shop_button.custom_minimum_size = Vector2(64, 64)
 	shop_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	shop_button.tooltip_text = "Shop: vehicles and bays"
+	shop_button.tooltip_text = tr("shop.tooltip")
 	var green := Color(0.2, 0.62, 0.24)
 	for st in ["normal", "hover", "pressed"]:
 		var c := green.lightened(0.1) if st == "hover" else (green.darkened(0.1) if st == "pressed" else green)
@@ -229,39 +229,39 @@ func _find_jobs() -> Array:
 	var peak := {}
 	for gr in FireIndicators.group_fires(game):
 		var key := FireIndicators.fire_key(game, gr)
-		var name := ("Bldg %s" % game.grid.building_names[gr.b]) if gr.b >= 0 else "Yard fire"
+		var name := (tr("job.building") % game.grid.building_names[gr.b]) if gr.b >= 0 else tr("job.yard_fire")
 		var icon := Icons.fire(gr.type)
 		if gr.car:
-			name = "Car fire"
+			name = tr("tree.car_fire.name")
 			icon = "car_fire"
 		elif gr.bin:
-			name = "Bin fire"
+			name = tr("tree.bin.name")
 			icon = "t_bin"
 		elif gr.lawn != null:
-			name = "Grass fire"
+			name = tr("tree.grass.name")
 			icon = "t_grass"
 		peak[key] = maxi(int(_peak.get(key, 0)), int(gr.n))
 		out.append({"key": key, "pos": gr.sum / gr.n, "name": name, "icon": icon,
 			"crash": false, "n": gr.n, "b": gr.b})
 	for w in game.accidents:
 		if is_instance_valid(w):
-			out.append({"key": "crash%d" % w.get_instance_id(), "pos": w.centre(), "name": "Crash",
+			out.append({"key": "crash%d" % w.get_instance_id(), "pos": w.centre(), "name": tr("job.crash"),
 				"icon": "crash", "crash": true, "wreck": w})
 	for k in game.cat_calls:
 		if is_instance_valid(k) and k.open():
-			out.append({"key": "cat%d" % k.get_instance_id(), "pos": k.centre(), "name": "Cat",
+			out.append({"key": "cat%d" % k.get_instance_id(), "pos": k.centre(), "name": tr("job.cat"),
 				"icon": "t_cat", "crash": false, "cat": k})
 	for f in game.fallen_trees:
 		if is_instance_valid(f) and f.open():
-			out.append({"key": "fallen%d" % f.get_instance_id(), "pos": f.centre(), "name": "Fallen tree",
+			out.append({"key": "fallen%d" % f.get_instance_id(), "pos": f.centre(), "name": tr("tree.fallen.name"),
 				"icon": "t_fallen", "crash": false, "fallen": f})
 	for f in game.gas_leaks:
 		if is_instance_valid(f) and f.st == f.St.LEAKING:  # (after the bang it is a house fire)
-			out.append({"key": "gas%d" % f.get_instance_id(), "pos": f.centre(), "name": "Gas leak",
+			out.append({"key": "gas%d" % f.get_instance_id(), "pos": f.centre(), "name": tr("tree.gas.name"),
 				"icon": "t_gas", "crash": false, "gas": f})
 	for f in game.floods:
 		if is_instance_valid(f) and f.open():
-			out.append({"key": "flood%d" % f.get_instance_id(), "pos": f.centre(), "name": "Flooding",
+			out.append({"key": "flood%d" % f.get_instance_id(), "pos": f.centre(), "name": tr("tree.flood.name"),
 				"icon": "t_flood", "crash": false, "flood": f})
 	_peak = peak  # a fire that is out forgets its size
 	return out
@@ -365,10 +365,10 @@ func _rebuild(groups: Dictionary) -> void:
 	for c in row.get_children():
 		c.queue_free()
 	# At the station.
-	var home := _job_card("home", "At the station", "", Color(0, 0, 0, 0))
+	var home := _job_card("home", tr("job.at_station"), "", Color(0, 0, 0, 0))
 	if groups.home.is_empty():
 		var l: Label = hud.hud_label(home, 16, Color(0.67, 0.7, 0.8))
-		l.text = "all out"
+		l.text = tr("job.all_out")
 		l.custom_minimum_size = Vector2(70, CARD.y)
 		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	for e in groups.home:
@@ -383,11 +383,11 @@ func _rebuild(groups: Dictionary) -> void:
 		for e in groups.jobs[key].city:
 			_city_card(box, e[0])
 	if not groups.road.is_empty():
-		var box := _job_card("mission", "On the road", "", Color(0.67, 0.7, 0.8))
+		var box := _job_card("mission", tr("job.on_the_road"), "", Color(0.67, 0.7, 0.8))
 		for e in groups.road:
 			_mine_card(box, e[0], e[1], null)
 	if not groups.back.is_empty():
-		var box := _job_card("home", "Coming back", "", Color(0.56, 0.84, 1.0))
+		var box := _job_card("home", tr("job.coming_back"), "", Color(0.56, 0.84, 1.0))
 		for e in groups.back:
 			_mine_card(box, e[0], e[1], null)
 
@@ -455,7 +455,7 @@ func _mine_card(parent: Control, k: int, v: Node3D, job) -> void:
 	b.focus_mode = Control.FOCUS_NONE
 	b.custom_minimum_size = CARD
 	b.size_flags_vertical = Control.SIZE_SHRINK_END
-	b.tooltip_text = "%s (key %d)" % [D.VEHICLE_INFO[kind].name, k + 1]
+	b.tooltip_text = tr("job.vehicle_key") % [tr(D.VEHICLE_INFO[kind].name), k + 1]
 	var sel: bool = v == game.selected
 	for st in ["normal", "hover", "pressed"]:
 		var c := CREAM.darkened(0.05) if st == "hover" else CREAM
@@ -520,7 +520,7 @@ func _mine_card(parent: Control, k: int, v: Node3D, job) -> void:
 		var ptex: Texture2D = Icons.tex(_card_icon(kind, v), ICON)
 		if pic.texture != ptex:
 			pic.texture = ptex
-		b.tooltip_text = "%s (key %d): %s" % [D.VEHICLE_INFO[kind].name, k + 1, t]
+		b.tooltip_text = tr("job.vehicle_key_status") % [tr(D.VEHICLE_INFO[kind].name), k + 1, t if dist else tr("job.status." + t.replace(" ", "_"))]
 	update.call()
 	_live.append(update)
 
@@ -550,7 +550,7 @@ func _city_card(parent: Control, kind: String) -> void:
 	var p := Panel.new()
 	p.custom_minimum_size = CITY_CARD
 	p.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	p.tooltip_text = "The city's %s: not yours to steer" % ("ambulance" if kind == "ambulance" else "tow truck")
+	p.tooltip_text = tr("job.city_ambulance") if kind == "ambulance" else tr("job.city_tow_truck")
 	var sb := StyleBoxFlat.new()  # flat slate, no number: not a button
 	sb.bg_color = SLATE
 	sb.set_corner_radius_all(12)
@@ -587,6 +587,8 @@ func _loaded(v: Node3D) -> String:
 	return str(v.loaded) if "loaded" in v else ""
 
 
+## Internal status token for vehicle v ("no crew", "ready", "coming back", "driving", "on the
+## job") or its distance ("120 m"); shown through the job.status.* translations.
 func _status(v: Node3D, job) -> String:
 	if v.at_home or v.backing > 0:
 		if "loaded" in v and not v.loaded:

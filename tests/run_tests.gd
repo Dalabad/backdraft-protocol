@@ -4,7 +4,7 @@ extends SceneTree
 ## This file only runs the suites and counts the checks; the tests live in tests/suites/
 ## (one file per suite, each extending tests/test_base.gd for check(), game and helpers).
 ##
-## Run:   ./run_tests.sh                 (fast suites: grid, station, touch, city, accident, mission)
+## Run:   ./run_tests.sh                 (fast suites: grid, station, touch, city, accident, mission, language)
 ##        ./run_tests.sh all             (the same; the balance bot runs only on request)
 ##        ./run_tests.sh grid,mission    (pick suites; "traffic" runs only traffic flow and parking)
 ## Exit code 0 = all pass, 1 = failures.
@@ -18,6 +18,7 @@ const CityTests = preload("res://tests/suites/city_tests.gd")
 const AccidentTests = preload("res://tests/suites/accident_tests.gd")
 const MissionTests = preload("res://tests/suites/mission_tests.gd")
 const BalanceTests = preload("res://tests/suites/balance_tests.gd")
+const LanguageTests = preload("res://tests/suites/language_tests.gd")
 
 var game: Node
 var passed := 0
@@ -43,7 +44,7 @@ func _process(_delta: float) -> bool:
 
 
 func _run_all() -> void:
-	var suites: PackedStringArray = ["grid", "station", "touch", "city", "accident", "mission"]
+	var suites: PackedStringArray = ["grid", "station", "touch", "city", "accident", "mission", "language"]
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--suite="):
 			suites = a.trim_prefix("--suite=").split(",")
@@ -51,6 +52,10 @@ func _run_all() -> void:
 	game.endless = false  # the menu loads the saved mode; tests start in mission mode
 	game.district = "elm"  # nor the player's district: tests are written for Elm Park
 	game.time_of_day = 0
+	# Tests check English text: whatever language this machine picked, the HUD is built in English.
+	game.settings.values.language = "en"
+	game.settings.apply()
+	game._rebuild_hud(false)
 	game.station_mgr.reset_station()  # tests start from a new station (never saved in test runs)
 	TestBase.new(self)._open_all_marks()
 	if "grid" in suites:
@@ -88,6 +93,8 @@ func _run_all() -> void:
 		await _suite("storm", AccidentTests.new(self)._storm_tests)
 	if "mission" in suites:
 		await _suite("mission", MissionTests.new(self)._mission_tests)
+	if "language" in suites:
+		await _suite("languages", LanguageTests.new(self)._language_tests)
 	if "balance" in suites:
 		await _suite("balance bot", BalanceTests.new(self)._balance_tests)
 	print("RESULT: %d passed, %d failed in %.1fs" % [passed, failed, (Time.get_ticks_msec() - t0) / 1000.0])

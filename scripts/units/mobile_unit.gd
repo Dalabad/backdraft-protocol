@@ -146,20 +146,20 @@ func refresh_status() -> void:
 	if s.is_empty() or label == null:
 		return
 	set_world_icon(s[0], s[2])
-	if label.text != s[1]:
-		label.text = s[1]
+	var text := tr(s[1])
+	if label.text != text:
+		label.text = text
 	label.modulate = s[3]
 
 
-## Status entry for crew_status: icon, short text, the crew's badge icon and the text colour.
+## Status entry for crew_status: icon, short text (a translation key), the crew's badge icon and the text colour.
 static func status(icon: String, text: String, badge := "", col := Color(1, 1, 1)) -> Array:
 	return [icon, text, badge, col]
 
 
-## "Spraying water", "Spraying foam", "Spraying CO2".
+## Translation key of "Spraying water", "Spraying foam" or "Spraying CO2".
 static func spray_text(a: int) -> String:
-	var n: String = D.AGENT_NAMES[a]
-	return "Spraying " + (n if a == D.Agent.CO2 else n.to_lower())
+	return ["status.spraying_water", "status.spraying_foam", "status.spraying_co2"][clampi(a, 0, 2)]
 
 
 ## Standing at a flood whose pumps run: the crew minds the pumps.
@@ -314,12 +314,12 @@ func lane_free() -> bool:
 ## is free again. Its own beacons on (both on an emergency), it never pulls over. True
 ## while it holds.
 func _give_way(delta: float) -> bool:
-	var tr = game.traffic
-	if tr == null or not gives_way() or not drives() or path.is_empty() or backing > 0 or at_home \
+	var traffic = game.traffic
+	if traffic == null or not gives_way() or not drives() or path.is_empty() or backing > 0 or at_home \
 			or may_go_wrong_way() or game.grid.station_set.has(cell):
 		yielding = false
 		return false
-	if tr.emergency_near(self):
+	if traffic.emergency_near(self):
 		if not yielding:
 			stepping_to = Vector2i(-1, -1)  # stays where it is: the tile ahead is free for the vehicle passing
 			blocked_for = 0.0
@@ -412,7 +412,7 @@ func _go_to_station() -> bool:
 	if bay >= 0 and drives():
 		path = home_route()
 		if path.is_empty() and not at_back_in_spot():
-			game.callout("%s: no safe route there." % display_name())
+			game.callout(tr("radio.no_safe_route") % display_name())
 			goal = Vector2i(-1, -1)
 			return false
 		goal = path[path.size() - 1] if not path.is_empty() else cell
@@ -695,7 +695,7 @@ func _path_to(goals: Dictionary, quiet := false) -> bool:
 	path = _route(goals)
 	if path.is_empty():
 		if not quiet:
-			game.callout("%s: no safe route there." % display_name())
+			game.callout(tr("radio.no_safe_route") % display_name())
 		goal = Vector2i(-1, -1)
 		return false
 	goal = path[path.size() - 1]
@@ -1056,13 +1056,13 @@ func _kerb_sign() -> float:
 ## sideways, away from it, far enough to keep D.PASS_CLEARANCE; back into line after.
 func _pass_kerb_cars(delta: float) -> void:
 	var want := 0.0
-	var tr = game.traffic
+	var traffic = game.traffic
 	if path.is_empty() and parks_along_road() and not at_home and backing == 0:
 		want = _kerb_sign() * park_shift()  # parked: pulled over to the kerb
 	elif yielding:
 		var s := _kerb_sign()
 		want = (s if s != 0.0 else 1.0) * D.CAR_KERB_SHIFT  # pulled over for beacons, like a city car
-	elif tr != null and (not path.is_empty() or pass_side != 0.0):
+	elif traffic != null and (not path.is_empty() or pass_side != 0.0):
 		var car: Node3D = _kerb_vehicle_near(cell)
 		if car == null and not path.is_empty():
 			car = _kerb_vehicle_near(path[0])

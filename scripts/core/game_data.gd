@@ -5,9 +5,10 @@ enum Mat { ROAD, YARD, BUILDING }
 enum Fire { NORMAL, OIL, ELECTRIC }
 enum Agent { WATER, FOAM, CO2 }
 
-const FIRE_NAMES := ["Normal", "Oil / grease", "Electrical"]
+## Names below are translation keys (locale/*.po): display code passes them through tr().
+const FIRE_NAMES := ["common.normal", "fire.type.oil", "fire.type.electrical"]
 const FIRE_TAGS := ["", "OIL", "ELEC"]
-const AGENT_NAMES := ["Water", "Foam", "CO2"]
+const AGENT_NAMES := ["agent.water", "agent.foam", "agent.co2"]
 const AGENT_COLORS := [Color(0.25, 0.55, 1.0), Color(0.95, 0.95, 0.85), Color(0.6, 0.65, 0.7)]
 ## Fixed colour of the fire gear's accent part: an engine's side stripe and centre lamp,
 ## and every hose (reel, hose cart, hand line). It does not follow the agent: the icon
@@ -108,28 +109,28 @@ const BAY_BUILD_TIME := 45.0
 ## Carriers: speed multiplies TRANSPORT_SPEED; the crew is the same aboard every one (no
 ## special: the other carriers differ in price, speed and looks only).
 const VEHICLE_INFO := {
-	"engine": {"name": "Fire Engine", "short": "Today's", "tag": "HLF 20", "kind": "engine", "model": "engine", "cost": 400,
+	"engine": {"name": "vehicle.engine.name", "short": "common.todays", "tag": "HLF 20", "kind": "engine", "model": "engine", "cost": 400,
 		"tank": 20.0, "deck_gun": true, "gun_flow": 1.0, "gun_range": 0.0, "gun_arc": 360.0, "speed": 1.0, "crews": 1, "hose": 0, "special": ""},
-	"engine_gtlf": {"name": "Big City Engine", "short": "Big city", "tag": "GTLF", "kind": "engine", "model": "engine_gtlf", "cost": 650,
+	"engine_gtlf": {"name": "vehicle.engine_gtlf.name", "short": "vehicle.short.big_city", "tag": "GTLF", "kind": "engine", "model": "engine_gtlf", "cost": 650,
 		"lock": "engine_models", "tank": 40.0, "deck_gun": true, "gun_flow": 1.4, "gun_range": 1.5, "gun_arc": 360.0, "speed": 0.85, "crews": 1, "hose": 0,
 		"special": "big_tank"},
-	"engine_lf8": {"name": "1990s Engine", "short": "1990s", "tag": "LF 8/6", "kind": "engine", "model": "engine_lf8", "cost": 250,
+	"engine_lf8": {"name": "vehicle.engine_lf8.name", "short": "vehicle.short.1990s", "tag": "LF 8/6", "kind": "engine", "model": "engine_lf8", "cost": 250,
 		"lock": "engine_models", "tank": 12.0, "deck_gun": false, "gun_flow": 1.0, "gun_range": 0.0, "speed": 1.15, "crews": 2, "hose": 0,
 		"special": "two_crews"},
-	"engine_lf16": {"name": "Oldtimer Engine", "short": "Oldtimer", "tag": "LF 16-TS", "kind": "engine", "model": "engine_lf16", "cost": 200,
+	"engine_lf16": {"name": "vehicle.engine_lf16.name", "short": "vehicle.short.oldtimer", "tag": "LF 16-TS", "kind": "engine", "model": "engine_lf16", "cost": 200,
 		"lock": "engine_models", "tank": 0.0, "deck_gun": false, "gun_flow": 1.0, "gun_range": 0.0, "speed": 0.85, "crews": 2, "hose": 2,
 		"special": "two_crews"},
-	"carrier": {"name": "Troop Carrier", "short": "Today's", "tag": "MTW", "kind": "carrier", "model": "crew_van", "cost": 250,
+	"carrier": {"name": "vehicle.carrier.name", "short": "common.todays", "tag": "MTW", "kind": "carrier", "model": "crew_van", "cost": 250,
 		"speed": 1.0},
-	"carrier_4x4": {"name": "Off-road Carrier", "short": "Off-road", "tag": "MTW 4x4", "kind": "carrier", "model": "carrier_4x4", "cost": 350,
+	"carrier_4x4": {"name": "vehicle.carrier_4x4.name", "short": "vehicle.short.off_road", "tag": "MTW 4x4", "kind": "carrier", "model": "carrier_4x4", "cost": 350,
 		"lock": "carrier_models", "speed": 1.0},
-	"carrier_mzf": {"name": "Pickup Carrier", "short": "Pickup", "tag": "MZF", "kind": "carrier", "model": "carrier_mzf", "cost": 200,
+	"carrier_mzf": {"name": "vehicle.carrier_mzf.name", "short": "vehicle.short.pickup", "tag": "MZF", "kind": "carrier", "model": "carrier_mzf", "cost": 200,
 		"lock": "carrier_models", "speed": 1.15},
-	"carrier_mtf": {"name": "Oldtimer Bus", "short": "Oldtimer", "tag": "MTF", "kind": "carrier", "model": "carrier_mtf", "cost": 150,
+	"carrier_mtf": {"name": "vehicle.carrier_mtf.name", "short": "vehicle.short.oldtimer", "tag": "MTF", "kind": "carrier", "model": "carrier_mtf", "cost": 150,
 		"lock": "carrier_models", "speed": 0.85},
 	# Ladder truck (PLAN.md P12): no deck gun, no tank; its crew is the vehicle's own (handled like a
 	# carrier's). reach: storeys its basket gets to (the five rising bars on its card).
-	"ladder": {"name": "Ladder Truck", "short": "Ladder", "tag": "DLK", "kind": "ladder", "model": "ladder", "cost": 900,
+	"ladder": {"name": "vehicle.ladder.name", "short": "vehicle.short.ladder", "tag": "DLK", "kind": "ladder", "model": "ladder", "cost": 900,
 		"lock": "ladder", "speed": 0.8, "tank": 0.0, "deck_gun": false, "reach": 5},
 }
 
@@ -343,7 +344,7 @@ const RETARGET_TIME := 0.25
 ## Water supply. Every hose crew and engine needs a supply line before it can spray.
 ## Sources: hydrants, ponds, lakes, a hooked-up engine, or an already charged hose line.
 enum Src { HYDRANT, POND, LAKE }
-const SRC_NAMES := ["Hydrant", "Pond", "Lake"]
+const SRC_NAMES := ["water_source.hydrant", "water_source.pond", "water_source.lake"]
 const HOSE_REACH := 8            # max supply-line length in tiles (walked around buildings)
 const HOSE_LAY_SPEED := 0.8      # tiles per second while walking back paying out hose (below CREW_WALK_SPEED)
 const HOSE_CHARGE_TIME := 1.5    # seconds to charge a freshly laid line
@@ -383,10 +384,10 @@ const MONEY_RESCUE := 120
 ## Time of day, picked in the main menu. t: daylight time (see daylight.gd KEYS);
 ## fixed: stays there all mission, otherwise the light moves on with mission time.
 const TIME_OF_DAY := [
-	{"name": "Day", "t": 0.0, "fixed": true},
-	{"name": "Sunset", "t": 205.0, "fixed": true},
-	{"name": "Night", "t": 300.0, "fixed": true},
-	{"name": "Day to night", "t": 0.0, "fixed": false},
+	{"name": "time_of_day.day", "t": 0.0, "fixed": true},
+	{"name": "time_of_day.sunset", "t": 205.0, "fixed": true},
+	{"name": "time_of_day.night", "t": 300.0, "fixed": true},
+	{"name": "time_of_day.day_to_night", "t": 0.0, "fixed": false},
 ]
 
 ## 24 h clock. Daylight time (daylight.gd KEYS) -> hour of day, piecewise linear:
@@ -480,6 +481,7 @@ const FIRE_LIGHT_TILES := 3
 const FIRE_LIGHT_HEAT_CAP := 1.8
 
 const DIFFICULTY := [
+	# name: translation key (locale/*.po); best: fixed id in the best-score save keys.
 	# max_sites: buildings allowed to burn at once (new alarms wait until one is out).
 	# max_tiles: hard cap on burning tiles; spread stalls at the cap.
 	# bays_per_site: every this many bays past the first two allow one more incident at once
@@ -490,12 +492,12 @@ const DIFFICULTY := [
 	# extra_site_vehicles / extra_site_ready: more than one incident at once only while the
 	#   station owns at least extra_site_vehicles vehicles (bays with one) AND at least
 	#   extra_site_ready of them stand ready in their bay (not out at the first incident).
-	{"name": "Easy", "spread": 0.6, "max_victims_lost": 5, "max_buildings_lost": 3, "max_sites": 1, "max_tiles": 10,
+	{"name": "difficulty.easy", "best": "Easy", "spread": 0.6, "max_victims_lost": 5, "max_buildings_lost": 3, "max_sites": 1, "max_tiles": 10,
 		"bays_per_site": 0, "tiles_per_bay": 0},
-	{"name": "Normal", "spread": 0.85, "max_victims_lost": 3, "max_buildings_lost": 2, "max_sites": 2, "max_tiles": 14,
+	{"name": "common.normal", "best": "Normal", "spread": 0.85, "max_victims_lost": 3, "max_buildings_lost": 2, "max_sites": 2, "max_tiles": 14,
 		"bays_per_site": 0, "tiles_per_bay": 4, "max_sites_cap": 2, "max_tiles_cap": 22,
 		"extra_site_vehicles": 3, "extra_site_ready": 1},
-	{"name": "Hard", "spread": 1.0, "max_victims_lost": 2, "max_buildings_lost": 2, "max_sites": 3, "max_tiles": 18,
+	{"name": "difficulty.hard", "best": "Hard", "spread": 1.0, "max_victims_lost": 2, "max_buildings_lost": 2, "max_sites": 3, "max_tiles": 18,
 		"bays_per_site": 1, "tiles_per_bay": 5},
 ]
 
@@ -560,24 +562,24 @@ const ENDLESS_STAR_CAP := 8
 ## picture `use`), "where" where to get it (shop: a price in D.BAY_COSTS / on the New card),
 ## "soon": not in the game yet, the card says so.
 const BAR_MARKS := [
-	{"stars": 5, "id": "bay_3", "icon": "bay", "name": "Bay 3", "use": "engine",
-		"for": "Room for one more truck.", "where": "bay", "bay": 2},
-	{"stars": 10, "id": "engine_models", "icon": "engine", "name": "New fire engines", "use": "engine_gtlf",
-		"for": "Three more fire engines to buy: a big city engine, a 1990s one and an oldtimer.", "where": "vehicles"},
-	{"stars": 16, "id": "ladder", "icon": "ladder", "name": "Ladder truck", "use": "reach",
-		"for": "Its basket reaches people high up in tall buildings.", "where": "vehicles"},
-	{"stars": 22, "id": "bay_4", "icon": "bay", "name": "Bay 4", "use": "engine",
-		"for": "Room for one more truck.", "where": "bay", "bay": 3},
-	{"stars": 28, "id": "maple", "icon": "map", "name": "Maple Hill", "use": "new",
-		"for": "A new town to play in. Pick it on New game.", "where": "district"},
-	{"stars": 35, "id": "carrier_models", "icon": "carrier", "name": "Carrier models", "use": "carrier_4x4",
-		"for": "Three more troop carriers to buy: an off-road one, a pickup and an oldtimer bus.", "where": "vehicles"},
-	{"stars": 42, "id": "bay_5", "icon": "bay", "name": "Bay 5", "use": "engine",
-		"for": "Room for one more truck.", "where": "bay", "bay": 4},
-	{"stars": 55, "id": "random", "icon": "dice", "name": "Random city", "use": "new",
-		"for": "New streets every time. Pick it on New game.", "where": "district"},
-	{"stars": 70, "id": "golden_engine", "icon": "engine_gold", "name": "Golden engine", "use": "picture",
-		"for": "A shiny gold paint for your fire engine.", "soon": true},
+	{"stars": 5, "id": "bay_3", "icon": "bay", "name": "unlock.bay_3.name", "use": "engine",
+		"for": "unlock.bay.desc", "where": "bay", "bay": 2},
+	{"stars": 10, "id": "engine_models", "icon": "engine", "name": "unlock.engine_models.name", "use": "engine_gtlf",
+		"for": "unlock.engine_models.desc", "where": "vehicles"},
+	{"stars": 16, "id": "ladder", "icon": "ladder", "name": "unlock.ladder.name", "use": "reach",
+		"for": "unlock.ladder.desc", "where": "vehicles"},
+	{"stars": 22, "id": "bay_4", "icon": "bay", "name": "unlock.bay_4.name", "use": "engine",
+		"for": "unlock.bay.desc", "where": "bay", "bay": 3},
+	{"stars": 28, "id": "maple", "icon": "map", "name": "district.maple", "use": "new",
+		"for": "unlock.maple.desc", "where": "district"},
+	{"stars": 35, "id": "carrier_models", "icon": "carrier", "name": "unlock.carrier_models.name", "use": "carrier_4x4",
+		"for": "unlock.carrier_models.desc", "where": "vehicles"},
+	{"stars": 42, "id": "bay_5", "icon": "bay", "name": "unlock.bay_5.name", "use": "engine",
+		"for": "unlock.bay.desc", "where": "bay", "bay": 4},
+	{"stars": 55, "id": "random", "icon": "dice", "name": "district.random", "use": "new",
+		"for": "unlock.random.desc", "where": "district"},
+	{"stars": 70, "id": "golden_engine", "icon": "engine_gold", "name": "unlock.golden_engine.name", "use": "picture",
+		"for": "unlock.golden_engine.desc", "soon": true},
 ]
 ## Skill trees: spend stars, left to right, each node needs the one
 ## before it. "ready": false = not in the game yet (its step is still to come): shown with
@@ -586,30 +588,30 @@ const TREE_COSTS := [1, 1, 2, 2, 2, 3, 3, 3, 4, 4]
 ## Station styles (Decoration node 2 "paint"): the models each style builds
 ## the station from. door: "roller" (slides up) or "barn" (two wings on hinges).
 const STATION_STYLES := {
-	"today": {"name": "Today's", "bay": "station_bay", "office": "station_office", "tower": "station_tower", "door": "roller",
+	"today": {"name": "common.todays", "bay": "station_bay", "office": "station_office", "tower": "station_tower", "door": "roller",
 		"wall": "bay_wall", "column": "bay_column"},
-	"old_brick": {"name": "Old brick", "bay": "station_bay_old", "office": "station_office_old", "tower": "station_tower_old", "door": "barn", "wing": "barn_wing",
+	"old_brick": {"name": "station_style.old_brick", "bay": "station_bay_old", "office": "station_office_old", "tower": "station_tower_old", "door": "barn", "wing": "barn_wing",
 		"wall": "bay_wall_old", "column": "bay_column_old"},
 	# No hose tower: the bell sits in a roof house; the flag has its own pole in the yard
 	# (flag_at: from the middle of the first two bays, z towards the later bays).
-	"village": {"name": "Village", "bay": "station_bay_village", "office": "station_office_village", "tower": "", "door": "barn", "wing": "barn_wing_red",
+	"village": {"name": "station_style.village", "bay": "station_bay_village", "office": "station_office_village", "tower": "", "door": "barn", "wing": "barn_wing_red",
 		"wall": "bay_wall_village", "column": "bay_column_village",
 		"flag_at": Vector3(4.85, 0, 0.0)},
 	# Glass doors roll up like today's (door_model); the flag on a tall pole by the doors;
 	# sign: letters on the office's red roof edge.
-	"modern": {"name": "Modern glass", "bay": "station_bay_modern", "office": "station_office_modern", "tower": "station_tower_modern",
+	"modern": {"name": "station_style.modern", "bay": "station_bay_modern", "office": "station_office_modern", "tower": "station_tower_modern",
 		"door": "roller", "door_model": "glass_door", "wall": "bay_wall_modern", "column": "bay_column_modern",
-		"flag_at": Vector3(5.3, 0, 0.0), "sign": "FIRE STATION"},
+		"flag_at": Vector3(5.3, 0, 0.0), "sign": "world.sign.fire_station"},
 }
 
 ## Uniforms (Decoration node "uniforms"): every crew's jacket and
 ## trousers (suit), reflective bands (stripe) and helmet, rescuers too (the icon over a
 ## crew shows its agent). Black + yellow until the node is bought. In picker order.
 const UNIFORMS := {
-	"black": {"name": "Black + yellow", "suit": Color(0.16, 0.16, 0.19), "stripe": Color(1.0, 0.82, 0.2), "helmet": Color(1.0, 0.82, 0.23)},
-	"beige": {"name": "Beige", "suit": Color(0.72, 0.58, 0.3), "stripe": Color(0.85, 0.9, 0.55), "helmet": Color(0.88, 0.15, 0.11)},
-	"red": {"name": "Red", "suit": Color(0.72, 0.1, 0.07), "stripe": Color(0.95, 0.95, 0.9), "helmet": Color(0.97, 0.96, 0.93)},
-	"navy": {"name": "Navy", "suit": Color(0.13, 0.19, 0.38), "stripe": Color(0.82, 0.85, 0.9), "helmet": Color(0.88, 0.15, 0.11)},
+	"black": {"name": "uniform.black", "suit": Color(0.16, 0.16, 0.19), "stripe": Color(1.0, 0.82, 0.2), "helmet": Color(1.0, 0.82, 0.23)},
+	"beige": {"name": "uniform.beige", "suit": Color(0.72, 0.58, 0.3), "stripe": Color(0.85, 0.9, 0.55), "helmet": Color(0.88, 0.15, 0.11)},
+	"red": {"name": "uniform.red", "suit": Color(0.72, 0.1, 0.07), "stripe": Color(0.95, 0.95, 0.9), "helmet": Color(0.97, 0.96, 0.93)},
+	"navy": {"name": "uniform.navy", "suit": Color(0.13, 0.19, 0.38), "stripe": Color(0.82, 0.85, 0.9), "helmet": Color(0.88, 0.15, 0.11)},
 }
 
 ## Crew training (Crew tree): node id -> how much better that stat gets
@@ -619,41 +621,41 @@ const TRAINING := {"walk": 1.15, "hookup": 1.0 / 0.7, "tank": 1.3, "cutting": 1.
 const TRAINING_HOSE_TILES := 2  # Longer hose: supply lines reach this much further
 const VETERAN_MULT := 1.05      # Veteran crews: every trained stat a bit better again
 const TREES := [
-	{"id": "incidents", "name": "Incidents", "color": Color(0.77, 0.12, 0.09), "icon": "tree_incidents", "nodes": [
-		{"id": "cat", "icon": "t_cat", "name": "Cat in a tree", "desc": "A new call: a cat is stuck up a tree. Bring a ladder and get it down.", "ready": true},
-		{"id": "bin", "icon": "t_bin", "name": "Bin fire", "desc": "A new call: a bin burns at the kerb. Small and quick: a crew's fire extinguisher puts it out.", "ready": true},
-		{"id": "fallen", "icon": "t_fallen", "name": "Fallen tree", "desc": "A new call: a tree blocks the road. Cut it up and clear it.", "ready": true},
-		{"id": "grass", "icon": "t_grass", "name": "Grass fire", "desc": "A new call: the park grass burns and spreads fast. Stop it before the houses.", "ready": true},
-		{"id": "gas", "icon": "t_gas", "name": "Gas leak", "desc": "A new call: gas in a building. Keep sparks away and get everyone out.", "ready": true},
-		{"id": "electric", "icon": "fire_electric", "name": "Electric fire", "desc": "Fires with blue sparks, and CO2 to put them out.", "ready": true},
-		{"id": "car_fire", "icon": "car_fire", "name": "Car fire", "desc": "A parked car burns in a lot.", "ready": true},
-		{"id": "fuel_leak", "icon": "crash", "name": "Car crash", "desc": "Cars crash on the road: cut people free and foam the leaking fuel before it burns.", "ready": true},
-		{"id": "flood", "icon": "t_flood", "name": "Flooding", "desc": "A new call: a burst pipe or a broken hydrant floods the street. Shut the water off, then an engine's crew pumps it away.", "ready": true},
-		{"id": "storm", "icon": "t_storm", "name": "Storm night", "desc": "A storm comes: lightning starts small fires, trees fall and cars skid all over town. The rain slows the fires down.", "ready": true},
+	{"id": "incidents", "name": "tree.incidents.name", "color": Color(0.77, 0.12, 0.09), "icon": "tree_incidents", "nodes": [
+		{"id": "cat", "icon": "t_cat", "name": "tree.cat.name", "desc": "tree.cat.desc", "ready": true},
+		{"id": "bin", "icon": "t_bin", "name": "tree.bin.name", "desc": "tree.bin.desc", "ready": true},
+		{"id": "fallen", "icon": "t_fallen", "name": "tree.fallen.name", "desc": "tree.fallen.desc", "ready": true},
+		{"id": "grass", "icon": "t_grass", "name": "tree.grass.name", "desc": "tree.grass.desc", "ready": true},
+		{"id": "gas", "icon": "t_gas", "name": "tree.gas.name", "desc": "tree.gas.desc", "ready": true},
+		{"id": "electric", "icon": "fire_electric", "name": "tree.electric.name", "desc": "tree.electric.desc", "ready": true},
+		{"id": "car_fire", "icon": "car_fire", "name": "tree.car_fire.name", "desc": "tree.car_fire.desc", "ready": true},
+		{"id": "fuel_leak", "icon": "crash", "name": "tree.fuel_leak.name", "desc": "tree.fuel_leak.desc", "ready": true},
+		{"id": "flood", "icon": "t_flood", "name": "tree.flood.name", "desc": "tree.flood.desc", "ready": true},
+		{"id": "storm", "icon": "t_storm", "name": "tree.storm.name", "desc": "tree.storm.desc", "ready": true},
 	]},
-	{"id": "crew", "name": "Crew", "color": Color(0.12, 0.44, 0.82), "icon": "tree_crew", "nodes": [
-		{"id": "walk", "icon": "person", "name": "Faster walking", "desc": "Crews walk 15% faster.", "ready": true},
-		{"id": "hookup", "icon": "hydrant", "name": "Quick hook-up", "desc": "Hoses go onto hydrants and fill with water 30% faster.", "ready": true},
-		{"id": "hose", "icon": "t_hose", "name": "Longer hose", "desc": "Hoses reach 2 tiles further.", "ready": true},
-		{"id": "tank", "icon": "water", "name": "Bigger tank", "desc": "Fire engines carry 30% more water.", "ready": true},
-		{"id": "cutting", "icon": "wrench", "name": "Faster cutting", "desc": "People stuck in crashed cars are cut free 25% faster.", "ready": true},
-		{"id": "stretcher", "icon": "rescue", "name": "Quick stretcher", "desc": "Crews carry people out on the stretcher 20% faster.", "ready": true},
-		{"id": "pump", "icon": "t_pump", "name": "Stronger pump", "desc": "20% more water comes out of every hose.", "ready": true},
-		{"id": "turnout", "icon": "bay", "name": "Faster turnout", "desc": "Bay doors open and crews unpack and pack their hoses 40% faster.", "ready": true},
-		{"id": "driving", "icon": "fast", "name": "Faster driving", "desc": "Your fire engines and crew trucks drive 10% faster.", "ready": true},
-		{"id": "veteran", "icon": "badge", "name": "Veteran crews", "desc": "5% better at everything above.", "ready": true},
+	{"id": "crew", "name": "tree.crew.name", "color": Color(0.12, 0.44, 0.82), "icon": "tree_crew", "nodes": [
+		{"id": "walk", "icon": "person", "name": "tree.walk.name", "desc": "tree.walk.desc", "ready": true},
+		{"id": "hookup", "icon": "hydrant", "name": "tree.hookup.name", "desc": "tree.hookup.desc", "ready": true},
+		{"id": "hose", "icon": "t_hose", "name": "tree.hose.name", "desc": "tree.hose.desc", "ready": true},
+		{"id": "tank", "icon": "water", "name": "tree.tank.name", "desc": "tree.tank.desc", "ready": true},
+		{"id": "cutting", "icon": "wrench", "name": "tree.cutting.name", "desc": "tree.cutting.desc", "ready": true},
+		{"id": "stretcher", "icon": "rescue", "name": "tree.stretcher.name", "desc": "tree.stretcher.desc", "ready": true},
+		{"id": "pump", "icon": "t_pump", "name": "tree.pump.name", "desc": "tree.pump.desc", "ready": true},
+		{"id": "turnout", "icon": "bay", "name": "tree.turnout.name", "desc": "tree.turnout.desc", "ready": true},
+		{"id": "driving", "icon": "fast", "name": "tree.driving.name", "desc": "tree.driving.desc", "ready": true},
+		{"id": "veteran", "icon": "badge", "name": "tree.veteran.name", "desc": "tree.veteran.desc", "ready": true},
 	]},
-	{"id": "decoration", "name": "Decoration", "color": Color(0.49, 0.25, 0.77), "icon": "tree_decoration", "nodes": [
-		{"id": "flag", "icon": "t_flag", "name": "Station flag", "desc": "A flag with the helmet waves on your hose tower.", "ready": true},
-		{"id": "paint", "icon": "station", "name": "Station styles", "desc": "Pick another building for your fire station.", "ready": true},
-		{"id": "flowers", "icon": "t_flower", "name": "Flower boxes", "desc": "Pink, yellow and purple flowers under the office windows.", "ready": true},
-		{"id": "dog", "icon": "t_dog", "name": "Station dog", "desc": "A black and white sheepdog sits by the bays. It runs a lap when a truck leaves and wags its tail when one comes back.", "ready": true},
-		{"id": "uniforms", "icon": "t_uniform", "name": "Uniforms", "desc": "Pick how your crews are dressed.", "ready": true},
-		{"id": "bbq", "icon": "t_bbq", "name": "Station BBQ", "desc": "Crews with nothing to do grill at the station, up on the roof or out in the park.", "ready": true},
-		{"id": "hydrant", "icon": "t_hydrant", "name": "Hydrant fountain", "desc": "An old fire hydrant sprays water. Kids splash in it, and the dog comes to play.", "ready": true},
-		{"id": "statue", "icon": "t_statue", "name": "Firefighter statue", "desc": "Four bronze firefighters raise a hose together on the street corner by the station.", "ready": true},
-		{"id": "lights", "icon": "t_lights", "name": "Seasonal lights", "desc": "Coloured lights over the bay doors, in the colours of the season. They glow at night.", "ready": true},
-		{"id": "fireworks", "icon": "t_fireworks", "name": "Fireworks", "desc": "Fireworks over the station after a 4-star shift.", "ready": true},
+	{"id": "decoration", "name": "tree.decoration.name", "color": Color(0.49, 0.25, 0.77), "icon": "tree_decoration", "nodes": [
+		{"id": "flag", "icon": "t_flag", "name": "tree.flag.name", "desc": "tree.flag.desc", "ready": true},
+		{"id": "paint", "icon": "station", "name": "tree.paint.name", "desc": "tree.paint.desc", "ready": true},
+		{"id": "flowers", "icon": "t_flower", "name": "tree.flowers.name", "desc": "tree.flowers.desc", "ready": true},
+		{"id": "dog", "icon": "t_dog", "name": "tree.dog.name", "desc": "tree.dog.desc", "ready": true},
+		{"id": "uniforms", "icon": "t_uniform", "name": "tree.uniforms.name", "desc": "tree.uniforms.desc", "ready": true},
+		{"id": "bbq", "icon": "t_bbq", "name": "tree.bbq.name", "desc": "tree.bbq.desc", "ready": true},
+		{"id": "hydrant", "icon": "t_hydrant", "name": "tree.hydrant.name", "desc": "tree.hydrant.desc", "ready": true},
+		{"id": "statue", "icon": "t_statue", "name": "tree.statue.name", "desc": "tree.statue.desc", "ready": true},
+		{"id": "lights", "icon": "t_lights", "name": "tree.lights.name", "desc": "tree.lights.desc", "ready": true},
+		{"id": "fireworks", "icon": "t_fireworks", "name": "tree.fireworks.name", "desc": "tree.fireworks.desc", "ready": true},
 	]},
 ]
 

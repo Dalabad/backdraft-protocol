@@ -49,23 +49,23 @@ func setup(h: Node, g: Node) -> void:
 	back.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	back.custom_minimum_size = Vector2(84, 84)
 	back.focus_mode = Control.FOCUS_NONE
-	back.tooltip_text = "Back to the skill trees"
+	back.tooltip_text = tr("looks.back")
 	for st in ["normal", "hover", "pressed"]:
 		back.add_theme_stylebox_override(st, hud.menu_box(hud.HUD_NAVY_LIGHT if st != "pressed" else hud.HUD_NAVY, 42, hud.HUD_INK, 3, hud.HUD_DEEP, 6))
 	back.pressed.connect(close)
 	top.add_child(back)
 	var t: Label = hud.hud_label(top, 46, hud.HUD_GOLD)
-	t.text = "Looks"
+	t.text = tr("looks.title")
 	t.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 40)
 	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(row)
-	_panel(row, "uniform", "t_uniform", "Uniform")
-	var sv := _panel(row, "style", "station", "Station")
+	_panel(row, "uniform", "t_uniform", tr("looks.uniform"))
+	var sv := _panel(row, "style", "station", tr("looks.station"))
 	style_note = hud.label(sv, 20)
-	style_note.text = "A new station is built when the next shift starts."
+	style_note.text = tr("looks.style_note")
 	style_note.add_theme_color_override("font_color", hud.HUD_CREAM)
 	style_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
@@ -126,7 +126,7 @@ func refresh() -> void:
 			ch.queue_free()
 		var table: Dictionary = D.UNIFORMS if kind == "uniform" else D.STATION_STYLES
 		for id in table:
-			_tile(grid, kind, str(id), str(table[id].name))
+			_tile(grid, kind, str(id), tr(table[id].name))
 
 
 func _tile(grid: GridContainer, kind: String, id: String, name: String) -> void:

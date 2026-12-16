@@ -29,8 +29,8 @@ const CONE_EDGE := 0.42             # a cone row stands this far out from the mi
 const CONE_ACROSS := [-0.28, 0.28]  # two cones across each tile, at these offsets, in tiles
 const LAMP_STEP := 0.14  # share of a flash cycle between one cone's warning lamp and the next one's
 ## The worker's status text (mobile_unit.site_job) for a task, by the task's icon.
-const WORK_TEXT := {"cone": "Setting cones", "pump": "Placing pump", "w_valve": "Water off", "valve": "Gas off",
-	"person": "Getting people out"}
+const WORK_TEXT := {"cone": "status.setting_cones", "pump": "status.placing_pump", "w_valve": "status.water_off", "valve": "status.gas_off",
+	"person": "status.getting_people_out"}
 const TOOL_SWEEP := 0.35  # radians a work tool turns each way about work_at (make_units_kit.py "wrench")
 
 
@@ -262,7 +262,7 @@ func _show_job(tk: Task) -> void:
 		old.site_job = []
 	tk.shown_on = u
 	if u != null:
-		u.site_job = [tk.icon, WORK_TEXT.get(tk.icon, "Working")]
+		u.site_job = [tk.icon, WORK_TEXT.get(tk.icon, "status.working")]
 
 
 # ---------------------------------------------------------------- the work figures

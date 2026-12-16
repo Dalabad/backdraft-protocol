@@ -48,7 +48,7 @@ func _setup_extra() -> void:
 	hl.setup(model as MeshInstance3D, game.daylight)
 	label.font_size = 40
 	label.position.y = 2.0
-	label.text = "EMS"
+	label.text = tr("label.ambulance")
 	_plan()
 
 
@@ -57,7 +57,7 @@ func _frame() -> void:
 
 
 func display_name() -> String:
-	return ["Ambulance (responding)", "Ambulance (loading patient)", "Ambulance (to hospital)"][st]
+	return [tr("unit.ambulance.responding"), tr("unit.ambulance.loading"), tr("unit.ambulance.to_hospital")][st]
 
 
 func drives() -> bool:
@@ -166,7 +166,7 @@ func _arrived() -> void:
 	load_from = victim.position
 	victim.begin_loading()
 	light_bar.active = false
-	game.callout("Ambulance on scene, loading the patient.")
+	game.callout(tr("radio.ambulance.on_scene"))
 
 
 ## The patient is carried to the rear doors and in; then they count as saved.

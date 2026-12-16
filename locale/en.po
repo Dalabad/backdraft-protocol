@@ -1,0 +1,2144 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: Backdraft Protocol\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Language: en\n"
+
+# ---- agent
+msgid "agent.co2"
+msgstr "CO2"
+
+msgid "agent.foam"
+msgstr "Foam"
+
+msgid "agent.water"
+msgstr "Water"
+
+# ---- bay
+msgid "bay.status.building"
+msgstr "building %ds"
+
+msgid "bay.status.in_bay"
+msgstr "in bay"
+
+msgid "bay.status.in_bay_no_crew"
+msgstr "in bay, no crew"
+
+msgid "bay.status.lost"
+msgstr "lost"
+
+msgid "bay.status.not_built"
+msgstr "not built"
+
+msgid "bay.status.out"
+msgstr "out"
+
+msgid "bay.status.returning"
+msgstr "returning"
+
+# ---- common
+msgid "common.close"
+msgstr "Close"
+
+msgid "common.normal"
+msgstr "Normal"
+
+msgid "common.todays"
+msgstr "Today's"
+
+# ---- controls
+msgid "controls.board"
+msgstr "Crew into the basket [B]"
+
+msgid "controls.fast"
+msgstr "Fast [F]"
+
+msgid "controls.ladder_water"
+msgstr "Water at the gun: park within 3 tiles of a hydrant, or tap an engine"
+
+msgid "controls.legs"
+msgstr "Legs down / pack up [G]"
+
+msgid "controls.let_go"
+msgstr "Let go [Esc]"
+
+msgid "controls.menu"
+msgstr "Menu"
+
+msgid "controls.pause"
+msgstr "Pause [P]"
+
+msgid "controls.slow"
+msgstr "Slow [Space]"
+
+msgid "controls.to_station"
+msgstr "To station [R]"
+
+# ---- difficulty
+msgid "difficulty.easy"
+msgstr "Easy"
+
+msgid "difficulty.hard"
+msgstr "Hard"
+
+# ---- district
+msgid "district.elm"
+msgstr "Elm Park"
+
+msgid "district.elm.note"
+msgstr "The first town"
+
+msgid "district.maple"
+msgstr "Maple Hill"
+
+msgid "district.maple.note"
+msgstr "Same every time"
+
+msgid "district.random"
+msgstr "Random city"
+
+msgid "district.random.note"
+msgstr "New streets"
+
+# ---- fail
+msgid "fail.again"
+msgstr "Again"
+
+msgid "fail.subtitle"
+msgstr "The fire won this time. Let's try again!"
+
+msgid "fail.title"
+msgstr "Oh no!"
+
+# ---- fire
+msgid "fire.type.electrical"
+msgstr "Electrical"
+
+msgid "fire.type.oil"
+msgstr "Oil / grease"
+
+# ---- help
+msgid "help.all_keys"
+msgstr "  All keys"
+
+msgid "help.keys_text"
+msgstr ""
+"CONTROLS (TOUCH: every key also has a button on screen)\n"
+"  Tap a vehicle or crew to select it, then tap where it should go (a tile, a victim, a fire,\n"
+"  its bay to send it home). Tap another unit to select that one; tap the selected one again\n"
+"  (or X) to let go. A crew tapping its parked van gets in. Drag one finger to pan,\n"
+"  pinch to zoom, twist two fingers to turn the view.\n"
+"  WASD / arrows   pan camera        Mouse wheel / + -   zoom\n"
+"  Hold middle mouse + drag sideways   turn the camera to see other sides\n"
+"  Arrows on the screen edge point to fires out of view: click one to jump there\n"
+"  1-5 / bay cards   select the vehicle in that FIRE STATION bay\n"
+"  Mouse: click works like a tap (select, then click where to go); right-click also sends\n"
+"  I     show / hide the details panel (tile, unit hints)\n"
+"  R   send the selected vehicle back to its bay (it backs in, ready to roll out again)\n"
+"  C   switch the selected engine's agent: Water / Foam / CO2 (deck gun and attack crew)\n"
+"  T   switch the selected troop carrier's crew between Rescue and Attack (hand line)\n"
+"  Fire Engines have two crews: one lays the supply line, one attacks on a hand line\n"
+"  Troop Carriers bring their crew to the kerb nearest the job: tap (right-click) a victim with the\n"
+"  carrier (or the crew) selected; the crew carries them out on a stretcher, an ambulance does the rest\n"
+"  Vehicles never leave their crews behind: moving or sending one home packs up first\n"
+"  The city lives by the clock (top bar): busy streets at rush hour, quiet at night.\n"
+"  Cars pull onto the kerb for vehicles with beacons on; people cross at the zebras\n"
+"  CAR CRASHES (amber arrow): the wreck blocks the road. A rescue crew cuts each trapped\n"
+"  person free (8s), then carries them out. Spilt fuel lights from fire or a passing car's\n"
+"  spark: cover it with Foam. A leaking car catches fire on its own unless it is foamed.\n"
+"  Once it is safe, tow trucks clear the road (+$150)\n"
+"  The station grows: build bays and buy vehicles with what you earn (bay cards, or the\n"
+"  station panel in the main menu). Money carries over from mission to mission.\n"
+"\n"
+"WATER SUPPLY\n"
+"  Crews and engines first go to a water source within 8 tiles of their spot,\n"
+"  couple up, then lay the hose back to their spot. Only then can crews spray.\n"
+"  Engines carry a 20s tank: they park and spray from it right away while a crew member\n"
+"  walks to the source and lays the line back, then climbs aboard. Hooked up they spray\n"
+"  without limit. Empty tank: the engine drives to the source itself to hook up or refill.\n"
+"  Moving within hose reach of the same source? They drag the charged line along.\n"
+"  Sources: red hydrants (2 lines), ponds (2), a hooked-up engine (3),\n"
+"  or a tap on another crew's charged line (2). Moving a source cuts the crews behind it.\n"
+"  Esc   deselect\n"
+"  F     fast-forward x4 between alarms (drops back to 1x on a new alarm)\n"
+"  Space slow-motion\n"
+"  P     pause                         F1  toggle this help\n"
+"  L     show / hide the radio log history (latest messages fade out on their own)\n"
+"  M     sound on / off\n"
+"\n"
+"READ THE FIRE BEFORE YOU COMMIT\n"
+"  Clean flames            Normal (wood, paper) -> Water. Anything helps.\n"
+"  Heavy black smoke       Oil / grease         -> Foam.  WATER SPREADS IT.\n"
+"  Blue electric sparks    Electrical           -> CO2.   Water and foam make it worse.\n"
+"Engines and crews spray the hottest fire in range that their agent knocks down, and\n"
+"hold fire on types their agent would make worse: switch the agent to match the fire.\n"
+"Only a limited number of fires burn at once: new alarms wait until you clear one.\n"
+"\n"
+"Win: survive the outbreaks and put every fire out.\n"
+"Lose: too many victims lost or buildings collapsed."
+
+msgid "help.lesson.crash.caption"
+msgstr "Cut them free, then the tow truck clears the road."
+
+msgid "help.lesson.crash.name"
+msgstr "Car crash"
+
+msgid "help.lesson.drive.caption"
+msgstr "Tap the truck. Tap the fire."
+
+msgid "help.lesson.drive.name"
+msgstr "Drive to a fire"
+
+msgid "help.lesson.rescue.caption"
+msgstr "Tap the carrier. Tap the person."
+
+msgid "help.lesson.rescue.name"
+msgstr "Save people"
+
+msgid "help.lesson.spray.caption"
+msgstr "Each fire needs its own spray."
+
+msgid "help.lesson.spray.name"
+msgstr "Pick the spray"
+
+msgid "help.lesson.water.caption"
+msgstr "Water comes from the red hydrant."
+
+msgid "help.lesson.water.name"
+msgstr "Get water"
+
+msgid "help.play_again"
+msgstr "Play again"
+
+msgid "help.practice"
+msgstr "  Try it: practice shift"
+
+msgid "help.title"
+msgstr "Show me how"
+
+# ---- hint
+msgid "hint.attack_crew"
+msgstr "Hand line off their engine (%d tiles of hose). Tap (right-click) a tile to move them. C: switch the engine's agent. R: back on the engine."
+
+msgid "hint.engine"
+msgstr "C: switch agent (Water / Foam / CO2). Two crews: one lays the supply line, one attacks on a hand line. Sprays from its tank (%ds), refills at a hydrant/pond. Hooks up to a hydrant/pond, or relays from another hooked-up engine, in reach and feeds up to %d hose crews or engines. Tap (right-click) to move. R: back to its bay."
+
+msgid "hint.hose_crew"
+msgstr "Tap (right-click) a road/yard tile to relocate. Within hose reach of their source they take the hose along; otherwise they fetch water again. Tap (right-click) their van to get in. R: back to the station."
+
+msgid "hint.ladder"
+msgstr "Tap a building or a person at a high window: it parks, sets up and reaches out (rescue or attack mode, T). Tap a hydrant or an engine in reach for water. R: back to the station."
+
+msgid "hint.ladder_manual"
+msgstr "Tap a tile to park there. Then G: legs down, B: crew into the basket, and tap a fire or a high window: the ladder reaches for it (rescue or attack mode, T). G again packs up. Tap a hydrant or an engine in reach for water. R: back to the station."
+
+msgid "hint.rescue_crew"
+msgstr "Tap (right-click) a victim to rescue, a burning bin to put it out, burning grass to beat it out, or a tile to move. Only enters a building to reach a victim. Tap (right-click) their van to get in. R: back to the station (with their troop carrier)."
+
+msgid "hint.transport"
+msgstr "Tap (right-click) a tile to drive there and park at the nearest kerb (a crew on board gets out there); tap a victim to send the crew in. Move a crew onto the van to load it. R: back to the station."
+
+# ---- info
+msgid "info.building_short"
+msgstr "Bldg "
+
+msgid "info.collapsed"
+msgstr "  COLLAPSED"
+
+msgid "info.collapsed_short"
+msgstr " (collapsed)"
+
+msgid "info.details"
+msgstr "I: details"
+
+msgid "info.fire_long"
+msgstr "  FIRE %d%%  (sparks = electrical, black smoke = oil)"
+
+msgid "info.fire_short"
+msgstr "  FIRE %d%% %s"
+
+msgid "info.fire_tag.electrical"
+msgstr "ELECTRICAL"
+
+msgid "info.fire_tag.normal"
+msgstr "normal"
+
+msgid "info.fire_tag.oil"
+msgstr "OIL"
+
+msgid "info.fuel"
+msgstr "  Fuel: %d%%"
+
+msgid "info.hide_details"
+msgstr "(I: hide details)"
+
+msgid "info.legend"
+msgstr "Flames: Water | Black smoke: Foam | Sparks: CO2"
+
+msgid "info.material.building"
+msgstr "Building"
+
+msgid "info.material.road"
+msgstr "Road"
+
+msgid "info.material.yard"
+msgstr "Yard"
+
+msgid "info.selected"
+msgstr "SELECTED: %s"
+
+msgid "info.tile"
+msgstr "Tile %d,%d  %s%s"
+
+msgid "info.victim.cut_off"
+msgstr "cut off"
+
+msgid "info.victim.cut_off_long"
+msgstr "CUT OFF - send a Rescue Crew"
+
+msgid "info.victim.inside"
+msgstr " inside"
+
+msgid "info.victim.line"
+msgstr "  Victim%s: %s"
+
+msgid "info.victim.short"
+msgstr "Victim: "
+
+msgid "info.victim.trapped"
+msgstr "trapped"
+
+msgid "info.victim.trapped_long"
+msgstr "TRAPPED - select a Rescue Crew, then tap (right-click) this building"
+
+msgid "info.victim.walking_out"
+msgstr "walking out"
+
+msgid "info.victim.walking_to_exit"
+msgstr "walking to exit"
+
+msgid "info.water.free_short"
+msgstr "%s %d/%d free"
+
+msgid "info.water.lines_free"
+msgstr "  %s: %d of %d lines free"
+
+# ---- job
+msgid "job.all_out"
+msgstr "all out"
+
+msgid "job.at_station"
+msgstr "At the station"
+
+msgid "job.building"
+msgstr "Bldg %s"
+
+msgid "job.cat"
+msgstr "Cat"
+
+msgid "job.city_ambulance"
+msgstr "The city's ambulance: not yours to steer"
+
+msgid "job.city_tow_truck"
+msgstr "The city's tow truck: not yours to steer"
+
+msgid "job.coming_back"
+msgstr "Coming back"
+
+msgid "job.crash"
+msgstr "Crash"
+
+msgid "job.on_the_road"
+msgstr "On the road"
+
+msgid "job.status.coming_back"
+msgstr "coming back"
+
+msgid "job.status.driving"
+msgstr "driving"
+
+msgid "job.status.no_crew"
+msgstr "no crew"
+
+msgid "job.status.on_the_job"
+msgstr "on the job"
+
+msgid "job.status.ready"
+msgstr "ready"
+
+msgid "job.vehicle_key"
+msgstr "%s (key %d)"
+
+msgid "job.vehicle_key_status"
+msgstr "%s (key %d): %s"
+
+msgid "job.yard_fire"
+msgstr "Yard fire"
+
+# ---- label
+msgid "label.ambulance"
+msgstr "EMS"
+
+msgid "label.crash"
+msgstr "CRASH"
+
+msgid "label.crash.leak"
+msgstr "fuel leak %ds"
+
+msgid "label.crash.on_fire"
+msgstr "on fire"
+
+msgid "label.crash.spill"
+msgstr "fuel spill: foam"
+
+msgid "label.crash.tow"
+msgstr "tow on the way"
+
+msgid "label.crash.trapped"
+msgstr "%d trapped"
+
+msgid "label.engine.charging"
+msgstr "\ncharging"
+
+msgid "label.engine.crew_laying"
+msgstr "\ncrew laying hose"
+
+msgid "label.engine.fetching_water"
+msgstr "\nfetching water"
+
+msgid "label.engine.filling_tank"
+msgstr "\nfilling tank %d%%"
+
+msgid "label.engine.in_bay"
+msgstr "\nin bay"
+
+msgid "label.engine.laying_hose"
+msgstr "\nlaying hose"
+
+msgid "label.engine.no_tank"
+msgstr "\nno tank: needs a hydrant"
+
+msgid "label.engine.packing"
+msgstr "\npacking up"
+
+msgid "label.engine.refill_run"
+msgstr "\nrefill run"
+
+msgid "label.engine.refilling"
+msgstr "\nrefilling"
+
+msgid "label.engine.returning"
+msgstr "\nreturning"
+
+msgid "label.engine.tank"
+msgstr "\ntank %d%%"
+
+msgid "label.engine.tank_empty"
+msgstr "\nTANK EMPTY"
+
+msgid "label.victim.cut_off"
+msgstr "CUT OFF!"
+
+msgid "label.victim.help"
+msgstr "HELP!"
+
+msgid "label.victim.help_floor"
+msgstr "HELP!\nfloor %d"
+
+msgid "label.victim.waiting_ambulance"
+msgstr "waiting for\nambulance"
+
+# ---- log
+msgid "log.hide_history"
+msgstr "\n(L to hide history)"
+
+# ---- looks
+msgid "looks.back"
+msgstr "Back to the skill trees"
+
+msgid "looks.station"
+msgstr "Station"
+
+msgid "looks.style_note"
+msgstr "A new station is built when the next shift starts."
+
+msgid "looks.title"
+msgstr "Looks"
+
+msgid "looks.uniform"
+msgstr "Uniform"
+
+# ---- menu
+msgid "menu.new"
+msgstr "New"
+
+msgid "menu.play"
+msgstr "Play"
+
+msgid "menu.skill_trees_wallet"
+msgstr "Skill trees   %s ★"
+
+msgid "menu.station"
+msgstr "Station"
+
+msgid "menu.station_pill"
+msgstr "  $%s  ·  %d bays"
+
+# ---- picker
+msgid "picker.bay"
+msgstr "Bay %d"
+
+msgid "picker.buy_title"
+msgstr "Bay %d: pick a vehicle"
+
+msgid "picker.cash"
+msgstr "You have $%s."
+
+msgid "picker.in_bay"
+msgstr "In bay"
+
+msgid "picker.row.carriers"
+msgstr "Troop carriers"
+
+msgid "picker.row.engines"
+msgstr "Fire engines"
+
+msgid "picker.row.ladders"
+msgstr "Ladder trucks"
+
+msgid "picker.swap_cost"
+msgstr "Swap $%s"
+
+msgid "picker.swap_gain"
+msgstr "Swap +$%s"
+
+msgid "picker.swap_price_note"
+msgstr "$%s, minus $%s for your old one"
+
+msgid "picker.swap_refund"
+msgstr "You get $%s back for it (half its price)."
+
+msgid "picker.swap_title"
+msgstr "Bay %d: swap your %s"
+
+msgid "picker.tap_again"
+msgstr "Tap again"
+
+# ---- practice
+msgid "practice.step.done"
+msgstr "Well done! You put out the fire."
+
+msgid "practice.step.getting_water"
+msgstr "The crew gets water. Wait a moment..."
+
+msgid "practice.step.spraying"
+msgstr "Spraying! Keep going until the fire is out."
+
+msgid "practice.step.tap_engine"
+msgstr "Tap the fire engine."
+
+msgid "practice.step.tap_fire"
+msgstr "Now tap the fire."
+
+# ---- radio
+msgid "radio.agent_worse"
+msgstr "Radio: %s is making the fire at %s WORSE!"
+
+msgid "radio.agent_worse.splash"
+msgstr " Burning liquid is splashing."
+
+msgid "radio.ambulance.on_scene"
+msgstr "Ambulance on scene, loading the patient."
+
+msgid "radio.attack_crew.engine_moving"
+msgstr "Attack crew: the engine is on the move."
+
+msgid "radio.attack_crew.hose_reach"
+msgstr "Attack crew: their hose reaches %d tiles from the engine. Move the engine closer."
+
+msgid "radio.back_at_station"
+msgstr "%s back at the station."
+
+msgid "radio.back_in_bay"
+msgstr "%s back in bay %d."
+
+msgid "radio.bin"
+msgstr "Dispatch: A bin is on fire%s! Send a troop carrier with a fire extinguisher, or an engine."
+
+msgid "radio.bin.burnt_out"
+msgstr "The bin burnt out."
+
+msgid "radio.bin.by_bench"
+msgstr " by a bench"
+
+msgid "radio.bin.by_bus_stop"
+msgstr " by a bus stop"
+
+msgid "radio.bin.by_house"
+msgstr " by a house"
+
+msgid "radio.bin.out"
+msgstr "Bin fire out. +$%s"
+
+msgid "radio.bin.spread_building"
+msgstr "Radio: The bin fire has spread to Building %s!"
+
+msgid "radio.bin.spread_grass"
+msgstr "Radio: The bin fire has spread to the grass!"
+
+msgid "radio.building_collapsed"
+msgstr "Radio: Building %s has collapsed!"
+
+msgid "radio.car_fire"
+msgstr "Dispatch: A parked car is on fire at the shops! Send an engine with water."
+
+msgid "radio.car_fire.burnt_out"
+msgstr "The car burnt out. A tow truck comes for it."
+
+msgid "radio.car_fire.out"
+msgstr "Car fire out. +$%s. A tow truck comes for the car."
+
+msgid "radio.carrier.crew_cannot_get_in"
+msgstr "Troop carrier: the crew can't get back in now."
+
+msgid "radio.carrier.crew_first"
+msgstr "Troop carrier: the crew has to get back in first."
+
+msgid "radio.carrier.crew_getting_in"
+msgstr "Troop carrier: crew getting back in before it moves."
+
+msgid "radio.carrier.no_crew_cat"
+msgstr "This carrier has no crew to fetch the cat."
+
+msgid "radio.carrier.no_crew_flood"
+msgstr "This carrier has no crew for the flood."
+
+msgid "radio.carrier.no_crew_gas"
+msgstr "This carrier has no crew for the gas leak."
+
+msgid "radio.carrier.no_crew_tree"
+msgstr "This carrier has no crew to saw up the tree."
+
+msgid "radio.carrier.role"
+msgstr "Carrier crew: %s."
+
+msgid "radio.carrier.role_attack"
+msgstr "on the hand line with %s"
+
+msgid "radio.carrier.role_rescue"
+msgstr "on rescue"
+
+msgid "radio.carrier.switched_agent"
+msgstr "Carrier crew switched to %s."
+
+msgid "radio.carrier.to_bin"
+msgstr "Troop carrier taking its crew to the bin fire."
+
+msgid "radio.carrier.to_cat"
+msgstr "Troop carrier taking its crew to the cat."
+
+msgid "radio.carrier.to_crash"
+msgstr "Troop carrier taking its crew to the crash."
+
+msgid "radio.carrier.to_flood"
+msgstr "Troop carrier going to the flood: its crew shuts off the water. The pumps are on the engines."
+
+msgid "radio.carrier.to_gas"
+msgstr "Troop carrier taking its crew to the gas leak. It parks well away from the house."
+
+msgid "radio.carrier.to_grass"
+msgstr "Troop carrier taking its crew to the grass fire with fire beaters."
+
+msgid "radio.carrier.to_tree"
+msgstr "Troop carrier taking its crew to the fallen tree."
+
+msgid "radio.carrier.to_victim"
+msgstr "Troop carrier taking its crew to the victim."
+
+msgid "radio.carrier.turning"
+msgstr "Troop carrier turning round for the new job."
+
+msgid "radio.carrier.victim_first"
+msgstr "Carrier crew: get the victim out first."
+
+msgid "radio.carrier.wait_still"
+msgstr "Carrier crew: wait until they stand still."
+
+msgid "radio.cat"
+msgstr "Dispatch: A cat is stuck up a tree! Send a troop carrier, or the ladder truck."
+
+msgid "radio.cat.climbed_down"
+msgstr "The cat climbed down the tree by itself."
+
+msgid "radio.cat.crew_left"
+msgstr "The crew left the tree: the cat is still up there."
+
+msgid "radio.cat.ladder_up"
+msgstr "Crew putting up a ladder to fetch the cat."
+
+msgid "radio.cat.needs_ladder"
+msgstr "A cat in a tree needs a ladder: send a troop carrier or the ladder truck."
+
+msgid "radio.cat.rescued"
+msgstr "Cat rescued! +$%s"
+
+msgid "radio.crash"
+msgstr "Dispatch: Car crash! %s, road blocked."
+
+msgid "radio.crash.car_on_fire"
+msgstr "Radio: the crashed car has caught fire! Foam it (C to switch agent)."
+
+msgid "radio.crash.cleared"
+msgstr "Road open again: crash cleared. +$%s"
+
+msgid "radio.crash.foamed"
+msgstr "Crew: the leaking car is foamed. No more risk of it lighting up."
+
+msgid "radio.crash.fuel"
+msgstr " Fuel on the road: foam it before it lights."
+
+msgid "radio.crash.one_car"
+msgstr "A car"
+
+msgid "radio.crash.safe"
+msgstr "Crash scene safe. Tow trucks on their way to clear the road."
+
+msgid "radio.crash.spill_lit"
+msgstr "Radio: a spark lit the fuel spill at the crash!"
+
+msgid "radio.crash.trapped"
+msgstr " %d trapped: send a rescue crew to cut them free."
+
+msgid "radio.crash.two_cars"
+msgstr "Two cars"
+
+msgid "radio.crew.boxed_in"
+msgstr "Crew is boxed in! Clear a route."
+
+msgid "radio.crew.cutting_free"
+msgstr "Crew is cutting the victim free from the wreck (%ds)."
+
+msgid "radio.crew.next_person"
+msgstr "Crew going back for the next person."
+
+msgid "radio.crew.relocating"
+msgstr "%s crew relocating."
+
+msgid "radio.crew.stretcher"
+msgstr "Crew has the victim on a stretcher. Carrying them out to the kerb."
+
+msgid "radio.crew.to_bin"
+msgstr "Crew going over to put out the bin with the extinguisher."
+
+msgid "radio.crew.to_cat"
+msgstr "Crew going over to fetch the cat."
+
+msgid "radio.crew.to_crash"
+msgstr "Crew moving to the crash to free the people trapped."
+
+msgid "radio.crew.to_gas"
+msgstr "Crew going over to the gas leak."
+
+msgid "radio.crew.to_grass"
+msgstr "Crew going over to beat out the grass fire."
+
+msgid "radio.crew.to_shut_water"
+msgstr "Crew going over to shut off the water."
+
+msgid "radio.crew.to_tree"
+msgstr "Crew going over to saw up the fallen tree."
+
+msgid "radio.crew.to_victim"
+msgstr "Crew moving to rescue the victim."
+
+msgid "radio.crew.walking_to_cat"
+msgstr "Crew walking over to fetch the cat."
+
+msgid "radio.crew.walking_to_tree"
+msgstr "Crew walking over to saw up the fallen tree."
+
+msgid "radio.crew.walking_to_van"
+msgstr "%s walking over to get in the van."
+
+msgid "radio.engine.filling_here"
+msgstr "Engine: filling the tank here."
+
+msgid "radio.engine.fire_out_packing"
+msgstr "Engine: fire out here, crews packing up."
+
+msgid "radio.engine.gas_park_away"
+msgstr "Parking well away from the gas: an engine's sparks could set it off. Its crew can help."
+
+msgid "radio.engine.heading_home"
+msgstr "Engine heading back to the station."
+
+msgid "radio.engine.holding"
+msgstr "Engine holding: %s would make the fire worse (%s). Switch to %s (C)."
+
+msgid "radio.engine.lot_full"
+msgstr "The parking lot is full. Park next to it."
+
+msgid "radio.engine.no_room"
+msgstr "No room to park next to that building."
+
+msgid "radio.engine.not_on_wreck"
+msgstr "Engine can't park on the wreck. Park it next to the crash."
+
+msgid "radio.engine.packing_before_move"
+msgstr "Engine: crews packing up before it moves."
+
+msgid "radio.engine.packing_home"
+msgstr "Engine: crews packing up, then back to the station."
+
+msgid "radio.engine.spraying_from_tank"
+msgstr "Engine spraying from its tank: crew laying %d tiles of hose from the %s."
+
+msgid "radio.engine.standing_by"
+msgstr "Engine: incident clear, crews aboard. Standing by."
+
+msgid "radio.engine.switched_agent"
+msgstr "Engine switched to %s."
+
+msgid "radio.engine.tank_empty"
+msgstr "Engine tank empty: heading to the nearest hydrant or pond to refill."
+
+msgid "radio.engine.to_flood"
+msgstr "Engine going to the flood: its crew sets up the pumps."
+
+msgid "radio.engine.to_source"
+msgstr "Engine driving to the %s to hook up (%d tiles of hose)."
+
+msgid "radio.fallen_tree"
+msgstr "Dispatch: A tree has fallen across the road! Send a troop carrier to saw it up; the ladder truck can lift the pieces."
+
+msgid "radio.fallen_tree.car_crash"
+msgstr "Dispatch: A car crashed into the fallen tree! 1 trapped: send a rescue crew to cut them free."
+
+msgid "radio.fallen_tree.cleared"
+msgstr "Road clear: fallen tree moved aside. +$%s"
+
+msgid "radio.flare_up"
+msgstr "Radio: Flare-up at %s! Hot spot re-ignited."
+
+msgid "radio.flood.cellar"
+msgstr "Dispatch: The rain floods the cellar of Building %s! Send an engine: its crew pumps the water away."
+
+msgid "radio.flood.done"
+msgstr "Water pumped away. +$%s"
+
+msgid "radio.flood.hydrant"
+msgstr "Dispatch: A broken hydrant floods the street! Shut it off, then an engine's crew pumps the water away."
+
+msgid "radio.flood.pipe"
+msgstr "Dispatch: A burst pipe floods Building %s! Shut off the water at the kerb, then an engine's crew pumps it away."
+
+msgid "radio.flood.pump_running"
+msgstr "Pump running."
+
+msgid "radio.flood.pumps_on_engines"
+msgstr "The pumps are on the engines: send an engine to pump the water away."
+
+msgid "radio.flood.send_engine_crew"
+msgstr "The pumps are on the engines: send an engine's crew."
+
+msgid "radio.flood.shut_pump_now"
+msgstr "Water shut off. Now pump the water away."
+
+msgid "radio.flood.shut_pumps_winning"
+msgstr "Water shut off: the pumps are winning now."
+
+msgid "radio.flood.still_pouring"
+msgstr " The water still pours in: shut it off or the pump only holds it."
+
+msgid "radio.flood.street"
+msgstr "Dispatch: The rain floods a street! Send an engine: its crew pumps the water away."
+
+msgid "radio.gas"
+msgstr "Dispatch: Gas smell at Building %s, %d people inside! Send a troop carrier: get them out, shut the gas valve, put cones on the road. Engines park well away: sparks!"
+
+msgid "radio.gas.cones_done"
+msgstr "Cones out: the road in front of the gas leak is closed."
+
+msgid "radio.gas.cones_one_side"
+msgstr "Cones out on one side. The other side still needs them."
+
+msgid "radio.gas.exploded_car"
+msgstr "A passing car set the gas off!"
+
+msgid "radio.gas.exploded_house"
+msgstr "The gas in the house has gone off!"
+
+msgid "radio.gas.exploded_vehicle"
+msgstr "A spark from a vehicle near the house set the gas off!"
+
+msgid "radio.gas.fire"
+msgstr "Dispatch: %s Building %s is on fire."
+
+msgid "radio.gas.fire_out"
+msgstr "Gas off and the fire at Building %s is out."
+
+msgid "radio.gas.fire_trapped"
+msgstr " %d trapped inside: send a rescue crew."
+
+msgid "radio.gas.residents_leaving"
+msgstr "Crew at the door: the residents are leaving the house."
+
+msgid "radio.gas.safe"
+msgstr "Gas leak made safe. +$%s"
+
+msgid "radio.gas.shut_valve"
+msgstr " Shut the gas valve, or the fire keeps lighting again."
+
+msgid "radio.gas.valve_shut"
+msgstr "Gas valve shut: no more gas flows into Building %s."
+
+msgid "radio.grass"
+msgstr "Dispatch: Grass fire! It spreads fast: send a troop carrier with fire beaters, or an engine."
+
+msgid "radio.grass.out"
+msgstr "Grass fire out. +$%s"
+
+msgid "radio.hose_crew.by_van"
+msgstr " by van"
+
+msgid "radio.hose_crew.going_home"
+msgstr "%s crew packing up and heading back to the station%s."
+
+msgid "radio.hose_crew.holding"
+msgstr "%s crew holding: %s would make the fire worse (%s). Send %s."
+
+msgid "radio.hose_crew.need_source"
+msgstr "Hose crews set up on a free road or yard tile with a water source in hose reach."
+
+msgid "radio.hose_crew.no_source"
+msgstr "No free water source within %d tiles of hose there."
+
+msgid "radio.hose_crew.not_burning"
+msgstr "Hose crews set up on a free road or yard tile that isn't burning."
+
+msgid "radio.hose_crew.route_blocked"
+msgstr "Crew route blocked. Setting up where they stand."
+
+msgid "radio.hose_crew_overrun"
+msgstr "Radio: A hose crew was overrun by fire!"
+
+msgid "radio.hospital_lot"
+msgstr "The hospital lot is for ambulances only."
+
+msgid "radio.ladder.all_down"
+msgstr "Ladder truck: all down. Packing up; it stays here."
+
+msgid "radio.ladder.already_boarded"
+msgstr "Ladder truck: the crew is already in the basket."
+
+msgid "radio.ladder.basket_busy"
+msgstr "Ladder truck: someone is in the basket. Wait until they are down."
+
+msgid "radio.ladder.basket_busy_mode"
+msgstr "Ladder truck: someone is in the basket. Mode stays until they are down."
+
+msgid "radio.ladder.board_first"
+msgstr "Ladder truck: board the crew first (B)."
+
+msgid "radio.ladder.boarding"
+msgstr "Ladder truck: crew boarding the basket."
+
+msgid "radio.ladder.busy_rescue"
+msgstr "Ladder truck: busy with a rescue. Wait until they are down."
+
+msgid "radio.ladder.crew_boarding_wait"
+msgstr "Ladder truck: the crew is getting into the basket. Wait a moment."
+
+msgid "radio.ladder.engine_cannot_feed"
+msgstr "Ladder truck: that engine can't feed it now."
+
+msgid "radio.ladder.floor_out_of_reach"
+msgstr "Ladder truck: floor %d is out of reach from here. Park closer."
+
+msgid "radio.ladder.gun_agent"
+msgstr "Ladder truck: the gun switched to %s."
+
+msgid "radio.ladder.hose_to"
+msgstr "Ladder truck: hose to the %s."
+
+msgid "radio.ladder.hydrant_full"
+msgstr "Ladder truck: every outlet of that hydrant is in use."
+
+msgid "radio.ladder.legs_down"
+msgstr "Ladder truck: legs down. Now board the crew (B)."
+
+msgid "radio.ladder.legs_first"
+msgstr "Ladder truck: put the legs down first (G)."
+
+msgid "radio.ladder.mode"
+msgstr "Ladder truck: %s."
+
+msgid "radio.ladder.mode_attack"
+msgstr "attack, deck gun up"
+
+msgid "radio.ladder.mode_rescue"
+msgstr "rescue, gun folded"
+
+msgid "radio.ladder.no_tree_piece"
+msgstr "Ladder truck: no piece of the tree in reach from here. Park closer."
+
+msgid "radio.ladder.outside_ring"
+msgstr "Ladder truck: that is outside the ring it reaches. Park closer."
+
+msgid "radio.ladder.outside_ring_move"
+msgstr "Ladder truck: that is outside the ring it reaches. To move, pack up first (Legs)."
+
+msgid "radio.ladder.packing_full"
+msgstr "Ladder truck: packing up (crew off the basket, ladder in, legs up, hose back)."
+
+msgid "radio.ladder.packing_home"
+msgstr "Ladder truck: packing up, then back to the station."
+
+msgid "radio.ladder.packing_then_drive"
+msgstr "Ladder truck: packing up (crew off the basket, ladder in, hose back), then it drives."
+
+msgid "radio.ladder.park_first"
+msgstr "Ladder truck: park it at the job first, then put the legs down."
+
+msgid "radio.ladder.road_clear"
+msgstr "Ladder truck: the road is clear. Packing up; it stays here."
+
+msgid "radio.ladder.source_too_far"
+msgstr "Ladder truck: that %s is too far for the hose (%d tiles at most)."
+
+msgid "radio.ladder.to_cat"
+msgstr "Ladder truck: going for the cat."
+
+msgid "radio.ladder.to_fallen_tree"
+msgstr "Ladder truck: going to the fallen tree. It lifts the pieces as a carrier's crew saws them free."
+
+msgid "radio.ladder.to_lift_tree"
+msgstr "Ladder truck: going to lift the tree off the road."
+
+msgid "radio.ladder.tree_on_sling"
+msgstr "Ladder truck: a piece of the tree is on the sling. Wait until it is down."
+
+msgid "radio.ladder.wait_legs"
+msgstr "Ladder truck: wait until the legs are down."
+
+msgid "radio.ladder.wait_moving"
+msgstr "Ladder truck: wait until the ladder has stopped moving."
+
+msgid "radio.ladder.waiting_saw"
+msgstr "Ladder truck: waiting for a troop carrier's crew to saw the tree free."
+
+msgid "radio.mission_start"
+msgstr "Dispatch: Fire reported on the block. Read the fire: %sheavy black smoke = oil, clean flames = normal."
+
+msgid "radio.mission_start.electric"
+msgstr "blue sparks = electrical, "
+
+msgid "radio.no_route_home"
+msgstr "%s: no route back to the station."
+
+msgid "radio.no_safe_route"
+msgstr "%s: no safe route there."
+
+msgid "radio.normal_speed"
+msgstr "New alarm: back to normal speed."
+
+msgid "radio.outbreak"
+msgstr "Dispatch: New outbreak at Building %s.%s"
+
+msgid "radio.outbreak.trapped"
+msgstr " %d trapped inside. Send a rescue crew."
+
+msgid "radio.power_back"
+msgstr "Radio: Power is back around Building %s."
+
+msgid "radio.power_out"
+msgstr "Radio: Electrical fire at Building %s has knocked out the power nearby."
+
+msgid "radio.practice"
+msgstr "Dispatch: Practice! A small fire near the station."
+
+msgid "radio.rescue_crew.floor_too_high"
+msgstr "Floor %d is too high for a rescue crew: send the ladder truck."
+
+msgid "radio.rescue_crew.home_by_van"
+msgstr "Rescue Crew heading back to the station by van."
+
+msgid "radio.rescue_crew.only_for_victims"
+msgstr "Rescue crews only enter a building to reach a victim. Tap (right-click) the victim."
+
+msgid "radio.rescue_crew.victim_first"
+msgstr "Rescue Crew: get the victim out first."
+
+msgid "radio.rescue_crew.walking_home"
+msgstr "Rescue Crew walking back to the station."
+
+msgid "radio.shop.no_money_for"
+msgstr "Not enough money for the %s."
+
+msgid "radio.shop.vehicle_locked"
+msgstr "%s: %d more stars on the big bar."
+
+msgid "radio.station.bay_construction"
+msgstr "Construction of bay %d started: ready in %ds."
+
+msgid "radio.station.bay_ready"
+msgstr "Bay %d is ready. Buy a vehicle for it."
+
+msgid "radio.station.no_money_bay"
+msgstr "Not enough money for a new bay ($%s)."
+
+msgid "radio.station.no_money_vehicle"
+msgstr "Not enough money for a %s ($%s)."
+
+msgid "radio.station.vehicle_delivered"
+msgstr "New %s delivered to bay %d."
+
+msgid "radio.storm"
+msgstr "Dispatch: A storm is coming! Lightning, wind and rain: small fires, fallen trees and crashes all over town. The rain slows the fires down."
+
+msgid "radio.storm.crash"
+msgstr "Dispatch: A car skidded on the wet road and crashed! 1 trapped: send a rescue crew to cut them free."
+
+msgid "radio.storm.grass"
+msgstr "Dispatch: Lightning hit the grass, it is on fire! The rain slows it: send a troop carrier with fire beaters, or an engine."
+
+msgid "radio.storm.lightning"
+msgstr "Dispatch: Lightning hit Building %s! A small fire on the roof: put it out before it grows."
+
+msgid "radio.storm.passed"
+msgstr "Radio: The storm has passed."
+
+msgid "radio.storm.tree"
+msgstr "Dispatch: The wind blew a tree over, it blocks the road! Send a troop carrier to saw it up."
+
+msgid "radio.transport.heading_home"
+msgstr "Crew transport heading back to the station%s."
+
+msgid "radio.transport.no_kerb"
+msgstr "Crew transport: no kerb to park at near there."
+
+msgid "radio.transport.wait_crew"
+msgstr "Crew transport: a crew is getting in. Wait for them."
+
+msgid "radio.transport.with_crew"
+msgstr " with its crew"
+
+msgid "radio.tree.clearing"
+msgstr "Crew clearing the road."
+
+msgid "radio.tree.crew_left"
+msgstr "The crew left the fallen tree: the road is still shut."
+
+msgid "radio.tree.needs_saws"
+msgstr "A fallen tree needs chainsaws: send a troop carrier, or the ladder truck to lift it."
+
+msgid "radio.tree.sawing"
+msgstr "Crew sawing up the fallen tree."
+
+msgid "radio.tree.sawn"
+msgstr "Tree sawn up: carry the pieces off the road."
+
+msgid "radio.unit_lost"
+msgstr "Radio: %s caught in the flames and lost!"
+
+msgid "radio.van.cannot_take"
+msgstr "That van can't take them now (someone is on board or getting in)."
+
+msgid "radio.victim_lost"
+msgstr "Radio: Victim lost. They %s."
+
+msgid "radio.victim_lost.collapse"
+msgstr "was caught in the collapse of Building %s"
+
+msgid "radio.victim_lost.fire"
+msgstr "was overcome by the fire"
+
+msgid "radio.victim_lost.with_crew"
+msgstr "was lost with the crew"
+
+msgid "radio.victim_out_ambulance"
+msgstr "Crew: victim is out. Ambulance dispatched from the hospital."
+
+msgid "radio.victim_safe"
+msgstr "%s Victim safe. +$%s"
+
+msgid "radio.victim_safe.civilian"
+msgstr "Civilian reached an exit."
+
+msgid "radio.victim_safe.crew"
+msgstr "Crew:"
+
+msgid "radio.water_lost"
+msgstr "Radio: %s lost water. Reconnecting to the nearest source."
+
+msgid "radio.where.building"
+msgstr "Building %s"
+
+msgid "radio.where.tile"
+msgstr "tile %s"
+
+msgid "radio.where.yard"
+msgstr "the yard"
+
+# ---- role
+msgid "role.attack"
+msgstr "Attack"
+
+msgid "role.rescue"
+msgstr "Rescue"
+
+# ---- saves
+msgid "saves.delete"
+msgstr "Delete"
+
+msgid "saves.new"
+msgstr "New"
+
+msgid "saves.play"
+msgstr " Play"
+
+msgid "saves.sure"
+msgstr "Sure?"
+
+msgid "saves.title"
+msgstr "Saves"
+
+msgid "saves.when.today"
+msgstr "Today"
+
+msgid "saves.when.yesterday"
+msgstr "Yesterday"
+
+# ---- settings
+msgid "settings.helpers.arrows.name"
+msgstr "Arrows to fires"
+
+msgid "settings.helpers.arrows.note"
+msgstr "Point to fires off screen"
+
+msgid "settings.helpers.labels.name"
+msgstr "Names on the map"
+
+msgid "settings.helpers.labels.note"
+msgstr "Numbers over houses and trucks"
+
+msgid "settings.helpers.read_aloud.name"
+msgstr "Read out loud"
+
+msgid "settings.helpers.read_aloud.note"
+msgstr "Say the radio messages"
+
+msgid "settings.helpers.title"
+msgstr "Helpers"
+
+msgid "settings.note.device_wide"
+msgstr "For this device, the same in all three saves"
+
+msgid "settings.note.per_save"
+msgstr "Town, day or night and how hard are picked on New game: they belong to one save."
+
+msgid "settings.screen.button_size.name"
+msgstr "Button size"
+
+msgid "settings.screen.button_size.note"
+msgstr "Bigger is easier on a tablet"
+
+msgid "settings.screen.fullscreen.name"
+msgstr "Full screen"
+
+msgid "settings.screen.fullscreen.note"
+msgstr "Hide the window edges"
+
+msgid "settings.screen.look.fast"
+msgstr "Fast"
+
+msgid "settings.screen.look.fastest"
+msgstr "Fastest"
+
+msgid "settings.screen.look.name"
+msgstr "Look"
+
+msgid "settings.screen.look.note"
+msgstr "Prettier needs a faster computer"
+
+msgid "settings.screen.look.pretty"
+msgstr "Pretty"
+
+msgid "settings.screen.title"
+msgstr "Screen"
+
+msgid "settings.sound.all.name"
+msgstr "Everything"
+
+msgid "settings.sound.all.note"
+msgstr "How loud the whole game is"
+
+msgid "settings.sound.fx.name"
+msgstr "Trucks and fire"
+
+msgid "settings.sound.fx.note"
+msgstr "Sirens, engines, water, crackling"
+
+msgid "settings.sound.music.name"
+msgstr "Music"
+
+msgid "settings.sound.music.note"
+msgstr "Soft in the menu, softer in a shift"
+
+msgid "settings.sound.title"
+msgstr "Sound"
+
+msgid "settings.title"
+msgstr "Settings"
+
+# ---- setup
+msgid "setup.shift.endless"
+msgstr "Endless: until too much burns"
+
+msgid "setup.shift.how_many_fires"
+msgstr "How many fires"
+
+msgid "setup.shift.mission"
+msgstr "Mission: a set number of alarms"
+
+msgid "setup.shift.note"
+msgstr "Play uses these again next time"
+
+msgid "setup.shift.title"
+msgstr "Today's shift"
+
+msgid "setup.shift.until"
+msgstr "Until"
+
+msgid "setup.shift.when"
+msgstr "When"
+
+msgid "setup.slot.empty"
+msgstr "Empty"
+
+msgid "setup.slot.empty_note"
+msgstr "A brand-new station"
+
+msgid "setup.slot.note"
+msgstr "Your station, trucks and money live in this slot"
+
+msgid "setup.slot.question"
+msgstr "Where is your fire station saved?"
+
+msgid "setup.slot.used"
+msgstr "$%s  ·  %d trucks"
+
+msgid "setup.slot.used_note"
+msgstr "Used: starting here wipes it"
+
+msgid "setup.start.in_slot"
+msgstr "in slot %d"
+
+msgid "setup.start.replace"
+msgstr "Replace?"
+
+msgid "setup.start.replace_note"
+msgstr "slot %d starts over"
+
+msgid "setup.start.start"
+msgstr "Start"
+
+msgid "setup.title"
+msgstr "New game"
+
+msgid "setup.town.kept_in_slot"
+msgstr "Kept in slot %d"
+
+msgid "setup.town.question"
+msgstr "Which town?"
+
+# ---- sheet
+msgid "sheet.end_shift"
+msgstr "End shift"
+
+msgid "sheet.gesture_hint"
+msgstr "Pinch: zoom\nTwist two fingers: turn"
+
+msgid "sheet.help"
+msgstr "Help"
+
+msgid "sheet.info"
+msgstr "Info"
+
+msgid "sheet.muted"
+msgstr "Muted"
+
+msgid "sheet.radio_log"
+msgstr "Radio log"
+
+msgid "sheet.sound"
+msgstr "Sound"
+
+# ---- shift_done
+msgid "shift_done.goal.fast"
+msgstr "Fast"
+
+msgid "shift_done.goal.no_house_lost"
+msgstr "No house lost"
+
+msgid "shift_done.goal.nobody_lost"
+msgstr "Nobody lost"
+
+msgid "shift_done.goal.shift_done"
+msgstr "Shift done"
+
+msgid "shift_done.legend.minutes"
+msgstr "every 5 minutes on shift"
+
+msgid "shift_done.legend.nobody_lost"
+msgstr "+1 if nobody is lost in them"
+
+msgid "shift_done.next_shift"
+msgstr "Next shift"
+
+msgid "shift_done.score"
+msgstr "%s   Best %s"
+
+msgid "shift_done.skill_trees"
+msgstr "Skill trees"
+
+msgid "shift_done.skill_trees_wallet"
+msgstr "Skill trees  %s"
+
+msgid "shift_done.star_cap"
+msgstr "(at most %d a shift)"
+
+msgid "shift_done.this_shift"
+msgstr "this shift"
+
+msgid "shift_done.title.done"
+msgstr "Shift done!"
+
+msgid "shift_done.title.endless"
+msgstr "%d minutes on shift!"
+
+msgid "shift_done.total"
+msgstr "Total: %s"
+
+# ---- shop
+msgid "shop.all_bays_full"
+msgstr "Every bay has a vehicle."
+
+msgid "shop.bay_buy"
+msgstr "Bay %d: buy a vehicle\nfrom $%s"
+
+msgid "shop.bay_locked"
+msgstr "Bay %d\n%d stars needed"
+
+msgid "shop.bay_status"
+msgstr "Bay %d\n%s"
+
+msgid "shop.build_bay"
+msgstr "Build bay %d\n$%s (%ds)"
+
+msgid "shop.tap_again"
+msgstr "Tap again to confirm\n"
+
+msgid "shop.title"
+msgstr "Shop"
+
+msgid "shop.tooltip"
+msgstr "Shop: vehicles and bays"
+
+# ---- stars
+msgid "stars.clean_toast"
+msgstr " · clean 5 minutes!"
+
+# ---- station
+msgid "station.all_bays_built"
+msgstr "All %d bays built."
+
+msgid "station.bank"
+msgstr "Bank: $%s"
+
+msgid "station.bay_empty"
+msgstr "empty"
+
+msgid "station.bay_locked"
+msgstr "Bay %d: %d stars needed"
+
+msgid "station.bay_row"
+msgstr "Bay %d: %s"
+
+msgid "station.build_bay"
+msgstr "Build bay %d  $%s"
+
+msgid "station.buy"
+msgstr "Buy"
+
+msgid "station.hint"
+msgstr "Every vehicle lives in its own bay. Earn money on missions (put out fires, rescue victims) to grow the station. During a mission, bays take %ds to build."
+
+msgid "station.sell"
+msgstr "Sell +$%s"
+
+msgid "station.start_over"
+msgstr "Start over (new station)"
+
+msgid "station.swap"
+msgstr "Swap"
+
+msgid "station.title"
+msgstr "Fire station"
+
+# ---- station_style
+msgid "station_style.modern"
+msgstr "Modern glass"
+
+msgid "station_style.old_brick"
+msgstr "Old brick"
+
+msgid "station_style.village"
+msgstr "Village"
+
+# ---- status
+msgid "status.back_to_truck"
+msgstr "Back to truck"
+
+msgid "status.beating_fire"
+msgstr "Beating fire"
+
+msgid "status.carrying_out"
+msgstr "Carrying out"
+
+msgid "status.clearing_road"
+msgstr "Clearing road"
+
+msgid "status.cutting_free"
+msgstr "Cutting free"
+
+msgid "status.extinguishing"
+msgstr "Extinguishing"
+
+msgid "status.fetching_water"
+msgstr "Fetching water"
+
+msgid "status.gas_off"
+msgstr "Gas off"
+
+msgid "status.getting_people_out"
+msgstr "Getting people out"
+
+msgid "status.going_home"
+msgstr "Going home"
+
+msgid "status.laying_hose"
+msgstr "Laying hose"
+
+msgid "status.moving_hose"
+msgstr "Moving hose"
+
+msgid "status.no_water"
+msgstr "No water"
+
+msgid "status.on_truck"
+msgstr "On the truck"
+
+msgid "status.placing_pump"
+msgstr "Placing pump"
+
+msgid "status.pumping"
+msgstr "Pumping"
+
+msgid "status.rolling_up"
+msgstr "Rolling up"
+
+msgid "status.saving_victim"
+msgstr "Saving victim"
+
+msgid "status.sawing"
+msgstr "Sawing"
+
+msgid "status.setting_cones"
+msgstr "Setting cones"
+
+msgid "status.setting_up"
+msgstr "Setting up"
+
+msgid "status.spraying_co2"
+msgstr "Spraying CO2"
+
+msgid "status.spraying_foam"
+msgstr "Spraying foam"
+
+msgid "status.spraying_water"
+msgstr "Spraying water"
+
+msgid "status.standing_by"
+msgstr "Standing by"
+
+msgid "status.walking"
+msgstr "Walking"
+
+msgid "status.water_off"
+msgstr "Water off"
+
+msgid "status.working"
+msgstr "Working"
+
+msgid "status.wrong_agent"
+msgstr "Wrong agent"
+
+# ---- supply
+msgid "supply.engine"
+msgstr "fire engine"
+
+msgid "supply.hydrant"
+msgstr "hydrant"
+
+msgid "supply.lake"
+msgstr "lake"
+
+msgid "supply.pond"
+msgstr "pond"
+
+msgid "supply.source"
+msgstr "source"
+
+# ---- time_of_day
+msgid "time_of_day.day"
+msgstr "Day"
+
+msgid "time_of_day.day_to_night"
+msgstr "Day to night"
+
+msgid "time_of_day.night"
+msgstr "Night"
+
+msgid "time_of_day.sunset"
+msgstr "Sunset"
+
+# ---- top
+msgid "top.alarms_endless"
+msgstr "ENDLESS  ·  ALARM %d"
+
+msgid "top.alarms_left"
+msgstr "ALARMS LEFT  %d"
+
+msgid "top.put_fire_out_first"
+msgstr "  ·  PUT A FIRE OUT FIRST"
+
+# ---- tree
+msgid "tree.bbq.desc"
+msgstr "Crews with nothing to do grill at the station, up on the roof or out in the park."
+
+msgid "tree.bbq.name"
+msgstr "Station BBQ"
+
+msgid "tree.bin.desc"
+msgstr "A new call: a bin burns at the kerb. Small and quick: a crew's fire extinguisher puts it out."
+
+msgid "tree.bin.name"
+msgstr "Bin fire"
+
+msgid "tree.car_fire.desc"
+msgstr "A parked car burns in a lot."
+
+msgid "tree.car_fire.name"
+msgstr "Car fire"
+
+msgid "tree.cat.desc"
+msgstr "A new call: a cat is stuck up a tree. Bring a ladder and get it down."
+
+msgid "tree.cat.name"
+msgstr "Cat in a tree"
+
+msgid "tree.crew.name"
+msgstr "Crew"
+
+msgid "tree.cutting.desc"
+msgstr "People stuck in crashed cars are cut free 25% faster."
+
+msgid "tree.cutting.name"
+msgstr "Faster cutting"
+
+msgid "tree.decoration.name"
+msgstr "Decoration"
+
+msgid "tree.dog.desc"
+msgstr "A black and white sheepdog sits by the bays. It runs a lap when a truck leaves and wags its tail when one comes back."
+
+msgid "tree.dog.name"
+msgstr "Station dog"
+
+msgid "tree.driving.desc"
+msgstr "Your fire engines and crew trucks drive 10% faster."
+
+msgid "tree.driving.name"
+msgstr "Faster driving"
+
+msgid "tree.electric.desc"
+msgstr "Fires with blue sparks, and CO2 to put them out."
+
+msgid "tree.electric.name"
+msgstr "Electric fire"
+
+msgid "tree.fallen.desc"
+msgstr "A new call: a tree blocks the road. Cut it up and clear it."
+
+msgid "tree.fallen.name"
+msgstr "Fallen tree"
+
+msgid "tree.fireworks.desc"
+msgstr "Fireworks over the station after a 4-star shift."
+
+msgid "tree.fireworks.name"
+msgstr "Fireworks"
+
+msgid "tree.flag.desc"
+msgstr "A flag with the helmet waves on your hose tower."
+
+msgid "tree.flag.name"
+msgstr "Station flag"
+
+msgid "tree.flood.desc"
+msgstr "A new call: a burst pipe or a broken hydrant floods the street. Shut the water off, then an engine's crew pumps it away."
+
+msgid "tree.flood.name"
+msgstr "Flooding"
+
+msgid "tree.flowers.desc"
+msgstr "Pink, yellow and purple flowers under the office windows."
+
+msgid "tree.flowers.name"
+msgstr "Flower boxes"
+
+msgid "tree.fuel_leak.desc"
+msgstr "Cars crash on the road: cut people free and foam the leaking fuel before it burns."
+
+msgid "tree.fuel_leak.name"
+msgstr "Car crash"
+
+msgid "tree.gas.desc"
+msgstr "A new call: gas in a building. Keep sparks away and get everyone out."
+
+msgid "tree.gas.name"
+msgstr "Gas leak"
+
+msgid "tree.grass.desc"
+msgstr "A new call: the park grass burns and spreads fast. Stop it before the houses."
+
+msgid "tree.grass.name"
+msgstr "Grass fire"
+
+msgid "tree.hookup.desc"
+msgstr "Hoses go onto hydrants and fill with water 30% faster."
+
+msgid "tree.hookup.name"
+msgstr "Quick hook-up"
+
+msgid "tree.hose.desc"
+msgstr "Hoses reach 2 tiles further."
+
+msgid "tree.hose.name"
+msgstr "Longer hose"
+
+msgid "tree.hydrant.desc"
+msgstr "An old fire hydrant sprays water. Kids splash in it, and the dog comes to play."
+
+msgid "tree.hydrant.name"
+msgstr "Hydrant fountain"
+
+msgid "tree.incidents.name"
+msgstr "Incidents"
+
+msgid "tree.lights.desc"
+msgstr "Coloured lights over the bay doors, in the colours of the season. They glow at night."
+
+msgid "tree.lights.name"
+msgstr "Seasonal lights"
+
+msgid "tree.paint.desc"
+msgstr "Pick another building for your fire station."
+
+msgid "tree.paint.name"
+msgstr "Station styles"
+
+msgid "tree.pump.desc"
+msgstr "20% more water comes out of every hose."
+
+msgid "tree.pump.name"
+msgstr "Stronger pump"
+
+msgid "tree.statue.desc"
+msgstr "Four bronze firefighters raise a hose together on the street corner by the station."
+
+msgid "tree.statue.name"
+msgstr "Firefighter statue"
+
+msgid "tree.storm.desc"
+msgstr "A storm comes: lightning starts small fires, trees fall and cars skid all over town. The rain slows the fires down."
+
+msgid "tree.storm.name"
+msgstr "Storm night"
+
+msgid "tree.stretcher.desc"
+msgstr "Crews carry people out on the stretcher 20% faster."
+
+msgid "tree.stretcher.name"
+msgstr "Quick stretcher"
+
+msgid "tree.tank.desc"
+msgstr "Fire engines carry 30% more water."
+
+msgid "tree.tank.name"
+msgstr "Bigger tank"
+
+msgid "tree.turnout.desc"
+msgstr "Bay doors open and crews unpack and pack their hoses 40% faster."
+
+msgid "tree.turnout.name"
+msgstr "Faster turnout"
+
+msgid "tree.uniforms.desc"
+msgstr "Pick how your crews are dressed."
+
+msgid "tree.uniforms.name"
+msgstr "Uniforms"
+
+msgid "tree.veteran.desc"
+msgstr "5% better at everything above."
+
+msgid "tree.veteran.name"
+msgstr "Veteran crews"
+
+msgid "tree.walk.desc"
+msgstr "Crews walk 15% faster."
+
+msgid "tree.walk.name"
+msgstr "Faster walking"
+
+# ---- trees
+msgid "trees.back"
+msgstr "Back"
+
+msgid "trees.pick"
+msgstr "Pick"
+
+msgid "trees.soon"
+msgstr "Soon!"
+
+msgid "trees.unlock"
+msgstr "Unlock  %d"
+
+msgid "trees.why.before"
+msgstr "Unlock the one before it first."
+
+msgid "trees.why.owned"
+msgstr "You have it!"
+
+msgid "trees.why.soon"
+msgstr "Coming soon."
+
+msgid "trees.why.stars"
+msgstr "Earn more stars on your shifts."
+
+# ---- uniform
+msgid "uniform.beige"
+msgstr "Beige"
+
+msgid "uniform.black"
+msgstr "Black + yellow"
+
+msgid "uniform.navy"
+msgstr "Navy"
+
+msgid "uniform.red"
+msgstr "Red"
+
+# ---- unit
+msgid "unit.ambulance.loading"
+msgstr "Ambulance (loading patient)"
+
+msgid "unit.ambulance.responding"
+msgstr "Ambulance (responding)"
+
+msgid "unit.ambulance.to_hospital"
+msgstr "Ambulance (to hospital)"
+
+msgid "unit.attack_crew.holding"
+msgstr " (holding: wrong agent for the fire in range)"
+
+msgid "unit.attack_crew.moving"
+msgstr " (moving the hand line)"
+
+msgid "unit.attack_crew.name"
+msgstr "Attack Crew, %s%s"
+
+msgid "unit.attack_crew.no_water"
+msgstr " (no water: engine tank empty)"
+
+msgid "unit.attack_crew.on_engine"
+msgstr " (on the engine)"
+
+msgid "unit.attack_crew.walking_back"
+msgstr " (walking back to the engine)"
+
+msgid "unit.car"
+msgstr "Car"
+
+msgid "unit.engine.charging"
+msgstr ", charging the line"
+
+msgid "unit.engine.crew"
+msgstr ", crew %s"
+
+msgid "unit.engine.crew_laying"
+msgstr "laying the supply line back"
+
+msgid "unit.engine.crew_walking"
+msgstr "walking to the %s"
+
+msgid "unit.engine.driving"
+msgstr ", driving"
+
+msgid "unit.engine.filling"
+msgstr ", refilling the tank"
+
+msgid "unit.engine.hooked_filling"
+msgstr ", hooked up, filling the tank"
+
+msgid "unit.engine.in_bay"
+msgstr ", in its bay"
+
+msgid "unit.engine.laying"
+msgstr ", laying supply line back"
+
+msgid "unit.engine.name"
+msgstr "%s (using %s%s)"
+
+msgid "unit.engine.name_tank"
+msgstr "%s (using %s%s, tank %d%%)"
+
+msgid "unit.engine.no_tank_no_supply"
+msgstr ", no tank: park within %d tiles of a hydrant or pond to hook up"
+
+msgid "unit.engine.packing"
+msgstr ", crews packing up before it can leave"
+
+msgid "unit.engine.returning"
+msgstr ", returning to its bay"
+
+msgid "unit.engine.tank_no_supply"
+msgstr ", on tank water: park within %d tiles of a hydrant or pond to hook up"
+
+msgid "unit.engine.to_refill"
+msgstr ", tank empty: driving to refill"
+
+msgid "unit.engine.to_source"
+msgstr ", driving to the %s to hook up"
+
+msgid "unit.hose_crew.charging"
+msgstr " (charging the line)"
+
+msgid "unit.hose_crew.dragging"
+msgstr " (moving with the hose)"
+
+msgid "unit.hose_crew.holding"
+msgstr " (holding - wrong agent for the fire in range)"
+
+msgid "unit.hose_crew.idle"
+msgstr " (idle - no fire in range)"
+
+msgid "unit.hose_crew.laying"
+msgstr " (laying hose back)"
+
+msgid "unit.hose_crew.name"
+msgstr "%s Crew%s"
+
+msgid "unit.hose_crew.out_of_reach"
+msgstr " (no water - out of hose reach)"
+
+msgid "unit.hose_crew.packing"
+msgstr " (packing up)"
+
+msgid "unit.hose_crew.relocating"
+msgstr " (relocating)"
+
+msgid "unit.hose_crew.setting_up"
+msgstr " (setting up)"
+
+msgid "unit.hose_crew.to_source"
+msgstr " (going to the water source)"
+
+msgid "unit.hose_crew.waiting_supply"
+msgstr " (no water - waiting on supply)"
+
+msgid "unit.ladder.at_work"
+msgstr "at work"
+
+msgid "unit.ladder.en_route"
+msgstr "en route"
+
+msgid "unit.ladder.in_bay"
+msgstr "in its bay"
+
+msgid "unit.ladder.parking"
+msgstr "parking"
+
+msgid "unit.ladder.returning"
+msgstr "returning"
+
+msgid "unit.rescue_crew.carrying"
+msgstr " (carrying victim out to the ambulance)"
+
+msgid "unit.rescue_crew.name"
+msgstr "Rescue Crew"
+
+msgid "unit.transport.crew_on_board"
+msgstr " - %s on board"
+
+msgid "unit.transport.en_route"
+msgstr "en route"
+
+msgid "unit.transport.in_bay"
+msgstr "in its bay"
+
+msgid "unit.transport.parked"
+msgstr "parked"
+
+msgid "unit.transport.picking_up"
+msgstr "picking up its crew"
+
+msgid "unit.transport.returning"
+msgstr "returning"
+
+msgid "unit.transport.unloading"
+msgstr "unloading"
+
+msgid "unit.with_state"
+msgstr "%s (%s)"
+
+# ---- unlock
+msgid "unlock.bay.desc"
+msgstr "Room for one more truck."
+
+msgid "unlock.bay_3.name"
+msgstr "Bay 3"
+
+msgid "unlock.bay_4.name"
+msgstr "Bay 4"
+
+msgid "unlock.bay_5.name"
+msgstr "Bay 5"
+
+msgid "unlock.carrier_models.desc"
+msgstr "Three more troop carriers to buy: an off-road one, a pickup and an oldtimer bus."
+
+msgid "unlock.carrier_models.name"
+msgstr "Carrier models"
+
+msgid "unlock.engine_models.desc"
+msgstr "Three more fire engines to buy: a big city engine, a 1990s one and an oldtimer."
+
+msgid "unlock.engine_models.name"
+msgstr "New fire engines"
+
+msgid "unlock.golden_engine.desc"
+msgstr "A shiny gold paint for your fire engine."
+
+msgid "unlock.golden_engine.name"
+msgstr "Golden engine"
+
+msgid "unlock.great"
+msgstr "Great!"
+
+msgid "unlock.in_shop"
+msgstr "in the shop"
+
+msgid "unlock.in_shop_price"
+msgstr "in the shop: $%s"
+
+msgid "unlock.ladder.desc"
+msgstr "Its basket reaches people high up in tall buildings."
+
+msgid "unlock.ladder.name"
+msgstr "Ladder truck"
+
+msgid "unlock.maple.desc"
+msgstr "A new town to play in. Pick it on New game."
+
+msgid "unlock.new"
+msgstr "NEW!"
+
+msgid "unlock.on_new_game"
+msgstr "on New game"
+
+msgid "unlock.random.desc"
+msgstr "New streets every time. Pick it on New game."
+
+msgid "unlock.stars"
+msgstr "%s stars"
+
+# ---- vehicle
+msgid "vehicle.carrier.name"
+msgstr "Troop Carrier"
+
+msgid "vehicle.carrier_4x4.name"
+msgstr "Off-road Carrier"
+
+msgid "vehicle.carrier_mtf.name"
+msgstr "Oldtimer Bus"
+
+msgid "vehicle.carrier_mzf.name"
+msgstr "Pickup Carrier"
+
+msgid "vehicle.crew_transport"
+msgstr "Crew transport"
+
+msgid "vehicle.engine.name"
+msgstr "Fire Engine"
+
+msgid "vehicle.engine_gtlf.name"
+msgstr "Big City Engine"
+
+msgid "vehicle.engine_lf16.name"
+msgstr "Oldtimer Engine"
+
+msgid "vehicle.engine_lf8.name"
+msgstr "1990s Engine"
+
+msgid "vehicle.ladder.name"
+msgstr "Ladder Truck"
+
+msgid "vehicle.short.1990s"
+msgstr "1990s"
+
+msgid "vehicle.short.big_city"
+msgstr "Big city"
+
+msgid "vehicle.short.ladder"
+msgstr "Ladder"
+
+msgid "vehicle.short.off_road"
+msgstr "Off-road"
+
+msgid "vehicle.short.oldtimer"
+msgstr "Oldtimer"
+
+msgid "vehicle.short.pickup"
+msgstr "Pickup"
+
+# ---- water_source
+msgid "water_source.hydrant"
+msgstr "Hydrant"
+
+msgid "water_source.lake"
+msgstr "Lake"
+
+msgid "water_source.pond"
+msgstr "Pond"
+
+# ---- world
+msgid "world.sign.fire_station"
+msgstr "FIRE STATION"
+
+msgid "world.sign.hospital"
+msgstr "HOSPITAL"

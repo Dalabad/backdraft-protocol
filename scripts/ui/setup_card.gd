@@ -8,7 +8,7 @@ extends RefCounted
 const D = preload("res://scripts/core/game_data.gd")
 const Districts = preload("res://scripts/core/districts.gd")
 const Icons = preload("res://scripts/ui/icons.gd")
-const DISTRICT_NOTES := {"elm": "The first town", "maple": "Same every time", "random": "New streets"}
+const DISTRICT_NOTES := {"elm": "district.elm.note", "maple": "district.maple.note", "random": "district.random.note"}
 
 var hud: CanvasLayer
 var game: Node
@@ -26,7 +26,7 @@ func _init(h: CanvasLayer) -> void:
 
 
 func build() -> void:
-	var made: Array = hud.menu_card("New game", "fire_normal", 1040, 610)
+	var made: Array = hud.menu_card(tr("setup.title"), "fire_normal", 1040, 610)
 	hud.setup_panel = made[0]
 	setup_box = VBoxContainer.new()
 	setup_box.add_theme_constant_override("separation", 12)
@@ -43,8 +43,8 @@ func fill() -> void:
 	var sv = game.saves
 	var slot_col: Color = Icons.SLOT_COLORS[new_slot - 1]
 	# 1 · the save slot
-	var s1 := _section(v, "1", "Where is your fire station saved?")
-	_note(s1[0], "Your station, trucks and money live in this slot")
+	var s1 := _section(v, "1", tr("setup.slot.question"))
+	_note(s1[0], tr("setup.slot.note"))
 	var row1 := HBoxContainer.new()
 	row1.add_theme_constant_override("separation", 12)
 	(s1[1] as VBoxContainer).add_child(row1)
@@ -66,20 +66,20 @@ func fill() -> void:
 		var l1: Label = hud.label(tv, 19)
 		var l2: Label = hud.label(tv, 15)
 		if info.used:
-			l1.text = "$%s  ·  %d trucks" % [D.num(int(info.bank)), trucks]
-			l2.text = "Used: starting here wipes it"
+			l1.text = tr("setup.slot.used") % [D.num(int(info.bank)), trucks]
+			l2.text = tr("setup.slot.used_note")
 			l2.add_theme_color_override("font_color", Color(0.63, 0.2, 0.12))
 		else:
-			l1.text = "Empty"
-			l2.text = "A brand-new station"
+			l1.text = tr("setup.slot.empty")
+			l2.text = tr("setup.slot.empty_note")
 			l2.add_theme_color_override("font_color", hud.MENU_MUTED)
 		b.pressed.connect(func():
 			new_slot = k
 			hud.confirm_key = ""
 			fill())
 	# 2 · the town
-	var s2 := _section(v, "2", "Which town?")
-	_chip(s2[0], slot_col, "Kept in slot %d" % new_slot)
+	var s2 := _section(v, "2", tr("setup.town.question"))
+	_chip(s2[0], slot_col, tr("setup.town.kept_in_slot") % new_slot)
 	var row2 := HBoxContainer.new()
 	row2.add_theme_constant_override("separation", 12)
 	(s2[1] as VBoxContainer).add_child(row2)
@@ -103,9 +103,9 @@ func fill() -> void:
 		tv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		(made[1] as HBoxContainer).add_child(tv)
-		hud.label(tv, 19).text = d.name
+		hud.label(tv, 19).text = tr(d.name)
 		var sub: Label = hud.label(tv, 15)
-		sub.text = DISTRICT_NOTES.get(id, "")
+		sub.text = tr(DISTRICT_NOTES.get(id, ""))
 		sub.add_theme_color_override("font_color", hud.MENU_MUTED)
 		if lock > 0:
 			# Locked: a padlock and the stars the big bar needs, the picture greyed out.
@@ -127,28 +127,28 @@ func fill() -> void:
 				game.new_city_seed()
 				game.set_district("random", false)
 				fill())
-			dice.tooltip_text = "New streets"
+			dice.tooltip_text = tr("district.random.note")
 			dice.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		b.pressed.connect(func():
 			game.set_district(id, false)
 			fill())
 		district_buttons[id] = b
 	# 3 · today's shift, and Start
-	var s3 := _section(v, "3", "Today's shift")
-	_note(s3[0], "Play uses these again next time")
+	var s3 := _section(v, "3", tr("setup.shift.title"))
+	_note(s3[0], tr("setup.shift.note"))
 	var row3 := HBoxContainer.new()
 	row3.add_theme_constant_override("separation", 22)
 	(s3[1] as VBoxContainer).add_child(row3)
 	var tods: Array = []
 	for k in D.TIME_OF_DAY.size():
 		tods.append([["sun", "sunset", "moon", "day_night"][mini(k, 3)], D.TIME_OF_DAY[k].name])
-	_icon_group(row3, "When", tods, game.time_of_day, func(k: int): game.set_time_of_day(k, false))
-	_icon_group(row3, "Until", [["mission", "Mission: a set number of alarms"], ["endless", "Endless: until too much burns"]],
+	_icon_group(row3, tr("setup.shift.when"), tods, game.time_of_day, func(k: int): game.set_time_of_day(k, false))
+	_icon_group(row3, tr("setup.shift.until"), [["mission", tr("setup.shift.mission")], ["endless", tr("setup.shift.endless")]],
 		1 if game.endless else 0, func(k: int): game.set_endless(k == 1, false))
 	var diffs: Array = []
 	for k in D.DIFFICULTY.size():
 		diffs.append(["diff_%d" % mini(k + 1, 3), D.DIFFICULTY[k].name])
-	_icon_group(row3, "How many fires", diffs, game.difficulty, func(k: int): game.set_difficulty(k, false))
+	_icon_group(row3, tr("setup.shift.how_many_fires"), diffs, game.difficulty, func(k: int): game.set_difficulty(k, false))
 	var gap := Control.new()
 	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row3.add_child(gap)
@@ -258,7 +258,7 @@ func _icon_group(parent: Control, caption: String, items: Array, selected: int, 
 		var b := Button.new()
 		b.icon = Icons.tex(items[k][0], 38)
 		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		b.tooltip_text = items[k][1]
+		b.tooltip_text = tr(items[k][1])
 		b.toggle_mode = true
 		b.button_group = group
 		b.button_pressed = k == selected
@@ -307,12 +307,12 @@ func refresh_start() -> void:
 		return
 	var ic := setup_start.find_child("StartIcon", true, false) as TextureRect
 	if hud.confirm_pending("replace%d" % new_slot):
-		setup_start_title.text = "Replace?"
-		setup_start_sub.text = "slot %d starts over" % new_slot
+		setup_start_title.text = tr("setup.start.replace")
+		setup_start_sub.text = tr("setup.start.replace_note") % new_slot
 		if ic:
 			ic.texture = Icons.tex("trash", 36)
 	else:
-		setup_start_title.text = "Start"
-		setup_start_sub.text = "in slot %d" % new_slot
+		setup_start_title.text = tr("setup.start.start")
+		setup_start_sub.text = tr("setup.start.in_slot") % new_slot
 		if ic:
 			ic.texture = Icons.tex("play", 36)

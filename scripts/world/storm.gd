@@ -174,17 +174,17 @@ func _start(kind: String) -> bool:
 					hit = game.cell_to_world(c)
 			strike(hit + Vector3(0, 3.0 * maxi(1, dir._storeys(b)), 0))
 		"grass":
-			if not dir.grass_fire("Dispatch: Lightning hit the grass, it is on fire! The rain slows it: send a troop carrier with fire beaters, or an engine."):
+			if not dir.grass_fire(tr("radio.storm.grass")):
 				return false
 			var f: Node3D = game.grass_fires.back()
 			calls.append(["grass", f])
 			strike(game.cell_to_world(f.tile))
 		"crash":
-			if not dir.accident(1, false, "Dispatch: A car skidded on the wet road and crashed! 1 trapped: send a rescue crew to cut them free."):
+			if not dir.accident(1, false, tr("radio.storm.crash")):
 				return false
 			calls.append(["crash", game.accidents.back()])
 		"fallen":
-			if not dir.fallen_tree("Dispatch: The wind blew a tree over, it blocks the road! Send a troop carrier to saw it up."):
+			if not dir.fallen_tree(tr("radio.storm.tree")):
 				return false
 			calls.append(["fallen", game.fallen_trees.back()])
 		"flood":

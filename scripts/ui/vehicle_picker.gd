@@ -80,7 +80,7 @@ func setup(h: Node, g: Node) -> void:
 	close.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	close.custom_minimum_size = Vector2(60, 60)
 	close.focus_mode = Control.FOCUS_NONE
-	close.tooltip_text = "Close"
+	close.tooltip_text = tr("common.close")
 	for st in ["normal", "hover", "pressed"]:
 		close.add_theme_stylebox_override(st, hud.menu_box(CREAM if st != "hover" else CREAM.darkened(0.05), 30, hud.HUD_INK, 3, hud.HUD_DEEP, 2 if st == "pressed" else 5))
 	close.pressed.connect(self.close)
@@ -92,7 +92,7 @@ func setup(h: Node, g: Node) -> void:
 		heads[kind] = rh
 		hud.icon_rect(rh, kind, 38)
 		var rl: Label = hud.hud_label(rh, 24, CREAM)
-		rl.text = {"engine": "Fire engines", "carrier": "Troop carriers", "ladder": "Ladder trucks"}[kind]
+		rl.text = {"engine": tr("picker.row.engines"), "carrier": tr("picker.row.carriers"), "ladder": tr("picker.row.ladders")}[kind]
 		rl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		var row := HBoxContainer.new()
 		row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -142,11 +142,11 @@ func price(t: String) -> int:
 func refresh() -> void:
 	var cur: String = game.station_vehicles[bay] if bay >= 0 and bay < game.station_vehicles.size() else ""
 	if mode == "swap":
-		title.text = "Bay %d: swap your %s" % [bay + 1, str(D.VEHICLE_INFO[cur].name).to_lower()] if cur != "" else "Bay %d" % (bay + 1)
-		sub.text = "You get $%s back for it (half its price)." % D.num(int(int(D.VEHICLE_INFO[cur].cost) * D.VEHICLE_RESALE)) if cur != "" else ""
+		title.text = tr("picker.swap_title") % [bay + 1, tr(D.VEHICLE_INFO[cur].name)] if cur != "" else tr("picker.bay") % (bay + 1)
+		sub.text = tr("picker.swap_refund") % D.num(int(int(D.VEHICLE_INFO[cur].cost) * D.VEHICLE_RESALE)) if cur != "" else ""
 	else:
-		title.text = "Bay %d: pick a vehicle" % (bay + 1)
-		sub.text = "You have $%s." % D.num(_cash())
+		title.text = tr("picker.buy_title") % (bay + 1)
+		sub.text = tr("picker.cash") % D.num(_cash())
 	cards.clear()
 	var three: bool = game.station_mgr.vehicle_lock("ladder") == 0  # the ladder row only exists once unlocked
 	card_size = CARD_LOW if three else CARD
@@ -173,7 +173,7 @@ func _card(row: HBoxContainer, t: String, in_bay: bool) -> void:
 	var b := Button.new()
 	b.custom_minimum_size = card_size
 	b.focus_mode = Control.FOCUS_NONE
-	b.tooltip_text = "%s (%s)" % [info.name, info.tag]
+	b.tooltip_text = "%s (%s)" % [tr(info.name), info.tag]
 	b.set_meta("state", "in_bay" if in_bay else ("locked" if lock > 0 else ("ok" if can else "money")))
 	var bg: Color = LOCKED if lock > 0 else (PICKED if in_bay or armed == t else CREAM)
 	for st in ["normal", "hover", "pressed", "disabled"]:
@@ -203,7 +203,7 @@ func _card(row: HBoxContainer, t: String, in_bay: bool) -> void:
 		pic.modulate = Color(1, 1, 1, 0.4)
 	v.add_child(pic)
 	var nl: Label = hud.hud_label(v, 22, Color(0.16, 0.1, 0.07) if lock == 0 else Color(0.6, 0.65, 0.78))
-	nl.text = str(info.short)
+	nl.text = tr(info.short)
 	nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var tg: Label = hud.label(v, 13)
 	tg.text = str(info.tag)
@@ -219,7 +219,7 @@ func _card(row: HBoxContainer, t: String, in_bay: bool) -> void:
 	if mode == "swap" and not in_bay and lock == 0:
 		var nt: Label = hud.label(v, 11)
 		var cur: String = game.station_vehicles[bay]
-		nt.text = "$%s, minus $%s for your old one" % [D.num(int(info.cost)), D.num(int(int(D.VEHICLE_INFO[cur].cost) * D.VEHICLE_RESALE))]
+		nt.text = tr("picker.swap_price_note") % [D.num(int(info.cost)), D.num(int(int(D.VEHICLE_INFO[cur].cost) * D.VEHICLE_RESALE))]
 		nt.add_theme_color_override("font_color", Color(0.35, 0.29, 0.23))
 		nt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
@@ -302,13 +302,13 @@ func _price_pill(parent: Control, t: String, lock: int, cost: int, in_bay: bool,
 		txt = str(lock)
 	elif in_bay:
 		hud.icon_rect(h, "check", 24)
-		txt = "In bay"
+		txt = tr("picker.in_bay")
 	else:
 		hud.icon_rect(h, "coin", 26)
 		if armed == t:
-			txt = "Tap again"
+			txt = tr("picker.tap_again")
 		elif mode == "swap":
-			txt = ("Swap $%s" % D.num(cost)) if cost >= 0 else ("Swap +$%s" % D.num(-cost))
+			txt = (tr("picker.swap_cost") % D.num(cost)) if cost >= 0 else (tr("picker.swap_gain") % D.num(-cost))
 		else:
 			txt = "$%s" % D.num(cost)
 	var l: Label = hud.hud_label(h, 22, hud.HUD_GOLD if lock > 0 else Color.WHITE)
@@ -323,10 +323,10 @@ func _price_pill(parent: Control, t: String, lock: int, cost: int, in_bay: bool,
 func _tap(t: String) -> void:
 	var st := str(cards[t].get_meta("state")) if cards.has(t) else ""
 	if st == "locked":
-		game.callout("%s: %d more stars on the big bar." % [D.VEHICLE_INFO[t].name, game.station_mgr.vehicle_lock(t)])
+		game.callout(tr("radio.shop.vehicle_locked") % [tr(D.VEHICLE_INFO[t].name), game.station_mgr.vehicle_lock(t)])
 		return
 	if st == "money":
-		game.callout("Not enough money for the %s." % D.VEHICLE_INFO[t].name)
+		game.callout(tr("radio.shop.no_money_for") % tr(D.VEHICLE_INFO[t].name))
 		return
 	if st != "ok":
 		return

@@ -32,6 +32,11 @@ window/handheld/orientation=4
 
 project/assembly_name="Backdraft Protocol"
 
+[internationalization]
+
+locale/translations=PackedStringArray("res://locale/de.po", "res://locale/en.po")
+locale/fallback="en"
+
 [rendering]
 
 textures/vram_compression/import_etc2_astc=true

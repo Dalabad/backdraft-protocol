@@ -42,7 +42,7 @@ func build_shop() -> void:
 	v.add_child(head)
 	hud.icon_rect(head, "build", 32).custom_minimum_size = Vector2(36, 36)
 	var t: Label = hud.hud_label(head, 26, hud.MENU_RED)
-	t.text = "Shop"
+	t.text = tr("shop.title")
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var close := Button.new()
 	close.icon = Icons.tex("close", 24)
@@ -92,24 +92,24 @@ func refresh_shop() -> void:
 		if k < built:
 			if game.station_vehicles[k] != "":
 				continue
-			var bb := _bay_button("Bay %d: buy a vehicle\nfrom $%s" % [k + 1, D.num(_cheapest_vehicle())], 300)
+			var bb := _bay_button(tr("shop.bay_buy") % [k + 1, D.num(_cheapest_vehicle())], 300)
 			hud.set_icon(bb, Icons.tex("engine", hud.BAY_ICON))
 			bb.set_meta("bay", k)
 			bb.pressed.connect(func(): hud.picker.open_buy(k))
 			offered = true
 		elif game.station_mgr.bay_building(k):
-			var lb := _bay_button("Bay %d\n%s" % [k + 1, game.station_mgr.bay_status(k)], 300)
+			var lb := _bay_button(tr("shop.bay_status") % [k + 1, game.station_mgr.bay_status(k)], 300)
 			hud.set_icon(lb, Icons.tex("bay", hud.BAY_ICON))
 			lb.disabled = true
 		elif k == built:
 			var cost: int = game.station_mgr.next_bay_cost()
 			if cost < 0 and game.station_mgr.bay_lock(k) > 0:
-				var lkb := _bay_button("Bay %d\n%d stars needed" % [k + 1, game.station_mgr.bay_lock(k)], 300)
+				var lkb := _bay_button(tr("shop.bay_locked") % [k + 1, game.station_mgr.bay_lock(k)], 300)
 				hud.set_icon(lkb, Icons.tex("lock", hud.BAY_ICON))
 				lkb.disabled = true
 				lkb.set_meta("lock", game.station_mgr.bay_lock(k))
 			if cost >= 0:
-				var nb := _bay_button("Build bay %d\n$%s (%ds)" % [k + 1, D.num(cost), int(D.BAY_BUILD_TIME)], 300)
+				var nb := _bay_button(tr("shop.build_bay") % [k + 1, D.num(cost), int(D.BAY_BUILD_TIME)], 300)
 				hud.set_icon(nb, Icons.tex("bay", hud.BAY_ICON))
 				nb.disabled = game.money < cost
 				_confirm_button(nb, "bay", func(): game.station_mgr.build_bay())
@@ -117,7 +117,7 @@ func refresh_shop() -> void:
 			break
 	if not offered:
 		var l: Label = hud.label(shop_box, 16)
-		l.text = "Every bay has a vehicle."
+		l.text = tr("shop.all_bays_full")
 
 
 ## The cheapest vehicle in the shop now (what an empty bay's button says "from").
@@ -151,7 +151,7 @@ func refresh_station() -> void:
 	for ch in station_box.get_children():
 		ch.queue_free()
 	var bank: Label = hud.label(station_box, 22)
-	bank.text = "Bank: $%s" % D.num(game.bank)
+	bank.text = tr("station.bank") % D.num(game.bank)
 	var built: int = game.station_mgr.bays_built()
 	for k in built:
 		var row := HBoxContainer.new()
@@ -163,36 +163,36 @@ func refresh_station() -> void:
 		var l: Label = hud.label(row, 15)
 		l.custom_minimum_size = Vector2(130, 0)
 		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		l.text = "Bay %d: %s" % [k + 1, D.VEHICLE_INFO[kind].name if kind != "" else "empty"]
+		l.text = tr("station.bay_row") % [k + 1, tr(D.VEHICLE_INFO[kind].name) if kind != "" else tr("station.bay_empty")]
 		if kind == "":
-			var b := _station_button(row, "Buy")
+			var b := _station_button(row, tr("station.buy"))
 			hud.set_icon(b, Icons.tex("coin", 32))
 			b.set_meta("bay", k)
 			b.pressed.connect(func(): hud.picker.open_buy(k))
 		else:
-			var wb := _station_button(row, "Swap")
+			var wb := _station_button(row, tr("station.swap"))
 			hud.set_icon(wb, Icons.tex("retry", 32))
 			wb.set_meta("swap", k)
 			wb.pressed.connect(func(): hud.picker.open_swap(k))
-			var sb := _station_button(row, "Sell +$%s" % D.num(int(int(D.VEHICLE_INFO[kind].cost) * D.VEHICLE_RESALE)))
+			var sb := _station_button(row, tr("station.sell") % D.num(int(int(D.VEHICLE_INFO[kind].cost) * D.VEHICLE_RESALE)))
 			_confirm_button(sb, "sell%d" % k, func(): game.station_mgr.sell_vehicle(k))
 	var cost: int = game.station_mgr.next_bay_cost()
 	if cost >= 0:
-		var nb := _station_button(station_box, "Build bay %d  $%s" % [built + 1, D.num(cost)])
+		var nb := _station_button(station_box, tr("station.build_bay") % [built + 1, D.num(cost)])
 		hud.set_icon(nb, Icons.tex("bay", 32))
 		nb.disabled = game.bank < cost
 		_confirm_button(nb, "sbay", func(): game.station_mgr.build_bay())
 	elif game.station_mgr.bay_lock(built) > 0:
-		var lkb := _station_button(station_box, "Bay %d: %d stars needed" % [built + 1, game.station_mgr.bay_lock(built)])
+		var lkb := _station_button(station_box, tr("station.bay_locked") % [built + 1, game.station_mgr.bay_lock(built)])
 		hud.set_icon(lkb, Icons.tex("lock", 32))
 		lkb.disabled = true
 		lkb.set_meta("lock", game.station_mgr.bay_lock(built))
 	else:
-		hud.label(station_box, 14).text = "All %d bays built." % D.MAX_BAYS
+		hud.label(station_box, 14).text = tr("station.all_bays_built") % D.MAX_BAYS
 	var hint: Label = hud.label(station_box, 13)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hint.text = "Every vehicle lives in its own bay. Earn money on missions (put out fires, rescue victims) to grow the station. During a mission, bays take %ds to build." % int(D.BAY_BUILD_TIME)
-	var rs := _station_button(station_box, "Start over (new station)")
+	hint.text = tr("station.hint") % int(D.BAY_BUILD_TIME)
+	var rs := _station_button(station_box, tr("station.start_over"))
 	_confirm_button(rs, "reset", func(): game.station_mgr.reset_station())
 
 
@@ -207,14 +207,14 @@ func _station_button(parent: Control, text: String) -> Button:
 
 ## Station: the bays, buying and selling between shifts.
 func build_station() -> void:
-	var made: Array = hud.menu_card("Fire station", "station", 560, 640)
+	var made: Array = hud.menu_card(tr("station.title"), "station", 560, 640)
 	hud.station_panel = made[0]
 	var sc := ScrollContainer.new()
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	(made[1] as VBoxContainer).add_child(sc)
 	# Skill trees: a big button at the top, with the stars there are to spend.
-	hud.station_trees_button = hud.pill_button(made[1], "tree", "Skill trees", Color(0.93, 0.6, 0.12), Color(0.55, 0.32, 0.0), 0,
+	hud.station_trees_button = hud.pill_button(made[1], "tree", tr("shift_done.skill_trees"), Color(0.93, 0.6, 0.12), Color(0.55, 0.32, 0.0), 0,
 		func(): hud.skill_trees.open())
 	hud.station_trees_button.add_theme_font_size_override("font_size", 30)
 	hud.station_trees_button.custom_minimum_size.y = 72
@@ -229,7 +229,7 @@ func build_station() -> void:
 ## "Tap to confirm" for a few seconds.
 func _confirm_button(b: Button, key: String, action: Callable) -> void:
 	if hud.confirm_pending(key):
-		b.text = "Tap again to confirm\n" + b.text.get_slice("\n", 0)
+		b.text = tr("shop.tap_again") + b.text.get_slice("\n", 0)
 		b.modulate = Color(1.0, 0.85, 0.4)
 	b.pressed.connect(func():
 		if hud.confirm_pending(key):

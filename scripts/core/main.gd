@@ -104,9 +104,9 @@ var practice := false
 ## The practice shift opens with a guide (hud: a hand points at what to tap, a banner
 ## says it): a small fire in a house near the station, nothing else until it is out.
 ##   1 tap the engine, 2 tap the fire, 3 wait for water, 4 put it out, 5 well done.
-const PRACTICE_STEPS := ["", "Tap the fire engine.", "Now tap the fire.",
-	"The crew gets water. Wait a moment...", "Spraying! Keep going until the fire is out.",
-	"Well done! You put out the fire."]
+const PRACTICE_STEPS := ["", "practice.step.tap_engine", "practice.step.tap_fire",
+	"practice.step.getting_water", "practice.step.spraying",
+	"practice.step.done"]
 var practice_step := 0
 ## The debug test map (test_map.gd, opened from the debug modal) is a practice shift in a
 ## fixed town: every vehicle in its bay, houses burning for good, no alarms, no traffic.
@@ -511,8 +511,8 @@ func start_mission(diff: int, seed_value := -1, demo_run := false) -> void:
 	if practice:
 		visuals_dirty = true
 		return  # practice_coach.gd practice_opening sets the scene; the alarms wait for the guide
-	callout("Dispatch: Fire reported on the block. Read the fire: %sheavy black smoke = oil, clean flames = normal."
-		% ("blue sparks = electrical, " if incident_on("electric") else ""))
+	callout(tr("radio.mission_start")
+		% (tr("radio.mission_start.electric") if incident_on("electric") else ""))
 	incident_dir.run_schedule()
 	visuals_dirty = true
 
@@ -645,7 +645,7 @@ func on_victim_saved(v: Node3D, rescued: bool) -> void:
 	audio.play_ui("saved")
 	var reward := D.MONEY_RESCUE if rescued else D.MONEY_ESCAPE
 	money += reward
-	callout("%s Victim safe. +$%s" % ["Crew:" if rescued else "Civilian reached an exit.", D.num(int(reward))])
+	callout(tr("radio.victim_safe") % [tr("radio.victim_safe.crew") if rescued else tr("radio.victim_safe.civilian"), D.num(int(reward))])
 	victims.erase(v)
 	v.queue_free()
 
@@ -661,7 +661,7 @@ func on_victim_out(v: Node3D) -> void:
 	a.dispatch(self, hospital_bay(), v)
 	ambulances.append(a)
 	refresh_hospital_parking()
-	callout("Crew: victim is out. Ambulance dispatched from the hospital.")
+	callout(tr("radio.victim_out_ambulance"))
 
 
 ## Hitboxes: every crew, engine and ambulance takes up its tile and the tile it is
@@ -938,13 +938,13 @@ func on_victim_lost(v: Node3D, why: String) -> void:
 	v.st = VictimScript.St.LOST
 	victims_lost += 1
 	audio.play_ui("lost")
-	callout("Radio: Victim lost. They %s." % why)
+	callout(tr("radio.victim_lost") % why)
 	victims.erase(v)
 	v.queue_free()
 
 
 func on_unit_lost(u: Node3D) -> void:
-	callout("Radio: %s caught in the flames and lost!" % u.display_name())
+	callout(tr("radio.unit_lost") % u.display_name())
 	units.erase(u)
 	if selected == u:
 		selected = null
@@ -1144,10 +1144,10 @@ func spray(from: Vector3, target: Vector2i, agent: int, power: float, soak := tr
 		if mission_time >= float(warn_cooldown.get(key, -100.0)):
 			warn_cooldown[key] = mission_time + 8.0
 			var b := grid.bld[grid.idx(target)]
-			var where := ("Building %s" % grid.building_names[b]) if b >= 0 else "the yard"
-			var msg := "Radio: %s is making the fire at %s WORSE!" % [D.AGENT_NAMES[agent], where]
+			var where := (tr("radio.where.building") % grid.building_names[b]) if b >= 0 else tr("radio.where.yard")
+			var msg := tr("radio.agent_worse") % [tr(D.AGENT_NAMES[agent]), where]
 			if (r.spread as Array).size() > 0:
-				msg += " Burning liquid is splashing."
+				msg += tr("radio.agent_worse.splash")
 			callout(msg)
 
 
@@ -1392,7 +1392,7 @@ func update_water() -> void:
 		if was[n] and not n.wet and n is HoseCrewScript and n.is_deployed():
 			if mission_time >= float(warn_cooldown.get("dry", -100.0)):
 				warn_cooldown["dry"] = mission_time + 6.0
-				callout("Radio: %s lost water. Reconnecting to the nearest source." % n.display_name())
+				callout(tr("radio.water_lost") % n.display_name())
 
 
 ## Hose stream for a crew or engine (null in tests, where effects are off).
@@ -1529,7 +1529,7 @@ func on_unit_returned(u: Node3D) -> void:
 				_board_at_home(c, u)
 		else:
 			u._update_label()
-		callout("%s back in bay %d." % [D.VEHICLE_INFO[u.vtype if D.VEHICLE_INFO.has(u.vtype) else ("engine" if u.kind == MobileUnitScript.Kind.ENGINE else "carrier")].name, u.bay + 1])
+		callout(tr("radio.back_in_bay") % [tr(D.VEHICLE_INFO[u.vtype if D.VEHICLE_INFO.has(u.vtype) else ("engine" if u.kind == MobileUnitScript.Kind.ENGINE else "carrier")].name), u.bay + 1])
 		return
 	if u.bay >= 0:
 		# A carrier's crew on foot: wait in the station for their carrier (or get straight in).
@@ -1547,7 +1547,7 @@ func on_unit_returned(u: Node3D) -> void:
 		_set_selected(null)
 	u.alive = false
 	u.queue_free()
-	callout("%s back at the station." % u.display_name())
+	callout(tr("radio.back_at_station") % u.display_name())
 
 
 func _board_at_home(c: Node3D, van: Node3D) -> void:
@@ -1810,7 +1810,7 @@ func _tick_mission(delta: float) -> void:
 		var r := grid.tick()
 		for b in r.destroyed:
 			buildings_lost += 1
-			callout("Radio: Building %s has collapsed!" % grid.building_names[b])
+			callout(tr("radio.building_collapsed") % grid.building_names[b])
 		for v in victims.duplicate():
 			if is_instance_valid(v):
 				v.on_sim_tick()
@@ -1840,7 +1840,7 @@ func _tick_mission(delta: float) -> void:
 					_set_selected(null)
 				crews.erase(t)
 				t.queue_free()
-				callout("Radio: A hose crew was overrun by fire!")
+				callout(tr("radio.hose_crew_overrun"))
 		update_water()
 		visuals_dirty = true
 	_check_end()
@@ -2010,9 +2010,33 @@ func delete_slot(k: int) -> void:
 		use_slot(k)
 
 
+## Switch the game's text to locale `code` (Settings card). The HUD writes its text when it
+## is built, so it is built again in the new language, with the Settings card open.
+func set_language(code: String) -> void:
+	if code == str(settings.get_value("language")):
+		return
+	settings.set_value("language", code)
+	_rebuild_hud.call_deferred()  # not from inside the pressed button, which goes with the old HUD
+
+
+## Build the HUD again in the current language; `open_settings` shows the Settings card
+## (where the language was picked).
+func _rebuild_hud(open_settings := true) -> void:
+	remove_child(hud)
+	hud.queue_free()
+	hud = HudScript.new()
+	add_child(hud)
+	hud.setup(self)
+	if not manual_step:
+		hud.show_menu()
+	if open_settings:
+		hud.settings_card.open()
+
+
 ## Endless runs keep their own best scores, apart from the standard missions.
+## The key uses the difficulty's fixed save id ("best"), never its translated name.
 func _best_key(diff: int, endless_mode: bool) -> String:
-	return str(D.DIFFICULTY[diff].name) + (" Endless" if endless_mode else "")
+	return str(D.DIFFICULTY[diff].best) + (" Endless" if endless_mode else "")
 
 
 # ---------------------------------------------------------------- view

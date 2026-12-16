@@ -1,0 +1,137 @@
+extends "res://tests/test_base.gd"
+## Languages (locale/<code>.po): both files hold the same keys and placeholders, every key
+## the scripts ask for exists, a fresh install starts in German, the Settings flags switch
+## the language, and the menu cards still fit their frames in every language.
+
+const Settings = preload("res://scripts/core/settings.gd")
+const KEY_RE := "\"([a-z0-9_]+(?:\\.[a-z0-9_]+)+)\""
+## Keys the scripts build at run time ("role." + r, "job.status." + token).
+const DYNAMIC_KEYS := ["role.rescue", "role.attack", "job.status.no_crew", "job.status.ready",
+	"job.status.coming_back", "job.status.driving", "job.status.on_the_job"]
+
+
+func _language_tests() -> void:
+	var tables := {}
+	for lang in Settings.LANGUAGES:
+		var t: Translation = load("res://locale/%s.po" % lang.code)
+		check("locale/%s.po loads as the %s translation" % [lang.code, lang.code], t != null and t.locale == lang.code)
+		tables[lang.code] = t
+	var en: Translation = tables["en"]
+	var de: Translation = tables["de"]
+	var en_keys := Array(en.get_message_list())
+	var de_keys := Array(de.get_message_list())
+	en_keys.sort()
+	de_keys.sort()
+	check("every key has both languages", en_keys == de_keys and en_keys.size() > 600,
+		"%d en / %d de keys" % [en_keys.size(), de_keys.size()])
+	var empty: Array = []
+	var bad_args: Array = []
+	for k in en_keys:
+		var e := String(en.get_message(k))
+		var d := String(de.get_message(k))
+		if e.strip_edges() == "" or d.strip_edges() == "":
+			empty.append(k)
+		if _placeholders(e) != _placeholders(d):
+			bad_args.append(k)
+	check("no key is empty in either language", empty.is_empty(), str(empty))
+	check("both languages use the same placeholders in the same order", bad_args.is_empty(), str(bad_args))
+
+	# Every key a script names is in the files (a missing one would show its key on screen).
+	var groups := {}
+	for k in en_keys:
+		groups[String(k).get_slice(".", 0)] = true
+	var re := RegEx.create_from_string(KEY_RE)
+	var missing: Array = []
+	var used := 0
+	for path in _scripts("res://scripts"):
+		var src := FileAccess.get_file_as_string(path)
+		for m in re.search_all(src):
+			var k := m.get_string(1)
+			if groups.has(k.get_slice(".", 0)):
+				used += 1
+				if not en_keys.has(k):
+					missing.append("%s: %s" % [path.get_file(), k])
+	for k in DYNAMIC_KEYS:
+		if not en_keys.has(k):
+			missing.append(k)
+	check("every key the scripts use is translated (%d uses)" % used, missing.is_empty(), str(missing))
+
+	# A fresh install starts in German; the pick is saved for the next start.
+	var sv = game.saves
+	var old_dir: String = sv.dir
+	var tdir := "user://_test_language"
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(tdir))
+	for f in DirAccess.get_files_at(tdir):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(tdir.path_join(f)))
+	sv.dir = tdir
+	var st := Settings.new()
+	st.setup(game)
+	check("a fresh install starts in German", st.get_value("language") == "de" and TranslationServer.get_locale() == "de"
+		and game.tr("menu.play") == "Spielen", "%s / %s" % [st.get_value("language"), TranslationServer.get_locale()])
+	st.set_value("language", "en")
+	var again := Settings.new()
+	again.setup(game)
+	check("the picked language is saved", again.get_value("language") == "en" and TranslationServer.get_locale() == "en")
+	sv.dir = old_dir
+
+	# The Settings card: one flag tile per language, touch size, the current one picked.
+	var hud = game.hud
+	var flags: Array = hud.settings_card.language_buttons
+	var flags_ok := flags.size() == Settings.LANGUAGES.size()
+	for k in flags.size():
+		var b: Button = flags[k]
+		flags_ok = flags_ok and b.icon != null and b.custom_minimum_size.y >= hud.TOUCH_MIN \
+			and b.button_pressed == (Settings.LANGUAGES[k].code == "en")
+	check("Settings has a flag tile per language, touch size, English picked", flags_ok)
+
+	# Switching rebuilds the HUD in the new language; the cards fit in every language.
+	for lang in Settings.LANGUAGES:
+		game.settings.values.language = lang.code
+		game.settings.apply()
+		game._rebuild_hud(false)
+		hud = game.hud
+		var words: Array = []
+		for l in hud.menu_nav.find_children("*", "Label", true, false):
+			words.append((l as Label).text)
+		check("%s: the menu is built in that language" % lang.name,
+			words.has(String(tables[lang.code].get_message("menu.play"))), str(words))
+		hud.setup_card.open_setup()
+		_fits(lang.name + ": New game card", hud.setup_panel)
+		hud.saves_card.open()
+		_fits(lang.name + ": Saves card", hud.saves_panel)
+		hud.settings_card.open()
+		_fits(lang.name + ": Settings card", hud.settings_panel)
+		hud.close_cards()
+	game.settings.values.language = "en"
+	game.settings.apply()
+	game._rebuild_hud(false)
+	check("back in English for the other suites", TranslationServer.get_locale() == "en"
+		and game.hud.settings_card.language_buttons[1].button_pressed)
+
+
+## The card's content needs no more room than the frame it was given, give or take a
+## pixel of rounding (German runs longer).
+func _fits(what: String, card: Control) -> void:
+	var frame := Vector2(card.offset_right - card.offset_left, card.offset_bottom - card.offset_top)
+	var need := card.get_combined_minimum_size()
+	check(what + " fits its frame", need.x <= frame.x + 2.0 and need.y <= frame.y + 2.0, "%s in %s" % [need, frame])
+
+
+## The %-placeholders of a text, in order ("%s", "%d", "%02d"; "%%" is a plain percent sign).
+static func _placeholders(text: String) -> Array:
+	var out: Array = []
+	var re := RegEx.create_from_string("%[-0-9.]*[sdfx%]")
+	for m in re.search_all(text):
+		if m.get_string() != "%%":
+			out.append(m.get_string())
+	return out
+
+
+static func _scripts(dir: String) -> Array:
+	var out: Array = []
+	for f in DirAccess.get_files_at(dir):
+		if f.ends_with(".gd"):
+			out.append(dir.path_join(f))
+	for d in DirAccess.get_directories_at(dir):
+		out += _scripts(dir.path_join(d))
+	return out
