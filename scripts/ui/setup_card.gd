@@ -67,8 +67,13 @@ func fill() -> void:
 		var l2: Label = hud.label(tv, 15)
 		if info.used:
 			l1.text = tr("setup.slot.used") % [D.num(int(info.bank)), trucks]
-			l2.text = tr("setup.slot.used_note")
-			l2.add_theme_color_override("font_color", Color(0.63, 0.2, 0.12))
+			# Only the picked slot warns that starting overwrites it.
+			if k == new_slot:
+				l2.text = tr("setup.slot.overwrite_note")
+				l2.add_theme_color_override("font_color", Color(0.63, 0.2, 0.12))
+			else:
+				l2.text = tr("setup.slot.used_note")
+				l2.add_theme_color_override("font_color", hud.MENU_MUTED)
 		else:
 			l1.text = tr("setup.slot.empty")
 			l2.text = tr("setup.slot.empty_note")
@@ -135,7 +140,6 @@ func fill() -> void:
 		district_buttons[id] = b
 	# 3 · today's shift, and Start
 	var s3 := _section(v, "3", tr("setup.shift.title"))
-	_note(s3[0], tr("setup.shift.note"))
 	var row3 := HBoxContainer.new()
 	row3.add_theme_constant_override("separation", 22)
 	(s3[1] as VBoxContainer).add_child(row3)

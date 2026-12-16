@@ -1706,10 +1706,6 @@ msgstr "Wie viele Feuer"
 msgid "setup.shift.mission"
 msgstr "Einsatz: eine feste Zahl von Alarmen"
 
-#. en: Play uses these again next time
-msgid "setup.shift.note"
-msgstr "Spielen nutzt sie beim nächsten Mal wieder"
-
 #. en: Today's shift
 msgid "setup.shift.title"
 msgstr "Heutige Schicht"
@@ -1734,6 +1730,10 @@ msgstr "Eine ganz neue Wache"
 msgid "setup.slot.note"
 msgstr "Wache, Fahrzeuge und Geld liegen hier"
 
+#. en: Used: starting here overwrites it
+msgid "setup.slot.overwrite_note"
+msgstr "Belegt: wird überschrieben"
+
 #. en: Where is your fire station saved?
 msgid "setup.slot.question"
 msgstr "Wo speicherst du deine Wache?"
@@ -1742,9 +1742,9 @@ msgstr "Wo speicherst du deine Wache?"
 msgid "setup.slot.used"
 msgstr "$%s  ·  %d Fahrzeuge"
 
-#. en: Used: starting here wipes it
+#. en: Used
 msgid "setup.slot.used_note"
-msgstr "Belegt: wird überschrieben"
+msgstr "Belegt"
 
 #. en: in slot %d
 msgid "setup.start.in_slot"

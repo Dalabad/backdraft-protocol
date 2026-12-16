@@ -1300,9 +1300,6 @@ msgstr "How many fires"
 msgid "setup.shift.mission"
 msgstr "Mission: a set number of alarms"
 
-msgid "setup.shift.note"
-msgstr "Play uses these again next time"
-
 msgid "setup.shift.title"
 msgstr "Today's shift"
 
@@ -1321,6 +1318,9 @@ msgstr "A brand-new station"
 msgid "setup.slot.note"
 msgstr "Your station, trucks and money live in this slot"
 
+msgid "setup.slot.overwrite_note"
+msgstr "Used: starting here overwrites it"
+
 msgid "setup.slot.question"
 msgstr "Where is your fire station saved?"
 
@@ -1328,7 +1328,7 @@ msgid "setup.slot.used"
 msgstr "$%s  ·  %d trucks"
 
 msgid "setup.slot.used_note"
-msgstr "Used: starting here wipes it"
+msgstr "Used"
 
 msgid "setup.start.in_slot"
 msgstr "in slot %d"
