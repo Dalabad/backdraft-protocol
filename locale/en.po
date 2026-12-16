@@ -455,9 +455,6 @@ msgid "log.hide_history"
 msgstr "\n(L to hide history)"
 
 # ---- looks
-msgid "looks.back"
-msgstr "Back to the skill trees"
-
 msgid "looks.station"
 msgstr "Station"
 

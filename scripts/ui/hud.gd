@@ -90,7 +90,7 @@ var end_panel: Control
 var unlock_card: Control
 ## Skill tree page (skill_trees.gd), from the end card and the Station card.
 var skill_trees: Control
-## Looks page (looks.gd): uniform and station pickers, from the skill tree page.
+## Looks page (looks.gd): uniform and station pickers, from the main menu and the skill tree page.
 var looks: Control
 ## Vehicle picker (vehicle_picker.gd): buy for an empty bay, swap between shifts.
 var picker: Control
@@ -257,8 +257,8 @@ func setup(g: Node) -> void:
 
 # ---------------------------------------------------------------- main menu
 
-## Main menu for players who may not read yet: a fire badge on top, three big round
-## picture buttons (New, Play, Station) at the bottom, help and quit in the
+## Main menu for players who may not read yet: a fire badge on top, four big round
+## picture buttons (New, Play, Station, Looks) at the bottom, help and quit in the
 ## corners (no sound button: the menu is silent). The city keeps running behind it (main.start_demo).
 func _build_menu() -> void:
 	menu_panel = Control.new()
@@ -341,6 +341,7 @@ func _build_menu() -> void:
 	_round_button(nav, "new", tr("menu.new"), 112, Color(1.0, 0.54, 0.12), Color(0.72, 0.35, 0.03), setup_card.open_setup)
 	_round_button(nav, "play", tr("menu.play"), 150, MENU_RED, MENU_RED_DARK, play_quick)
 	_round_button(nav, "station", tr("menu.station"), 112, Color(0.18, 0.49, 0.88), Color(0.1, 0.31, 0.58), _open_station)
+	_round_button(nav, "looks", tr("looks.title"), 112, Color(0.49, 0.25, 0.77), Color(0.27, 0.1, 0.47), _open_looks)
 
 	# Top left: settings.
 	var gear := square_button(menu_panel, "gear", settings_card.open)
@@ -520,6 +521,11 @@ func pick_button(parent: Control, picked: bool, col: Color, min_size: Vector2) -
 func restart_menu_city() -> void:
 	if game.demo:
 		game.start_demo()
+
+
+func _open_looks() -> void:
+	close_cards()
+	looks.open()
 
 
 func _open_station() -> void:

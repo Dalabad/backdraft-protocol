@@ -582,10 +582,6 @@ msgid "log.hide_history"
 msgstr "\n(L: Verlauf ausblenden)"
 
 # ---- looks
-#. en: Back to the skill trees
-msgid "looks.back"
-msgstr "Zurück zu den Fähigkeiten"
-
 #. en: Station
 msgid "looks.station"
 msgstr "Wache"

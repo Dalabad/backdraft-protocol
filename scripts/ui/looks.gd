@@ -5,7 +5,7 @@ extends Control
 ## isn't bought yet: tapping it goes back to the skill trees with that node picked.
 ## The first tile of each (black + yellow, today's) is always open. A new uniform shows on
 ## the crews at once; a new station is built from the next shift on.
-## Opened from the skill tree page (top bar, or the owned node's card).
+## Opened from the main menu, or from an owned Uniforms / Station styles node's card.
 
 const D = preload("res://scripts/core/game_data.gd")
 const Icons = preload("res://scripts/ui/icons.gd")
@@ -49,7 +49,7 @@ func setup(h: Node, g: Node) -> void:
 	back.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	back.custom_minimum_size = Vector2(84, 84)
 	back.focus_mode = Control.FOCUS_NONE
-	back.tooltip_text = tr("looks.back")
+	back.tooltip_text = tr("trees.back")
 	for st in ["normal", "hover", "pressed"]:
 		back.add_theme_stylebox_override(st, hud.menu_box(hud.HUD_NAVY_LIGHT if st != "pressed" else hud.HUD_NAVY, 42, hud.HUD_INK, 3, hud.HUD_DEEP, 6))
 	back.pressed.connect(close)

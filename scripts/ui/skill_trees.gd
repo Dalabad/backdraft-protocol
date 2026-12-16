@@ -31,7 +31,6 @@ var detail_name: Label
 var detail_desc: Label
 var unlock_button: Button
 var unlock_cost: Label
-var looks_button: Button
 ## Owned nodes whose card button opens the Looks page instead of buying.
 const PICK_NODES := ["uniforms", "paint"]
 var _sig := ""
@@ -79,9 +78,6 @@ func setup(h: Node, g: Node) -> void:
 	var sp := Control.new()
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(sp)
-	looks_button = hud.pill_button(top, "looks", "Looks", Color(0.49, 0.25, 0.77), Color(0.27, 0.1, 0.47), 0, func(): hud.looks.open())
-	looks_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	looks_button.add_theme_font_size_override("font_size", 30)
 	bar = BigBarScript.new()
 	bar.custom_minimum_size = Vector2(560, 0)
 	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
