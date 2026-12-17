@@ -812,6 +812,13 @@ func _save_tests() -> void:
 		if not b.is_queued_for_deletion():
 			texts.append((b as Button).text.strip_edges())
 	check("Saves card: three slots, two to play, one new", cards.size() == 3 and texts.count("Play") == 2 and texts.count("New") == 1, ", ".join(texts))
+	var bins: Array = game.hud.saves_panel.find_children("*", "Button", true, false).filter(
+		func(b): return not b.is_queued_for_deletion() and (b as Button).icon == load("res://scripts/ui/icons.gd").tex("trash", 32))
+	var new_b: Button = game.hud.saves_panel.find_children("*", "Button", true, false).filter(
+		func(b): return not b.is_queued_for_deletion() and (b as Button).text.strip_edges() == "New")[0]
+	check("... the Delete bin sits centred on its button; the New tile has the plus above the word",
+		bins.size() == 2 and bins.all(func(b: Button): return b.icon_alignment == HORIZONTAL_ALIGNMENT_CENTER and b.text == "")
+		and new_b.icon_alignment == HORIZONTAL_ALIGNMENT_CENTER and new_b.vertical_icon_alignment == VERTICAL_ALIGNMENT_TOP)
 	# Play on a save asks Mission or Endless first, every time; the pick is kept for the slot.
 	var was_endless: bool = game.load_endless()
 	game.set_menu_state()

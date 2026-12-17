@@ -106,84 +106,154 @@ func refresh() -> void:
 	for ch in row.get_children():
 		ch.queue_free()
 	for k in range(1, sv.SLOTS + 1):
-		var info: Dictionary = sv.slot_info(k)
-		var on: bool = k == sv.active
-		var card := PanelContainer.new()
-		card.custom_minimum_size = Vector2(290, 400)
-		var cs: StyleBoxFlat = hud.menu_box(Color.WHITE, 20, Icons.SLOT_COLORS[k - 1] if on else Color(0.9, 0.84, 0.75), 5 if on else 2, hud.MENU_SHADE, 5)
-		cs.set_content_margin_all(14)
-		card.add_theme_stylebox_override("panel", cs)
-		row.add_child(card)
-		var v := VBoxContainer.new()
-		v.add_theme_constant_override("separation", 10)
-		card.add_child(v)
-		var badge: TextureRect = hud.icon_rect(v, "slot_%d" % k, 72)
-		badge.custom_minimum_size = Vector2(72, 72)
-		if not info.used:
-			var nb := Button.new()
-			nb.text = tr("saves.new")
-			nb.icon = Icons.tex("build", 64)
-			nb.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			nb.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
-			nb.custom_minimum_size = Vector2(0, 200)
-			nb.size_flags_vertical = Control.SIZE_EXPAND_FILL
-			nb.add_theme_font_size_override("font_size", 24)
-			nb.focus_mode = Control.FOCUS_NONE
-			nb.pressed.connect(func(): hud.setup_card.open_setup(k))
-			v.add_child(nb)
-			continue
-		var vr := HFlowContainer.new()
-		vr.add_theme_constant_override("h_separation", 4)
-		v.add_child(vr)
-		for kind in info.bays:
-			if str(kind) != "":
-				hud.icon_rect(vr, str(kind), 40)
-		hud.label(v, 24).text = "$%s" % D.num(int(info.bank))
-		var best_row := HBoxContainer.new()
-		best_row.add_theme_constant_override("separation", 6)
-		v.add_child(best_row)
-		hud.icon_rect(best_row, "trophy", 32)
-		hud.label(best_row, 20).text = D.num(int(info.best))
-		var when: Label = hud.label(v, 15)
-		when.text = game.saves.when_text(int(info.last_played))
-		when.add_theme_color_override("font_color", Color(0.45, 0.38, 0.32))
-		var sp := Control.new()
-		sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		v.add_child(sp)
-		var bh := HBoxContainer.new()
-		bh.add_theme_constant_override("separation", 8)
-		v.add_child(bh)
-		var play := Button.new()
-		play.text = tr("saves.play")
-		play.icon = Icons.tex("play", 32)
-		play.custom_minimum_size = Vector2(0, 64)
-		play.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		play.focus_mode = Control.FOCUS_NONE
-		play.add_theme_font_size_override("font_size", 24)
-		play.add_theme_color_override("font_color", Color.WHITE)
-		play.add_theme_color_override("font_hover_color", Color.WHITE)
-		for st in ["normal", "hover", "pressed"]:
-			play.add_theme_stylebox_override(st, hud.menu_box(hud.MENU_RED.lightened(0.1) if st == "hover" else hud.MENU_RED, 16, hud.MENU_RED, 0, hud.MENU_RED_DARK, 2 if st == "pressed" else 5))
-		play.pressed.connect(func(): ask_mode(k))
-		bh.add_child(play)
-		var del := Button.new()
-		del.icon = Icons.tex("trash", 32)
-		del.custom_minimum_size = Vector2(64, 64)
-		del.focus_mode = Control.FOCUS_NONE
-		del.tooltip_text = tr("saves.delete")
-		var key := "del%d" % k
+		_slot_card(k, sv.slot_info(k), k == sv.active)
+
+
+## One slot card: a header band in the slot's colour with its number badge, then either
+## the New tile (empty slot) or the slot's vehicles, a stats box and Play / Delete.
+func _slot_card(k: int, info: Dictionary, on: bool) -> void:
+	var col: Color = Icons.SLOT_COLORS[k - 1]
+	var card := PanelContainer.new()
+	card.custom_minimum_size = Vector2(290, 400)
+	var cs: StyleBoxFlat = hud.menu_box(Color.WHITE, 20, col if on else Color(0.9, 0.84, 0.75), 5 if on else 2, hud.MENU_SHADE, 5)
+	card.add_theme_stylebox_override("panel", cs)
+	row.add_child(card)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 0)
+	card.add_child(v)
+	# Header band: the slot's colour, faint (bolder on the active slot), round on top only.
+	var head := PanelContainer.new()
+	var hs := StyleBoxFlat.new()
+	hs.bg_color = col.lerp(Color.WHITE, 0.72 if on else 0.86)
+	hs.corner_radius_top_left = 15
+	hs.corner_radius_top_right = 15
+	hs.set_content_margin_all(10)
+	hs.anti_aliasing = true
+	head.add_theme_stylebox_override("panel", hs)
+	v.add_child(head)
+	var badge: TextureRect = hud.icon_rect(head, "slot_%d" % k, 72)
+	badge.custom_minimum_size = Vector2(72, 72)
+	var body := MarginContainer.new()
+	for side in ["left", "right", "top", "bottom"]:
+		body.add_theme_constant_override("margin_" + side, 14)
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(body)
+	if not info.used:
+		body.add_child(_new_tile(k, col))
+		return
+	var bv := VBoxContainer.new()
+	bv.add_theme_constant_override("separation", 12)
+	body.add_child(bv)
+	var vr := HFlowContainer.new()
+	vr.alignment = FlowContainer.ALIGNMENT_CENTER
+	vr.add_theme_constant_override("h_separation", 6)
+	vr.add_theme_constant_override("v_separation", 4)
+	bv.add_child(vr)
+	for kind in info.bays:
+		if str(kind) != "":
+			hud.icon_rect(vr, str(kind), 48)
+	# Stats box: money, best score, when last played, each with its picture.
+	var stats := PanelContainer.new()
+	var ss: StyleBoxFlat = hud.menu_box(Color(1.0, 0.96, 0.9), 14, Color(0.93, 0.87, 0.78), 2, Color.TRANSPARENT, 0)
+	ss.set_content_margin_all(10)
+	stats.add_theme_stylebox_override("panel", ss)
+	bv.add_child(stats)
+	var sv := VBoxContainer.new()
+	sv.add_theme_constant_override("separation", 6)
+	stats.add_child(sv)
+	_stat(sv, "coin", "$%s" % D.num(int(info.bank)), 24)
+	_stat(sv, "trophy", D.num(int(info.best)), 22)
+	_stat(sv, "clock", game.saves.when_text(int(info.last_played)), 17).add_theme_color_override("font_color", Color(0.45, 0.38, 0.32))
+	var sp := Control.new()
+	sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	bv.add_child(sp)
+	var bh := HBoxContainer.new()
+	bh.add_theme_constant_override("separation", 8)
+	bv.add_child(bh)
+	var play := Button.new()
+	play.text = tr("saves.play")
+	play.icon = Icons.tex("play", 32)
+	play.custom_minimum_size = Vector2(0, 64)
+	play.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	play.focus_mode = Control.FOCUS_NONE
+	play.add_theme_font_size_override("font_size", 24)
+	play.add_theme_color_override("font_color", Color.WHITE)
+	play.add_theme_color_override("font_hover_color", Color.WHITE)
+	play.add_theme_color_override("font_pressed_color", Color.WHITE)
+	for st in ["normal", "hover", "pressed"]:
+		play.add_theme_stylebox_override(st, hud.menu_box(hud.MENU_RED.lightened(0.1) if st == "hover" else hud.MENU_RED, 16, hud.MENU_RED, 0, hud.MENU_RED_DARK, 2 if st == "pressed" else 5))
+	play.pressed.connect(func(): ask_mode(k))
+	bh.add_child(play)
+	bh.add_child(_delete_button(k))
+
+
+## One stats row: picture and value; returns the value label.
+func _stat(parent: Control, icon: String, text: String, size: int) -> Label:
+	var r := HBoxContainer.new()
+	r.add_theme_constant_override("separation", 8)
+	parent.add_child(r)
+	var t: TextureRect = hud.icon_rect(r, icon, 32)
+	t.custom_minimum_size = Vector2(32, 32)
+	var l: Label = hud.label(r, size)
+	l.text = text
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	return l
+
+
+## An empty slot's New tile: fills the card body in a faint slot colour, the plus above
+## the word; opens the New game card for this slot.
+func _new_tile(k: int, col: Color) -> Button:
+	var nb := Button.new()
+	nb.text = tr("saves.new")
+	nb.icon = Icons.tex("build", 88)
+	nb.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	nb.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+	nb.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	nb.custom_minimum_size = Vector2(0, 200)
+	nb.add_theme_font_size_override("font_size", 26)
+	nb.add_theme_constant_override("h_separation", 10)
+	var ink: Color = col.darkened(0.25)
+	for c in ["font_color", "font_hover_color", "font_pressed_color"]:
+		nb.add_theme_color_override(c, ink)
+	for st in ["normal", "hover", "pressed"]:
+		var sb: StyleBoxFlat = hud.menu_box(col.lerp(Color.WHITE, 0.8 if st == "hover" else 0.88), 16, col.lerp(Color.WHITE, 0.45), 3, Color.TRANSPARENT, 0)
+		sb.content_margin_top = 50
+		sb.content_margin_bottom = 70
+		nb.add_theme_stylebox_override(st, sb)
+	nb.focus_mode = Control.FOCUS_NONE
+	nb.pressed.connect(func(): hud.setup_card.open_setup(k))
+	return nb
+
+
+## Delete (tap twice): the bin centred on a white button; the first tap turns it orange
+## with "Sure?".
+func _delete_button(k: int) -> Button:
+	var del := Button.new()
+	del.icon = Icons.tex("trash", 32)
+	del.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	del.custom_minimum_size = Vector2(64, 64)
+	del.focus_mode = Control.FOCUS_NONE
+	del.tooltip_text = tr("saves.delete")
+	var key := "del%d" % k
+	var sure: bool = hud.confirm_pending(key)
+	if sure:
+		del.text = tr("saves.sure")
+		del.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	var fill: Color = Color(1.0, 0.75, 0.4) if sure else Color.WHITE
+	for st in ["normal", "hover", "pressed"]:
+		var sb: StyleBoxFlat = hud.menu_box(fill.darkened(0.04) if st == "hover" else fill, 16, Color(0.9, 0.84, 0.75), 2, hud.MENU_SHADE, 2 if st == "pressed" else 5)
+		sb.set_content_margin_all(12)
+		del.add_theme_stylebox_override(st, sb)
+	del.pressed.connect(func():
 		if hud.confirm_pending(key):
-			del.text = tr("saves.sure")
-			del.modulate = Color(1.0, 0.75, 0.4)
-		del.pressed.connect(func():
-			if hud.confirm_pending(key):
-				hud.confirm_key = ""
-				game.delete_slot(k)
-				if k == game.saves.active:
-					hud.restart_menu_city()
-			else:
-				hud.confirm_key = key
-				hud.confirm_ms = Time.get_ticks_msec()
-			sig_seen = ""
-			refresh())
-		bh.add_child(del)
+			hud.confirm_key = ""
+			game.delete_slot(k)
+			if k == game.saves.active:
+				hud.restart_menu_city()
+		else:
+			hud.confirm_key = key
+			hud.confirm_ms = Time.get_ticks_msec()
+		sig_seen = ""
+		refresh())
+	return del
