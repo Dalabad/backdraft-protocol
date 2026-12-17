@@ -466,6 +466,7 @@ const STEER_MAX_LAG := 2.0      # rad: the body further than this off the headin
 const PASS_CLEARANCE := 0.4     # metres kept between a fire service vehicle and a car at the kerb
 const PASS_SHIFT_MAX := 1.0     # it swings out at most this far (toward the centre line; real scale: a 2.5 m engine straddles it)
 const FIRE_PARK_SHIFT := 0.6    # toward the kerb when a fire service vehicle parks on a road (mobile_unit.park_shift)
+const PARK_AWAY_RADIUS := 3      # tiles: incidents this near a parked fire service vehicle pick its kerb (the far one)
 const CAR_PASS_SHIFT := 0.5     # toward the centre line when passing a parked car (real widths: 1.1 u cars, 0.7 u onto the kerb)
 const MAX_PARKED := 16         # cars standing at the kerb at most (more go into garages)
 const MIN_PARKED_SHARE := 0.4  # parked cars only pull away while more than this share of MAX_PARKED stay

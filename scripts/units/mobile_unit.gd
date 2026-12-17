@@ -1033,8 +1033,9 @@ func _line_up_with_road() -> void:
 
 ## Which way the kerb lies from a vehicle parked on its road tile, along its body's +X: 1 or
 ## -1 toward the side where the road ends (verge, yard or map edge); on a road with no other
-## lane beside it, its right (+X); 0 off the road, on a junction or between two lanes.
-func _kerb_sign() -> float:
+## lane beside it, its right (+X), or when `parked` the kerb away from an incident nearby
+## (_far_kerb); 0 off the road, on a junction or between two lanes.
+func _kerb_sign(parked := false) -> float:
 	var g = game.grid
 	if not g.in_bounds(cell) or g.mat[g.idx(cell)] != D.Mat.ROAD or g.is_junction(cell):
 		return 0.0
@@ -1046,10 +1047,29 @@ func _kerb_sign() -> float:
 	var road_b: bool = g.in_bounds(cell - across) and g.mat[g.idx(cell - across)] == D.Mat.ROAD
 	if road_a and road_b:
 		return 0.0
-	if not road_a and not road_b:
-		return 1.0
 	var kerb := across if not road_a else -across
+	if not road_a and not road_b:
+		kerb = _far_kerb(across) if parked else Vector2i.ZERO
+		if kerb == Vector2i.ZERO:
+			return 1.0
 	return signf(Vector3(kerb.x, 0.0, kerb.y).dot(global_transform.basis.x))
+
+
+var _far_kerb_cell := Vector2i(-1, -1)
+var _far_kerb_dir := Vector2i.ZERO
+
+
+## The kerb of this one-lane road tile (across or -across) on the side away from the incidents
+## within D.PARK_AWAY_RADIUS tiles, so the vehicle parks on the far side of the road from a
+## burning building, crash or fallen tree; ZERO if none is nearer one side. Picked once per
+## stop (a spreading fire does not swing the parked vehicle across the road).
+func _far_kerb(across: Vector2i) -> Vector2i:
+	if _far_kerb_cell != cell:
+		_far_kerb_cell = cell
+		var off: Vector2 = game.incident_offset(cell, D.PARK_AWAY_RADIUS)
+		var side := off.dot(Vector2(across))
+		_far_kerb_dir = Vector2i.ZERO if absf(side) < 0.01 else (-across if side > 0.0 else across)
+	return _far_kerb_dir
 
 
 ## A car parked or pulled over at the kerb on this tile or the next: ease the body
@@ -1057,8 +1077,10 @@ func _kerb_sign() -> float:
 func _pass_kerb_cars(delta: float) -> void:
 	var want := 0.0
 	var traffic = game.traffic
+	if not path.is_empty():
+		_far_kerb_cell = Vector2i(-1, -1)  # a new stop picks its kerb afresh
 	if path.is_empty() and parks_along_road() and not at_home and backing == 0:
-		want = _kerb_sign() * park_shift()  # parked: pulled over to the kerb
+		want = _kerb_sign(true) * park_shift()  # parked: pulled over to the kerb (the far one from an incident)
 	elif yielding:
 		var s := _kerb_sign()
 		want = (s if s != 0.0 else 1.0) * D.CAR_KERB_SHIFT  # pulled over for beacons, like a city car

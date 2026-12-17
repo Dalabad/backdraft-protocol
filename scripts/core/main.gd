@@ -874,6 +874,37 @@ func incident_near(c: Vector2i) -> bool:
 	return false
 
 
+## Where the incidents within r tiles of c lie, seen from c: the mean offset of their tiles
+## (burning tiles, crashes, cats, fallen trees, gas leaks, bin and car fires); ZERO if none.
+func incident_offset(c: Vector2i, r: int) -> Vector2:
+	var pts: Array[Vector2i] = []
+	for y in range(maxi(c.y - r, 0), mini(c.y + r + 1, grid.h)):
+		for x in range(maxi(c.x - r, 0), mini(c.x + r + 1, grid.w)):
+			if grid.intensity[y * grid.w + x] > 0.0:
+				pts.append(Vector2i(x, y))
+	for w in accidents:
+		if is_instance_valid(w):
+			pts.append_array(w.tiles)
+	for list in [cat_calls, fallen_trees]:
+		for f in list:
+			if is_instance_valid(f) and f.open():
+				pts.append(f.tile)
+	for f in gas_leaks:
+		if is_instance_valid(f) and f.open():
+			pts.append_array(f.house)
+	for list in [bin_fires, car_fires]:
+		for f in list:
+			if is_instance_valid(f):
+				pts.append(f.tile)
+	var sum := Vector2.ZERO
+	var n := 0
+	for t in pts:
+		if maxi(absi(t.x - c.x), absi(t.y - c.y)) <= r:
+			sum += Vector2(t - c)
+			n += 1
+	return sum / n if n > 0 else Vector2.ZERO
+
+
 ## New route to the same destination that avoids tiles other units hold.
 ## Keeps the old route (and keeps waiting) when there is no way around. A vehicle
 ## without its beacons on never goes round by the oncoming lane: it waits in the queue

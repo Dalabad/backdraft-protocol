@@ -368,6 +368,34 @@ func _mission_tests() -> void:
 		far_ok = true
 	check("no drop-off kerb next to (or across the street from) a burning building", near_ok and far_ok)
 	game.grid.intensity[hot_i] = heat_was
+	# A fire service vehicle parked on the one-lane road in front pulls over to the far kerb.
+	var front := Vector2i(-1, -1)
+	for t in game.grid.building_tiles.reduce(func(acc, bt): return acc + bt, []):
+		for d in FireGrid.DIRS:
+			var r: Vector2i = t + d
+			var ax: Vector2i = game.grid.lane_dir(r) if game.grid.is_street(r) else Vector2i.ZERO
+			if ax != Vector2i.ZERO and not game.grid.is_junction(r) and Vector2i(-ax.y, ax.x).abs() == d.abs() \
+					and game.grid.mat[game.grid.idx(r + d)] != D.Mat.ROAD and front.x < 0:
+				front = r
+				hot_i = game.grid.idx(t)
+	heat_was = game.grid.intensity[hot_i]
+	if front.x >= 0:
+		game.grid.intensity[hot_i] = 1.0
+		var parked: Node3D = game.station_mgr.spawn_vehicle("engine")
+		var fire_side := Vector3(game.grid.cell_of(hot_i).x - front.x, 0.0, game.grid.cell_of(hot_i).y - front.y)
+		var away_ok := true
+		for turn in [0.0, PI]:  # whichever way along the road it faces
+			parked.cell = front
+			parked.rotation.y = atan2(float(game.grid.lane_dir(front).x), float(game.grid.lane_dir(front).y)) + turn
+			parked._far_kerb_cell = Vector2i(-1, -1)
+			var kerb: Vector3 = parked.global_transform.basis.x * parked._kerb_sign(true)
+			away_ok = away_ok and kerb.dot(fire_side) < -0.5
+		check("a fire service vehicle parks at the kerb across the road from the fire", away_ok, "at %s" % front)
+		game.units.erase(parked)
+		parked.free()
+	else:
+		check("a fire service vehicle parks at the kerb across the road from the fire", false, "no one-lane road in front")
+	game.grid.intensity[hot_i] = heat_was
 	game._hot_frame = -1
 	var lies: Vector2i = game.world_to_cell(trapped.position)
 	check("... lying on the sidewalk beside it, not in the road", not game.grid.is_street(lies)
