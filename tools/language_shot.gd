@@ -1,7 +1,7 @@
 extends SceneTree
 ## Language layout check: the menu and its cards, the help card, the skill trees, an unlock
 ## card, the play HUD and the shift done card in one language, saved to the folder given
-## after "--" (menu.png, setup.png, ...). Uses a scratch save folder (user://_language_shot),
+## after "--" (menu.png, setup.png, station.png, looks.png, ...). Uses a scratch save folder (user://_language_shot),
 ## never the player's saves. The player's language setting is not changed.
 ##   Godot --audio-driver Dummy --path . -s res://tools/language_shot.gd -- <out dir> [de|en] [W H]
 
@@ -38,7 +38,9 @@ func _initialize() -> void:
 		func(): _shot("menu"); game.hud.setup_card.open_setup(1),
 		func(): _shot("setup"); game.hud.close_cards(); game.hud.saves_card.open(),
 		func(): _shot("saves"); game.hud.close_cards(); game.hud.settings_card.open(),
-		func(): _shot("settings"); game.hud.close_cards(); game.hud.toggle_help(),
+		func(): _shot("settings"); game.hud.close_cards(); game.hud._open_station(),
+		func(): _shot("station"); game.hud._open_looks(),
+		func(): _shot("looks"); game.hud.looks.close(); game.hud.close_cards(); game.hud.toggle_help(),
 		func(): _shot("help"); game.hud.close_cards(); game.hud.skill_trees.open(),
 		func(): _shot("skills"); game.hud.skill_trees.close(); game.hud.unlock_card.show_marks([D.BAR_MARKS[0]]),
 		func(): _shot("unlock"); game.hud.unlock_card.next(); game.hud.close_cards(); game.hud.picker.open_buy(2),

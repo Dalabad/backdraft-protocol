@@ -483,6 +483,9 @@ msgstr "Station"
 msgid "menu.station_pill"
 msgstr "  $%s  ·  %d bays"
 
+msgid "menu.this_save"
+msgstr "This save only"
+
 # ---- picker
 msgid "picker.bay"
 msgstr "Bay %d"

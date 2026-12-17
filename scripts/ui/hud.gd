@@ -57,12 +57,14 @@ var info_panel: PanelContainer
 var log_panel: PanelContainer
 var menu_panel: Control           # main menu over the running city (kids' "badge" look)
 var menu_badge: Control           # bobs gently
-var menu_pill: Button             # top right: active save slot and its station (opens Saves)
+var menu_pill: Button             # save panel: active save slot and its station (opens Saves)
 var saves_panel: PanelContainer   # Saves: the three slots
 var settings_panel: PanelContainer  # Settings: sound and picture
 var saves_card := SavesCardScript.new(self)  # saves_card.gd: fills and runs the Saves card
 var settings_card := SettingsCardScript.new(self)  # settings_card.gd: builds the Settings card
-var menu_nav: Control             # the three big buttons
+var menu_nav: Control             # New, Play and the save panel (slot, Station, Looks)
+## Pictures of the active save slot in the Station card and Looks page headers; refresh_slot_badges keeps them on the active slot.
+var slot_badges: Array[TextureRect] = []
 var setup_panel: PanelContainer   # New: time of day, mode, difficulty
 var setup_card := SetupCardScript.new(self)  # setup_card.gd: fills and runs the New game card
 var station_panel: PanelContainer # Station: bays, buy / sell
@@ -336,12 +338,39 @@ func _build_menu() -> void:
 	nav.add_theme_constant_override("separation", 28)
 	nav.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	menu_panel.add_child(nav)
-	place(nav, 0.5, 1, 0.5, 1, -400, -250, 400, -40)
+	place(nav, 0.5, 1, 0.5, 1, -400, -290, 400, -40)
 	menu_nav = nav
 	_round_button(nav, "new", tr("menu.new"), 112, Color(1.0, 0.54, 0.12), Color(0.72, 0.35, 0.03), setup_card.open_setup)
 	_round_button(nav, "play", tr("menu.play"), 150, MENU_RED, MENU_RED_DARK, func(): saves_card.ask_mode(game.saves.active))
-	_round_button(nav, "station", tr("menu.station"), 112, Color(0.18, 0.49, 0.88), Color(0.1, 0.31, 0.58), _open_station)
-	_round_button(nav, "looks", tr("looks.title"), 112, Color(0.49, 0.25, 0.77), Color(0.27, 0.1, 0.47), _open_looks)
+	# The active save in one white panel: its slot (tap for the Saves card) on top, and
+	# under it Station and Looks, which change that save only.
+	var save_box := PanelContainer.new()
+	var box_sb := menu_box(Color(1, 1, 1, 0.88), 28, Color.WHITE, 0, MENU_SHADE, 6)
+	box_sb.set_content_margin_all(12)
+	save_box.add_theme_stylebox_override("panel", box_sb)
+	save_box.size_flags_vertical = Control.SIZE_SHRINK_END
+	nav.add_child(save_box)
+	var save_v := VBoxContainer.new()
+	save_v.add_theme_constant_override("separation", 10)
+	save_box.add_child(save_v)
+	menu_pill = Button.new()
+	menu_pill.focus_mode = Control.FOCUS_NONE
+	menu_pill.custom_minimum_size = Vector2(0, 56)
+	menu_pill.add_theme_font_size_override("font_size", 18)
+	for st in ["normal", "hover", "pressed"]:
+		var pb := menu_box(Color(1.0, 0.93, 0.8) if st == "hover" else Color.WHITE, 999, Color(0.9, 0.84, 0.75), 2, MENU_SHADE, 2 if st == "pressed" else 4)
+		pb.content_margin_left = 8
+		pb.content_margin_right = 18
+		menu_pill.add_theme_stylebox_override(st, pb)
+	menu_pill.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	menu_pill.pressed.connect(saves_card.open)
+	save_v.add_child(menu_pill)
+	var save_row := HBoxContainer.new()
+	save_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	save_row.add_theme_constant_override("separation", 20)
+	save_v.add_child(save_row)
+	_round_button(save_row, "station", tr("menu.station"), 104, Color(0.18, 0.49, 0.88), Color(0.1, 0.31, 0.58), _open_station)
+	_round_button(save_row, "looks", tr("looks.title"), 104, Color(0.49, 0.25, 0.77), Color(0.27, 0.1, 0.47), _open_looks)
 
 	# Top left: settings.
 	var gear := square_button(menu_panel, "gear", settings_card.open)
@@ -352,22 +381,6 @@ func _build_menu() -> void:
 	place(help, 0, 1, 0, 1, 40, -108, 108, -40)
 	var quit := square_button(menu_panel, "quit", func(): get_tree().quit())
 	place(quit, 1, 1, 1, 1, -108, -108, -40, -40)
-
-	# Top right: the active save slot and its station; tap for the Saves card.
-	menu_pill = Button.new()
-	menu_pill.focus_mode = Control.FOCUS_NONE
-	menu_pill.custom_minimum_size = Vector2(0, 60)
-	menu_pill.add_theme_font_size_override("font_size", 18)
-	for st in ["normal", "hover", "pressed"]:
-		var pb := menu_box(Color(1.0, 0.93, 0.8) if st == "hover" else Color.WHITE, 999, Color.WHITE, 0, MENU_SHADE, 2 if st == "pressed" else 4)
-		pb.content_margin_left = 8
-		pb.content_margin_right = 18
-		menu_pill.add_theme_stylebox_override(st, pb)
-	menu_pill.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-	menu_pill.pressed.connect(saves_card.open)
-	menu_panel.add_child(menu_pill)
-	place(menu_pill, 1, 0, 1, 0, -40, 40, -40, 100)
-	menu_pill.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 
 	setup_card.build()
 	bay_shop.build_station()
@@ -439,6 +452,44 @@ func _round_button(parent: Control, icon: String, text: String, d: int, col: Col
 	l.text = text
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	return b
+
+
+## Picture of the active save slot (registered in slot_badges).
+func slot_badge(parent: Control, size: int) -> TextureRect:
+	var t := icon_rect(parent, "slot_%d" % game.saves.active, size)
+	t.set_meta("size", size)
+	slot_badges.append(t)
+	return t
+
+
+## White chip: the active slot's picture and "This save only" (Station and Looks headers).
+func save_chip(parent: Control) -> PanelContainer:
+	var chip := PanelContainer.new()
+	var sb := menu_box(Color.WHITE, 999, Color.WHITE, 0, MENU_SHADE, 3)
+	sb.content_margin_left = 6
+	sb.content_margin_right = 14
+	sb.content_margin_top = 4
+	sb.content_margin_bottom = 4
+	chip.add_theme_stylebox_override("panel", sb)
+	chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(chip)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 8)
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	chip.add_child(h)
+	slot_badge(h, 36)
+	var l := label(h, 18)
+	l.text = tr("menu.this_save")
+	l.add_theme_color_override("font_color", MENU_INK)
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	return chip
+
+
+## Show the active slot on every slot badge.
+func refresh_slot_badges() -> void:
+	for t in slot_badges:
+		t.texture = Icons.tex("slot_%d" % game.saves.active, int(t.get_meta("size")))
 
 
 ## White rounded square with just a picture (corner buttons).
@@ -601,6 +652,7 @@ func _refresh_menu() -> void:
 	menu_badge.offset_bottom = menu_badge.offset_top + MENU_LOGO_H
 	menu_pill.icon = Icons.tex("slot_%d" % game.saves.active, 44)
 	menu_pill.text = tr("menu.station_pill") % [D.num(game.bank), game.station_mgr.bays_built()]
+	refresh_slot_badges()
 	saves_card.refresh()
 
 

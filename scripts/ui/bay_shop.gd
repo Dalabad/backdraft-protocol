@@ -223,6 +223,9 @@ func _color_button(b: Button, col: Color) -> void:
 func build_station() -> void:
 	var made: Array = hud.menu_card(tr("station.title"), "station", 560, 640)
 	hud.station_panel = made[0]
+	# Header: the bays belong to the active save only (chip before the close button).
+	var head: HBoxContainer = (made[1] as VBoxContainer).get_child(0)
+	head.move_child(hud.save_chip(head), head.get_child_count() - 2)
 	var sc := ScrollContainer.new()
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL

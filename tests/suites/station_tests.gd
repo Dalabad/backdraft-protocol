@@ -834,6 +834,21 @@ func _save_tests() -> void:
 	nav_play.pressed.emit()
 	check("the main menu's Play asks Mission or Endless too", mc.mode_panel.visible and not game.is_playing())
 	game.hud.close_cards()
+	# Station and Looks belong to the active save: they sit with its slot in one panel,
+	# and their page headers show the slot's picture with "this save only".
+	var hd = game.hud
+	hd._refresh_menu()
+	var nav_btns: Array = hd.menu_nav.find_children("*", "Button", true, false)
+	var save_box: Control = hd.menu_pill.get_parent().get_parent()
+	check("one panel holds the save slot, Station and Looks", save_box.get_parent() == hd.menu_nav
+		and nav_btns.size() == 5 and nav_btns.slice(2).all(func(b: Button): return save_box.is_ancestor_of(b))
+		and hd.menu_pill.icon == load("res://scripts/ui/icons.gd").tex("slot_%d" % game.saves.active, 44))
+	var on_slot := func(t: TextureRect) -> bool:
+		return t.texture == load("res://scripts/ui/icons.gd").tex("slot_%d" % game.saves.active, int(t.get_meta("size")))
+	check("the Station card and the Looks page show the active slot, \"this save only\"",
+		hd.slot_badges.any(func(t: TextureRect): return hd.station_panel.is_ancestor_of(t))
+		and hd.slot_badges.any(func(t: TextureRect): return hd.looks.is_ancestor_of(t))
+		and hd.slot_badges.all(on_slot))
 	game.set_endless(was_endless)
 	game.set_menu_state()
 	game.hud.saves_card.open()

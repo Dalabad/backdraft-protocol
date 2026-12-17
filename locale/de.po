@@ -619,6 +619,10 @@ msgstr "Wache"
 msgid "menu.station_pill"
 msgstr "  $%s  ·  %d Garagen"
 
+#. en: This save only
+msgid "menu.this_save"
+msgstr "Nur dieser Spielstand"
+
 # ---- picker
 #. en: Bay %d
 msgid "picker.bay"

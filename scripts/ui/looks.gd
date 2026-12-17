@@ -57,6 +57,7 @@ func setup(h: Node, g: Node) -> void:
 	var t: Label = hud.hud_label(top, 46, hud.HUD_GOLD)
 	t.text = tr("looks.title")
 	t.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	hud.save_chip(top)  # the picks belong to the active save only
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 40)
@@ -100,6 +101,7 @@ func _panel(parent: Control, kind: String, icon: String, title: String) -> VBoxC
 func open() -> void:
 	_sig = ""
 	visible = true
+	hud.refresh_slot_badges()
 	refresh()
 
 
