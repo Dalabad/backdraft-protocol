@@ -349,11 +349,11 @@ func _pack_step(delta: float) -> void:
 	if rolling:
 		var prev := layer.global_position
 		if lay_phase == Lay.ROLL_OUT:
-			lay_pos = minf(lay_pos + game.walk_speed() * delta, float(lay_end))
+			lay_pos = _lay_move(lay_pos, float(lay_end), game.walk_speed() * delta)
 			if lay_pos >= float(lay_end):
 				lay_phase = Lay.ROLL_BACK  # uncoupled: walk back with the rolled-up hose
 		else:
-			lay_pos = maxf(lay_pos - game.walk_speed() * delta, 0.0)
+			lay_pos = _lay_move(lay_pos, 0.0, game.walk_speed() * delta)
 			if lay_pos <= 0.0:
 				rolling = false
 				layer.visible = false
@@ -700,6 +700,29 @@ func _lay_point(t: float) -> Vector3:
 	return _lay_spot(i).lerp(_lay_spot(j), t - float(i))
 
 
+## Position t moved `tiles` tile lengths of real ground towards `end` (both along hose_path).
+## The spots along the line lie unevenly apart (sidewalk, corners, junction centres, the engine),
+## so each segment is walked by its true length: the crew keeps one steady pace.
+func _lay_move(t: float, end: float, tiles: float) -> float:
+	var last := hose_path.size() - 1
+	if last < 1:
+		return end
+	var left: float = tiles * game.tile_size
+	while left > 0.0 and not is_equal_approx(t, end):
+		var fwd := end > t
+		var i := clampi(int(floor(t)) if fwd else int(ceil(t)) - 1, 0, last - 1)
+		var bound := minf(float(i + 1), end) if fwd else maxf(float(i), end)
+		var seg := _lay_spot(i).distance_to(_lay_spot(i + 1))
+		var need := absf(bound - t) * seg
+		if need <= left:
+			t = bound
+			left -= need
+		else:
+			t += (left / seg) * (1.0 if fwd else -1.0)
+			left = 0.0
+	return t
+
+
 ## Hose tiles in between lie on the sidewalk (game.hose_spot); the ends are the engine and the source.
 func _lay_spot(k: int) -> Vector3:
 	if k == 0 or k == hose_path.size() - 1:
@@ -714,12 +737,12 @@ func _crew_step(delta: float) -> void:
 		return
 	var prev := layer.global_position
 	if lay_phase == Lay.OUT:
-		lay_pos = minf(lay_pos + game.walk_speed() * delta, float(lay_end))
+		lay_pos = _lay_move(lay_pos, float(lay_end), game.walk_speed() * delta)
 		if lay_pos >= float(lay_end):
 			lay_phase = Lay.BACK
 			_update_label()
 	else:
-		lay_pos = maxf(lay_pos - D.HOSE_LAY_SPEED * game.hose_speed_mult() * delta, 0.0)
+		lay_pos = _lay_move(lay_pos, 0.0, D.HOSE_LAY_SPEED * game.hose_speed_mult() * delta)
 	var at := _lay_point(lay_pos)
 	if lay_phase == Lay.BACK and lay_pos <= 0.0:
 		# Back at the engine: line complete, crew climbs aboard, charge it.

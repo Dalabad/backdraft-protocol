@@ -1107,6 +1107,17 @@ func _water_engine() -> void:
 	check("engine rolls out of the fire station", eng != null and g.station_set.has(eng.cell))
 	check("engine with a full tank parks first, crew walks the hose", run_until(func(): return eng.run == FireEngineScript.Run.CREW_LAYING, 30.0)
 		and eng.cell == Vector2i(16, 9) and eng.layer != null and eng.layer.visible, "at %s run %d" % [eng.cell, eng.run])
+	# One steady pace along the line: every step covers the same ground, however far apart
+	# the spots along the hose lie (sidewalk, corners, the engine itself).
+	var pace := 0.05
+	var worst := 0.0
+	var t := 0.0
+	while t < float(eng.lay_end):
+		var t2: float = eng._lay_move(t, float(eng.lay_end), pace)
+		if t2 < float(eng.lay_end) and (floori(t2) == floori(t) or is_equal_approx(t2, ceilf(t))):  # within one segment, not the last step
+			worst = maxf(worst, absf(eng._lay_point(t).distance_to(eng._lay_point(t2)) - pace * game.tile_size))
+		t = t2
+	check("the hose crew walks the line at one steady pace", worst < 0.01, "off by %.3f m" % worst)
 	check("crew reaches the hydrant and lays back", run_until(func(): return eng.lay_phase == FireEngineScript.Lay.BACK, 30.0)
 		and eng.cell == Vector2i(16, 9), "pos %.1f of %d" % [eng.lay_pos, eng.lay_end])
 	check("crew climbs back aboard once the line is laid", run_until(func(): return eng.run == FireEngineScript.Run.NONE, 30.0)
