@@ -57,7 +57,10 @@ func setup(g: Node, k: int, c: Vector2i) -> void:
 	game = g
 	kind = k
 	cell = c
-	position = game.cell_to_world(c) + Vector3(randf_range(-0.4, 0.4), 0, randf_range(-0.4, 0.4))
+	if game.grid.bld[game.grid.idx(c)] >= 0:
+		position = game.town.indoor_spot(c)  # inside the walls, never on the sidewalk strip
+	else:
+		position = game.cell_to_world(c) + Vector3(randf_range(-0.4, 0.4), 0, randf_range(-0.4, 0.4))
 	var col := Color(0.2, 0.9, 0.4) if kind == Kind.MOBILE else Color(1.0, 0.3, 0.9)
 	status_col = col
 	shirt = col
@@ -205,7 +208,8 @@ func set_high(s: int, face: Vector3) -> void:
 	storey = s
 	hurt = false
 	window_face = face
-	window = game.cell_to_world(cell) + face * (game.TILE * 0.5 - 0.12) + Vector3(0.0, (s - 1) * game.FLOOR_HEIGHT, 0.0)
+	var inset: float = game.town.wall_inset(cell, Vector2i(roundi(face.x), roundi(face.z)))
+	window = game.cell_to_world(cell) + face * (game.TILE * 0.5 - inset - 0.12) + Vector3(0.0, (s - 1) * game.FLOOR_HEIGHT, 0.0)
 	position = window
 	body.rotation.y = atan2(-face.x, -face.z)  # models face -Z
 	_animate()

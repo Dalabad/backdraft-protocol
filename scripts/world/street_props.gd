@@ -150,7 +150,13 @@ func _storefront(parent: Node3D, t: Vector2i, d: Vector2i, kind: int, is_door: b
 	var f := Node3D.new()
 	parent.add_child(f)
 	var face: Vector3 = game.cell_to_world(t) + Vector3(d.x, 0, d.y) * (game.TILE * 0.5 - inset)
-	f.position = face
+	# The wall's width: a side squeezed back for a sidewalk (a corner tile) cuts it short,
+	# so the windows and awning end where the wall does.
+	var right := Vector2i(d.y, -d.x)  # local +X
+	var cut_r: float = game.town.wall_inset(t, right)
+	var cut_l: float = game.town.wall_inset(t, -right)
+	var w: float = game.TILE - cut_r - cut_l
+	f.position = face + Vector3(right.x, 0, right.y) * (cut_l - cut_r) * 0.5
 	f.rotation.y = atan2(float(d.x), float(d.y))  # local +Z points out of the wall
 	var glass := StandardMaterial3D.new()
 	glass.albedo_color = Color(0.62, 0.8, 0.92)
@@ -158,11 +164,11 @@ func _storefront(parent: Node3D, t: Vector2i, d: Vector2i, kind: int, is_door: b
 	glass.roughness = 0.15
 	game.daylight.add_night_material(glass, 1.6)
 	var frame: Material = _mat(Color(0.25, 0.25, 0.27))
-	var w: float = game.TILE
 	if is_door:  # either side of the door (door 0.8 wide, its side windows end at 0.85)
+		var k: float = w / game.TILE  # the building kit's door narrows with the squeezed wall
 		for side in [-1.0, 1.0]:
-			_box(f, Vector3(0.36, 1.2, 0.05), Vector3(side * 0.68, 0.85, 0.03), glass)
-			_box(f, Vector3(0.42, 0.08, 0.06), Vector3(side * 0.68, 0.21, 0.03), frame)
+			_box(f, Vector3(0.36 * k, 1.2, 0.05), Vector3(side * 0.68 * k, 0.85, 0.03), glass)
+			_box(f, Vector3(0.42 * k, 0.08, 0.06), Vector3(side * 0.68 * k, 0.21, 0.03), frame)
 	else:
 		_box(f, Vector3(w * 0.78, 1.2, 0.05), Vector3(0, 0.85, 0.03), glass)
 		_box(f, Vector3(w * 0.82, 0.08, 0.06), Vector3(0, 0.21, 0.03), frame)
@@ -177,16 +183,17 @@ func _storefront(parent: Node3D, t: Vector2i, d: Vector2i, kind: int, is_door: b
 		_box(awn, Vector3(w / stripes, 0.03, 0.45), Vector3((k + 0.5) * w / stripes - w * 0.5, 0, 0.225), _mat(col))
 	_box(awn, Vector3(w, 0.09, 0.02), Vector3(0, -0.045, 0.45), _mat(AWNING[kind]))  # valance
 	if is_door:
-		_hanging_sign(f, kind)
+		_hanging_sign(f, kind, 0.75 * w / game.TILE)
 
 
-## A round sign on an arm out of the wall above the door, a picture on both sides.
-func _hanging_sign(f: Node3D, kind: int) -> void:
+## A round sign on an arm out of the wall above the door, `x` along the wall from the
+## door's middle, a picture on both sides.
+func _hanging_sign(f: Node3D, kind: int, x: float) -> void:
 	var dark: Material = _mat(Color(0.2, 0.2, 0.22))
-	_box(f, Vector3(0.03, 0.03, 0.6), Vector3(0.75, 2.22, 0.3), dark)  # arm
+	_box(f, Vector3(0.03, 0.03, 0.6), Vector3(x, 2.22, 0.3), dark)  # arm
 	var board := Node3D.new()
 	f.add_child(board)
-	board.position = Vector3(0.75, 1.98, 0.5)
+	board.position = Vector3(x, 1.98, 0.5)
 	board.rotation.y = PI * 0.5  # the disc faces along the street
 	var disc := _cyl(board, 0.23, 0.03, Vector3.ZERO, _mat(Color(0.97, 0.96, 0.92)), 16)
 	disc.rotation.x = PI * 0.5

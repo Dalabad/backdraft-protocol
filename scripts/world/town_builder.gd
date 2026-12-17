@@ -629,6 +629,35 @@ func _behind_sidewalk(blk: Node3D, c: Vector2i) -> void:
 	blk.position += off
 
 
+## How far the wall of building tile c on its side toward d stands back from the tile
+## edge: SIDEWALK_W where that side is squeezed for a sidewalk (see _behind_sidewalk), else 0.
+func wall_inset(c: Vector2i, d: Vector2i) -> float:
+	return D.SIDEWALK_W if squeezed_sides(c).has(FireGrid.DIRS.find(d)) else 0.0
+
+
+## A random point on the floor inside building tile c, at least `margin` metres in from
+## its walls (the sidewalk strip of a squeezed side is outside the building).
+func indoor_spot(c: Vector2i, margin := 0.3) -> Vector3:
+	var lo := Vector2(-TILE * 0.5, -TILE * 0.5)
+	var hi := Vector2(TILE * 0.5, TILE * 0.5)
+	for i in squeezed_sides(c):
+		var d: Vector2i = FireGrid.DIRS[i]
+		if d.x > 0:
+			hi.x -= D.SIDEWALK_W
+		elif d.x < 0:
+			lo.x += D.SIDEWALK_W
+		elif d.y > 0:
+			hi.y -= D.SIDEWALK_W
+		else:
+			lo.y += D.SIDEWALK_W
+	var at := Vector2.ZERO
+	for k in 2:
+		var a := lo[k] + margin
+		var b := hi[k] - margin
+		at[k] = randf_range(a, b) if a < b else (lo[k] + hi[k]) * 0.5
+	return game.cell_to_world(c) + Vector3(at.x, 0.0, at.y)
+
+
 ## Sides of building tile c squeezed back for a sidewalk: those that front a road, and
 ## any outer side lined up with one that does (along the same edge of the building), so
 ## a wall stays straight where only part of it fronts the road.
