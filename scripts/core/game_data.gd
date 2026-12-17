@@ -84,8 +84,10 @@ const VICTIM_HARM_HEAT := 0.5
 const VICTIM_DEATH_TIME := 3.0
 
 ## Rescue: crews carry victims out to a safe kerbside road tile (no fire within
-## DROP_CLEAR_RADIUS tiles); the fire station then sends an ambulance to pick them up.
+## DROP_CLEAR_RADIUS tiles, no tile of a burning building within DROP_BUILDING_RADIUS
+## tiles); the fire station then sends an ambulance to pick them up.
 const DROP_CLEAR_RADIUS := 1
+const DROP_BUILDING_RADIUS := 2
 const AMBULANCE_SPEED := 3.0      # tiles per second
 const AMBULANCE_LOAD_TIME := 2.0  # seconds to load the patient
 ## Crew transport: hose and rescue crews ride out of the station in a van, which

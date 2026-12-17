@@ -350,6 +350,25 @@ func _mission_tests() -> void:
 	check("crew carries the victim out on a stretcher", out and on_stretcher[0])
 	var drop: Vector2i = trapped.cell
 	check("victim put down at a safe kerb outside", game.is_drop_tile(drop) and game.grid.bld[game.grid.idx(drop)] < 0, "at %s" % drop)
+	# A burning building keeps every kerb within DROP_BUILDING_RADIUS tiles free of victims.
+	var hot_i: int = game.grid.idx(tiles[0])
+	var heat_was: float = game.grid.intensity[hot_i]
+	game.grid.intensity[hot_i] = 1.0
+	game._hot_frame = -1
+	var near_ok := true
+	var far_ok := false
+	for i in game.grid.mat.size():
+		var c: Vector2i = game.grid.cell_of(i)
+		if not game.is_drop_tile(c):
+			continue
+		var gap := 99
+		for t in tiles:
+			gap = mini(gap, maxi(absi(c.x - t.x), absi(c.y - t.y)))
+		near_ok = near_ok and gap > D.DROP_BUILDING_RADIUS
+		far_ok = true
+	check("no drop-off kerb next to (or across the street from) a burning building", near_ok and far_ok)
+	game.grid.intensity[hot_i] = heat_was
+	game._hot_frame = -1
 	var lies: Vector2i = game.world_to_cell(trapped.position)
 	check("... lying on the sidewalk beside it, not in the road", not game.grid.is_street(lies)
 		and not game.grid.walk_sides(lies).is_empty() and (lies - drop).length() == 1.0, "at %s, kerb %s" % [lies, drop])

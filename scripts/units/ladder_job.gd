@@ -1214,7 +1214,8 @@ func _start_step_out() -> void:
 		person.hand_over()
 		_walk = []
 		return
-	_walk = [person.position, rig.flap_spot(), out, game.sidewalk_spot(van.cell)]
+	_walk = [person.position, rig.flap_spot(), out]
+	_walk.append_array(game.drop_walk(van.cell))  # away from the fire, to a safe kerb
 	rig.persons_aboard = 0
 
 

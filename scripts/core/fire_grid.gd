@@ -1009,6 +1009,15 @@ func is_burning(c: Vector2i) -> bool:
 	return in_bounds(c) and intensity[idx(c)] > 0.0
 
 
+## Ids of the buildings with at least one burning tile (id -> true).
+func burning_buildings() -> Dictionary:
+	var out := {}
+	for i in intensity.size():
+		if intensity[i] > 0.0 and bld[i] >= 0:
+			out[bld[i]] = true
+	return out
+
+
 func burning_count() -> int:
 	var n := 0
 	for v in intensity:

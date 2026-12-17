@@ -999,7 +999,9 @@ func _street_passable(c: Vector2i) -> bool:
 
 
 ## Safe kerbside drop-off for rescued victims: a road tile (not the station or hospital),
-## nothing burning on it or within DROP_CLEAR_RADIUS tiles.
+## nothing burning on it or within DROP_CLEAR_RADIUS tiles, and no tile of a burning
+## building within DROP_BUILDING_RADIUS tiles (victims are never laid down right beside
+## the fire, not even on the facing sidewalk of a one-tile street).
 func is_drop_tile(c: Vector2i) -> bool:
 	if not grid.in_bounds(c) or grid.lot_set.has(c) or grid.park_set.has(c) or grid.mat[grid.idx(c)] != D.Mat.ROAD \
 			or grid.blocked_set.has(c) or grid.spill_set.has(c):
@@ -1014,7 +1016,29 @@ func is_drop_tile(c: Vector2i) -> bool:
 		for x in range(c.x - r, c.x + r + 1):
 			if grid.is_burning(Vector2i(x, y)):
 				return false
+	var hot := _burning_buildings()
+	if hot.is_empty():
+		return true
+	r = D.DROP_BUILDING_RADIUS
+	for y in range(c.y - r, c.y + r + 1):
+		for x in range(c.x - r, c.x + r + 1):
+			var n := Vector2i(x, y)
+			if grid.in_bounds(n) and hot.has(grid.bld[grid.idx(n)]):
+				return false
 	return true
+
+
+var _hot_blds := {}
+var _hot_frame := -1
+
+
+## grid.burning_buildings(), worked out once per frame (is_drop_tile runs for every tile).
+func _burning_buildings() -> Dictionary:
+	var f := Engine.get_process_frames()
+	if f != _hot_frame:
+		_hot_frame = f
+		_hot_blds = grid.burning_buildings()
+	return _hot_blds
 
 
 ## Direction from road tile c to a sidewalk strip beside it (a yard rather than a
@@ -1047,6 +1071,20 @@ func sidewalk_spot(c: Vector2i) -> Vector3:
 	var side := Vector3(d.x, 0, d.y)
 	var along := Vector3(d.y, 0, -d.x)
 	return at + side * (TILE * 0.5 + D.SIDEWALK_W * 0.5) + along * randf_range(-0.5, 0.5)
+
+
+## World points a rescued person walks from road tile `from` to the sidewalk of the nearest
+## drop-off kerb (see is_drop_tile), along the streets; just that kerb's sidewalk spot when
+## `from` is one already (or no drop-off kerb can be reached).
+func drop_walk(from: Vector2i) -> Array:
+	var path := grid.bfs_path(from, drop_tiles(), grid.is_street)
+	if path.size() <= 1:
+		return [sidewalk_spot(from)]
+	var out: Array = []
+	for i in range(1, path.size() - 1):
+		out.append(cell_to_world(path[i]))
+	out.append(sidewalk_spot(path[path.size() - 1]))
+	return out
 
 
 ## Where victim v is: their crash ({"wreck": w}) or building / tile ({"bld": b, "cell": c}).
