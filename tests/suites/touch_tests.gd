@@ -71,6 +71,10 @@ func _touch_tests() -> void:
 	game.money = 9000.0
 	var g: FireGrid = game.grid
 	var hud = game.hud
+	game.step(90.0)  # mission time and the in-game clock now differ
+	game.callout("clock check")
+	check("the radio log stamps lines with the in-game clock, not the time played",
+		hud.callouts.back() == "[%s] clock check" % game.clock_text(), hud.callouts.back())
 	var eng: Node3D = game.station_mgr.bay_vehicle(0)
 	var car: Node3D = game.station_mgr.bay_vehicle(1)
 	game.focus_camera(eng.position)

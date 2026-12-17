@@ -1155,7 +1155,7 @@ func apply_label_layer() -> void:
 
 
 func callout(text: String) -> void:
-	var stamp := "%02d:%02d" % [int(mission_time) / 60, int(mission_time) % 60]
+	var stamp := clock_text()  # the in-game time, as on the clock at the top
 	if hud:
 		hud.add_callout("[%s] %s" % [stamp, text])
 	if audio and in_mission():
