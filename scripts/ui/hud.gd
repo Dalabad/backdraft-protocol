@@ -1121,7 +1121,7 @@ func refresh_debug_bits() -> void:
 		if station_trees_button.text != st_txt:
 			station_trees_button.text = st_txt
 	debug_tag.visible = game.career.debug_used
-	debug_button.visible = bool(game.saves.get_global("debug", "on", false))
+	debug_button.visible = game.debug_available() and bool(game.saves.get_global("debug", "on", false))
 	if debug_modal.visible:
 		debug_modal.refresh()
 
@@ -1137,8 +1137,11 @@ func toggle_debug() -> void:
 		debug_modal.open()
 
 
-## Settings logo: 7 taps in a row (at most 1.5 s apart) switch debug on or off.
+## Settings logo: 7 taps in a row (at most 1.5 s apart) show or hide the debug bug button
+## (touch screens have no F12). Release builds have no debug: the taps do nothing.
 func on_settings_logo(event: InputEvent) -> void:
+	if not game.debug_available():
+		return
 	var tap: bool = (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT) \
 		or (event is InputEventScreenTouch and event.pressed)
 	if not tap or (event is InputEventMouse and event.device == InputEvent.DEVICE_ID_EMULATION):

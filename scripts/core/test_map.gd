@@ -107,7 +107,10 @@ static func layout() -> Array:
 
 
 ## Start the test map: a practice shift in the fixed town, every vehicle in its bay.
+## Debug builds only (main.debug_available).
 func start() -> void:
+	if not game.debug_available():
+		return
 	game.practice = true
 	game.test_map = true
 	game.bank = D.START_BANK

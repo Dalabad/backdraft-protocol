@@ -2011,10 +2011,14 @@ func _earn_stars(victory: bool) -> void:
 	career.add(last_stars.size())
 
 
-## The debug modal (F12): always in editor / debug builds; in an exported game only once
-## it was switched on (7 taps on the Settings logo).
+## The debug modal (F12) and the test map it opens: debug builds only (editor, debug
+## exports), never in a release export. debug_build stands in for OS.is_debug_build() so
+## tests can play a release build.
+var debug_build := OS.is_debug_build()
+
+
 func debug_available() -> bool:
-	return OS.is_debug_build() or bool(saves.get_global("debug", "on", false))
+	return debug_build
 
 
 ## Bays still going up when the mission ends are finished off (they are paid for).

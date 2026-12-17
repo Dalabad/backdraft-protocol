@@ -812,7 +812,6 @@ func _save_tests() -> void:
 		if not b.is_queued_for_deletion():
 			texts.append((b as Button).text.strip_edges())
 	check("Saves card: three slots, two to play, one new", cards.size() == 3 and texts.count("Play") == 2 and texts.count("New") == 1, ", ".join(texts))
-	# New card: a new career. Nothing is saved while choosing; Start goes into a free
 	# Play on a save asks Mission or Endless first, every time; the pick is kept for the slot.
 	var was_endless: bool = game.load_endless()
 	game.set_menu_state()
@@ -833,6 +832,7 @@ func _save_tests() -> void:
 	game.set_endless(was_endless)
 	game.set_menu_state()
 	game.hud.saves_card.open()
+	# New card: a new career. Nothing is saved while choosing; Start goes into a free
 	# slot, and replaces a used one only on a second tap.
 	game.hud.close_cards()
 	# Slot 2 has reached Maple Hill's mark: the town is open on the New card.
@@ -1023,6 +1023,22 @@ func _career_tests() -> void:
 	# Debug modal (F12).
 	check("F12 is bound to the debug modal", InputMap.has_action("debug"))
 	check("debug works in a debug build (editor)", game.debug_available())
+	# A release build: no debug modal, no test map, the logo taps do nothing.
+	game.debug_build = false
+	game.hud.toggle_debug()
+	var rel_modal: bool = game.hud.debug_open()
+	var rel_map: bool = game.test_map
+	game.tmap.start()
+	rel_map = rel_map or game.test_map
+	var sv_on: bool = game.saves.get_global("debug", "on", false)
+	game.saves.set_global("debug", "on", true)
+	game.hud.refresh_debug_bits()
+	var rel_bug: bool = game.hud.debug_button.visible
+	game.saves.set_global("debug", "on", sv_on)
+	var rel_avail: bool = game.debug_available()
+	game.debug_build = true
+	check("a release build has no debug modal, test map or bug button", not rel_avail and not rel_modal
+		and not rel_map and not rel_bug, "modal %s map %s bug %s" % [rel_modal, rel_map, rel_bug])
 	game.start_mission(1, 4243)
 	c.debug_used = false
 	var best_before: int = game.best_score(1)
