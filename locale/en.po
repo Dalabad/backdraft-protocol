@@ -1190,6 +1190,9 @@ msgstr "Rescue"
 msgid "saves.delete"
 msgstr "Delete"
 
+msgid "saves.mode_title"
+msgstr "Which shift?"
+
 msgid "saves.new"
 msgstr "New"
 

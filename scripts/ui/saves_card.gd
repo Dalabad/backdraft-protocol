@@ -1,7 +1,8 @@
 extends RefCounted
 ## The main menu's Saves card for hud.gd: one card per save slot, side by side (number
 ## badge, vehicles, money, best score, when last played); Play and Delete (tap twice) on
-## a used slot, New on an empty one (opens the New game card for that slot).
+## a used slot, New on an empty one (opens the New game card for that slot). Play asks
+## first which shift to run (mode card: Mission or Endless), every time a save is loaded.
 ## Holds hud as `hud` (its panel, menu colours, widget helpers and tap-twice confirm) and
 ## main as `game`.
 
@@ -12,6 +13,8 @@ var hud: CanvasLayer
 var game: Node
 var row: HBoxContainer     # the slot cards
 var sig_seen := ""         # slots as last drawn: rebuild only when they change
+var mode_panel: PanelContainer  # Play on a slot: Mission or Endless
+var mode_buttons: Array[Button] = []  # [Mission, Endless]
 
 
 ## hud.setup(g) sets game before the card is built.
@@ -28,6 +31,54 @@ func build() -> void:
 	row.add_theme_constant_override("separation", 18)
 	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	(made[1] as VBoxContainer).add_child(row)
+	_build_mode()
+
+
+## The mode card: two big picture tiles, Mission and Endless; a tap starts the shift.
+func _build_mode() -> void:
+	var made: Array = hud.menu_card(tr("saves.mode_title"), "play", 720, 400)
+	mode_panel = made[0]
+	var r := HBoxContainer.new()
+	r.alignment = BoxContainer.ALIGNMENT_CENTER
+	r.add_theme_constant_override("separation", 24)
+	r.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	(made[1] as VBoxContainer).add_child(r)
+	mode_buttons.clear()
+	for m in [["mission", "setup.shift.mission"], ["endless", "setup.shift.endless"]]:
+		var b := Button.new()
+		b.text = tr(m[1])
+		b.icon = Icons.tex(m[0], 112)
+		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		b.custom_minimum_size = Vector2(300, 250)
+		b.focus_mode = Control.FOCUS_NONE
+		b.add_theme_font_size_override("font_size", 22)
+		var endless: bool = m[0] == "endless"
+		b.pressed.connect(func(): pick_mode(endless))
+		r.add_child(b)
+		mode_buttons.append(b)
+
+
+## Play on slot k: load it, then ask Mission or Endless (the slot's last pick framed).
+func ask_mode(k: int) -> void:
+	game.use_slot(k)
+	hud.close_cards()
+	for i in mode_buttons.size():
+		var picked: bool = (i == 1) == game.endless
+		var col: Color = hud.MENU_RED if picked else hud.MENU_LINE
+		for st in ["normal", "hover", "pressed"]:
+			var fill: Color = Color(1.0, 0.97, 0.92) if st == "hover" else Color.WHITE
+			mode_buttons[i].add_theme_stylebox_override(st, hud.menu_box(fill, 20, col, 5 if picked else 2, hud.MENU_SHADE, 2 if st == "pressed" else 5))
+	mode_panel.visible = true
+	hud.card_shown(true)
+
+
+## Mission or Endless picked: kept for the slot, and the shift starts.
+func pick_mode(endless: bool) -> void:
+	game.set_endless(endless)
+	hud.close_cards()
+	hud.play_quick()
 
 
 func open() -> void:
@@ -111,9 +162,7 @@ func refresh() -> void:
 		play.add_theme_color_override("font_hover_color", Color.WHITE)
 		for st in ["normal", "hover", "pressed"]:
 			play.add_theme_stylebox_override(st, hud.menu_box(hud.MENU_RED.lightened(0.1) if st == "hover" else hud.MENU_RED, 16, hud.MENU_RED, 0, hud.MENU_RED_DARK, 2 if st == "pressed" else 5))
-		play.pressed.connect(func():
-			game.use_slot(k)
-			hud.play_quick())
+		play.pressed.connect(func(): ask_mode(k))
 		bh.add_child(play)
 		var del := Button.new()
 		del.icon = Icons.tex("trash", 32)

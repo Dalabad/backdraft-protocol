@@ -99,6 +99,8 @@ func _language_tests() -> void:
 		_fits(lang.name + ": New game card", hud.setup_panel)
 		hud.saves_card.open()
 		_fits(lang.name + ": Saves card", hud.saves_panel)
+		hud.saves_card.ask_mode(game.saves.active)
+		_fits(lang.name + ": Mission or Endless card", hud.saves_card.mode_panel)
 		hud.settings_card.open()
 		_fits(lang.name + ": Settings card", hud.settings_panel)
 		hud.close_cards()

@@ -1560,6 +1560,10 @@ msgstr "Rettung"
 msgid "saves.delete"
 msgstr "Löschen"
 
+#. en: Which shift?
+msgid "saves.mode_title"
+msgstr "Welche Schicht?"
+
 #. en: New
 msgid "saves.new"
 msgstr "Neu"

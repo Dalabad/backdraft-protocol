@@ -550,6 +550,8 @@ func close_cards() -> void:
 		station_panel.visible = false
 	if saves_panel:
 		saves_panel.visible = false
+	if saves_card.mode_panel:
+		saves_card.mode_panel.visible = false
 	if settings_panel:
 		settings_panel.visible = false
 	help_panel.visible = false
@@ -570,7 +572,8 @@ func close_top_overlay() -> bool:
 	elif help_panel.visible:
 		toggle_help()
 	elif (station_panel and station_panel.visible) or (setup_panel and setup_panel.visible) \
-			or (saves_panel and saves_panel.visible) or (settings_panel and settings_panel.visible):
+			or (saves_panel and saves_panel.visible) or (settings_panel and settings_panel.visible) \
+			or (saves_card.mode_panel and saves_card.mode_panel.visible):
 		close_cards()
 	elif shop_panel.visible:
 		bay_shop.toggle()

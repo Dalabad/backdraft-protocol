@@ -812,6 +812,26 @@ func _save_tests() -> void:
 			texts.append((b as Button).text.strip_edges())
 	check("Saves card: three slots, two to play, one new", cards.size() == 3 and texts.count("Play") == 2 and texts.count("New") == 1, ", ".join(texts))
 	# New card: a new career. Nothing is saved while choosing; Start goes into a free
+	# Play on a save asks Mission or Endless first, every time; the pick is kept for the slot.
+	var was_endless: bool = game.load_endless()
+	game.set_menu_state()
+	var play_b: Button = (cards[0] as Control).find_children("*", "Button", true, false).filter(
+		func(b): return (b as Button).text.strip_edges() == "Play")[0]
+	play_b.pressed.emit()
+	var mc = game.hud.saves_card
+	check("Play on a save: the Mission / Endless card, no shift yet", mc.mode_panel.visible and not game.hud.saves_panel.visible
+		and not game.is_playing() and mc.mode_buttons.size() == 2 and mc.mode_buttons.all(
+			func(b: Button): return b.icon != null and b.custom_minimum_size.y >= game.hud.TOUCH_MIN), "playing %s" % game.is_playing())
+	mc.mode_buttons[1].pressed.emit()
+	check("... Endless picked: an endless shift starts and the pick is kept", game.is_playing() and game.endless
+		and game.load_endless() and not mc.mode_panel.visible)
+	game.set_menu_state()
+	game.hud.saves_card.ask_mode(1)
+	mc.mode_buttons[0].pressed.emit()
+	check("... next time it asks again; Mission starts a mission", game.is_playing() and not game.endless and not game.load_endless())
+	game.set_endless(was_endless)
+	game.set_menu_state()
+	game.hud.saves_card.open()
 	# slot, and replaces a used one only on a second tap.
 	game.hud.close_cards()
 	# Slot 2 has reached Maple Hill's mark: the town is open on the New card.
