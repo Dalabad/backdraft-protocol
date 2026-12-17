@@ -1532,6 +1532,26 @@ func _career_tests() -> void:
 	check("electric node on: CO2 back on C", game.incident_on("electric") and game.next_agent(D.Agent.FOAM) == D.Agent.CO2)
 	c.nodes.clear()
 	c.nodes.clear()
+	# During a shift: the menu sheet opens the skill trees, the shift pauses while they are
+	# open, and a decoration bought there stands on the station at once.
+	c.nodes = ["flag", "paint", "flowers"]
+	c.lifetime = 10
+	c.spent = 0
+	game.start_mission(0, 4248)
+	game.paused = false
+	var trees_page = game.hud.skill_trees
+	var sheet_rows: Array = game.hud.hud_menu.find_children("*", "Button", true, false) \
+		.filter(func(b): return b.text == tr("shift_done.skill_trees"))
+	check("shift: the menu sheet has a Skill trees row", sheet_rows.size() == 1)
+	if sheet_rows.size() == 1:
+		sheet_rows[0].pressed.emit()
+	check("... it opens the skill trees and pauses the shift", trees_page.visible and game.paused)
+	trees_page.select("dog")
+	trees_page.unlock_button.pressed.emit()
+	check("a decoration bought mid-shift stands on the station at once", c.has("dog") and game.station.deco.dog != null)
+	trees_page.close()
+	check("closing the skill trees goes on with the shift", not trees_page.visible and not game.paused)
+	c.nodes.clear()
 	# Practice earns nothing.
 	game.practice = true
 	game.start_mission(0, 4244)

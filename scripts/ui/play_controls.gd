@@ -170,7 +170,7 @@ func refresh_top() -> void:
 
 
 ## Top left: one menu button. Its sheet holds what the old left column did (radio log,
-## info, help, sound) plus End shift; zoom and turn are finger gestures (pinch, twist),
+## info, help, sound), the skill trees and End shift; zoom and turn are finger gestures (pinch, twist),
 ## shown as a reminder at the bottom of the sheet.
 func build_menu_sheet() -> void:
 	hud.controls = Control.new()
@@ -192,6 +192,7 @@ func build_menu_sheet() -> void:
 	_sheet_row(v, "radio", tr("sheet.radio_log"), hud.toggle_log)
 	_sheet_row(v, "info", tr("sheet.info"), hud.toggle_info)
 	_sheet_row(v, "help", tr("sheet.help"), hud.toggle_help)
+	_sheet_row(v, "tree", tr("shift_done.skill_trees"), func(): hud.skill_trees.open())
 	hud.mute_button = _sheet_row(v, "sound", tr("sheet.sound"), Callable(game, "toggle_mute"))
 	var line := ColorRect.new()
 	line.color = Color(hud.HUD_GOLD.r, hud.HUD_GOLD.g, hud.HUD_GOLD.b, 0.4)

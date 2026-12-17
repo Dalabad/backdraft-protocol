@@ -237,6 +237,34 @@ func setup(g: Node, st: Node3D) -> void:
 		_doors.append(0.0)
 
 
+## Build the decoration of node id when it is bought during a shift (skill_trees.gd), the
+## same as setup builds it at the start of one. Nodes built elsewhere (flag, fireworks)
+## and things already standing are left alone.
+func build_bought(id: String) -> void:
+	if not game.deco_on(id):
+		return
+	match id:
+		"flowers":
+			if flowers.is_empty() and _office_boxes == 0:
+				_add_office_boxes()
+				_add_tubs()
+		"dog":
+			if dog == null and station.bays.size() > 0:
+				_build_dog()
+		"bbq":
+			if bbq == null and station.bays.size() >= 2:
+				_build_bbq()
+		"hydrant":
+			if fountain == null and station.bays.size() > 0:
+				_build_fountain()
+		"statue":
+			if statue == null and station.bays.size() > 0:
+				_build_statue()
+		"lights":
+			if lights == null and station.bays.size() > 0:
+				_build_lights()
+
+
 ## Flower boxes under the office windows; again for the annex once it stands.
 func _add_office_boxes() -> void:
 	var offices: Array[Vector3] = []

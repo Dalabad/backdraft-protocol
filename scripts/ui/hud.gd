@@ -88,7 +88,7 @@ const HUD_CREAM := Color(1.0, 0.97, 0.93)
 var end_panel: Control
 ## "NEW!" card when the big bar passes a mark (unlock_card.gd).
 var unlock_card: Control
-## Skill tree page (skill_trees.gd), from the end card and the Station card.
+## Skill tree page (skill_trees.gd), from the end card, the Station card and the menu sheet.
 var skill_trees: Control
 ## Looks page (looks.gd): uniform and station pickers, from the main menu and the skill tree page.
 var looks: Control

@@ -5,7 +5,9 @@ extends Control
 ## looks: owned = gold rim and a green tick; next to buy = green glow; later = grey with
 ## a padlock; not in the game yet = "Soon!". Its price in stars sits under it.
 ## Tapping a node shows its card at the bottom: picture, name, what it does, Unlock.
-## Opened from the end card and from the Station card in the menu. The Looks button (and
+## Opened from the end card, from the Station card in the menu and from the menu sheet
+## during a shift (the game pauses while it is open; decorations bought then go up on the
+## station at once). The Looks button (and
 ## "Pick" on the owned Uniforms / Station styles card) opens the Looks page (looks.gd).
 
 const D = preload("res://scripts/core/game_data.gd")
@@ -34,6 +36,7 @@ var unlock_cost: Label
 ## Owned nodes whose card button opens the Looks page instead of buying.
 const PICK_NODES := ["uniforms", "paint"]
 var _sig := ""
+var _was_paused := false
 
 
 func setup(h: Node, g: Node) -> void:
@@ -139,6 +142,9 @@ func _chip(parent: Control) -> PanelContainer:
 
 
 func open() -> void:
+	if not visible and game.in_mission():
+		_was_paused = game.paused
+		game.paused = true
 	_sig = ""
 	visible = true
 	if selected == "":
@@ -147,6 +153,8 @@ func open() -> void:
 
 
 func close() -> void:
+	if visible and game.in_mission():
+		game.paused = _was_paused
 	visible = false
 	if hud.end_panel != null and hud.end_panel.visible:
 		hud.end_panel.refresh_wallet()  # stars spent here leave the end card's count
@@ -338,6 +346,8 @@ func _unlock() -> void:
 		hud.looks.open()
 		return
 	if game.career.unlock(selected):
+		if game.in_mission() and game.station != null and game.station.deco != null:
+			game.station.deco.build_bought(selected)
 		selected = _next_after(selected)
 		_sig = ""
 		refresh()
