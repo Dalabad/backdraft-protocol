@@ -154,6 +154,33 @@ func _incident_cap_tests() -> void:
 
 ## Flare-ups relight only a spot put out lately; otherwise a fresh fire in a building that
 ## has not burned yet (not the same house over and over).
+## Alarm size: bigger buildings hold more people, every crashed car has someone in it.
+func _occupant_tests() -> void:
+	var dir = game.incident_dir
+	var g: FireGrid = game.grid
+	var smallest := -1
+	var biggest := -1
+	var extras: Array[int] = []
+	for b in g.building_names.size():
+		extras.append(dir.occupant_extra(b))
+		if smallest < 0 or g.building_tiles[b].size() < g.building_tiles[smallest].size():
+			smallest = b
+		if biggest < 0 or g.building_tiles[b].size() * game.tile_storeys[g.idx(g.building_tiles[b][0])] \
+				> g.building_tiles[biggest].size() * game.tile_storeys[g.idx(g.building_tiles[biggest][0])]:
+			biggest = b
+	check("a small building holds nobody extra, the biggest holds more", extras[smallest] == 0 and extras[biggest] > 0
+		and extras.all(func(e): return e >= 0 and e <= D.OCCUPANT_EXTRA_MAX),
+		"small %d (%d tiles), big %d (%d tiles)" % [extras[smallest], g.building_tiles[smallest].size(), extras[biggest], g.building_tiles[biggest].size()])
+	var counts := {}
+	for k in 60:
+		counts[dir.crash_occupants(1, 2)] = true
+		counts[-dir.crash_occupants(1, 1) - 1] = true
+	check("a two-car crash has someone in each car, sometimes a passenger; one car at most two",
+		counts.keys().all(func(n): return (n >= 2 and n <= 4) or (n <= -2 and n >= -3)) and counts.has(3) and counts.has(-3),
+		"%s" % [counts.keys()])
+	check("a crash nobody is trapped in stays that way", dir.crash_occupants(0, 2) == 0)
+
+
 func _flareup_tests() -> void:
 	var g = game.grid
 	var burned := {}
@@ -215,6 +242,7 @@ func _mission_tests() -> void:
 	game.start_mission(1, 42)
 	check("initial outbreak burning", game.grid.burning_count() >= 1)
 	check("initial victims spawned", game.victims.size() >= 2, "%d victims" % game.victims.size())
+	_occupant_tests()
 	_flareup_tests()
 	game.start_mission(1, 42)
 

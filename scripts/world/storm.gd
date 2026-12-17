@@ -180,7 +180,7 @@ func _start(kind: String) -> bool:
 			calls.append(["grass", f])
 			strike(game.cell_to_world(f.tile))
 		"crash":
-			if not dir.accident(1, false, tr("radio.storm.crash")):
+			if not dir.accident(1, false, tr("radio.storm.crash"), true):
 				return false
 			calls.append(["crash", game.accidents.back()])
 		"fallen":

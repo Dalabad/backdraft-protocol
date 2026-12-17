@@ -82,6 +82,16 @@ const LIT_CLAIM_STEPS := 3
 const HOME_DETOUR_MAX := 6
 const VICTIM_HARM_HEAT := 0.5
 const VICTIM_DEATH_TIME := 3.0
+## Alarm size (incident_director.dispatch): a house fire brings OCCUPANT_EXTRA_MAX more people
+## at most, one per OCCUPANT_AREA_STEP storey-tiles of floor (non-garage tiles times storeys)
+## above OCCUPANT_AREA_BASE; half of them (rounded down) trapped when the call has trapped people.
+## A crash has at least one person trapped in each car, and each car has a passenger with
+## CRASH_PASSENGER_CHANCE, at most CRASH_MAX_PER_CAR people per car.
+const OCCUPANT_AREA_BASE := 4
+const OCCUPANT_AREA_STEP := 8
+const OCCUPANT_EXTRA_MAX := 3
+const CRASH_PASSENGER_CHANCE := 0.35
+const CRASH_MAX_PER_CAR := 2
 
 ## Rescue: crews carry victims out to a safe kerbside road tile (no fire within
 ## DROP_CLEAR_RADIUS tiles, no tile of a burning building within DROP_BUILDING_RADIUS

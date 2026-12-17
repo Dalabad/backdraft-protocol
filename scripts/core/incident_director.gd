@@ -116,15 +116,15 @@ func run_schedule() -> void:
 ## Start alarm ev (a SCHEDULE entry). Locked incidents (Incidents tree) are swapped.
 func dispatch(ev: Dictionary) -> void:
 	if ev.kind == "outbreak":
-		outbreak(int(ev.mobile), int(ev.trapped))
+		outbreak(int(ev.mobile), int(ev.trapped), true)
 	elif ev.kind == "accident":
 		if game.incident_on("fuel_leak"):
-			accident(int(ev.trapped), bool(ev.get("fire", false)))
+			accident(int(ev.trapped), bool(ev.get("fire", false)), "", true)
 		else:
-			outbreak(0, int(ev.trapped))  # crashes locked (Incidents tree): a house fire instead
+			outbreak(0, int(ev.trapped), true)  # crashes locked (Incidents tree): a house fire instead
 	elif ev.kind == "car_fire":
 		if not game.incident_on("car_fire"):
-			outbreak(0, 0)  # car fires locked (Incidents tree): a house fire instead
+			outbreak(0, 0, true)  # car fires locked (Incidents tree): a house fire instead
 		elif not car_fire():
 			flareup()  # no car parked in a lot right now
 	elif ev.kind == "cat":
@@ -153,8 +153,9 @@ func dispatch(ev: Dictionary) -> void:
 
 
 ## A building catches fire, `mobile` people inside walk out by themselves, `trapped` wait for
-## a rescue crew. False if every building is gone.
-func outbreak(mobile: int, trapped: int) -> bool:
+## a rescue crew. by_size: a bigger building holds more people (occupant_extra). False if every
+## building is gone.
+func outbreak(mobile: int, trapped: int, by_size := false) -> bool:
 	var grid: FireGrid = game.grid
 	var fresh: Array[int] = []       # never burned: the first choice
 	var candidates: Array[int] = []  # not burning now
@@ -185,6 +186,11 @@ func outbreak(mobile: int, trapped: int) -> bool:
 	var origin: Vector2i = tiles[game.rng.randi_range(0, tiles.size() - 1)]
 	grid.ignite(origin, -1, 0.35, false, false, true)
 	game.last_fire_b = b
+	if by_size:
+		var more := occupant_extra(b)
+		var more_trapped := more / 2 if trapped > 0 else 0
+		trapped += more_trapped
+		mobile += more - more_trapped
 	var extra := ""
 	for k in mobile:
 		game.spawn_victim(VictimScript.Kind.MOBILE, tiles[game.rng.randi_range(0, tiles.size() - 1)])
@@ -202,13 +208,42 @@ func outbreak(mobile: int, trapped: int) -> bool:
 	return true
 
 
+## People living and working in building b beyond those an alarm names: one per
+## D.OCCUPANT_AREA_STEP storey-tiles of floor above D.OCCUPANT_AREA_BASE, at most
+## D.OCCUPANT_EXTRA_MAX. Garages hold nobody.
+func occupant_extra(b: int) -> int:
+	var grid: FireGrid = game.grid
+	var area := 0
+	for c in grid.building_tiles[b]:
+		if not grid.garage_set.has(c):
+			var i: int = grid.idx(c)
+			area += game.tile_storeys[i] if i < game.tile_storeys.size() else 1
+	return clampi((area - D.OCCUPANT_AREA_BASE) / D.OCCUPANT_AREA_STEP, 0, D.OCCUPANT_EXTRA_MAX)
+
+
+## People trapped in a crash of `cars` cars when the alarm names `trapped`: at least one in
+## each car, a passenger in each with D.CRASH_PASSENGER_CHANCE, at most D.CRASH_MAX_PER_CAR
+## per car. A crash nobody is trapped in stays that way.
+func crash_occupants(trapped: int, cars: int) -> int:
+	if trapped <= 0:
+		return 0
+	var n := maxi(trapped, cars)
+	for k in cars:
+		if game.rng.randf() < D.CRASH_PASSENGER_CHANCE:
+			n += 1
+	return mini(n, cars * D.CRASH_MAX_PER_CAR)
+
+
 ## A crash near a junction: one or two cars, `trapped` occupants to cut free, fuel on the
-## road, and (fire) a leak that lights the wreck unless it is foamed in time. False if no
-## stretch of road is fit for one.
-func accident(trapped: int, fire: bool, msg := "") -> bool:
+## road, and (fire) a leak that lights the wreck unless it is foamed in time. by_size: every
+## car has someone in it, some a passenger too (crash_occupants). False if no stretch of road
+## is fit for one.
+func accident(trapped: int, fire: bool, msg := "", by_size := false) -> bool:
 	var at := _accident_tiles()
 	if at.is_empty():
 		return false
+	if by_size:
+		trapped = crash_occupants(trapped, at.size())
 	var w := WreckScript.new()
 	game.world.add_child(w)
 	game.audio.play_at("crash", game.cell_to_world(at[0]))
