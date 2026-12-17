@@ -1,6 +1,6 @@
 extends RefCounted
 ## The main menu's Saves card for hud.gd: one card per save slot, side by side (number
-## badge, vehicles, money, best score, when last played); Play and Delete (tap twice) on
+## badge, vehicles, money, stars earned, when last played); Play and Delete (tap twice) on
 ## a used slot, New on an empty one (opens the New game card for that slot). Play asks
 ## first which shift to run (mode card: Mission or Endless), every time a save is loaded;
 ## the main menu's Play opens the same card for the active slot.
@@ -91,7 +91,7 @@ func open() -> void:
 	refresh()
 
 
-## One card per slot: number badge, vehicles, money, best score, when last played;
+## One card per slot: number badge, vehicles, money, stars earned, when last played;
 ## Play and Delete (tap twice) on a used slot, New on an empty one.
 func refresh() -> void:
 	if hud.saves_panel == null or not hud.saves_panel.visible:
@@ -152,7 +152,7 @@ func _slot_card(k: int, info: Dictionary, on: bool) -> void:
 	for kind in info.bays:
 		if str(kind) != "":
 			hud.icon_rect(vr, str(kind), 48)
-	# Stats box: money, best score, when last played, each with its picture.
+	# Stats box: money, stars earned, when last played, each with its picture.
 	var stats := PanelContainer.new()
 	var ss: StyleBoxFlat = hud.menu_box(Color(1.0, 0.96, 0.9), 14, Color(0.93, 0.87, 0.78), 2, Color.TRANSPARENT, 0)
 	ss.set_content_margin_all(10)
@@ -162,7 +162,7 @@ func _slot_card(k: int, info: Dictionary, on: bool) -> void:
 	sv.add_theme_constant_override("separation", 6)
 	stats.add_child(sv)
 	_stat(sv, "coin", "$%s" % D.num(int(info.bank)), 24)
-	_stat(sv, "trophy", D.num(int(info.best)), 22)
+	_stat(sv, "star", D.num(int(info.stars)), 22)
 	_stat(sv, "clock", game.saves.when_text(int(info.last_played)), 17).add_theme_color_override("font_color", Color(0.45, 0.38, 0.32))
 	var sp := Control.new()
 	sp.size_flags_vertical = Control.SIZE_EXPAND_FILL

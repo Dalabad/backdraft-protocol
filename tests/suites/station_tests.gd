@@ -819,6 +819,12 @@ func _save_tests() -> void:
 	check("... the Delete bin sits centred on its button; the New tile has the plus above the word",
 		bins.size() == 2 and bins.all(func(b: Button): return b.icon_alignment == HORIZONTAL_ALIGNMENT_CENTER and b.text == "")
 		and new_b.icon_alignment == HORIZONTAL_ALIGNMENT_CENTER and new_b.vertical_icon_alignment == VERTICAL_ALIGNMENT_TOP)
+	var star_rows: Array = (cards[0] as Control).find_children("*", "TextureRect", true, false).filter(
+		func(t): return (t as TextureRect).texture == load("res://scripts/ui/icons.gd").tex("star", 32))
+	check("... a slot card shows the stars that slot earned (the big bar total)",
+		int(sv.slot_info(1).stars) == game.career.lifetime and star_rows.size() == 1
+		and (star_rows[0] as Control).get_parent().get_child(1).text == load("res://scripts/core/game_data.gd").num(game.career.lifetime),
+		"slot %d, career %d" % [int(sv.slot_info(1).stars), game.career.lifetime])
 	# Play on a save asks Mission or Endless first, every time; the pick is kept for the slot.
 	var was_endless: bool = game.load_endless()
 	game.set_menu_state()

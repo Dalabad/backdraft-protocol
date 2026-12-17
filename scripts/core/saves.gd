@@ -89,20 +89,18 @@ func slot_used(k: int) -> bool:
 
 
 ## What the Saves screen shows for slot k: {used, bank, bays (Array of kinds),
-## best (highest score of any mode), last_played (unix, 0 = never), shifts}.
+## stars (lifetime stars earned, as career.load_slot reads them: a slot from before stars
+## counts one per shift played), last_played (unix, 0 = never), shifts}.
 func slot_info(k: int) -> Dictionary:
 	var cfg := _load(slot_path(k))
-	var best := 0
-	if cfg.has_section("best"):
-		for key in cfg.get_section_keys("best"):
-			best = maxi(best, int(cfg.get_value("best", key, 0)))
+	var shifts := int(cfg.get_value("meta", "shifts", 0))
 	return {
 		"used": slot_used(k),
 		"bank": int(cfg.get_value("station", "bank", 0)),
 		"bays": Array(cfg.get_value("station", "bays", [])),
-		"best": best,
+		"stars": maxi(0, int(cfg.get_value("career", "lifetime", shifts))),
 		"last_played": int(cfg.get_value("meta", "last_played", 0)),
-		"shifts": int(cfg.get_value("meta", "shifts", 0)),
+		"shifts": shifts,
 	}
 
 
