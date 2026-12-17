@@ -162,6 +162,7 @@ func _station_tests() -> void:
 	game._end_mission(true, "test")
 	check("money left goes to the bank", game.bank == 1234)
 	game.start_mission(1, 5)
+	check("a new shift brings the game sounds back", not game.audio.shift_over and game.audio.game_bus_muted() == game.audio.muted)
 	check("next mission starts with the bank and the bigger station", int(game.money) == 1234 and game.station_mgr.bays_built() == 4
 		and game.station_mgr.bay_vehicle(2) != null and game.station.annex != null)
 	# Between missions: bays are built at once, vehicles bought and sold.

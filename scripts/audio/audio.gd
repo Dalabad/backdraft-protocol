@@ -9,6 +9,8 @@ extends Node
 ## alarm song while an incident is on, handed over at a phrase line (_music_frame); soft
 ## behind the menu, softer under a shift (music_target_db). Songs are built on a worker
 ## thread at the first start and cached in user://.
+## Once the shift's end card shows (shift_over), the game sounds go quiet and the music
+## goes back to the menu's calm song at the menu's level.
 ## With game.fx_enabled off (tests) no players are made: the loop registry still
 ## runs, so active_loops() answers. Mute (M, or the control column) is saved.
 
@@ -40,6 +42,7 @@ var played: Array[String] = []          # last sounds asked for (even when disab
 var _loops := {}                        # "id:name" -> {owner, name, player}
 var _radio_ms := -100000
 var _bird_left := 5.0
+var shift_over := false        # the end card is up: game sounds silent, menu music only
 var rain_level := 0.0           # 0..1: how hard it rains (storm.gd); the rain loop follows it
 var _rain: AudioStreamPlayer = null
 var players := {}               # song id -> AudioStreamPlayer (Music bus)
@@ -125,7 +128,7 @@ func _exit_tree() -> void:
 
 ## How loud the music should be now: background level in the menu city, quieter under a shift.
 func music_target_db() -> float:
-	return MUSIC_MENU_DB if game.demo else MUSIC_SHIFT_DB
+	return MUSIC_MENU_DB if game.demo or shift_over else MUSIC_SHIFT_DB
 
 
 ## Which song fits: the calm one behind the menu and in a quiet city, the alarm one while
@@ -376,18 +379,25 @@ func toggle_mute() -> void:
 	_apply_mute()
 
 
-## Game sounds: silent behind the main menu (only the tune plays there), else the player's
-## mute. The tune follows the player's mute alone.
+## Game sounds: silent behind the main menu and under the shift's end card (only the tune
+## plays there), else the player's mute. The tune follows the player's mute alone.
 func _apply_mute() -> void:
 	var i := AudioServer.get_bus_index(BUS)
 	if i >= 0:
-		AudioServer.set_bus_mute(i, muted or game.demo)
+		AudioServer.set_bus_mute(i, game_bus_muted())
 	var m := AudioServer.get_bus_index(MUSIC_BUS)
 	if m >= 0:
 		AudioServer.set_bus_mute(m, muted)
 
 
-func refresh_mute() -> void:
+## Whether the Game bus (every sound but the music) is silent now.
+func game_bus_muted() -> bool:
+	return muted or game.demo or shift_over
+
+
+## The shift's end card came up (true) or a new shift or the menu began (false).
+func set_shift_over(v: bool) -> void:
+	shift_over = v
 	_apply_mute()
 
 

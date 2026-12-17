@@ -344,7 +344,7 @@ func set_menu_state() -> void:
 	demo = false
 	state = State.MENU
 	if audio:
-		audio.refresh_mute()
+		audio.set_shift_over(false)
 
 
 ## Main menu: the city runs on behind it (tests and fx-off runs get the empty menu).
@@ -510,7 +510,7 @@ func start_mission(diff: int, seed_value := -1, demo_run := false) -> void:
 	state = State.PLAYING
 	hud.clear_callouts()
 	apply_label_layer()
-	audio.refresh_mute()
+	audio.set_shift_over(false)
 	if demo:
 		demo_dir.begin()
 		visuals_dirty = true

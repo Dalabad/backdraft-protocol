@@ -726,6 +726,7 @@ func show_game() -> void:
 
 
 func show_end(victory: bool, reason: String, score: int, best: int, lines: Array[String]) -> void:
+	game.audio.set_shift_over(true)  # game sounds off under the card; only the music plays
 	star_toast_panel.visible = false
 	toolbar.visible = false
 	shop_panel.visible = false
