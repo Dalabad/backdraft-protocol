@@ -2,7 +2,8 @@ extends RefCounted
 ## The main menu's Saves card for hud.gd: one card per save slot, side by side (number
 ## badge, vehicles, money, best score, when last played); Play and Delete (tap twice) on
 ## a used slot, New on an empty one (opens the New game card for that slot). Play asks
-## first which shift to run (mode card: Mission or Endless), every time a save is loaded.
+## first which shift to run (mode card: Mission or Endless), every time a save is loaded;
+## the main menu's Play opens the same card for the active slot.
 ## Holds hud as `hud` (its panel, menu colours, widget helpers and tap-twice confirm) and
 ## main as `game`.
 
@@ -60,7 +61,8 @@ func _build_mode() -> void:
 		mode_buttons.append(b)
 
 
-## Play on slot k: load it, then ask Mission or Endless (the slot's last pick framed).
+## Play on slot k (or the main menu's Play, the active slot): load it, then ask Mission or
+## Endless (the slot's last pick framed).
 func ask_mode(k: int) -> void:
 	game.use_slot(k)
 	hud.close_cards()

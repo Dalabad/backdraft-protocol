@@ -339,7 +339,7 @@ func _build_menu() -> void:
 	place(nav, 0.5, 1, 0.5, 1, -400, -250, 400, -40)
 	menu_nav = nav
 	_round_button(nav, "new", tr("menu.new"), 112, Color(1.0, 0.54, 0.12), Color(0.72, 0.35, 0.03), setup_card.open_setup)
-	_round_button(nav, "play", tr("menu.play"), 150, MENU_RED, MENU_RED_DARK, play_quick)
+	_round_button(nav, "play", tr("menu.play"), 150, MENU_RED, MENU_RED_DARK, func(): saves_card.ask_mode(game.saves.active))
 	_round_button(nav, "station", tr("menu.station"), 112, Color(0.18, 0.49, 0.88), Color(0.1, 0.31, 0.58), _open_station)
 	_round_button(nav, "looks", tr("looks.title"), 112, Color(0.49, 0.25, 0.77), Color(0.27, 0.1, 0.47), _open_looks)
 
@@ -589,7 +589,7 @@ func card_shown(v: bool) -> void:
 		menu_nav.visible = not v
 
 
-## Play: straight into a shift with the last settings.
+## Start a shift with the active slot's settings (after the Mission / Endless card).
 func play_quick() -> void:
 	game.start_mission(game.load_difficulty(), -1)
 

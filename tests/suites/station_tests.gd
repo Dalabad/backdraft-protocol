@@ -829,6 +829,11 @@ func _save_tests() -> void:
 	game.hud.saves_card.ask_mode(1)
 	mc.mode_buttons[0].pressed.emit()
 	check("... next time it asks again; Mission starts a mission", game.is_playing() and not game.endless and not game.load_endless())
+	game.set_menu_state()
+	var nav_play: Button = game.hud.menu_nav.find_children("*", "Button", true, false)[1]
+	nav_play.pressed.emit()
+	check("the main menu's Play asks Mission or Endless too", mc.mode_panel.visible and not game.is_playing())
+	game.hud.close_cards()
 	game.set_endless(was_endless)
 	game.set_menu_state()
 	game.hud.saves_card.open()
