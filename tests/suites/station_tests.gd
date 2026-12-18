@@ -2256,11 +2256,21 @@ func _test_map_incidents() -> void:
 		var c := Vector2i(x, game.tmap.road_row() + 1)
 		if drop.x < 0 and game.is_drop_tile(c):
 			drop = c
-	var v: Node3D = game.spawn_victim(VictimScript.Kind.MOBILE, drop)
-	v.position = game.cell_to_world(drop)
 	var saved: int = game.victims_saved
-	game.on_victim_out(v)
-	check("EMS: the test map's hospital sends an ambulance", game.ambulances.size() == 1)
+	# Three people brought out on the same tile lie apart along the kerb (FIREGAME-135).
+	var out: Array[Node3D] = []
+	for i in 3:
+		var v: Node3D = game.spawn_victim(VictimScript.Kind.MOBILE, drop)
+		v.position = game.cell_to_world(drop)
+		game.on_victim_out(v)
+		out.append(v)
+	var closest := 99.0
+	for i in out.size():
+		for j in range(i + 1, out.size()):
+			closest = minf(closest, out[i].position.distance_to(out[j].position))
+	check("EMS: people put down on one tile lie a body length apart", closest >= D.VICTIM_KERB_SPACING - 0.01, "closest %.2f m" % closest)
+	check("... each on the sidewalk of a road tile", out.all(func(o): return game.grid.is_street(o.cell) and game.sidewalk_dir(o.cell) != Vector2i.ZERO))
+	check("EMS: the test map's hospital sends an ambulance each", game.ambulances.size() == 3)
 	check("... which takes the person away", run_until(func(): return game.victims_saved > saved, 90.0), "drop %s" % drop)
 	_test_map_repeat()
 

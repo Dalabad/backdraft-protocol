@@ -392,6 +392,11 @@ const CREW_DEPLOY_TIME := 1.0
 ## Crews on foot walk briskly, well above a pedestrian (PED_SPEED) but never running: tiles per second.
 const CREW_WALK_SPEED := 1.1
 const STRETCHER_PACE := 0.8  # a rescue crew carrying a stretcher goes at this share of CREW_WALK_SPEED
+## Rescued victims lie along the kerb at least VICTIM_KERB_SPACING metres apart (about a
+## body length); a full stretch of sidewalk sends the next one up to VICTIM_KERB_REACH tiles
+## along the same kerb (main.kerb_place).
+const VICTIM_KERB_SPACING := 1.8
+const VICTIM_KERB_REACH := 3
 ## Minimum gap between alarms, so a deferred backlog doesn't land all at once.
 const MIN_EVENT_GAP := 30.0
 ## Breathing room: once a call is over, the next alarm comes no sooner than this many

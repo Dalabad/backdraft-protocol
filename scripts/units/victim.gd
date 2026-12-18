@@ -247,14 +247,19 @@ func begin_loading() -> void:
 
 
 ## The crew put the victim down outside, on tile c: wait there for the ambulance.
-## Laid down on tile c (at world point `at`, the sidewalk beside it, if given).
-func put_down(c: Vector2i, at = null) -> void:
+## Laid down on tile c (at world point `at`, the sidewalk beside it, if given), lying
+## along heading `yaw` (main.kerb_place: along the kerb) or at random.
+func put_down(c: Vector2i, at = null, yaw = null) -> void:
 	st = St.WAITING
 	carried_by = null
 	cell = c
 	danger = 0.0
 	position = at if at is Vector3 else game.cell_to_world(c) + Vector3(randf_range(-0.35, 0.35), 0, randf_range(-0.35, 0.35))
-	rotation.y = randf_range(-PI, PI)
+	if yaw is float:
+		rotation.y = yaw
+		body.rotation.y = 0.0
+	else:
+		rotation.y = randf_range(-PI, PI)
 	_animate()
 	_update_label()
 

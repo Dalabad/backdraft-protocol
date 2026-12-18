@@ -665,7 +665,8 @@ func on_victim_out(v: Node3D) -> void:
 	# The crew's own kerb tile (the stretcher can hang over the next tile, maybe a junction).
 	var by = v.carried_by
 	var c: Vector2i = by.cell if by != null and is_instance_valid(by) else world_to_cell(v.position)
-	v.put_down(c, sidewalk_spot(c))
+	var spot := kerb_place(c, v)
+	v.put_down(spot.cell, spot.at, spot.yaw)
 	var a := AmbulanceScript.new()
 	world.add_child(a)
 	a.dispatch(self, hospital_bay(), v)
@@ -1102,6 +1103,37 @@ func sidewalk_spot(c: Vector2i) -> Vector3:
 	var side := Vector3(d.x, 0, d.y)
 	var along := Vector3(d.y, 0, -d.x)
 	return at + side * (TILE * 0.5 + D.SIDEWALK_W * 0.5) + along * randf_range(-0.5, 0.5)
+
+
+## Where rescued victim v is laid down from road tile c: {cell, at, yaw}. Lying along the
+## kerb, at least D.VICTIM_KERB_SPACING from anyone already waiting there; when c's stretch
+## of sidewalk is taken, the next free one along the same kerb (up to D.VICTIM_KERB_REACH
+## tiles either way), so people brought out one after another lie side by side.
+func kerb_place(c: Vector2i, v: Node3D) -> Dictionary:
+	var k := c
+	var d := sidewalk_dir(c)
+	if d == Vector2i.ZERO:
+		# No sidewalk right here (a junction): the nearest road tile next to one.
+		for r in 3:
+			for n in [c + Vector2i(r + 1, 0), c - Vector2i(r + 1, 0), c + Vector2i(0, r + 1), c - Vector2i(0, r + 1)]:
+				if k == c and grid.is_street(n) and sidewalk_dir(n) != Vector2i.ZERO:
+					k = n
+		d = sidewalk_dir(k)
+	if d == Vector2i.ZERO:
+		return {"cell": c, "at": sidewalk_spot(c), "yaw": randf_range(-PI, PI)}
+	var side := Vector3(d.x, 0, d.y)
+	var along := Vector3(d.y, 0, -d.x)
+	var yaw := atan2(along.x, along.z)
+	var step := Vector2i(d.y, -d.x)
+	for i in D.VICTIM_KERB_REACH * 2 + 1:
+		var off := ceili(i / 2.0) * (1 if i % 2 == 1 else -1)  # 0, +1, -1, +2, -2, ...
+		var t := k + step * off
+		if off != 0 and (not grid.is_street(t) or sidewalk_dir(t) != d):
+			continue  # the kerb ends here (junction, driveway, lot)
+		var at := cell_to_world(t) + side * (TILE * 0.5 + D.SIDEWALK_W * 0.5)
+		if victims.all(func(o): return o == v or not o.is_out() or o.position.distance_to(at) >= D.VICTIM_KERB_SPACING):
+			return {"cell": t, "at": at, "yaw": yaw}
+	return {"cell": k, "at": sidewalk_spot(k), "yaw": yaw}
 
 
 ## World points a rescued person walks from road tile `from` to the sidewalk of the nearest
