@@ -397,6 +397,8 @@ const STRETCHER_PACE := 0.8  # a rescue crew carrying a stretcher goes at this s
 ## along the same kerb (main.kerb_place).
 const VICTIM_KERB_SPACING := 1.8
 const VICTIM_KERB_REACH := 3
+## Seconds a rescue crew searches a building for its victim before carrying them out.
+const RESCUE_SEARCH_TIME := 3.5
 ## Minimum gap between alarms, so a deferred backlog doesn't land all at once.
 const MIN_EVENT_GAP := 30.0
 ## Breathing room: once a call is over, the next alarm comes no sooner than this many

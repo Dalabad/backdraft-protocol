@@ -1136,6 +1136,29 @@ func kerb_place(c: Vector2i, v: Node3D) -> Dictionary:
 	return {"cell": k, "at": sidewalk_spot(k), "yaw": yaw}
 
 
+## Door faces (town_builder._place_doors: doors[b][1]) as grid directions.
+const DOOR_FACE_DIRS: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
+
+
+## May a person on foot step from tile c to neighbouring tile n without passing through
+## a wall? Into or out of a building only through its door: the step between the door
+## tile and the tile in front of it. Inside one building, and for a building without a
+## door, any step is fine.
+func door_step_ok(c: Vector2i, n: Vector2i) -> bool:
+	var bc: int = grid.bld[grid.idx(c)]
+	var bn: int = grid.bld[grid.idx(n)]
+	if bc == bn:
+		return true
+	for b in [bc, bn]:
+		if b < 0 or not doors.has(b):
+			continue
+		var door: Vector2i = doors[b][0]
+		var front: Vector2i = door + DOOR_FACE_DIRS[int(doors[b][1])]
+		if not ((c == door and n == front) or (n == door and c == front)):
+			return false
+	return true
+
+
 ## World points a rescued person walks from road tile `from` to the sidewalk of the nearest
 ## drop-off kerb (see is_drop_tile), along the streets; just that kerb's sidewalk spot when
 ## `from` is one already (or no drop-off kerb can be reached).

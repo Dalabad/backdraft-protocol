@@ -1,6 +1,7 @@
 extends "res://scripts/units/mobile_unit.gd"
 ## Rescue crew: two rescuers on foot. They only enter the building their victim
-## is in, pick up trapped or cut-off victims, carry them out on a stretcher to
+## is in, and only through its door; inside they search for D.RESCUE_SEARCH_TIME
+## seconds, then pick up trapped or cut-off victims, carry them out the door on a stretcher to
 ## the nearest safe kerb, and put them down there for the ambulance from the
 ## fire station to pick up. Standing free next to a burning wheelie bin (bin_fire.gd)
 ## they put it out with their fire extinguisher (a powder cloud, D.EXTINGUISHER_FLOW). Sent to a grass fire
@@ -13,6 +14,9 @@ var target_victim: Node3D = null
 var carrying: Node3D = null
 var model_name := ""
 var cutting: Node3D = null  # victim being cut free from a wreck (they work on the spot)
+var searching: Node3D = null  # victim they are searching the building for (D.RESCUE_SEARCH_TIME)
+var search_left := 0.0
+var searched: Node3D = null  # victim found by the search: picked up next
 var scene := {}  # where the victim on the stretcher came from (main.victim_scene): back for the next one there
 var extinguisher: MeshInstance3D = null  # the red extinguisher in their hands while they use it
 var ext_fx: Node3D = null  # its powder cloud (spray_fx, null in tests)
@@ -49,6 +53,8 @@ func crew_status() -> Array:
 		return status("do_carry", "status.carrying_out", BADGE)
 	if cutting != null:
 		return status("do_cut", "status.cutting_free", BADGE)
+	if searching != null:
+		return status("rescue", "status.searching", BADGE)
 	if not site_job.is_empty():
 		return status(site_job[0], site_job[1], BADGE)
 	if target_victim != null:
@@ -114,6 +120,7 @@ func order_move(c: Vector2i) -> bool:
 	returning = false
 	target_victim = null
 	cutting = null
+	searching = null
 	scene = {}
 	if not _may_enter(game.grid.bld[game.grid.idx(c)]):
 		game.callout(tr("radio.rescue_crew.only_for_victims"))
@@ -138,6 +145,8 @@ func order_rescue(v: Node3D) -> bool:
 	returning = false
 	if cutting != v:
 		cutting = null
+	if searching != v:
+		searching = null
 	target_victim = v
 	if riding != null:
 		riding.retarget(v.cell)
@@ -176,6 +185,7 @@ func order_return() -> bool:
 		return riding.order_return()
 	_stop_boarding()
 	target_victim = null
+	searching = null
 	scene = {}
 	ride_dest = Vector2i(-1, -1)
 	if van != null and is_instance_valid(van) and van.call_to_board(self, true):
@@ -196,6 +206,21 @@ func ride_to(c: Vector2i, victim: Node3D = null) -> void:
 	returning = false
 	target_victim = victim
 	ride_dest = c
+
+
+## Walks like any crew, but into and out of buildings only through the door (main.door_step_ok).
+## With the way through the door cut off (a door tile too hot), any way in or out, so a
+## victim is never left behind for want of a door.
+func _route(goals: Dictionary) -> Array[Vector2i]:
+	var edge := Callable(game, "door_step_ok")
+	var p: Array[Vector2i] = game.grid.bfs_path(cell, goals, passable, edge)
+	if p.is_empty():
+		_walk_round = false
+		p = game.grid.bfs_path(cell, goals, passable, edge)
+		_walk_round = true
+	if p.is_empty():
+		p = super(goals)
+	return p
 
 
 func _route_goals() -> Dictionary:
@@ -258,13 +283,18 @@ func _arrived() -> void:
 		if nxt and order_rescue(nxt):
 			game.callout(tr("radio.crew.next_person"))
 		return
-	if cutting:
-		return  # still cutting them free (see _idle)
+	if cutting or searching:
+		return  # still cutting them free or searching the building (see _idle)
 	if target_victim and is_instance_valid(target_victim) and target_victim.is_active() and target_victim.cell == cell:
 		if target_victim.pinned > 0.0:
 			cutting = target_victim
 			game.callout(tr("radio.crew.cutting_free") % int(ceil(target_victim.pinned)))
 			return
+		if game.grid.bld[game.grid.idx(cell)] >= 0 and searched != target_victim:
+			searching = target_victim  # inside: find them first
+			search_left = D.RESCUE_SEARCH_TIME
+			return
+		searched = null
 		carrying = target_victim
 		scene = game.victim_scene(carrying)
 		target_victim = null
@@ -276,8 +306,19 @@ func _arrived() -> void:
 
 
 ## Cutting a victim free from a wreck: work on the spot until they come loose, then lift them out.
+## Searching a building: once the search time is up, they have found the victim and lift them.
 ## With nothing else to do, a burning bin in reach gets the extinguisher.
 func _idle(delta: float) -> void:
+	if searching != null:
+		if not is_instance_valid(searching) or not searching.is_active() or searching.cell != cell or target_victim != searching:
+			searching = null
+			return
+		search_left -= delta
+		if search_left <= 0.0:
+			searched = searching
+			searching = null
+			_arrived()
+		return
 	if cutting == null:
 		if carrying == null and target_victim == null and not _beat(delta):
 			_extinguish(delta)

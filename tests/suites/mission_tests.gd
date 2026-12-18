@@ -371,11 +371,24 @@ func _mission_tests() -> void:
 	check("rescue crew starts at the fire station", crew != null and game.grid.station_set.has(crew.cell), "at %s" % crew.cell)
 	check("crew accepts rescue order", crew != null and crew.order_rescue(trapped))
 	var on_stretcher := [false]
+	# Every step into or out of the building goes through its door, and they search before lifting (FIREGAME-133).
+	var walk := {"prev": crew.cell, "walls": [], "doors": 0, "searched": false}
 	var out := run_until(func():
 		on_stretcher[0] = on_stretcher[0] or (crew.carrying == trapped and crew.model_name == "rescue_carry" \
 			and absf(trapped.position.y - VictimScript.STRETCHER_HEIGHT) < 0.01)
+		walk.searched = walk.searched or (crew.searching == trapped and crew.carrying == null)
+		if crew.cell != walk.prev:
+			var into_b: bool = game.grid.bld[game.grid.idx(crew.cell)] == b
+			if into_b != (game.grid.bld[game.grid.idx(walk.prev)] == b):
+				if game.door_step_ok(walk.prev, crew.cell):
+					walk.doors += 1
+				else:
+					walk.walls.append("%s>%s" % [walk.prev, crew.cell])
+			walk.prev = crew.cell
 		return trapped.st == VictimScript.St.WAITING, 120.0)
 	check("crew carries the victim out on a stretcher", out and on_stretcher[0])
+	check("crew goes in and comes out through the door", walk.doors == 2 and walk.walls.is_empty(), "%d door steps, walls %s" % [walk.doors, walk.walls])
+	check("crew searches the building before lifting the victim", walk.searched)
 	var drop: Vector2i = trapped.cell
 	check("victim put down at a safe kerb outside", game.is_drop_tile(drop) and game.grid.bld[game.grid.idx(drop)] < 0, "at %s" % drop)
 	# A burning building keeps every kerb within DROP_BUILDING_RADIUS tiles free of victims.

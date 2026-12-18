@@ -1556,6 +1556,9 @@ msgstr "Rolling up"
 msgid "status.saving_victim"
 msgstr "Saving victim"
 
+msgid "status.searching"
+msgstr "Searching for the victim"
+
 msgid "status.sawing"
 msgstr "Sawing"
 

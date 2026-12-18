@@ -1325,7 +1325,9 @@ func cheap_path(from: Vector2i, goals: Dictionary, passable: Callable, cost: Cal
 	return path
 
 
-func bfs_path(from: Vector2i, goals: Dictionary, passable: Callable) -> Array[Vector2i]:
+## Shortest walk from `from` to any tile in `goals` over tiles `passable` accepts. `edge`
+## (optional, (c, n) -> bool) may forbid single steps, e.g. through a wall instead of a door.
+func bfs_path(from: Vector2i, goals: Dictionary, passable: Callable, edge := Callable()) -> Array[Vector2i]:
 	var path: Array[Vector2i] = []
 	if goals.has(from):
 		path.append(from)
@@ -1338,7 +1340,7 @@ func bfs_path(from: Vector2i, goals: Dictionary, passable: Callable) -> Array[Ve
 		head += 1
 		for d in DIRS:
 			var n: Vector2i = c + d
-			if not in_bounds(n) or prev.has(n) or not step_ok(c, n):
+			if not in_bounds(n) or prev.has(n) or not step_ok(c, n) or (edge.is_valid() and not edge.call(c, n)):
 				continue
 			if goals.has(n):
 				prev[n] = c

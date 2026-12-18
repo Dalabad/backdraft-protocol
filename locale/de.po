@@ -2044,6 +2044,10 @@ msgstr "Rollt auf"
 msgid "status.saving_victim"
 msgstr "Rettet"
 
+#. en: Searching for the victim
+msgid "status.searching"
+msgstr "Sucht das Opfer"
+
 #. en: Sawing
 msgid "status.sawing"
 msgstr "Sägt"
