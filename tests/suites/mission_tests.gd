@@ -1118,7 +1118,14 @@ func _water_engine() -> void:
 			worst = maxf(worst, absf(eng._lay_point(t).distance_to(eng._lay_point(t2)) - pace * game.tile_size))
 		t = t2
 	check("the hose crew walks the line at one steady pace", worst < 0.01, "off by %.3f m" % worst)
-	check("crew reaches the hydrant and lays back", run_until(func(): return eng.lay_phase == FireEngineScript.Lay.BACK, 30.0)
+	# The line is laid from the engine out to the hydrant (FIREGAME-139): it runs from the
+	# engine to the crew member while they walk out.
+	run_until(func(): return eng.lay_pos >= 1.0 or eng.lay_phase != FireEngineScript.Lay.OUT, 10.0)
+	var pts: PackedVector3Array = eng.supply_line.points
+	check("crew pays out the line from the engine as they walk to the hydrant", eng.lay_phase == FireEngineScript.Lay.OUT
+		and pts.size() >= 2 and pts[0].distance_to(eng.global_position) < 0.01 and pts[pts.size() - 1].distance_to(eng.layer.global_position) < 0.5,
+		"phase %d, %d points" % [eng.lay_phase, pts.size()])
+	check("crew couples at the hydrant and walks back", run_until(func(): return eng.lay_phase == FireEngineScript.Lay.BACK, 30.0)
 		and eng.cell == Vector2i(16, 9), "pos %.1f of %d" % [eng.lay_pos, eng.lay_end])
 	check("crew climbs back aboard once the line is laid", run_until(func(): return eng.run == FireEngineScript.Run.NONE, 30.0)
 		and not eng.layer.visible)

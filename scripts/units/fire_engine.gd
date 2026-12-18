@@ -6,7 +6,7 @@ extends "res://scripts/units/mobile_unit.gd"
 ## up it sprays without limit and tops the tank back up. Unhooked with an empty tank
 ## it drives to the nearest source to refill, then comes back. Parked with water in
 ## the tank, it keeps spraying and sends a crew member on foot to lay the line from
-## the source instead; they climb back aboard once it is coupled. It carries Water, Foam
+## the engine to the source instead; they couple it there, walk back and climb aboard. It carries Water, Foam
 ## and CO2; the player picks which (cycle_agent). The deck gun holds fire on fire types the
 ## agent would make worse. A hooked-up engine also feeds nearby hose crews.
 ## Crews: the hose crew (`layer`) lays the supply line and rolls it up again; the attack
@@ -181,7 +181,7 @@ func display_name() -> String:
 	elif run == Run.FILLING:
 		water = tr("unit.engine.filling")
 	elif run == Run.CREW_LAYING:
-		water = tr("unit.engine.crew") % (tr("unit.engine.crew_walking") % _supply_name() if lay_phase == Lay.OUT else tr("unit.engine.crew_laying"))
+		water = tr("unit.engine.crew") % (tr("unit.engine.crew_laying") % _supply_name() if lay_phase == Lay.OUT else tr("unit.engine.crew_walking"))
 	elif at_home:
 		water = tr("unit.engine.in_bay")
 	elif returning or backing > 0:
@@ -289,7 +289,8 @@ func _start_packing() -> void:
 	rolling = false
 	if run == Run.CREW_LAYING:
 		rolling = true
-		# Still walking out: nothing on the ground yet. Laying back: collect what is down.
+		# Still laying out from the engine: roll the part that is down back up. Walking back
+		# from the coupled source: out to it again to uncouple, then roll up towards the engine.
 		lay_phase = Lay.ROLL_BACK if lay_phase == Lay.OUT else Lay.ROLL_OUT
 	elif supply != null and hose_path.size() > 1 and layer_ready():
 		rolling = true
@@ -337,9 +338,9 @@ func _layer_status() -> void:
 	var txt := tr("status.laying_hose")
 	if run == Run.PACKING:
 		txt = tr("status.rolling_up")
-	elif run == Run.CREW_LAYING and lay_phase == Lay.OUT:
-		icon = "hydrant"
-		txt = tr("status.fetching_water")
+	elif run == Run.CREW_LAYING and lay_phase == Lay.BACK:
+		icon = "do_walk"
+		txt = tr("status.walking")
 	layer_icon.texture = Icons.badge(icon, Icons.agent(agent), 64)
 	layer_label.text = txt
 
@@ -351,7 +352,7 @@ func _pack_step(delta: float) -> void:
 		if lay_phase == Lay.ROLL_OUT:
 			lay_pos = _lay_move(lay_pos, float(lay_end), game.walk_speed() * delta)
 			if lay_pos >= float(lay_end):
-				lay_phase = Lay.ROLL_BACK  # uncoupled: walk back with the rolled-up hose
+				lay_phase = Lay.ROLL_BACK  # uncoupled: roll the line up on the way back to the engine
 		else:
 			lay_pos = _lay_move(lay_pos, 0.0, game.walk_speed() * delta)
 			if lay_pos <= 0.0:
@@ -730,19 +731,19 @@ func _lay_spot(k: int) -> Vector3:
 	return game.hose_spot(hose_path[k])
 
 
-## Walk out to the source, couple, walk back paying out the line, climb aboard.
+## Walk out to the source paying out the line from the engine, couple, walk back, climb aboard.
 func _crew_step(delta: float) -> void:
 	if layer == null or hose_path.is_empty():
 		_unhook()
 		return
 	var prev := layer.global_position
 	if lay_phase == Lay.OUT:
-		lay_pos = _lay_move(lay_pos, float(lay_end), game.walk_speed() * delta)
+		lay_pos = _lay_move(lay_pos, float(lay_end), D.HOSE_LAY_SPEED * game.hose_speed_mult() * delta)
 		if lay_pos >= float(lay_end):
-			lay_phase = Lay.BACK
+			lay_phase = Lay.BACK  # coupled at the source: walk back to the engine
 			_update_label()
 	else:
-		lay_pos = _lay_move(lay_pos, 0.0, D.HOSE_LAY_SPEED * game.hose_speed_mult() * delta)
+		lay_pos = _lay_move(lay_pos, 0.0, game.walk_speed() * delta)
 	var at := _lay_point(lay_pos)
 	if lay_phase == Lay.BACK and lay_pos <= 0.0:
 		# Back at the engine: line complete, crew climbs aboard, charge it.
@@ -780,11 +781,22 @@ func _unhook() -> void:
 	_update_label()
 
 
+## The part of the supply line the crew member has laid from the engine so far: from the
+## engine along hose_path up to where they stand (while laying out, or rolling it back up).
+func _laid_from_engine() -> PackedVector3Array:
+	var head: Array = hose_path.slice(0, int(floor(lay_pos)) + 1)
+	head.reverse()
+	var pts: PackedVector3Array = game.hose_points(layer.global_position, head, null, 0.3)
+	pts[0] = global_position  # hose_points ends at the tile centre; the line starts at the engine
+	return pts
+
+
 func _draw_line() -> void:
 	if run == Run.PACKING:
 		if rolling and lay_phase == Lay.ROLL_OUT and not hose_path.is_empty():
-			var rest: Array = hose_path.slice(int(floor(lay_pos)))
-			supply_line.set_line(game.hose_points(layer.global_position, rest, supply, 0.3), 1.0, false)
+			supply_line.set_line(game.hose_points(global_position, hose_path, supply, 0.3), 1.0, false)
+		elif rolling and lay_phase == Lay.ROLL_BACK and not hose_path.is_empty():
+			supply_line.set_line(_laid_from_engine(), 1.0, false)
 		else:
 			supply_line.clear_line()
 		return
@@ -793,10 +805,9 @@ func _draw_line() -> void:
 		return
 	if run == Run.CREW_LAYING:
 		if lay_phase == Lay.OUT:
-			supply_line.clear_line()
+			supply_line.set_line(_laid_from_engine(), 1.0, false)
 		else:
-			var tail: Array = hose_path.slice(int(floor(lay_pos)))
-			supply_line.set_line(game.hose_points(layer.global_position, tail, supply, 0.3), 1.0, false)
+			supply_line.set_line(game.hose_points(global_position, hose_path, supply, 0.3), 1.0, false)
 		return
 	if run == Run.LAYING:
 		var pts: Array = [cell]

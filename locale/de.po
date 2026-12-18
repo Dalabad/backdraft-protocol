@@ -2491,13 +2491,13 @@ msgstr ", füllt die Leitung"
 msgid "unit.engine.crew"
 msgstr ", Trupp %s"
 
-#. en: laying the supply line back
+#. en: laying the supply line to the %s
 msgid "unit.engine.crew_laying"
-msgstr "legt die Versorgungsleitung zurück"
+msgstr "legt die Versorgungsleitung zur Wasserquelle (%s)"
 
-#. en: walking to the %s
+#. en: walking back to the engine
 msgid "unit.engine.crew_walking"
-msgstr "geht zur Wasserquelle (%s)"
+msgstr "geht zurück zum Fahrzeug"
 
 #. en: , driving
 msgid "unit.engine.driving"

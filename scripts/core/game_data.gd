@@ -368,7 +368,7 @@ const RETARGET_TIME := 0.25
 enum Src { HYDRANT, POND, LAKE }
 const SRC_NAMES := ["water_source.hydrant", "water_source.pond", "water_source.lake"]
 const HOSE_REACH := 8            # max supply-line length in tiles (walked around buildings)
-const HOSE_LAY_SPEED := 0.8      # tiles per second while walking back paying out hose (below CREW_WALK_SPEED)
+const HOSE_LAY_SPEED := 0.8      # tiles per second while walking and paying out hose (below CREW_WALK_SPEED)
 const HOSE_CHARGE_TIME := 1.5    # seconds to charge a freshly laid line
 ## Practice yard (practice_yard.gd): now and then a crew drills while its vehicle is home.
 ## The drill meter fills in DRILL_TIME seconds of drilling and empties in DRILL_FADE with

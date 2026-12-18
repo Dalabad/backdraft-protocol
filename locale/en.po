@@ -1894,10 +1894,10 @@ msgid "unit.engine.crew"
 msgstr ", crew %s"
 
 msgid "unit.engine.crew_laying"
-msgstr "laying the supply line back"
+msgstr "laying the supply line to the %s"
 
 msgid "unit.engine.crew_walking"
-msgstr "walking to the %s"
+msgstr "walking back to the engine"
 
 msgid "unit.engine.driving"
 msgstr ", driving"
