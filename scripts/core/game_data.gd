@@ -393,11 +393,11 @@ const CREW_DEPLOY_TIME := 1.0
 const CREW_WALK_SPEED := 1.1
 const STRETCHER_PACE := 0.8  # a rescue crew carrying a stretcher goes at this share of CREW_WALK_SPEED
 ## Minimum gap between alarms, so a deferred backlog doesn't land all at once.
-const MIN_EVENT_GAP := 20.0
+const MIN_EVENT_GAP := 30.0
 ## Breathing room: once a call is over, the next alarm comes no sooner than this many
 ## seconds later (a random pick in the range; incident_director.run_schedule).
-const CALL_PAUSE_MIN := 15.0
-const CALL_PAUSE_MAX := 30.0
+const CALL_PAUSE_MIN := 35.0
+const CALL_PAUSE_MAX := 55.0
 ## A flare-up relights only a spot put out at most this long ago (s); with none, a fresh
 ## outbreak starts in a building that has not burned yet.
 const FLAREUP_WINDOW := 90.0
