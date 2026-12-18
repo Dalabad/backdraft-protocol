@@ -361,8 +361,10 @@ func _mission_tests() -> void:
 	var trapped: Node3D = game.spawn_victim(VictimScript.Kind.TRAPPED, tiles[tiles.size() - 1])
 	var mobile: Node3D = game.spawn_victim(VictimScript.Kind.MOBILE, tiles[0])
 	var trapped2: Node3D = game.spawn_victim(VictimScript.Kind.TRAPPED, tiles[tiles.size() - 1])  # same room
-	check("trapped victim shows a beacon above the roof", trapped.beam.visible and trapped.label.position.y > game._tile_top(game.grid.idx(trapped.cell)),
-		"label y %.1f" % trapped.label.position.y)
+	check("trapped victim shows the beacon and badge above the roof", trapped.beam.visible and trapped.badge.visible
+		and trapped.badge.global_position.y > game._tile_top(game.grid.idx(trapped.cell)), "badge y %.1f" % trapped.badge.global_position.y)
+	check("... and a towel waved from a window on an outside wall it can be seen from", trapped.towel.visible == not trapped._window_spot().is_empty())
+	check("... the same beacon as every victim in need (one shared badge)", trapped.badge.texture == trapped2.badge.texture)
 	check("right-click anywhere on the building finds the trapped victim", game.victim_near(tiles[0]) != null
 		and game.victim_near(tiles[1]) != null and game.victim_near(tiles[1]).is_active())
 	check("trapped victim waves for help or lies injured", UnitKitScript.playing(trapped.body) in ["wave", "down"])

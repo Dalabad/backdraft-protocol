@@ -438,15 +438,6 @@ msgstr "\ntank %d%%"
 msgid "label.engine.tank_empty"
 msgstr "\nTANK EMPTY"
 
-msgid "label.victim.cut_off"
-msgstr "CUT OFF!"
-
-msgid "label.victim.help"
-msgstr "HELP!"
-
-msgid "label.victim.help_floor"
-msgstr "HELP!\nfloor %d"
-
 msgid "label.victim.waiting_ambulance"
 msgstr "waiting for\nambulance"
 

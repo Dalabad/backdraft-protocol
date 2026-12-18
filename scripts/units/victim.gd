@@ -23,10 +23,16 @@ var danger := 0.0
 var carried_by: Node3D = null
 var cut_off := false
 var speed := 1.2  # tiles per second
-var label: Label3D
-var beam: MeshInstance3D          # pulsing column marking a victim who needs saving
-var beam_mat: StandardMaterial3D
-var marker: MeshInstance3D        # pulsing ring on the roof / ground above the victim
+var label: Label3D               # "waiting for the ambulance" at the kerb
+## Rescue beacon, the same for every victim who needs saving: a soft yellow column of light
+## over the roof (or the ground) with a badge on top, and a glowing ring at its foot.
+var beam: MeshInstance3D
+var marker: MeshInstance3D        # the ring at the beam's foot
+var badge: Sprite3D               # waving person on a cream disc, at the top of the beam
+## A white towel waved out of the window nearest the victim (a building wall facing out),
+## with the window glowing warm behind it. Hidden when there is no wall to wave from.
+var towel: MeshInstance3D
+var window_glow: MeshInstance3D
 var body: Node3D  # rigged civilian; the shirt (accent) shows the status colour
 var hurt := false  # trapped and injured: lies down instead of waving
 var status_col := Color.WHITE
@@ -82,40 +88,133 @@ func setup(g: Node, k: int, c: Vector2i) -> void:
 	label.font_size = 48
 	label.outline_size = 12
 	label.position.y = 1.7
-	label.modulate = col
+	label.modulate = Color(1, 1, 1, 0.85)
 	add_child(label)
-	# Victims who need saving get a beacon that shows above roofs and through walls.
-	beam_mat = StandardMaterial3D.new()
-	beam_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	beam_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	beam_mat.albedo_color = Color(col.r, col.g, col.b, 0.35)
-	beam_mat.no_depth_test = true
-	beam_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	beam = MeshInstance3D.new()
-	var bm := CylinderMesh.new()
-	bm.top_radius = 0.05
-	bm.bottom_radius = 0.18
-	bm.height = 1.0
-	bm.radial_segments = 8
-	bm.cap_top = false
-	bm.cap_bottom = false
-	beam.mesh = bm
-	beam.material_override = beam_mat
-	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	beam.top_level = true
-	add_child(beam)
-	marker = MeshInstance3D.new()
-	var tm := TorusMesh.new()
-	tm.inner_radius = 0.55
-	tm.outer_radius = 0.75
-	tm.rings = 24
-	tm.ring_segments = 4
-	marker.mesh = tm
-	marker.material_override = beam_mat
-	marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	marker.top_level = true
-	add_child(marker)
+	_build_beacon()
 	_update_label()
+
+
+## Victims who need saving get a beacon that shows above roofs and through walls, and a towel at
+## the window. The meshes and materials are shared by every victim (see _shared).
+func _build_beacon() -> void:
+	var r := _shared()
+	beam = _part(r.beam_mesh, r.beam_mat)
+	marker = _part(r.ring_mesh, r.ring_mat)
+	badge = Sprite3D.new()
+	badge.texture = r.badge_tex
+	badge.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	badge.no_depth_test = true
+	badge.shaded = false
+	badge.pixel_size = BADGE_SIZE / float(r.badge_tex.get_width())
+	badge.render_priority = 1  # drawn over its own beam
+	badge.top_level = true
+	add_child(badge)
+	towel = _part(r.towel_mesh, r.towel_mat)
+	window_glow = _part(r.glow_mesh, r.glow_mat)
+
+
+func _part(mesh: Mesh, mat: Material) -> MeshInstance3D:
+	var m := MeshInstance3D.new()
+	m.mesh = mesh
+	m.material_override = mat
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	m.top_level = true
+	m.visible = false
+	add_child(m)
+	return m
+
+
+const BEACON_HEIGHT := 2.6   # metres of light column above the roof (or the ground)
+const BADGE_SIZE := 1.2      # badge diameter in metres
+const BEACON_YELLOW := Color(1.0, 0.82, 0.35)
+const BEAM_SHADER := """
+shader_type spatial;
+render_mode unshaded, cull_disabled, depth_test_disabled, shadows_disabled, blend_mix;
+uniform vec4 col : source_color;
+instance uniform float pulse = 1.0;
+void fragment() {
+	// UV.y runs 0 at the top of the column to 1 at its foot: bright at the roof, fading upward.
+	ALBEDO = col.rgb;
+	// Clamped: pow() of a value just below 0 at the rim is NaN, which the night glow blooms white.
+	float f = clamp(UV.y, 0.0, 1.0);
+	ALPHA = col.a * pulse * f * f;
+}
+"""
+const TOWEL_SHADER := """
+shader_type spatial;
+render_mode unshaded, cull_disabled;
+uniform vec4 col : source_color;
+void vertex() {
+	// Flaps more the further it is from the hand holding it (UV.x 0), as a wave running outward.
+	VERTEX.z += sin(TIME * 9.0 - UV.x * 6.0) * 0.09 * UV.x;
+	VERTEX.y += sin(TIME * 4.5) * 0.04 * UV.x;
+}
+void fragment() {
+	// Unshaded so it reads white on a dark facade at night; a little shade along the folds.
+	ALBEDO = col.rgb * (0.82 + 0.18 * sin(UV.x * 6.0 - TIME * 9.0));
+}
+"""
+## The badge: a waving person in rescue red on a cream disc with an ink outline (canvas Round 27, F).
+const BADGE_SVG := """<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+<circle cx="64" cy="64" r="58" fill="#fff8ec" stroke="#1a1020" stroke-width="8"/>
+<circle cx="64" cy="64" r="46" fill="none" stroke="#e8251a" stroke-width="6"/>
+<g transform="translate(30 30) scale(2.9)" stroke="#1a1020" stroke-linecap="round" stroke-linejoin="round">
+<path d="M14.6 12.4 L19.4 4.6 M7.4 12.8 L4.6 18" stroke-width="4.2" fill="none"/>
+<path d="M14.6 12.4 L19.4 4.6 M7.4 12.8 L4.6 18" stroke="#e8251a" stroke-width="2" fill="none"/>
+<path d="M6 22 L7.2 12.6 Q11 10.4 14.8 12.6 L16 22 Z" fill="#e8251a" stroke-width="1.6"/>
+<circle cx="11" cy="5" r="3.4" fill="#e8251a" stroke-width="1.6"/>
+</g></svg>"""
+static var _res := {}
+
+
+static func _shared() -> Dictionary:
+	if not _res.is_empty():
+		return _res
+	var beam_mesh := CylinderMesh.new()
+	beam_mesh.top_radius = 0.42
+	beam_mesh.bottom_radius = 0.2
+	beam_mesh.height = 1.0
+	beam_mesh.radial_segments = 12
+	beam_mesh.cap_top = false
+	beam_mesh.cap_bottom = false
+	var sh := Shader.new()
+	sh.code = BEAM_SHADER
+	var beam_mat := ShaderMaterial.new()
+	beam_mat.shader = sh
+	beam_mat.set_shader_parameter("col", Color(BEACON_YELLOW, 0.6))
+	var ring_mesh := TorusMesh.new()
+	ring_mesh.inner_radius = 0.45
+	ring_mesh.outer_radius = 0.58
+	ring_mesh.rings = 24
+	ring_mesh.ring_segments = 4
+	var ring_mat := StandardMaterial3D.new()
+	ring_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	ring_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	ring_mat.albedo_color = Color(BEACON_YELLOW, 0.8)
+	ring_mat.no_depth_test = true
+	var img := Image.new()
+	img.load_svg_from_string(BADGE_SVG, 1.0)
+	img.generate_mipmaps()
+	var towel_mesh := QuadMesh.new()
+	towel_mesh.size = Vector2(0.8, 0.5)
+	towel_mesh.center_offset = Vector3(0.4, -0.15, 0.0)  # held by its inner top corner
+	towel_mesh.subdivide_width = 6
+	var tsh := Shader.new()
+	tsh.code = TOWEL_SHADER
+	var towel_mat := ShaderMaterial.new()
+	towel_mat.shader = tsh
+	towel_mat.set_shader_parameter("col", Color(0.9, 0.89, 0.85))  # under the glow threshold
+	var glow_mesh := QuadMesh.new()
+	glow_mesh.size = Vector2(0.6, 0.7)
+	var glow_mat := StandardMaterial3D.new()
+	glow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	glow_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glow_mat.albedo_color = Color(1.0, 0.76, 0.35, 0.8)
+	glow_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_res = {"beam_mesh": beam_mesh, "beam_mat": beam_mat, "ring_mesh": ring_mesh, "ring_mat": ring_mat,
+		"badge_tex": ImageTexture.create_from_image(img), "towel_mesh": towel_mesh, "towel_mat": towel_mat,
+		"glow_mesh": glow_mesh, "glow_mat": glow_mat}
+	return _res
 
 
 ## Rescued: the glowing status shirt (pink = trapped, green = walking out) has done
@@ -191,8 +290,6 @@ func trap() -> void:
 	shirt = status_col
 	shirt_glow = true
 	UnitKit.set_accent(body, game.make_mat(shirt, shirt_glow))
-	label.modulate = status_col
-	beam_mat.albedo_color = Color(status_col.r, status_col.g, status_col.b, 0.35)
 	_animate()
 	_update_label()
 
@@ -301,57 +398,91 @@ func needs_rescue() -> bool:
 
 
 func _update_label() -> void:
-	if st == St.WAITING:
-		label.text = tr("label.victim.waiting_ambulance")
-		label.modulate = Color(1, 1, 1, 0.85)
-	elif st != St.ALIVE:
-		label.text = ""
-	elif storey > 0:
-		label.text = tr("label.victim.help_floor") % storey  # up high: the ladder truck's job
-	elif kind == Kind.TRAPPED:
-		label.text = "" if pinned > 0.0 else tr("label.victim.help")  # in a wreck: its CRASH label says it
-	elif cut_off:
-		label.text = tr("label.victim.cut_off")
-	elif stay_in:
-		label.text = tr("label.victim.help")  # waiting inside a house full of gas (gas_leak.gd)
-	else:
-		label.text = ""
+	# Victims who need saving show the beacon instead of words (_place_marker).
+	label.text = tr("label.victim.waiting_ambulance") if st == St.WAITING else ""
 	_place_marker()
 
 
-## Label, beam and ring sit above the roof when the victim is inside a building,
-## so they can be seen and right-clicked from the isometric camera.
+## The beacon stands on the roof when the victim is inside a building (on the ground otherwise),
+## so it can be seen and right-clicked from the isometric camera. Every victim who needs saving
+## gets the same one: trapped, cut off, pinned in a wreck, up at a window, or waiting inside a gas leak.
 func _place_marker() -> void:
 	if beam == null or not is_inside_tree():
 		return
-	var show := needs_rescue() or (stay_in and st == St.ALIVE)  # (gas leak residents waiting inside too)
+	var show := needs_rescue() or (stay_in and st == St.ALIVE)
 	beam.visible = show
 	marker.visible = show
-	var top := 0.0
-	if game.grid.bld[game.grid.idx(cell)] >= 0:
-		top = game._tile_top(game.grid.idx(cell))
-	# Waiting victims are safe: small quiet label that units and vehicles can cover.
-	# Alerts (HELP!, CUT OFF!) stay big and show through roofs.
-	var waiting := st == St.WAITING
-	label.pixel_size = 0.0045 if waiting else 0.01
-	label.outline_size = 8 if waiting else 12
-	label.no_depth_test = not waiting
-	label.position.y = top + (1.3 if waiting else 1.7)
+	badge.visible = show
+	var i: int = game.grid.idx(cell)
+	var inside: bool = game.grid.bld[i] >= 0
+	var top: float = game._tile_top(i) if inside else 0.0
+	label.position.y = top + 1.3
+	var spot := _window_spot() if show and inside else {}
+	towel.visible = not spot.is_empty()
+	window_glow.visible = towel.visible
 	if not show:
 		return
-	var h := top + 2.4
-	beam.scale = Vector3(1, h, 1)
-	beam.global_position = Vector3(global_position.x, h * 0.5, global_position.z)
-	marker.global_position = Vector3(global_position.x, top + 0.08, global_position.z)
+	var at := Vector3(global_position.x, top, global_position.z)
+	beam.scale = Vector3(1, BEACON_HEIGHT, 1)
+	beam.global_position = at + Vector3(0, BEACON_HEIGHT * 0.5, 0)
+	marker.global_position = at + Vector3(0, 0.08, 0)
+	badge.global_position = at + Vector3(0, BEACON_HEIGHT + BADGE_SIZE * 0.5, 0)
+	if towel.visible:
+		_place_towel(spot.tile, spot.face)
+
+
+## The window nearest the victim on an outside wall of their building that faces the camera
+## ({tile, face}; their own window when they wait up high). Empty when no such wall is in view.
+func _window_spot() -> Dictionary:
+	if storey > 0:
+		return {"tile": cell, "face": window_face}
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return {}
+	var to_cam := cam.global_transform.basis.z
+	var g = game.grid
+	var b: int = g.bld[g.idx(cell)]
+	var best := {}
+	var best_d := INF
+	for t: Vector2i in g.building_tiles[b]:
+		for d in g.DIRS:
+			var n: Vector2i = t + d
+			var f := Vector3(d.x, 0, d.y)
+			if (g.in_bounds(n) and g.bld[g.idx(n)] == b) or f.dot(to_cam) < 0.05:
+				continue
+			var dist := global_position.distance_squared_to(game.cell_to_world(t) + f * game.TILE * 0.5)
+			if dist < best_d:
+				best_d = dist
+				best = {"tile": t, "face": f}
+	return best
+
+
+## The window on wall `face` of building tile `t`, on the victim's floor (the ground floor while inside).
+func _place_towel(t: Vector2i, face: Vector3) -> void:
+	var c := Vector2i(roundi(face.x), roundi(face.z))
+	var wall: float = game.TILE * 0.5 - game.town.wall_inset(t, c)
+	var base: Vector3 = game.cell_to_world(t) + face * wall
+	var side := Vector3(-face.z, 0, face.x)
+	# Sideways towards the victim (up high they stand right at their window).
+	base += side * clampf((global_position - base).dot(side), -game.TILE * 0.3, game.TILE * 0.3)
+	base.y = maxi(storey - 1, 0) * game.FLOOR_HEIGHT + game.FLOOR_HEIGHT * 0.6
+	window_glow.global_position = base + face * 0.03
+	window_glow.global_transform.basis = Basis.looking_at(-face, Vector3.UP)
+	# Held out of the window: the towel's flat side faces along the wall, its length points out.
+	towel.global_position = base + face * 0.05 + Vector3(0, 0.15, 0)
+	towel.global_transform.basis = Basis(face, Vector3.UP, face.cross(Vector3.UP))
 
 
 func _pulse() -> void:
 	if beam == null or not beam.visible:
 		return
-	var p := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 1000.0 * 5.0)
-	beam_mat.albedo_color.a = 0.2 + 0.35 * p
-	marker.scale = Vector3.ONE * (0.85 + 0.35 * p)
-	label.scale = Vector3.ONE * (1.0 + 0.15 * p)
+	var t := Time.get_ticks_msec() / 1000.0
+	var p := 0.5 + 0.5 * sin(t * 4.0)
+	beam.set_instance_shader_parameter("pulse", 0.7 + 0.3 * p)
+	marker.scale = Vector3.ONE * (0.85 + 0.3 * p)
+	badge.global_position.y += sin(t * 3.9) * 0.08  # gentle bob
+	if window_glow.visible:
+		window_glow.transparency = 0.15 + 0.35 * (0.5 + 0.5 * sin(t * 5.7) * sin(t * 2.3))  # flicker
 
 
 func _process(delta: float) -> void:

@@ -561,17 +561,8 @@ msgid "label.engine.tank_empty"
 msgstr "\nTANK LEER"
 
 #. en: CUT OFF!
-msgid "label.victim.cut_off"
-msgstr "ABGESCHNITTEN!"
-
 #. en: HELP!
-msgid "label.victim.help"
-msgstr "HILFE!"
-
 #. en: HELP!\nfloor %d
-msgid "label.victim.help_floor"
-msgstr "HILFE!\nStock %d"
-
 #. en: waiting for\nambulance
 msgid "label.victim.waiting_ambulance"
 msgstr "wartet auf\nRettungswagen"

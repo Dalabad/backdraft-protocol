@@ -1088,7 +1088,7 @@ func _gas_tests() -> void:
 		"%d jobs" % jobs.size())
 	_run_gas(f, func(): return false, 8.0)
 	check("the residents wait inside", f.residents.all(func(v): return is_instance_valid(v) and v.stay_in and f.house.has(v.cell)))
-	check("... marked like victims: beacon and HELP! over the roof", f.residents.all(func(v): return v.beam.visible and v.label.text == "HELP!"))
+	check("... marked like victims: beacon and badge over the roof", f.residents.all(func(v): return v.beam.visible and v.badge.visible))
 	var site := {"b": f.b, "n": 1}
 	check("... the edge arrow counts them", game.hud.fire_indicators._trapped_at(site, f.centre()) == f.residents.size()
 		if game.hud and game.hud.get("fire_indicators") else true)
