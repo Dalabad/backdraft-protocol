@@ -674,7 +674,7 @@ msgstr "Garage %d: %s tauschen"
 
 #. en: Tap again
 msgid "picker.tap_again"
-msgstr "Nochmal tippen"
+msgstr "Bestätigen"
 
 # ---- practice
 #. en: Well done! You put out the fire.
