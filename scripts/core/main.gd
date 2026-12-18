@@ -1570,6 +1570,10 @@ func _set_selected(u: Node3D) -> void:
 	selected = u
 	if u:
 		u.set_selected(true)
+		# The shop shares the bottom-right corner with the unit's action panel: picking a
+		# unit closes it so the unit's buttons show.
+		if hud and hud.shop_panel and hud.shop_panel.visible:
+			hud.bay_shop.toggle()
 
 
 ## Parked or driving crew van at world point p (not one heading home).
