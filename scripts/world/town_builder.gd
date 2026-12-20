@@ -635,6 +635,31 @@ func wall_inset(c: Vector2i, d: Vector2i) -> float:
 	return D.SIDEWALK_W if squeezed_sides(c).has(FireGrid.DIRS.find(d)) else 0.0
 
 
+## The windows on face d of building tile c at storey s, in world space: [{centre, size, face}],
+## size = (width, height) of the glass. Empty when that face shows no windows there.
+func windows_at(c: Vector2i, d: Vector2i, s: int) -> Array:
+	var grid: FireGrid = game.grid
+	var i := grid.idx(c)
+	var blk = game.block_meshes[i]
+	if blk == null:
+		return []
+	var b := grid.bld[i]
+	var dir_of_face := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
+	var door_dir := Vector2i.ZERO
+	if game.doors.has(b) and game.doors[b][0] == c:
+		door_dir = dir_of_face[game.doors[b][1]]
+	var xf: Transform3D = (blk as Node3D).global_transform \
+		* Transform3D(Basis(Vector3.UP, BuildingKit.DIR_ROT[d]), Vector3(0, s * game.FLOOR_HEIGHT, 0))
+	var out := []
+	for w: AABB in BuildingKit.module_windows(BuildingKit.face_module(c, d, s, door_dir)):
+		var front := Vector3(w.get_center().x, w.get_center().y, w.end.z)  # the outermost glass
+		var wc := xf * front
+		var x_end := xf * (front + Vector3(w.size.x * 0.5, 0, 0))
+		out.append({"centre": wc, "size": Vector2(wc.distance_to(x_end) * 2.0, w.size.y * xf.basis.y.length()),
+			"face": Vector3(d.x, 0, d.y)})
+	return out
+
+
 ## A random point on the floor inside building tile c, at least `margin` metres in from
 ## its walls (the sidewalk strip of a squeezed side is outside the building).
 func indoor_spot(c: Vector2i, margin := 0.3) -> Vector3:

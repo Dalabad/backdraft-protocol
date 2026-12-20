@@ -29,9 +29,8 @@ var label: Label3D               # "waiting for the ambulance" at the kerb
 var beam: MeshInstance3D
 var marker: MeshInstance3D        # the ring at the beam's foot
 var badge: Sprite3D               # waving person on a cream disc, at the top of the beam
-## A white towel waved out of the window nearest the victim (a building wall facing out),
-## with the window glowing warm behind it. Hidden when there is no wall to wave from.
-var towel: MeshInstance3D
+## The window nearest the victim (on a building wall facing the camera) flickers warm.
+## Hidden when no such wall has a window there.
 var window_glow: MeshInstance3D
 var body: Node3D  # rigged civilian; the shirt (accent) shows the status colour
 var hurt := false  # trapped and injured: lies down instead of waving
@@ -94,8 +93,8 @@ func setup(g: Node, k: int, c: Vector2i) -> void:
 	_update_label()
 
 
-## Victims who need saving get a beacon that shows above roofs and through walls, and a towel at
-## the window. The meshes and materials are shared by every victim (see shared_parts).
+## Victims who need saving get a beacon that shows above roofs and through walls, and their
+## window flickers. The meshes and materials are shared by every victim (see shared_parts).
 func _build_beacon() -> void:
 	var r := shared_parts()
 	beam = _part(r.beam_mesh, r.beam_mat)
@@ -109,7 +108,6 @@ func _build_beacon() -> void:
 	badge.render_priority = 1  # drawn over its own beam
 	badge.top_level = true
 	add_child(badge)
-	towel = _part(r.towel_mesh, r.towel_mat)
 	window_glow = _part(r.glow_mesh, r.glow_mat)
 
 
@@ -127,7 +125,6 @@ func _part(mesh: Mesh, mat: Material) -> MeshInstance3D:
 const BEACON_HEIGHT := 2.6   # metres of light column above the roof (or the ground)
 const BADGE_SIZE := 1.2      # badge diameter in metres
 const BEACON_YELLOW := Color(1.0, 0.82, 0.35)
-const TOWEL_SIZE := Vector2(0.6, 0.6)  # metres, width by drop
 const BEAM_SHADER := """
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_test_disabled, shadows_disabled, blend_mix;
@@ -139,60 +136,6 @@ void fragment() {
 	// Clamped: pow() of a value just below 0 at the rim is NaN, which the night glow blooms white.
 	float f = clamp(UV.y, 0.0, 1.0);
 	ALPHA = col.a * pulse * f * f;
-}
-"""
-## A terry towel shaken out over the window sill: its top edge rests on the sill and swings
-## sideways, the swing running down the cloth as a wave while the lower part billows out from
-## the wall. Lit (the folds catch the light) with a little emission so it still reads at night.
-const TOWEL_SHADER := """
-shader_type spatial;
-render_mode cull_disabled, specular_disabled;
-uniform vec4 col : source_color;
-uniform vec4 stripe_col : source_color;
-uniform vec2 size = vec2(0.6, 0.6);  // the QuadMesh size, to turn UV slopes into metres
-varying float phase;
-
-// How far the cloth stands out from the wall (local z) at uv; UV.y runs 0 at the sill to 1 at the hem.
-float billow(vec2 uv, float t) {
-	float free = uv.y;
-	return free * (0.05
-		+ 0.07 * sin(t * 5.0 - uv.y * 4.0)
-		+ 0.025 * sin(t * 9.0 + uv.x * 7.0 - uv.y * 6.0));
-}
-
-void vertex() {
-	// Each victim shakes their towel out of step with the others.
-	phase = dot(NODE_POSITION_WORLD.xz, vec2(1.7, 2.3));
-	float t = TIME + phase;
-	VERTEX.z += billow(UV, t);
-	// Shaken from inside: the sill edge slides sideways and the lower cloth follows a beat later.
-	VERTEX.x += sin(t * 5.0 - UV.y * 2.5) * 0.05 * (0.4 + UV.y);
-	// The hem flutters.
-	VERTEX.y += sin(t * 9.0 + UV.x * 7.0) * 0.02 * UV.y * UV.y;
-	// Normal from the billow's slope (central differences), so the folds shade.
-	const float EPS = 0.02;
-	float dzdu = (billow(UV + vec2(EPS, 0.0), t) - billow(UV - vec2(EPS, 0.0), t)) / (2.0 * EPS);
-	float dzdv = (billow(UV + vec2(0.0, EPS), t) - billow(UV - vec2(0.0, EPS), t)) / (2.0 * EPS);
-	// UV.y grows downward while VERTEX.y grows upward, hence the sign on the second slope.
-	NORMAL = normalize(vec3(-dzdu / size.x, dzdv / size.y, 1.0));
-}
-
-void fragment() {
-	vec2 uv = UV;
-	// Fringe: the hem ends in short tassels.
-	if (uv.y > 0.94 && fract(uv.x * 22.0) > 0.55) {
-		discard;
-	}
-	vec3 c = col.rgb;
-	// Two woven stripes above the hem and a darker hem band at the sill, like a bath towel.
-	float stripes = step(0.74, uv.y) * step(uv.y, 0.79) + step(0.83, uv.y) * step(uv.y, 0.85);
-	c = mix(c, stripe_col.rgb, stripes);
-	c *= 1.0 - 0.08 * step(uv.y, 0.06);
-	// Terry loops: a soft ribbing across the cloth.
-	c *= 0.97 + 0.03 * sin(uv.y * 90.0);
-	ALBEDO = c;
-	ROUGHNESS = 1.0;
-	EMISSION = c * 0.4;
 }
 """
 ## The badge: a waving person in rescue red on a cream disc with an ink outline (canvas Round 27, F).
@@ -238,27 +181,15 @@ static func shared_parts() -> Dictionary:
 	var img := Image.new()
 	img.load_svg_from_string(BADGE_SVG, 1.0)
 	img.generate_mipmaps()
-	var towel_mesh := QuadMesh.new()
-	towel_mesh.size = TOWEL_SIZE
-	towel_mesh.center_offset = Vector3(0.0, -TOWEL_SIZE.y * 0.5, 0.0)  # hangs from its top edge
-	towel_mesh.subdivide_width = 8
-	towel_mesh.subdivide_depth = 12
-	var tsh := Shader.new()
-	tsh.code = TOWEL_SHADER
-	var towel_mat := ShaderMaterial.new()
-	towel_mat.shader = tsh
-	towel_mat.set_shader_parameter("col", Color(0.9, 0.89, 0.85))  # under the glow threshold
-	towel_mat.set_shader_parameter("stripe_col", Color(0.55, 0.72, 0.86))
-	towel_mat.set_shader_parameter("size", TOWEL_SIZE)
 	var glow_mesh := QuadMesh.new()
-	glow_mesh.size = Vector2(0.6, 0.7)
+	glow_mesh.size = Vector2.ONE  # scaled to each window's glass
 	var glow_mat := StandardMaterial3D.new()
 	glow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	glow_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	glow_mat.albedo_color = Color(1.0, 0.76, 0.35, 0.8)
 	glow_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_res = {"beam_mesh": beam_mesh, "beam_mat": beam_mat, "ring_mesh": ring_mesh, "ring_mat": ring_mat,
-		"badge_tex": ImageTexture.create_from_image(img), "towel_mesh": towel_mesh, "towel_mat": towel_mat,
+		"badge_tex": ImageTexture.create_from_image(img),
 		"glow_mesh": glow_mesh, "glow_mat": glow_mat}
 	return _res
 
@@ -463,9 +394,12 @@ func _place_marker() -> void:
 	var inside: bool = game.grid.bld[i] >= 0
 	var top: float = game._tile_top(i) if inside else 0.0
 	label.position.y = top + 1.3
-	var spot := _window_spot() if show and inside else {}
-	towel.visible = not spot.is_empty()
-	window_glow.visible = towel.visible
+	var win := _window() if show and inside else {}
+	window_glow.visible = not win.is_empty()
+	if window_glow.visible:
+		# Just in front of the glass, the size of the window.
+		window_glow.global_transform = Transform3D(Basis.looking_at(-win.face, Vector3.UP)
+			.scaled(Vector3(win.size.x, win.size.y, 1.0)), win.centre + win.face * 0.01)
 	if not show:
 		return
 	var at := Vector3(global_position.x, top, global_position.z)
@@ -473,50 +407,40 @@ func _place_marker() -> void:
 	beam.global_position = at + Vector3(0, BEACON_HEIGHT * 0.5, 0)
 	marker.global_position = at + Vector3(0, 0.08, 0)
 	badge.global_position = at + Vector3(0, BEACON_HEIGHT + BADGE_SIZE * 0.5, 0)
-	if towel.visible:
-		_place_towel(spot.tile, spot.face)
 
 
-## The window nearest the victim on an outside wall of their building that faces the camera
-## ({tile, face}; their own window when they wait up high). Empty when no such wall is in view.
-func _window_spot() -> Dictionary:
+## The window nearest the victim on an outside wall of their building that faces the camera,
+## on their floor (the ground floor while inside; their own window when they wait up high):
+## {centre, size, face} from town_builder.windows_at. Empty when no such window is in view.
+func _window() -> Dictionary:
+	var g = game.grid
+	var s := maxi(storey - 1, 0)
 	if storey > 0:
-		return {"tile": cell, "face": window_face}
+		return _nearest_window(game.town.windows_at(cell, Vector2i(roundi(window_face.x), roundi(window_face.z)), s))
 	var cam := get_viewport().get_camera_3d()
 	if cam == null:
 		return {}
 	var to_cam := cam.global_transform.basis.z
-	var g = game.grid
 	var b: int = g.bld[g.idx(cell)]
-	var best := {}
-	var best_d := INF
+	var wins := []
 	for t: Vector2i in g.building_tiles[b]:
 		for d in g.DIRS:
 			var n: Vector2i = t + d
-			var f := Vector3(d.x, 0, d.y)
-			if (g.in_bounds(n) and g.bld[g.idx(n)] == b) or f.dot(to_cam) < 0.05:
+			if (g.in_bounds(n) and g.bld[g.idx(n)] == b) or Vector3(d.x, 0, d.y).dot(to_cam) < 0.05:
 				continue
-			var dist := global_position.distance_squared_to(game.cell_to_world(t) + f * game.TILE * 0.5)
-			if dist < best_d:
-				best_d = dist
-				best = {"tile": t, "face": f}
+			wins.append_array(game.town.windows_at(t, d, s))
+	return _nearest_window(wins)
+
+
+func _nearest_window(wins: Array) -> Dictionary:
+	var best := {}
+	var best_d := INF
+	for w: Dictionary in wins:
+		var dist := global_position.distance_squared_to(w.centre)
+		if dist < best_d:
+			best_d = dist
+			best = w
 	return best
-
-
-## The window on wall `face` of building tile `t`, on the victim's floor (the ground floor while inside).
-func _place_towel(t: Vector2i, face: Vector3) -> void:
-	var c := Vector2i(roundi(face.x), roundi(face.z))
-	var wall: float = game.TILE * 0.5 - game.town.wall_inset(t, c)
-	var base: Vector3 = game.cell_to_world(t) + face * wall
-	var side := Vector3(-face.z, 0, face.x)
-	# Sideways towards the victim (up high they stand right at their window).
-	base += side * clampf((global_position - base).dot(side), -game.TILE * 0.3, game.TILE * 0.3)
-	base.y = maxi(storey - 1, 0) * game.FLOOR_HEIGHT + game.FLOOR_HEIGHT * 0.6
-	window_glow.global_position = base + face * 0.03
-	window_glow.global_transform.basis = Basis.looking_at(-face, Vector3.UP)
-	# Hung over the sill (the bottom edge of the window glow), its face turned out from the wall.
-	towel.global_position = base + face * 0.13 - Vector3(0, 0.3, 0)  # clear of the sill ledge
-	towel.global_transform.basis = Basis(Vector3.UP.cross(face), Vector3.UP, face)
 
 
 func _pulse() -> void:

@@ -363,7 +363,13 @@ func _mission_tests() -> void:
 	var trapped2: Node3D = game.spawn_victim(VictimScript.Kind.TRAPPED, tiles[tiles.size() - 1])  # same room
 	check("trapped victim shows the beacon and badge above the roof", trapped.beam.visible and trapped.badge.visible
 		and trapped.badge.global_position.y > game._tile_top(game.grid.idx(trapped.cell)), "badge y %.1f" % trapped.badge.global_position.y)
-	check("... and a towel waved from a window on an outside wall it can be seen from", trapped.towel.visible == not trapped._window_spot().is_empty())
+	var win: Dictionary = trapped._window()
+	check("... and a window on an outside wall it can be seen from glows, sized to that window's glass",
+		trapped.window_glow.visible == not win.is_empty() and (win.is_empty()
+		or (trapped.window_glow.global_position.distance_to(win.centre) < 0.05 and win.size.x > 0.2 and win.size.y > 0.3)),
+		"%s" % [win])
+	check("... the kit's window modules have windows to glow in", not BuildingKitScript.module_windows("wall_window_a").is_empty()
+		and not BuildingKitScript.module_windows("wall_window_b_g").is_empty())
 	check("... the same beacon as every victim in need (one shared badge)", trapped.badge.texture == trapped2.badge.texture)
 	check("right-click anywhere on the building finds the trapped victim", game.victim_near(tiles[0]) != null
 		and game.victim_near(tiles[1]) != null and game.victim_near(tiles[1]).is_active())

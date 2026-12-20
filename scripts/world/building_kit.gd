@@ -83,13 +83,8 @@ static func tile_mesh(c: Vector2i, exposed: Array, storeys: int, floor_h: float,
 			parts.append([_garage_face(floor_h, d == opts.garage), Transform3D(rot, Vector3.ZERO)])
 			parts.append(["parapet", Transform3D(rot, Vector3(0, top, 0))])
 			continue
-		# One facade style per face, kept for every storey so columns line up.
-		var style := "wall_window_b" if _h(c, d.x * 3 + d.y * 7 + 11) % 3 == 0 else "wall_window_a"
 		for s in range(int(upper.get(d, 0)), storeys):
-			var name := style + ("_g" if s == 0 else "")
-			if s == 0 and d == door_dir:
-				name = "wall_door"
-			parts.append([name, Transform3D(rot, Vector3(0, s * floor_h, 0))])
+			parts.append([face_module(c, d, s, door_dir), Transform3D(rot, Vector3(0, s * floor_h, 0))])
 		if not house:
 			parts.append(["parapet", Transform3D(rot, Vector3(0, top, 0))])
 	if house:
@@ -110,6 +105,53 @@ static func tile_mesh(c: Vector2i, exposed: Array, storeys: int, floor_h: float,
 	for p in parts:
 		key += "%s@%s;" % [p[0], p[1]]
 	return _merged(key, parts)
+
+
+## Facade module on face d of tile c at storey s. One style per face, kept for every storey so
+## the window columns line up; the ground floor uses the style's _g variant, or the door.
+static func face_module(c: Vector2i, d: Vector2i, s: int, door_dir: Vector2i) -> String:
+	if s == 0 and d == door_dir:
+		return "wall_door"
+	var style := "wall_window_b" if _h(c, d.x * 3 + d.y * 7 + 11) % 3 == 0 else "wall_window_a"
+	return style + ("_g" if s == 0 else "")
+
+
+## The window panes of facade module `name` (facing +Z, its storey's floor at y = 0): one
+## AABB per window, from the module's glass, sorted along X. Panes split by glazing bars
+## closer than WINDOW_GAP count as one window.
+const WINDOW_GAP := 0.12
+static var _windows := {}
+
+
+static func module_windows(name: String) -> Array[AABB]:
+	_load()
+	if _windows.has(name):
+		return _windows[name]
+	var panes: Array[AABB] = []
+	for s in _modules.get(name, []):
+		if s.part != PARTS.find("glass"):
+			continue
+		var v: PackedVector3Array = s.v
+		var ind: PackedInt32Array = s.i
+		for t in range(0, ind.size(), 3):
+			var box := AABB(v[ind[t]], Vector3.ZERO).expand(v[ind[t + 1]]).expand(v[ind[t + 2]])
+			panes.append(box)
+	# Merge overlapping or nearly touching panes into whole windows.
+	var merged := true
+	while merged:
+		merged = false
+		for a in panes.size():
+			for b in range(a + 1, panes.size()):
+				if panes[a].grow(WINDOW_GAP * 0.5).intersects(panes[b].grow(WINDOW_GAP * 0.5)):
+					panes[a] = panes[a].merge(panes[b])
+					panes.remove_at(b)
+					merged = true
+					break
+			if merged:
+				break
+	panes.sort_custom(func(p: AABB, q: AABB) -> bool: return p.get_center().x < q.get_center().x)
+	_windows[name] = panes
+	return panes
 
 
 ## Height of a pitched roof at distance a (m) across from the ridge.
