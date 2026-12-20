@@ -1,7 +1,7 @@
 extends RefCounted
-## Camera and player input for main.gd: keys, mouse, touch and pinch, picking the
-## tile or unit under the pointer, giving orders by tap or right-click, and the
-## hover marker. main.gd forwards its own input and camera calls here.
+## Camera and player input for main.gd: keys, mouse (right-drag pans), touch and pinch,
+## picking the tile or unit under the pointer, giving orders by tap or right-click, and
+## the hover marker. main.gd forwards its own input and camera calls here.
 
 const D = preload("res://scripts/core/game_data.gd")
 const FireGrid = preload("res://scripts/core/fire_grid.gd")
@@ -24,6 +24,11 @@ const CAM_BASE_HEIGHT := 900.0
 
 var game: Node
 var cam_orbiting := false  # middle mouse held: horizontal drag turns the camera
+## Right mouse button: held and moved further than TOUCH_DRAG_PX it drags the map (like
+## one finger); let go without dragging it gives the right-click order on release.
+var _right_down := false
+var _right_start := Vector2.ZERO
+var _right_dragged := false
 ## Touch (tablets): finger index -> screen position. One finger taps or drags the
 ## view; two fingers pinch to zoom and drag to pan.
 var touches := {}
@@ -126,6 +131,7 @@ func handle(event: InputEvent) -> void:
 		game.hud.toggle_help()
 	if not game.is_playing() or game.demo:
 		cam_orbiting = false
+		_right_down = false
 		touches.clear()
 		return
 	if event is InputEventScreenTouch or event is InputEventScreenDrag:
@@ -147,6 +153,27 @@ func handle(event: InputEvent) -> void:
 		game.camera.rotation.y = wrapf(game.camera.rotation.y - (event as InputEventMouseMotion).relative.x * CAM_TURN_SPEED, -PI, PI)
 		update_camera()
 		return
+	# Right mouse button: drag pans the map, a click without dragging orders on release.
+	if event is InputEventMouseButton and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_RIGHT:
+		var rb := event as InputEventMouseButton
+		if rb.pressed:
+			_right_down = true
+			_right_start = rb.position
+			_right_dragged = false
+		elif _right_down:
+			_right_down = false
+			if not _right_dragged:
+				right_click(rb.position)
+		return
+	if event is InputEventMouseMotion and _right_down:
+		var mm := event as InputEventMouseMotion
+		var delta := mm.relative
+		if not _right_dragged and mm.position.distance_to(_right_start) > TOUCH_DRAG_PX:
+			_right_dragged = true
+			delta = mm.position - _right_start  # the ground catches up with the pointer
+		if _right_dragged:
+			pan_screen(delta)
+		return
 	if event is InputEventMouseButton and event.pressed:
 		var mb := event as InputEventMouseButton
 		match mb.button_index:
@@ -156,8 +183,6 @@ func handle(event: InputEvent) -> void:
 				zoom(CAM_ZOOM_STEP)
 			MOUSE_BUTTON_LEFT:
 				tap(mb.position)  # same as a tap: select, or order the selected unit
-			MOUSE_BUTTON_RIGHT:
-				right_click(mb.position)
 		return
 	for k in D.BAY_KEYS:  # a bay with no vehicle (or no bay at all) ignores its key
 		if event.is_action_pressed("bay_%d" % (k + 1)):

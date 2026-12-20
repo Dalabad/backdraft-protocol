@@ -25,6 +25,28 @@ func _touch(p: Vector2, drag := Vector2.ZERO) -> void:
 	game._unhandled_input(up)
 
 
+## Right mouse button down and up at screen point p (a right-click), or dragged by `drag` pixels first.
+func _right_mouse(p: Vector2, drag := Vector2.ZERO) -> void:
+	var down := InputEventMouseButton.new()
+	down.button_index = MOUSE_BUTTON_RIGHT
+	down.pressed = true
+	down.position = p
+	game._unhandled_input(down)
+	var at := p
+	if drag != Vector2.ZERO:
+		for k in 6:
+			var mv := InputEventMouseMotion.new()
+			mv.relative = drag / 6.0
+			at += drag / 6.0
+			mv.position = at
+			game._unhandled_input(mv)
+	var up := InputEventMouseButton.new()
+	up.button_index = MOUSE_BUTTON_RIGHT
+	up.pressed = false
+	up.position = at
+	game._unhandled_input(up)
+
+
 func _screen_of(p: Vector3) -> Vector2:
 	return game.camera.unproject_position(p)
 
@@ -104,6 +126,21 @@ func _touch_tests() -> void:
 	click.position = _screen_of(game.cell_to_world(dest + Vector2i(0, 2)))
 	game._unhandled_input(click)
 	check("a left-click on a tile sends the selected vehicle", run_until(func(): return not car2.at_home, 15.0))
+	# Mouse: holding the right button and dragging pans and gives no order; a right-click
+	# without dragging still orders, on release.
+	game.return_selected()  # the carrier sent above drives home first
+	run_until(func(): return car2.at_home, 40.0)
+	game._set_selected(car2)
+	var spot := _screen_of(game.cell_to_world(dest + Vector2i(0, 2)))
+	var cam_before: Vector3 = game.cam_target
+	_right_mouse(spot, Vector2(80, 40))
+	check("a right-drag pans the view", game.cam_target.distance_to(cam_before) > 0.5,
+		"cam moved %.2f" % game.cam_target.distance_to(cam_before))
+	game.step(1.0)
+	check("a right-drag gives no order", car2.at_home and game.selected == car2)
+	game.focus_camera(game.cell_to_world(dest))
+	_right_mouse(_screen_of(game.cell_to_world(dest + Vector2i(0, 2))))
+	check("a right-click without dragging sends the selected vehicle", run_until(func(): return not car2.at_home, 15.0))
 	game._set_selected(eng)
 	# Action bar: agents, pause, slow-mo, back to the station.
 	hud.refresh()
