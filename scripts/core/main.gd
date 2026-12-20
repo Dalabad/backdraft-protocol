@@ -661,10 +661,11 @@ func on_victim_saved(v: Node3D, rescued: bool) -> void:
 
 
 ## A rescue crew put victim v down at the kerb: the hospital sends an ambulance.
-func on_victim_out(v: Node3D) -> void:
-	# The crew's own kerb tile (the stretcher can hang over the next tile, maybe a junction).
+func on_victim_out(v: Node3D, at := Vector2i(-1, -1)) -> void:
+	# The crew's own kerb tile (the stretcher can hang over the next tile, maybe a junction), or
+	# the road tile `at` the caller set them down beside.
 	var by = v.carried_by
-	var c: Vector2i = by.cell if by != null and is_instance_valid(by) else world_to_cell(v.position)
+	var c: Vector2i = at if at.x >= 0 else (by.cell if by != null and is_instance_valid(by) else world_to_cell(v.position))
 	var spot := kerb_place(c, v)
 	v.put_down(spot.cell, spot.at, spot.yaw)
 	var a := AmbulanceScript.new()
@@ -1159,20 +1160,6 @@ func door_step_ok(c: Vector2i, n: Vector2i) -> bool:
 	return true
 
 
-## World points a rescued person walks from road tile `from` to the sidewalk of the nearest
-## drop-off kerb (see is_drop_tile), along the streets; just that kerb's sidewalk spot when
-## `from` is one already (or no drop-off kerb can be reached).
-func drop_walk(from: Vector2i) -> Array:
-	var path := grid.bfs_path(from, drop_tiles(), grid.is_street)
-	if path.size() <= 1:
-		return [sidewalk_spot(from)]
-	var out: Array = []
-	for i in range(1, path.size() - 1):
-		out.append(cell_to_world(path[i]))
-	out.append(sidewalk_spot(path[path.size() - 1]))
-	return out
-
-
 ## Where victim v is: their crash ({"wreck": w}) or building / tile ({"bld": b, "cell": c}).
 func victim_scene(v: Node3D) -> Dictionary:
 	for w in accidents:
@@ -1216,6 +1203,14 @@ func _rescue_taken(v: Node3D, who: Node3D) -> bool:
 
 
 ## An engine, crew van or ambulance stands on tile c (parked ones included).
+## Road tile c is closed by a set-up ladder truck (ladder_job.closed_tiles).
+func ladder_closed(c: Vector2i) -> bool:
+	for t in transports:
+		if is_instance_valid(t) and t.get("job") != null and t.job.closes(c):
+			return true
+	return false
+
+
 func vehicle_on(c: Vector2i) -> bool:
 	for n in units + ambulances + transports:
 		if is_instance_valid(n) and not n.is_queued_for_deletion() and n.alive and n.drives() and n.covers(c):

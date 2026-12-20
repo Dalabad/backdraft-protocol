@@ -2132,14 +2132,46 @@ func _ladder_job_tests() -> void:
 	# Sent to the person: drives, parks, sets up, the crew boards, the basket goes up to the window,
 	# they step in, ride down and walk to the kerb.
 	check("ladder job: tapping the person sends the truck", van.order_move(v.cell, v))
-	var ok := run_until(func(): return job.job == LJ.Job.UP or job.job == LJ.Job.STEP_IN, 300.0)
+	# FIREGAME-138: the ladder never passes through a building on its way to the window.
+	var clips := [0]
+	var count_clips := func() -> void:
+		if not rig.is_deployed():
+			return
+		var hinge: Vector3 = rig.elev_node.global_position
+		var tip: Vector3 = rig.basket.global_position
+		for i in range(1, 8):
+			if job._in_building(hinge.lerp(tip, i / 10.0)):
+				clips[0] += 1
+	var ok := run_until(func():
+		count_clips.call()
+		return job.job == LJ.Job.UP or job.job == LJ.Job.STEP_IN, 300.0)
 	check("ladder job: parked, deployed, crew aboard, the basket goes up for them", ok and rig.is_deployed()
 		and rig.crew_in_basket == LT.CREW, "job %d st %d" % [job.job, van.st])
-	ok = run_until(func(): return rig.persons_aboard > 0, 120.0)
+	var to_axis: Vector3 = job.axis_point() - v.window
+	check("ladder job: it parked on the road in front of the person's wall", Vector2(to_axis.x, to_axis.z).dot(
+		Vector2(v.window_face.x, v.window_face.z)) > game.TILE * 0.5, "ahead %.2f" % Vector2(to_axis.x, to_axis.z).dot(
+		Vector2(v.window_face.x, v.window_face.z)))
+	var closed: Dictionary = job.closed_tiles()
+	check("ladder job: set up, it closes the road under the truck, pads and ladder to traffic", closed.has(van.cell)
+		and closed.keys().all(func(c): return g.blocked_set.has(c) and game.tile_taken(c, null)), "%d tiles" % closed.size())
+	ok = run_until(func():
+		count_clips.call()
+		return rig.persons_aboard > 0, 120.0)
 	check("ladder job: the person stepped into the basket (mode locked)", ok and not rig.can_switch_mode())
-	ok = run_until(func(): return v.st == VictimScript.St.WAITING, 240.0)
-	check("ladder job: brought down, they wait at the kerb for the ambulance", ok and not v.held and rig.persons_aboard == 0,
-		"st %d" % v.st)
+	check("ladder job: on its way up the ladder stayed out of the buildings", clips[0] == 0, "%d points inside" % clips[0])
+	ok = run_until(func(): return job.job == LJ.Job.CARRY, 240.0)
+	check("ladder job: down on the ground, one of the basket crew carries them out of the basket", ok and v.held
+		and rig.crew_in_basket == LT.CREW - 1 and rig.persons_aboard == 0 and v.position.y > 0.5 * LT.U,
+		"job %d crew %d" % [job.job, rig.crew_in_basket])
+	check("... an order meanwhile is refused with 'busy with a rescue'", job.busy_text() == tr("radio.ladder.busy_rescue"))
+	var landed: Vector2i = game.world_to_cell(rig.flap_spot())
+	ok = run_until(func(): return v.st == VictimScript.St.WAITING, 120.0)
+	check("ladder job: set down at an open kerb near the truck, they wait for the ambulance", ok and not v.held
+		and rig.persons_aboard == 0 and not g.blocked_set.has(v.cell) and Vector2(v.cell - landed).length() <= LJ.KERB_SEARCH + 2
+		and is_zero_approx(v.rotation.x) and is_zero_approx(v.rotation.z), "st %d cell %s landed %s" % [v.st, v.cell, landed])
+	ok = run_until(func(): return job.job == LJ.Job.WORK and job.crew_aboard(), 60.0)
+	check("ladder job: the carrier walks back into the basket", ok and rig.crew_in_basket == LT.CREW and job.person == null,
+		"job %d crew %d" % [job.job, rig.crew_in_basket])
 	# Water: a hydrant within reach hooks up by itself, else none.
 	var in_reach: Array = job.sources_in_reach()
 	var hyd = null
@@ -2160,8 +2192,8 @@ func _ladder_job_tests() -> void:
 		and game.outlets_used(hyd) >= 1)
 	# Attack: a fire in the gun's reach gets the jet.
 	check("ladder job: attack mode raises the gun", rig.set_mode(LT.Mode.ATTACK) and run_until(func(): return rig.gun_ready(), 20.0))
-	var fire := _fire_near(rig.basket.global_position, 3)
-	check("ladder job: a burning tile near the basket", fire.x >= 0)
+	var fire := _fire_in_reach(job)
+	check("ladder job: a burning tile in the ladder's reach", fire.x >= 0)
 	if fire.x >= 0:
 		g.ignite(fire, D.Fire.NORMAL, 0.6, false, true, true)  # water helps: a normal fire, whatever the building stores
 		ok = run_until(func(): return job.spraying, 60.0)
@@ -2216,9 +2248,12 @@ func _ladder_job_tests() -> void:
 	check("ladder job: on Easy the Legs and Board buttons show once set up (to pack up)",
 		game.station_mgr.selection_actions().get("legs", false) and game.station_mgr.selection_actions().get("crew", false))
 	# Crew off the basket (Board): the truck packs up, then it can be sent elsewhere.
+	run_until(func(): return not rig.busy(), 30.0)  # a moving ladder must stop first
 	game.station_mgr.ladder_board()
 	check("ladder job: Board with the crew aboard packs up", job.job == LJ.Job.LEAVING and not job.ready_to_drive())
 	ok = run_until(func(): return job.ready_to_drive(), 240.0)
+	check("ladder job: packed up, the road it closed is open again", ok and job._closed.is_empty()
+		and closed.keys().all(func(c): return not g.blocked_set.has(c)))
 	check("ladder job: packed up, it drives off", ok and van.order_move(away))
 	ok = run_until(func(): return not van.path.is_empty() or van.st == van.St.RETURNING, 240.0)
 	check("ladder job: packed up (stowed, crew in the cab, hose in) and on its way", ok and rig.is_stowed() and not rig.crew_out
@@ -2412,7 +2447,9 @@ func _ladder_manual_tests() -> void:
 	# Rescue mode: tapping the high window fetches the person.
 	check("ladder manual: tapping the window sends the basket up for them", van.order_move(v.cell, v) and job.person == v)
 	ok = run_until(func(): return v.st == VictimScript.St.WAITING, 240.0)
-	check("ladder manual: brought down to the kerb", ok and not v.held and job.job == LJ.Job.WORK, "st %d job %d" % [v.st, job.job])
+	check("ladder manual: brought down to the kerb", ok and not v.held, "st %d job %d" % [v.st, job.job])
+	ok = run_until(func(): return job.job == LJ.Job.WORK and job.crew_aboard(), 60.0)
+	check("ladder manual: the carrier is back in the basket, ready for the next tap", ok, "job %d" % job.job)
 	# Water for the gun: the nearest hydrant, or one brought to the kerb.
 	if job.hose_st == LJ.Hose.NONE:
 		var wp = WPS.new()
@@ -2431,8 +2468,8 @@ func _ladder_manual_tests() -> void:
 	sm.cycle_agent()
 	check("ladder manual: C cycles the gun's agent", job.agent == game.next_agent(D.Agent.FOAM))
 	sm.set_selected_agent(D.Agent.WATER)
-	var fire := _fire_near(rig.basket.global_position, 3)
-	check("ladder manual: a burning tile near the basket", fire.x >= 0)
+	var fire := _fire_in_reach(job)
+	check("ladder manual: a burning tile in the ladder's reach", fire.x >= 0)
 	if fire.x >= 0:
 		g.ignite(fire, D.Fire.NORMAL, 0.6, false, true, true)  # water helps: a normal fire, whatever the building stores
 		run_until(func(): return false, 3.0)
@@ -2488,6 +2525,25 @@ func _tall_window() -> Dictionary:
 					and _fire_near(game.cell_to_world(c), 5) != Vector2i(-1, -1):
 				return {"cell": c, "face": Vector3(d.x, 0, d.y)}
 	return {}
+
+
+## The building tile nearest ladder job `job`'s turntable that its gun can put out (can_reach), or (-1, -1).
+func _fire_in_reach(job: Node3D) -> Vector2i:
+	var g = game.grid
+	var c: Vector2i = game.world_to_cell(job.axis_point())
+	var r := int(ceil(job.REACH))
+	var best := Vector2i(-1, -1)
+	var bd := INF
+	for y in range(c.y - r, c.y + r + 1):
+		for x in range(c.x - r, c.x + r + 1):
+			var n := Vector2i(x, y)
+			if not g.in_bounds(n) or g.bld[g.idx(n)] < 0 or not job.can_reach(n):
+				continue
+			var d := Vector2(n - c).length()
+			if d < bd:
+				bd = d
+				best = n
+	return best
 
 
 ## A one-storey building tile (the gun reaches its flames from a basket at the kerb) within r tiles

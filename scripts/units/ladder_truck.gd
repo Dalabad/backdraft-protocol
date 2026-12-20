@@ -22,6 +22,8 @@ extends Node3D
 ##                    the truck, flap open; the two crew climb out of the cab, walk round the outrigger
 ##                    pads and step into the basket (signal ground_ready once they stand in it)
 ##   leave_ground()   flap shut, ladder back up (signal pose_reached)
+##   crew_carry(via, to)  one of the basket crew carries a rescued person from the landed basket to
+##                    the kerb and waits there (carry_arrived); crew_carry_back() walks them back in
 ## The basket crew stays in the basket for every move; stow() brings the basket down, lets them walk
 ## back into the cab and only then folds the truck.
 ##   spin(dir)        a full 360 degree turn (demo)
@@ -134,6 +136,7 @@ var helmets: Node3D = null  ## the crew's helmets in the cab windows (hidden whi
 var _walkers: Array = []    # {node, path: Array[Vector3] (rig space), i, slot, home: bool}
 var _crew_nodes: Array = [] # the figures standing in the basket
 var _basket_landed := true  # false while go_ground brings the basket down: boarding crew wait behind the truck
+var _carrier: Dictionary = {}  # the walker carrying a rescued person to the kerb (crew_carry), or {}
 var _accent: Material
 
 var beams: Array[Node3D] = []   # [front right, front left, rear right, rear left] (beam_slot)
@@ -574,11 +577,30 @@ func move_to(turn_deg: float, elev_deg: float, ext_v: float, dir := 0) -> bool:
 	return true
 
 
+## Reaching out, the tip never passes beyond the line of the final pose, so it stays out of the wall it
+## reaches for: an extension at a lower final elevation runs out at the higher one, then lowers; one at
+## a higher elevation rises first, then runs out along the final line. A retraction moves both at once.
 func _queue_move(turn_deg: float, elev_deg: float, ext_v: float, dir: int) -> void:
 	var turns := absf(wrapf(turn_deg - turn, -180.0, 180.0)) > 0.5 or dir != 0
+	var e_from := elev
+	var x_from := ext
 	if turns:
-		_steps.append_array(_turn_steps(turn_deg, dir))
-	_steps.append({"ext": clampf(ext_v, 0.0, 1.0), "elev": clampf(elev_deg, elev_min(turn_deg), ELEV_MAX)})
+		var ts := _turn_steps(turn_deg, dir)
+		for st: Dictionary in ts:
+			e_from = float(st.get("elev", e_from))
+			x_from = float(st.get("ext", x_from))
+		_steps.append_array(ts)
+	var to_ext := clampf(ext_v, 0.0, 1.0)
+	var to_elev := clampf(elev_deg, elev_min(turn_deg), ELEV_MAX)
+	if to_ext > x_from + 0.001 and e_from >= READY_ELEV:
+		if to_elev < e_from:
+			_steps.append({"ext": to_ext})
+			_steps.append({"elev": to_elev})
+		else:
+			_steps.append({"elev": to_elev})
+			_steps.append({"ext": to_ext})
+		return
+	_steps.append({"ext": to_ext, "elev": to_elev})
 
 
 ## Steps that turn the ladder to heading `turn_deg` (dir as in move_to): first off the cab or the
@@ -843,6 +865,47 @@ func _crew_leave() -> void:
 	crew_in_basket = 0
 
 
+## One of the basket crew steps out of the landed basket over the flap and walks by way of the world
+## points `via` to `to` (world, on the ground), carrying the rescued person (ladder_job.gd moves them
+## along); they wait there until crew_carry_back(). Returns the figure, or null when nobody stands in
+## the basket.
+func crew_carry(via: Array, to: Vector3) -> Node3D:
+	if _crew_nodes.is_empty() or not _carrier.is_empty():
+		return null
+	var fig: Node3D = _crew_nodes.pop_back()
+	var i := int(fig.get_meta("slot"))
+	var from: Vector3 = to_local(fig.global_position)
+	basket.remove_child(fig)
+	add_child(fig)
+	fig.position = from
+	var path: Array = _basket_way_in(i)
+	path.reverse()  # from the standing spot to the ground in front of the flap
+	for p: Vector3 in via:
+		path.append(to_local(p))
+	path.append(to_local(to))
+	_carrier = {"node": fig, "path": path, "i": 1, "slot": i, "home": false, "hold": true}
+	_walkers.append(_carrier)
+	crew_in_basket -= 1
+	return fig
+
+
+## The crew member carrying someone (crew_carry) stands at the end of their way.
+func carry_arrived() -> bool:
+	return not _carrier.is_empty() and int(_carrier.i) >= (_carrier.path as Array).size()
+
+
+## Their load set down, the carrier walks back the way they came and steps into the basket again.
+func crew_carry_back() -> void:
+	if _carrier.is_empty():
+		return
+	var back: Array = (_carrier.path as Array).duplicate()
+	back.reverse()
+	_carrier.path = back
+	_carrier.i = 1
+	_carrier.hold = false
+	_carrier = {}
+
+
 ## In front of the basket's flap on the ground, then the standing spot inside (rig space).
 func _basket_way_in(slot: int) -> Array:
 	var sp: Vector2 = CREW_SLOTS[slot]
@@ -859,6 +922,9 @@ func _slot_point(slot: int) -> Vector3:
 func _move_walkers(delta: float) -> void:
 	for w in _walkers.duplicate():
 		var fig: Node3D = w.node
+		if w.get("hold", false) and w.i >= w.path.size():
+			UnitKit.play(fig, "idle")  # at the kerb with their load: crew_carry_back sends them back
+			continue
 		if w.get("gate", false) and w.i >= w.path.size():
 			if not _basket_landed:
 				UnitKit.play(fig, "idle")  # behind the truck, waiting for the basket to touch down
@@ -881,7 +947,7 @@ func _move_walkers(delta: float) -> void:
 				fig.position += (to - fig.position) / d * step
 				step = 0.0
 		UnitKit.move_anim(fig, "walk", mps)
-		if w.i >= w.path.size() and not w.get("gate", false):
+		if w.i >= w.path.size() and not w.get("gate", false) and not w.get("hold", false):
 			_walkers.erase(w)
 			_arrive(w)
 
@@ -915,6 +981,7 @@ func _clear_crew() -> void:
 		(fig as Node).queue_free()
 	_walkers.clear()
 	_crew_nodes.clear()
+	_carrier = {}
 	crew_in_basket = 0
 	crew_out = false
 	_basket_landed = true

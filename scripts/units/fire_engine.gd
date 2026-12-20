@@ -445,7 +445,7 @@ func order_move(c: Vector2i) -> bool:
 			game.callout(tr("radio.engine.no_room"))
 			return false
 		c = spot
-	if game.grid.blocked_set.has(c):
+	if game.grid.blocked_set.has(c) and not game.ladder_closed(c):  # beside a set-up ladder truck: parks next to it
 		game.callout(tr("radio.engine.not_on_wreck"))
 		return false
 	if not game.lot_ok(c, self):

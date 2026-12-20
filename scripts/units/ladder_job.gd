@@ -14,7 +14,13 @@ extends Node3D
 ## swivel head can't turn to.
 ## Jobs: driven to a building, the truck parks, deploys, takes its crew aboard and reaches out: in
 ## attack mode toward the fire, in rescue mode to each window where someone waits high up (up, flap
-## down, they step in, down to the ground, they walk to the kerb for the ambulance).
+## down, they step in, down to the ground, one of the basket crew carries them to the nearest open
+## kerb for the ambulance and steps back into the basket). Sent to someone at a high window it parks
+## on the road in front of that wall (rescue_park), so the ladder reaches them from the street.
+## Set up, the truck closes the road under its body, outrigger pads, ladder and basket to traffic
+## (grid.blocked_set, as at a wreck) until it has packed up again. Every turn swings at an elevation
+## that clears trees and buildings (_sweep_elev), and the ladder reaches out without passing through
+## the wall in front of it (ladder_truck._queue_move).
 ## Sent elsewhere it finishes nothing half way: the crew leaves the basket, the truck stows, the hose
 ## rolls back, then it drives (refused while someone rides the basket down).
 ## Control by difficulty (P12d): on Easy all of the above runs by itself once the truck is sent to a
@@ -49,7 +55,11 @@ const REACH := (LT.PACK + 2.0 * LT.OFF + LT.BASKET_MID) * LT.U / D.TILE_M + JET_
 const ENGINE_FEED_SECS := 40.0  # a full engine tank lasts this long feeding the gun
 const RETARGET := 0.6
 const STEP_TIME := 1.4          # a person stepping between a window and the basket
-const PERSON_WALK := 1.3        # m/s, a rescued person walking to the kerb
+const STEP_WALK := 1.3          # m/s, the pace of their walk animation meanwhile
+const CARRY_SHOULDER := 1.5     # m, the carrier's shoulder: a rescued person is carried across it ...
+const CARRY_HIPS := 0.95        # m ... at their hips (their feet to the front, their head behind)
+const BUILDING_MARGIN := 0.15   # units kept between the ladder and a roof it swings over
+const KERB_SEARCH := 4          # tiles round the landed basket searched for an open kerb to set someone down
 const REPOSITION := 3.0         # attack: seconds between looks for a better basket spot
 const INTAKE_A := 1.6           # intakes from the tail, both sides (kit: LD_INTAKE_A)
 const INTAKE_H := 1.13
@@ -59,7 +69,8 @@ const SWEEP_ELEV_STEP := 5.0    # degrees between the elevations tried for a tur
 const SLING_CLEAR := 0.6        # u a lifted piece hangs over the ground
 
 enum Hose { NONE, OUT, ON, BACK }
-enum Job { IDLE, SETUP, BOARD, WORK, UP, STEP_IN, DOWN, STEP_OUT, LEAVING, LIFT_UP, LIFT_HOOK, LIFT_CARRY, LIFT_SET }
+enum Job { IDLE, SETUP, BOARD, WORK, UP, STEP_IN, DOWN, STEP_OUT, LEAVING, LIFT_UP, LIFT_HOOK, LIFT_CARRY, LIFT_SET,
+	CARRY, CREW_BACK }
 
 var van: Node3D
 var game: Node
@@ -81,7 +92,10 @@ var job: int = Job.IDLE
 var work_bld := -1           # building the truck was sent to (-1: none)
 var work_victim: Node3D = null
 var person: Node3D = null    # the person being brought down
-var _walk: Array = []        # their path (world points) while stepping or walking
+var _walk: Array = []        # their path (world points) while stepping between a window and the basket
+var _carrier: Node3D = null  # the basket crew member carrying them to the kerb (Job.CARRY)
+var _drop: Dictionary = {}   # where they are set down: game.kerb_place's {cell, at, yaw}
+var _closed := {}            # road tiles this truck put into grid.blocked_set (closed_tiles)
 var _walk_t := 0.0
 var _then: Callable          # after LEAVING: the drive the player ordered
 var _skip := {}              # victims the ladder can't reach from here
@@ -136,6 +150,11 @@ func busy_rescuing() -> bool:
 	return person != null
 
 
+## The callout for an order refused while someone is being brought down.
+func busy_text() -> String:
+	return tr("radio.ladder.busy_rescue") if job == Job.CARRY else tr("radio.ladder.basket_busy")
+
+
 ## Normal and harder: the player runs legs, boarding and aiming; Easy (and the autopilot behind the
 ## main menu) leaves the whole job to the truck.
 func manual() -> bool:
@@ -162,7 +181,7 @@ func order(c: Vector2i, v: Node3D, drive: Callable) -> bool:
 		if src != null:
 			return pick_source(src)
 	if person != null:
-		game.callout(tr("radio.ladder.basket_busy"))
+		game.callout(busy_text())
 		return false
 	if lift != null:
 		game.callout(tr("radio.ladder.tree_on_sling"))
@@ -173,7 +192,7 @@ func order(c: Vector2i, v: Node3D, drive: Callable) -> bool:
 	if not van.at_home and van.path.is_empty() and legs_down() and job != Job.LEAVING and not game.demo:
 		if manual():
 			return aim_at(aim)
-		if person != null or job in [Job.UP, Job.STEP_IN, Job.DOWN, Job.STEP_OUT]:
+		if person != null or job in [Job.UP, Job.STEP_IN, Job.DOWN, Job.STEP_OUT, Job.CARRY, Job.CREW_BACK]:
 			game.callout(tr("radio.ladder.busy_rescue"))
 			return false
 		if not crew_aboard() or rig.crew_walking():
@@ -265,7 +284,7 @@ func toggle_legs() -> bool:
 		game.callout(tr("radio.ladder.legs_down"))
 		return true
 	if person != null:
-		game.callout(tr("radio.ladder.basket_busy"))
+		game.callout(busy_text())
 		return false
 	leave(Callable())
 	game.callout(tr("radio.ladder.packing_full"))
@@ -446,6 +465,7 @@ func _src_name(src) -> String:
 # ---------------------------------------------------------------- every frame
 
 func advance(delta: float) -> void:
+	_sync_closed()
 	if van.at_home:
 		_show_glows(false)
 		_show_reach(false)
@@ -750,11 +770,27 @@ func _job_step(delta: float) -> void:
 		Job.LIFT_UP, Job.LIFT_HOOK, Job.LIFT_CARRY, Job.LIFT_SET:
 			_lift_step(delta)
 		Job.STEP_OUT:
-			if _is_cat(person):
-				if person.picked_up():  # the child came to the basket and took it
-					_person_out()
-			elif _walk_person(delta):
+			if person == null or not is_instance_valid(person):
+				person = null
+				job = Job.WORK
+			elif person.picked_up():  # the child came to the basket and took the cat
 				_person_out()
+		Job.CARRY:
+			if person == null or not is_instance_valid(person):
+				person = null
+				_carrier = null
+				rig.crew_carry_back()
+				job = Job.CREW_BACK
+			elif _carrier == null or not is_instance_valid(_carrier) or rig.carry_arrived():
+				if _carrier != null and is_instance_valid(_carrier):
+					_on_shoulder()
+				_person_out()
+			else:
+				_on_shoulder()
+		Job.CREW_BACK:
+			if crew_aboard():
+				rig.set_flap_open(false)
+				job = Job.WORK
 
 
 func _work(delta: float) -> void:
@@ -1027,10 +1063,8 @@ func _trees_near() -> Array:
 
 
 ## How many of the points along the ladder and the basket (at heading t, elevation el, extension e;
-## rig space) lie inside a tree crown.
+## rig space) lie inside a tree crown or a building.
 func _ladder_hits(trees: Array, t: float, el: float, e: float) -> int:
-	if trees.is_empty():
-		return 0
 	var turn_rad := deg_to_rad(t)
 	var er := deg_to_rad(el)
 	var dir := Vector3(sin(turn_rad), 0.0, -cos(turn_rad))
@@ -1042,6 +1076,8 @@ func _ladder_hits(trees: Array, t: float, el: float, e: float) -> int:
 	pts.append(tip + dir * LT.BASKET_MID * LT.U - Vector3(0.0, LT.FLOOR * LT.U, 0.0))  # the basket's middle
 	var n := 0
 	for p: Vector3 in pts:
+		if _in_building(rig.to_global(p)):
+			n += 1
 		for k in trees:
 			var d: Vector3 = p - k.c
 			var a: float = Vector2(d.x, d.z).length() / (k.r + TREE_MARGIN)
@@ -1051,13 +1087,20 @@ func _ladder_hits(trees: Array, t: float, el: float, e: float) -> int:
 	return n
 
 
+## World point p lies inside a building: over a building tile, below its roof (and BUILDING_MARGIN).
+func _in_building(p: Vector3) -> bool:
+	var c: Vector2i = game.world_to_cell(p)
+	if not game.grid.in_bounds(c):
+		return false
+	var i: int = game.grid.idx(c)
+	return game.grid.bld[i] >= 0 and p.y < game._tile_top(i) + BUILDING_MARGIN
+
+
 ## rig.sweep_elev: the lowest elevation (READY_ELEV and up) at which the retracted ladder swings from
 ## heading `from` to `to` (dir: 1 clockwise, -1 anticlockwise, 0 the short way) through the fewest
-## tree crowns: READY_ELEV when none is in the way.
+## tree crowns and buildings: READY_ELEV when none is in the way.
 func _sweep_elev(from: float, to: float, dir: int) -> float:
 	var trees := _trees_near()
-	if trees.is_empty():
-		return LT.READY_ELEV
 	var d := wrapf(to - from, -180.0, 180.0)
 	if dir > 0 and d < 0.0:
 		d += 360.0
@@ -1159,35 +1202,28 @@ func _start_step_in() -> void:
 	person._update_label()
 
 
-## Move the person along _walk (spread over STEP_TIME, or at walking pace on the ground); true at the end.
+## Move the person along _walk (spread over STEP_TIME); true at the end.
 func _walk_person(delta: float) -> bool:
 	if person == null or not is_instance_valid(person):
 		person = null
 		job = Job.WORK
 		return false
-	var step := PERSON_WALK * LT.U * delta if job == Job.STEP_OUT else 0.0
 	var seg_time := STEP_TIME / maxf(1.0, float(_walk.size() - 1))
 	while _walk.size() >= 2:
 		var a: Vector3 = person.position
 		var b: Vector3 = _walk[1]
 		var d := a.distance_to(b)
-		var move := step if job == Job.STEP_OUT else d * minf(1.0, delta / maxf(seg_time - _walk_t, 0.001))
+		var move := d * minf(1.0, delta / maxf(seg_time - _walk_t, 0.001))
 		var flat := Vector3(b.x - a.x, 0.0, b.z - a.z)
 		if flat.length() > 0.01:
 			person.body.rotation.y = atan2(-flat.x, -flat.z)
-		UnitKit.move_anim(person.body, "walk", PERSON_WALK)
-		if job == Job.STEP_IN:
-			_walk_t += delta
+		UnitKit.move_anim(person.body, "walk", STEP_WALK)
+		_walk_t += delta
 		if d <= move + 0.001:
 			person.position = b
 			_walk.remove_at(0)
 			_walk_t = 0.0
-			if job == Job.STEP_OUT:
-				step -= d
-				if step <= 0.0:
-					break
-			else:
-				break
+			break
 		else:
 			person.position = a + (b - a) / d * move
 			break
@@ -1206,17 +1242,59 @@ func _board_person() -> void:
 	rig.go_ground()
 
 
+## The basket is down. A cat stays in it for its child, waiting there; a person is carried by one of
+## the basket crew to the nearest open kerb (_kerb_drop), round the outrigger pads on that side.
 func _start_step_out() -> void:
-	job = Job.STEP_OUT
-	var out: Vector3 = rig.flap_spot()
-	out.y = 0.0
-	if _is_cat(person):  # the cat stays in the basket: its child, waiting there, takes it
+	if _is_cat(person):
+		job = Job.STEP_OUT
 		person.hand_over()
-		_walk = []
 		return
-	_walk = [person.position, rig.flap_spot(), out]
-	_walk.append_array(game.drop_walk(van.cell))  # away from the fire, to a safe kerb
+	_drop = _kerb_drop()
+	var to: Vector3 = _drop.at
+	var local: Vector3 = rig.to_local(to)
+	var via: Array = []
+	if local.z < LT.pt(0.0, 0.0, 0.0).z:  # beside the truck, not behind it: round the pads
+		via.append(rig.to_global(LT.pt(-0.6, signf(local.x if absf(local.x) > 0.01 else 1.0) * LT.CREW_PATH_L, 0.0)))
+	_carrier = rig.crew_carry(via, to)
+	if _carrier == null:  # nobody in the basket to carry them: set down at the kerb straight away
+		_person_out()
+		return
 	rig.persons_aboard = 0
+	person.body.rotation = Vector3.ZERO
+	UnitKit.play(person.body, "idle")
+	job = Job.CARRY
+
+
+## Where the carrier sets a rescued person down: game.kerb_place's {cell, at, yaw} for the road tile
+## with a kerb nearest the landed basket that is open to traffic (so the ambulance can stop there) and
+## not hot; the truck's own tile when there is none.
+func _kerb_drop() -> Dictionary:
+	var g = game.grid
+	var from: Vector2i = game.world_to_cell(rig.flap_spot())
+	var best: Vector2i = van.cell
+	var best_d := INF
+	for y in range(from.y - KERB_SEARCH, from.y + KERB_SEARCH + 1):
+		for x in range(from.x - KERB_SEARCH, from.x + KERB_SEARCH + 1):
+			var c := Vector2i(x, y)
+			if not g.in_bounds(c) or not g.is_street(c) or g.lot_set.has(c) or g.blocked_set.has(c) \
+					or game.sidewalk_dir(c) == Vector2i.ZERO or g.heat(c) >= D.VICTIM_HARM_HEAT:
+				continue
+			var d := Vector2(c - from).length()
+			if d < best_d:
+				best_d = d
+				best = c
+	return game.kerb_place(best, person)
+
+
+## The person rides across the carrier's shoulder: lying level along the way the carrier walks, face
+## down, feet to the front and head behind.
+func _on_shoulder() -> void:
+	var f: Transform3D = _carrier.global_transform
+	var back := Vector3(f.basis.z.x, 0.0, f.basis.z.z)
+	back = back.normalized() if back.length() > 0.001 else Vector3.BACK
+	var b := Basis(back.cross(Vector3.UP), back, Vector3.UP)
+	var hips := f.origin + Vector3.UP * CARRY_SHOULDER * LT.U
+	person.global_transform = Transform3D(b, hips - back * CARRY_HIPS * LT.U)
 
 
 func _process(_delta: float) -> void:
@@ -1224,7 +1302,12 @@ func _process(_delta: float) -> void:
 		person.position = rig.person_spot()  # riding the basket down
 
 
-## On the kerb: the ambulance comes for them (a cat is already with its child); back up for the next one.
+func _exit_tree() -> void:
+	_release_closed()
+
+
+## On the kerb: the ambulance comes for them (a cat is already with its child); the carrier walks back
+## into the basket, then it goes up for the next one.
 func _person_out() -> void:
 	var v := person
 	person = null
@@ -1234,9 +1317,16 @@ func _person_out() -> void:
 	var cat := _is_cat(v)
 	if not cat:
 		v.held = false
-		game.on_victim_out(v)
-	rig.set_flap_open(false)  # out of the basket: the flap shuts again
-	job = Job.WORK
+		v.rotation = Vector3.ZERO  # level again after the carry
+		game.on_victim_out(v, _drop.get("cell", Vector2i(-1, -1)))
+		_drop = {}
+	var carried := _carrier != null
+	if carried:
+		_carrier = null
+		rig.crew_carry_back()
+	if not carried:
+		rig.set_flap_open(false)  # out of the basket: the flap shuts again (after a carry, once the carrier is back)
+	job = Job.CREW_BACK if carried else Job.WORK
 	if _done_here(cat):
 		leave(Callable())
 		game.callout(tr("radio.ladder.all_down"))
@@ -1266,12 +1356,136 @@ func _leaving() -> void:
 	if hose_st != Hose.NONE:
 		return
 	job = Job.IDLE
+	_sync_closed()  # packed up: the road opens before the truck drives off
 	var then := _then
 	_then = Callable()
 	if then.is_valid():
 		then.call()
 	else:
 		_packed = true  # packed up where it stands: no hose until the next order
+
+
+# ---------------------------------------------------------------- road closed, parking for a rescue
+
+## Road tiles the truck closes to traffic while it is set up (anything but packed for the road): its
+## body, the outrigger pads and the ground under the ladder and the basket. Empty once packed up.
+func closed_tiles() -> Dictionary:
+	var out := {}
+	if van.at_home or not rig.blocks_driving():
+		return out
+	var pts: Array[Vector3] = []
+	if rig.beam_e > 0.0:
+		var l: float = LT.HALF_W - LT.LEG_IN + LT.BEAM_TRAVEL * rig.beam_e
+		for a: float in LT.BEAM_A:
+			for sd: float in [1.0, -1.0]:
+				pts.append(rig.to_global(LT.pt(a, sd * l, 0.0)))
+	var span: PackedVector3Array = rig.clearance_span()
+	if span.size() == 2:
+		var n := maxi(2, ceili(span[0].distance_to(span[1]) / (game.TILE * 0.25)))
+		for i in n + 1:
+			pts.append(span[0].lerp(span[1], float(i) / n))
+	var cells: Array = van.body_tiles()
+	for p in pts:
+		cells.append(game.world_to_cell(p))
+	var g = game.grid
+	for c: Vector2i in cells:
+		if g.in_bounds(c) and g.is_street(c) and not g.lot_set.has(c):
+			out[c] = true
+	return out
+
+
+## Bring grid.blocked_set in line with closed_tiles: open what the truck no longer covers, close what
+## it now covers. A tile something else already closed (a wreck, a fallen tree) is left to that.
+func _sync_closed() -> void:
+	var want := closed_tiles()
+	var bs: Dictionary = game.grid.blocked_set
+	for c in _closed.keys():
+		if not want.has(c):
+			bs.erase(c)
+			_closed.erase(c)
+	for c in want:
+		if not _closed.has(c) and not bs.has(c):
+			bs[c] = true
+			_closed[c] = true
+
+
+## This truck closed road tile c (closed_tiles).
+func closes(c: Vector2i) -> bool:
+	return _closed.has(c)
+
+
+func _release_closed() -> void:
+	if game == null or not is_instance_valid(game) or game.grid == null:
+		return
+	for c in _closed:
+		game.grid.blocked_set.erase(c)
+	_closed.clear()
+
+
+## Sent to someone at a high window (the job's victim, standing on `dest`): of the kerb tiles `goals`
+## (crew_transport._drop_tile), the one in front of their wall, with nothing built between it and the
+## window, from which the ladder reaches the window whichever way the truck faces; the nearest and
+## most square-on first. (-1, -1) when there is none (crew_transport then parks as for any job).
+func rescue_park(goals: Dictionary, dest: Vector2i) -> Vector2i:
+	var v := work_victim
+	if v == null or not is_instance_valid(v) or v.cell != dest or _is_cat(v) or not v.needs_ladder() \
+			or v.window_face.length() < 0.01:
+		return Vector2i(-1, -1)
+	var face := Vector2(v.window_face.x, v.window_face.z).normalized()
+	var across := Vector2(-face.y, face.x)
+	var win := Vector2(v.window.x, v.window.z)
+	var aim: Vector3 = _window_point(v)
+	var tt := axis_point() - van.global_position
+	var tt_off := Vector2(tt.x, tt.z).length()  # the turntable stands this far from the truck's own point
+	var max_d: float = (LT.ladder_length(1.0) + LT.BASKET_MID) * LT.U + tt_off
+	var g = game.grid
+	var best := Vector2i(-1, -1)
+	var best_score := INF
+	for c: Vector2i in goals:
+		var w3: Vector3 = game.cell_to_world(c)
+		var off := Vector2(w3.x, w3.z) - win
+		var ahead := off.dot(face)
+		if ahead < game.TILE * 0.5:
+			continue  # not out in front of that wall
+		var score := off.length() + absf(off.dot(across)) * 0.5
+		if score >= best_score or off.length() > max_d:
+			continue
+		var kerb := Vector2i.ZERO
+		for d in g.DIRS:
+			var n: Vector2i = c + d
+			if g.in_bounds(n) and g.mat[g.idx(n)] != D.Mat.ROAD:
+				kerb = d
+				break
+		var along := Vector2(kerb.y, -kerb.x).normalized() if kerb != Vector2i.ZERO else Vector2(face.y, -face.x)
+		var ok := true
+		for sd: float in [1.0, -1.0]:
+			var axis := Vector2(w3.x, w3.z) + along * tt_off * sd
+			if not _reaches_from(axis, aim) or not _clear_line(axis, win, v.cell):
+				ok = false
+				break
+		if ok:
+			best = c
+			best_score = score
+	return best
+
+
+## A turntable standing at `axis` (world, flat) can put the basket at world point `aim`.
+func _reaches_from(axis: Vector2, aim: Vector3) -> bool:
+	var flat := Vector2(aim.x, aim.z) - axis
+	var p: Vector3 = LT.pt(LT.AXIS_A, 0.0, 0.0) + Vector3(0.0, aim.y - van.global_position.y, -flat.length())
+	return LT.pose_for(p).ok
+
+
+## Nothing built stands on the line from `a` to `b` (world, flat), apart from tile `own` (the wall
+## the window is in).
+func _clear_line(a: Vector2, b: Vector2, own: Vector2i) -> bool:
+	var n := maxi(2, ceili(a.distance_to(b) / (game.TILE * 0.25)))
+	for i in n + 1:
+		var p := a.lerp(b, float(i) / n)
+		var c: Vector2i = game.world_to_cell(Vector3(p.x, 0.0, p.y))
+		if c != own and game.grid.in_bounds(c) and game.grid.mat[game.grid.idx(c)] == D.Mat.BUILDING:
+			return false
+	return true
 
 
 # ---------------------------------------------------------------- source glows

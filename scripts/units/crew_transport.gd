@@ -233,6 +233,10 @@ func _drop_tile(dest: Vector2i) -> Vector2i:
 			continue
 		if _kerb_of(c) != Vector2i.ZERO:
 			goals[c] = true
+	if ladder != null:  # a ladder truck sent to a high window parks in front of that wall
+		var front: Vector2i = job.rescue_park(goals, dest)
+		if front.x >= 0:
+			return front
 	var dest_b: int = g.bld[g.idx(dest)]
 	var walk := func(c: Vector2i) -> bool:
 		var j: int = g.idx(c)
@@ -469,7 +473,7 @@ func order_return() -> bool:
 		if st == St.RETURNING or st == St.HOME:
 			return false
 		if job.busy_rescuing():
-			game.callout(tr("radio.ladder.basket_busy"))
+			game.callout(job.busy_text())
 			return false
 		job.leave(func() -> void: _return_now())
 		game.callout(tr("radio.ladder.packing_home"))
