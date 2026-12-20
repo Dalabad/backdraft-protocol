@@ -58,6 +58,16 @@ func _accident_tests() -> void:
 		return false, 15.0)
 	check("traffic never drives into the wreck", on_wreck[0] == 0, "%d" % on_wreck[0])
 	check("an engine can't park on the wreck", not game.station_mgr.bay_vehicle(0).order_move(w.tiles[0]))
+	# Only rescue crews go onto a crash or into a building; extinguishing crews stay outside.
+	var hand: Node3D = game.station_mgr.bay_vehicle(0).attack
+	var wt: Vector2i = w.tiles[0]
+	var bt: Vector2i = g.building_tiles[0][0]
+	hand.path = [wt] as Array[Vector2i]
+	check("an attack crew never steps onto the wreck, not even at the end of its walk",
+		hand != null and not hand.passable(wt) and game.tile_taken(wt, hand) and hand._route({wt: true}).is_empty())
+	hand.path.clear()
+	check("... nor into a building", not hand.passable(bt) and hand._route({bt: true}).is_empty())
+	check("no hose crew sets up on the wreck", not game.can_deploy_crew(wt))
 	var next_to: Vector2i = w.tiles[0] - game.traffic.lane_dir(w.tiles[0])
 	if g.blocked_set.has(next_to):
 		next_to = w.tiles[0] + game.traffic.lane_dir(w.tiles[0]) * 2

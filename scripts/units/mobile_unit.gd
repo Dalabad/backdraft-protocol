@@ -614,6 +614,12 @@ func drives() -> bool:
 	return false
 
 
+## May this unit on foot walk into a building or onto a crash (main.outside_scene)? Only
+## rescue crews do; everyone else stays outside, even when sent to such a tile.
+func enters_scenes() -> bool:
+	return false
+
+
 func order_move(_c: Vector2i) -> bool:
 	return false
 
@@ -678,6 +684,11 @@ func _face(p: Vector3) -> void:
 func _route(goals: Dictionary) -> Array[Vector2i]:
 	if drives():
 		return game.grid.road_path(cell, goals, passable, not may_go_wrong_way())
+	if not enters_scenes():
+		goals = goals.duplicate()
+		for c: Vector2i in goals.keys():
+			if not game.outside_scene(c):
+				goals.erase(c)
 	var p: Array[Vector2i] = game.grid.bfs_path(cell, goals, passable)
 	if p.is_empty():
 		_walk_round = false

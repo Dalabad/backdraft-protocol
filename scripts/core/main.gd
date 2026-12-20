@@ -680,8 +680,8 @@ func on_victim_out(v: Node3D) -> void:
 ## no other unit moves in there. The station and hospital lots are exempt (garages).
 func tile_taken(c: Vector2i, who: Node) -> bool:
 	if grid.blocked_set.has(c):
-		# A wreck: only a crew on foot gets onto it, at the end of its walk (the victim inside).
-		return who == null or who.drives() or who.path.size() != 1 or who.path[0] != c
+		# A wreck: only a rescue crew gets onto it, at the end of its walk (the victim inside).
+		return who == null or who.drives() or not who.enters_scenes() or who.path.size() != 1 or who.path[0] != c
 	if grid.lot_set.has(c):
 		return false
 	var others: Array = crews + units + ambulances + transports
@@ -1556,8 +1556,14 @@ func crew_at(c: Vector2i) -> Node3D:
 	return null
 
 
+## Not inside a building and not on a crash (wreck tiles, grid.blocked_set): only rescue
+## crews go in there (mobile_unit.enters_scenes); extinguishing crews work from outside.
+func outside_scene(c: Vector2i) -> bool:
+	return grid.mat[grid.idx(c)] != D.Mat.BUILDING and not grid.blocked_set.has(c)
+
+
 func can_deploy_crew(c: Vector2i, ignore: Node3D = null) -> bool:
-	if not grid.in_bounds(c) or grid.mat[grid.idx(c)] == D.Mat.BUILDING or grid.is_burning(c):
+	if not grid.in_bounds(c) or not outside_scene(c) or grid.is_burning(c):
 		return false
 	if grid.water_at.has(c) or grid.lot_set.has(c):
 		return false

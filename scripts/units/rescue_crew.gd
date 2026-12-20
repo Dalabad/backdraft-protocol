@@ -90,6 +90,10 @@ func order_hint() -> String:
 	return tr("hint.rescue_crew")
 
 
+func enters_scenes() -> bool:
+	return true
+
+
 func passable(c: Vector2i) -> bool:
 	var i: int = game.grid.idx(c)
 	if game.grid.mat[i] == D.Mat.BUILDING and not _may_enter(game.grid.bld[i]):
