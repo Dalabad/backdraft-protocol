@@ -14,8 +14,8 @@ extends Node3D
 const D = preload("res://scripts/core/game_data.gd")
 const UnitKit = preload("res://scripts/world/unit_kit.gd")
 const DecoKit = preload("res://scripts/world/deco_kit.gd")
-const Icons = preload("res://scripts/ui/icons.gd")
 const MobileUnitScript = preload("res://scripts/units/mobile_unit.gd")
+const VictimScript = preload("res://scripts/units/victim.gd")
 
 enum St { WAITING, CREW, BASKET, CLIMB_DOWN, LEAVING, DONE, FETCH }
 
@@ -57,7 +57,9 @@ var t := 0.0                # seconds into the current step
 var paid := false           # got down by a crew or the ladder truck
 var cat: Cat
 var child: Node3D
-var badge: Sprite3D         # cat picture over the tree while it waits
+var badge: Sprite3D         # cat badge over the tree while it waits, on top of the beacon
+var beam: MeshInstance3D    # the victims' light column, standing on the crown
+var marker: MeshInstance3D  # the victims' pulsing ring at the column's foot
 var crew: Node3D = null     # rescue crew working the ladder
 var crew_cell := Vector2i.ZERO
 var ladder: Node3D
@@ -142,15 +144,61 @@ func setup(g: Node, c: Vector2i, tr: Node3D, road: Vector2i) -> void:
 	child.basis = Basis.looking_at(-to_child).scaled(child.scale)
 	UnitKit.play(child, "wave")
 	add_child(child)
+	_build_beacon()
+	_place_badge()
+
+
+## The same beacon as a victim who needs saving (victim.gd), so the tree is found as easily as
+## a window: a light column over the crown, a pulsing ring at its foot and a badge on top, here
+## with a cat's face in place of the waving person.
+func _build_beacon() -> void:
+	var r: Dictionary = VictimScript.shared_parts()
+	beam = _beacon_part(r.beam_mesh, r.beam_mat)
+	marker = _beacon_part(r.ring_mesh, r.ring_mat)
 	badge = Sprite3D.new()
 	badge.layers = D.LABEL_LAYER
 	badge.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	badge.no_depth_test = true
+	badge.shaded = false
 	badge.render_priority = 10
-	badge.pixel_size = 0.009
-	badge.texture = Icons.tex("t_cat", 64)
+	badge.texture = _badge_tex()
+	badge.pixel_size = VictimScript.BADGE_SIZE / float(badge.texture.get_width())
 	add_child(badge)
-	_place_badge()
+
+
+func _beacon_part(mesh: Mesh, mat: Material) -> MeshInstance3D:
+	var m := MeshInstance3D.new()
+	m.mesh = mesh
+	m.material_override = mat
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(m)
+	return m
+
+
+## The victims' badge frame (cream disc, ink outline, rescue-red ring) around an orange cat's face.
+const BADGE_SVG := """<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+<circle cx="64" cy="64" r="58" fill="#fff8ec" stroke="#1a1020" stroke-width="8"/>
+<circle cx="64" cy="64" r="46" fill="none" stroke="#e8251a" stroke-width="6"/>
+<g stroke="#1a1020" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round">
+<path d="M38 58 L41 28 L60 44 Z M90 58 L87 28 L68 44 Z" fill="#ff9a33"/>
+<path d="M44 50 L45 37 L54 45 Z M84 50 L83 37 L74 45 Z" fill="#ffc7c0" stroke="none"/>
+<ellipse cx="64" cy="66" rx="29" ry="24" fill="#ff9a33"/>
+<path d="M58 74 L70 74 L64 80 Z" fill="#e8251a" stroke-width="2"/>
+<path d="M64 80 L64 84 M30 72 L46 75 M30 82 L46 79 M98 72 L82 75 M98 82 L82 79" fill="none" stroke-width="2.5"/>
+</g>
+<circle cx="53" cy="63" r="4.5" fill="#1a1020"/>
+<circle cx="75" cy="63" r="4.5" fill="#1a1020"/>
+</svg>"""
+static var _badge: Texture2D
+
+
+static func _badge_tex() -> Texture2D:
+	if _badge == null:
+		var img := Image.new()
+		img.load_svg_from_string(BADGE_SVG, 1.0)
+		img.generate_mipmaps()
+		_badge = ImageTexture.create_from_image(img)
+	return _badge
 
 
 ## Where a carrier is sent: a tile two along the road from the tree on the child's side, so it parks
@@ -350,10 +398,20 @@ func _idle(_dt: float) -> void:
 
 func _place_badge() -> void:
 	badge.visible = st == St.WAITING
-	if badge.visible:
-		var pulse := 1.0 + 0.12 * sin(Time.get_ticks_msec() / 1000.0 * 5.0)
-		badge.position = trunk + Vector3(0.0, height + 0.55, 0.0)
-		badge.scale = Vector3.ONE * pulse
+	beam.visible = badge.visible
+	marker.visible = badge.visible
+	if not badge.visible:
+		return
+	# Paced like the victims' beacon (victim._pulse): the column breathes, the ring swells, the badge bobs.
+	var s := Time.get_ticks_msec() / 1000.0
+	var p := 0.5 + 0.5 * sin(s * 4.0)
+	var top := trunk + Vector3(0.0, height, 0.0)
+	beam.scale = Vector3(1.0, VictimScript.BEACON_HEIGHT, 1.0)
+	beam.position = top + Vector3(0.0, VictimScript.BEACON_HEIGHT * 0.5, 0.0)
+	beam.set_instance_shader_parameter("pulse", 0.7 + 0.3 * p)
+	marker.position = top + Vector3(0.0, 0.08, 0.0)
+	marker.scale = Vector3.ONE * (0.85 + 0.3 * p)
+	badge.position = top + Vector3(0.0, VictimScript.BEACON_HEIGHT + VictimScript.BADGE_SIZE * 0.5 + sin(s * 3.9) * 0.08, 0.0)
 
 
 func _face_cat(dir: Vector3) -> void:

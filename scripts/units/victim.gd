@@ -95,9 +95,9 @@ func setup(g: Node, k: int, c: Vector2i) -> void:
 
 
 ## Victims who need saving get a beacon that shows above roofs and through walls, and a towel at
-## the window. The meshes and materials are shared by every victim (see _shared).
+## the window. The meshes and materials are shared by every victim (see shared_parts).
 func _build_beacon() -> void:
-	var r := _shared()
+	var r := shared_parts()
 	beam = _part(r.beam_mesh, r.beam_mat)
 	marker = _part(r.ring_mesh, r.ring_mat)
 	badge = Sprite3D.new()
@@ -208,7 +208,9 @@ const BADGE_SVG := """<svg xmlns="http://www.w3.org/2000/svg" width="128" height
 static var _res := {}
 
 
-static func _shared() -> Dictionary:
+## The beacon's meshes, materials and badge texture, built once and shared by every victim
+## (and by cat calls, which wear the same beacon over the tree).
+static func shared_parts() -> Dictionary:
 	if not _res.is_empty():
 		return _res
 	var beam_mesh := CylinderMesh.new()

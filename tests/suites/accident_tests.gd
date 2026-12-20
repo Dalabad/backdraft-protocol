@@ -404,6 +404,10 @@ func _cat_tests() -> void:
 		and game.incident_dir._road_beside(k.tile).x >= 0)
 	check("... sitting high in it, a child waiting under it", k.cat.position.y > k.height * 0.6 and k.child != null
 		and UnitKitScript.playing(k.child) == "wave", "cat y %.2f tree %.2f" % [k.cat.position.y, k.height])
+	check("... the tree wears the victims' beacon: light column, ring and a big cat badge on top",
+		k.beam.visible and k.marker.visible and k.badge.visible
+		and k.badge.position.y > k.height + 2.0 and k.badge.pixel_size * k.badge.texture.get_width() >= 1.0,
+		"badge y %.2f tree %.2f" % [k.badge.position.y, k.height])
 	check("... it is an incident (the cap, beacons)", game.incident_dir.incidents() >= 1 and game.incident_near(k.tile))
 	var jobs: Array = game.hud.job_bar._find_jobs() if game.hud and game.hud.get("job_bar") else []
 	check("... the job bar shows it with the cat picture", jobs.is_empty() or jobs.any(func(j): return j.icon == "t_cat"),
