@@ -143,16 +143,13 @@ func fill() -> void:
 	var row3 := HBoxContainer.new()
 	row3.add_theme_constant_override("separation", 22)
 	(s3[1] as VBoxContainer).add_child(row3)
-	var tods: Array = []
-	for k in D.TIME_OF_DAY.size():
-		tods.append([["sun", "sunset", "moon", "day_night"][mini(k, 3)], D.TIME_OF_DAY[k].name])
-	_icon_group(row3, tr("setup.shift.when"), tods, game.time_of_day, func(k: int): game.set_time_of_day(k, false))
-	_icon_group(row3, tr("setup.shift.until"), [["mission", tr("setup.shift.mission")], ["endless", tr("setup.shift.endless")]],
+	hud.icon_group(row3, tr("setup.shift.when"), hud.time_of_day_items(), game.time_of_day, func(k: int): game.set_time_of_day(k, false))
+	hud.icon_group(row3, tr("setup.shift.until"), [["mission", tr("setup.shift.mission")], ["endless", tr("setup.shift.endless")]],
 		1 if game.endless else 0, func(k: int): game.set_endless(k == 1, false))
 	var diffs: Array = []
 	for k in D.DIFFICULTY.size():
 		diffs.append(["diff_%d" % mini(k + 1, 3), D.DIFFICULTY[k].name])
-	_icon_group(row3, tr("setup.shift.how_many_fires"), diffs, game.difficulty, func(k: int): game.set_difficulty(k, false))
+	hud.icon_group(row3, tr("setup.shift.how_many_fires"), diffs, game.difficulty, func(k: int): game.set_difficulty(k, false))
 	var gap := Control.new()
 	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row3.add_child(gap)
@@ -244,37 +241,6 @@ func _chip(head: Control, col: Color, text: String) -> void:
 	var l: Label = hud.label(h, 16)
 	l.text = text
 	l.add_theme_color_override("font_color", col.darkened(0.35))
-
-
-## A small caption over a row of picture-only buttons, one pressed at a time (red).
-func _icon_group(parent: Control, caption: String, items: Array, selected: int, cb: Callable) -> void:
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 4)
-	parent.add_child(v)
-	var cap: Label = hud.label(v, 15)
-	cap.text = caption
-	cap.add_theme_color_override("font_color", hud.MENU_MUTED)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 6)
-	v.add_child(row)
-	var group := ButtonGroup.new()
-	for k in items.size():
-		var b := Button.new()
-		b.icon = Icons.tex(items[k][0], 38)
-		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		b.tooltip_text = tr(items[k][1])
-		b.toggle_mode = true
-		b.button_group = group
-		b.button_pressed = k == selected
-		b.focus_mode = Control.FOCUS_NONE
-		b.custom_minimum_size = Vector2(64, 64)
-		b.add_theme_stylebox_override("normal", hud.menu_box(Color.WHITE, 14, hud.MENU_LINE, 2, Color(0, 0, 0, 0), 0))
-		b.add_theme_stylebox_override("hover", hud.menu_box(Color(1.0, 0.97, 0.92), 14, hud.MENU_LINE, 2, Color(0, 0, 0, 0), 0))
-		b.add_theme_stylebox_override("pressed", hud.menu_box(hud.MENU_RED, 14, hud.MENU_RED, 0, Color(0, 0, 0, 0), 0))
-		b.add_theme_stylebox_override("hover_pressed", hud.menu_box(hud.MENU_RED.lightened(0.1), 14, hud.MENU_RED, 0, Color(0, 0, 0, 0), 0))
-		b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-		b.pressed.connect(cb.bind(k))
-		row.add_child(b)
 
 
 ## New card, for a new career in slot `slot` (default: the first free one, else the active).

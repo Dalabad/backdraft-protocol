@@ -835,6 +835,15 @@ func _save_tests() -> void:
 	check("Play on a save: the Mission / Endless card, no shift yet", mc.mode_panel.visible and not game.hud.saves_panel.visible
 		and not game.is_playing() and mc.mode_buttons.size() == 2 and mc.mode_buttons.all(
 			func(b: Button): return b.icon != null and b.custom_minimum_size.y >= game.hud.TOUCH_MIN), "playing %s" % game.is_playing())
+	var was_tod: int = game.load_time_of_day()
+	var n_tod: int = load("res://scripts/core/game_data.gd").TIME_OF_DAY.size()
+	check("... it offers every time of day, the slot's pick pressed", mc.time_buttons.size() == n_tod
+		and mc.time_buttons[was_tod].button_pressed and mc.time_buttons.all(
+			func(b: Button): return b.icon != null and b.custom_minimum_size.y >= game.hud.TOUCH_MIN))
+	var other_tod: int = (was_tod + 1) % n_tod
+	mc.time_buttons[other_tod].pressed.emit()
+	check("... a time tap is kept for the slot and the card stays open", game.time_of_day == other_tod
+		and game.load_time_of_day() == other_tod and mc.mode_panel.visible and not game.is_playing())
 	mc.mode_buttons[1].pressed.emit()
 	check("... Endless picked: an endless shift starts and the pick is kept", game.is_playing() and game.endless
 		and game.load_endless() and not mc.mode_panel.visible)
@@ -842,6 +851,8 @@ func _save_tests() -> void:
 	game.hud.saves_card.ask_mode(1)
 	mc.mode_buttons[0].pressed.emit()
 	check("... next time it asks again; Mission starts a mission", game.is_playing() and not game.endless and not game.load_endless())
+	check("... the shift runs at the time picked", game.time_of_day == other_tod)
+	game.set_time_of_day(was_tod)
 	game.set_menu_state()
 	var nav_play: Button = game.hud.menu_nav.find_children("*", "Button", true, false)[1]
 	nav_play.pressed.emit()

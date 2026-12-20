@@ -2,7 +2,8 @@ extends RefCounted
 ## The main menu's Saves card for hud.gd: one card per save slot, side by side (number
 ## badge, vehicles, money, stars earned, when last played); Play and Delete (tap twice) on
 ## a used slot, New on an empty one (opens the New game card for that slot). Play asks
-## first which shift to run (mode card: Mission or Endless), every time a save is loaded;
+## first which shift to run (mode card: time of day, then Mission or Endless), every time
+## a save is loaded;
 ## the main menu's Play opens the same card for the active slot.
 ## Holds hud as `hud` (its panel, menu colours, widget helpers and tap-twice confirm) and
 ## main as `game`.
@@ -14,8 +15,9 @@ var hud: CanvasLayer
 var game: Node
 var row: HBoxContainer     # the slot cards
 var sig_seen := ""         # slots as last drawn: rebuild only when they change
-var mode_panel: PanelContainer  # Play on a slot: Mission or Endless
+var mode_panel: PanelContainer  # Play on a slot: time of day, Mission or Endless
 var mode_buttons: Array[Button] = []  # [Mission, Endless]
+var time_buttons: Array[Button] = []  # one per D.TIME_OF_DAY entry
 
 
 ## hud.setup(g) sets game before the card is built.
@@ -35,10 +37,16 @@ func build() -> void:
 	_build_mode()
 
 
-## The mode card: two big picture tiles, Mission and Endless; a tap starts the shift.
+## The mode card: a row of time of day picks (as on the New card), then two big picture
+## tiles, Mission and Endless; a tile tap starts the shift.
 func _build_mode() -> void:
-	var made: Array = hud.menu_card(tr("saves.mode_title"), "play", 720, 400)
+	var made: Array = hud.menu_card(tr("saves.mode_title"), "play", 720, 520)
 	mode_panel = made[0]
+	var tr_row := HBoxContainer.new()
+	tr_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	(made[1] as VBoxContainer).add_child(tr_row)
+	time_buttons = hud.icon_group(tr_row, tr("setup.shift.when"), hud.time_of_day_items(), game.time_of_day,
+		func(k: int): game.set_time_of_day(k))
 	var r := HBoxContainer.new()
 	r.alignment = BoxContainer.ALIGNMENT_CENTER
 	r.add_theme_constant_override("separation", 24)
@@ -61,11 +69,13 @@ func _build_mode() -> void:
 		mode_buttons.append(b)
 
 
-## Play on slot k (or the main menu's Play, the active slot): load it, then ask Mission or
-## Endless (the slot's last pick framed).
+## Play on slot k (or the main menu's Play, the active slot): load it, then ask the time of
+## day and Mission or Endless (the slot's last picks shown).
 func ask_mode(k: int) -> void:
 	game.use_slot(k)
 	hud.close_cards()
+	for i in time_buttons.size():
+		time_buttons[i].set_pressed_no_signal(i == game.time_of_day)
 	for i in mode_buttons.size():
 		var picked: bool = (i == 1) == game.endless
 		var col: Color = hud.MENU_RED if picked else hud.MENU_LINE

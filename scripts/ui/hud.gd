@@ -717,6 +717,49 @@ func label(parent: Control, size: int) -> Label:
 	return l
 
 
+## icon_group items for the time of day picks: one [icon, name key] per D.TIME_OF_DAY entry.
+func time_of_day_items() -> Array:
+	var items: Array = []
+	for k in D.TIME_OF_DAY.size():
+		items.append([["sun", "sunset", "moon", "day_night"][mini(k, 3)], D.TIME_OF_DAY[k].name])
+	return items
+
+
+## A small caption over a row of picture-only buttons, one pressed at a time (red);
+## `items` holds [icon, tooltip key] pairs, `cb` gets the index tapped. Returns the buttons.
+func icon_group(parent: Control, caption: String, items: Array, selected: int, cb: Callable) -> Array[Button]:
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 4)
+	parent.add_child(v)
+	var cap: Label = label(v, 15)
+	cap.text = caption
+	cap.add_theme_color_override("font_color", MENU_MUTED)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	v.add_child(row)
+	var group := ButtonGroup.new()
+	var out: Array[Button] = []
+	for k in items.size():
+		var b := Button.new()
+		b.icon = Icons.tex(items[k][0], 38)
+		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.tooltip_text = tr(items[k][1])
+		b.toggle_mode = true
+		b.button_group = group
+		b.button_pressed = k == selected
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(64, 64)
+		b.add_theme_stylebox_override("normal", menu_box(Color.WHITE, 14, MENU_LINE, 2, Color(0, 0, 0, 0), 0))
+		b.add_theme_stylebox_override("hover", menu_box(Color(1.0, 0.97, 0.92), 14, MENU_LINE, 2, Color(0, 0, 0, 0), 0))
+		b.add_theme_stylebox_override("pressed", menu_box(MENU_RED, 14, MENU_RED, 0, Color(0, 0, 0, 0), 0))
+		b.add_theme_stylebox_override("hover_pressed", menu_box(MENU_RED.lightened(0.1), 14, MENU_RED, 0, Color(0, 0, 0, 0), 0))
+		b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+		b.pressed.connect(cb.bind(k))
+		row.add_child(b)
+		out.append(b)
+	return out
+
+
 func _set_game_ui(v: bool) -> void:
 	toolbar.visible = v
 	shop_panel.visible = false
