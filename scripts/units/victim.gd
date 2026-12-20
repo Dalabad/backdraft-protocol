@@ -127,6 +127,7 @@ func _part(mesh: Mesh, mat: Material) -> MeshInstance3D:
 const BEACON_HEIGHT := 2.6   # metres of light column above the roof (or the ground)
 const BADGE_SIZE := 1.2      # badge diameter in metres
 const BEACON_YELLOW := Color(1.0, 0.82, 0.35)
+const TOWEL_SIZE := Vector2(0.6, 0.6)  # metres, width by drop
 const BEAM_SHADER := """
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_test_disabled, shadows_disabled, blend_mix;
@@ -140,18 +141,58 @@ void fragment() {
 	ALPHA = col.a * pulse * f * f;
 }
 """
+## A terry towel shaken out over the window sill: its top edge rests on the sill and swings
+## sideways, the swing running down the cloth as a wave while the lower part billows out from
+## the wall. Lit (the folds catch the light) with a little emission so it still reads at night.
 const TOWEL_SHADER := """
 shader_type spatial;
-render_mode unshaded, cull_disabled;
+render_mode cull_disabled, specular_disabled;
 uniform vec4 col : source_color;
-void vertex() {
-	// Flaps more the further it is from the hand holding it (UV.x 0), as a wave running outward.
-	VERTEX.z += sin(TIME * 9.0 - UV.x * 6.0) * 0.09 * UV.x;
-	VERTEX.y += sin(TIME * 4.5) * 0.04 * UV.x;
+uniform vec4 stripe_col : source_color;
+uniform vec2 size = vec2(0.6, 0.6);  // the QuadMesh size, to turn UV slopes into metres
+varying float phase;
+
+// How far the cloth stands out from the wall (local z) at uv; UV.y runs 0 at the sill to 1 at the hem.
+float billow(vec2 uv, float t) {
+	float free = uv.y;
+	return free * (0.05
+		+ 0.07 * sin(t * 5.0 - uv.y * 4.0)
+		+ 0.025 * sin(t * 9.0 + uv.x * 7.0 - uv.y * 6.0));
 }
+
+void vertex() {
+	// Each victim shakes their towel out of step with the others.
+	phase = dot(NODE_POSITION_WORLD.xz, vec2(1.7, 2.3));
+	float t = TIME + phase;
+	VERTEX.z += billow(UV, t);
+	// Shaken from inside: the sill edge slides sideways and the lower cloth follows a beat later.
+	VERTEX.x += sin(t * 5.0 - UV.y * 2.5) * 0.05 * (0.4 + UV.y);
+	// The hem flutters.
+	VERTEX.y += sin(t * 9.0 + UV.x * 7.0) * 0.02 * UV.y * UV.y;
+	// Normal from the billow's slope (central differences), so the folds shade.
+	const float EPS = 0.02;
+	float dzdu = (billow(UV + vec2(EPS, 0.0), t) - billow(UV - vec2(EPS, 0.0), t)) / (2.0 * EPS);
+	float dzdv = (billow(UV + vec2(0.0, EPS), t) - billow(UV - vec2(0.0, EPS), t)) / (2.0 * EPS);
+	// UV.y grows downward while VERTEX.y grows upward, hence the sign on the second slope.
+	NORMAL = normalize(vec3(-dzdu / size.x, dzdv / size.y, 1.0));
+}
+
 void fragment() {
-	// Unshaded so it reads white on a dark facade at night; a little shade along the folds.
-	ALBEDO = col.rgb * (0.82 + 0.18 * sin(UV.x * 6.0 - TIME * 9.0));
+	vec2 uv = UV;
+	// Fringe: the hem ends in short tassels.
+	if (uv.y > 0.94 && fract(uv.x * 22.0) > 0.55) {
+		discard;
+	}
+	vec3 c = col.rgb;
+	// Two woven stripes above the hem and a darker hem band at the sill, like a bath towel.
+	float stripes = step(0.74, uv.y) * step(uv.y, 0.79) + step(0.83, uv.y) * step(uv.y, 0.85);
+	c = mix(c, stripe_col.rgb, stripes);
+	c *= 1.0 - 0.08 * step(uv.y, 0.06);
+	// Terry loops: a soft ribbing across the cloth.
+	c *= 0.97 + 0.03 * sin(uv.y * 90.0);
+	ALBEDO = c;
+	ROUGHNESS = 1.0;
+	EMISSION = c * 0.4;
 }
 """
 ## The badge: a waving person in rescue red on a cream disc with an ink outline (canvas Round 27, F).
@@ -196,14 +237,17 @@ static func _shared() -> Dictionary:
 	img.load_svg_from_string(BADGE_SVG, 1.0)
 	img.generate_mipmaps()
 	var towel_mesh := QuadMesh.new()
-	towel_mesh.size = Vector2(0.8, 0.5)
-	towel_mesh.center_offset = Vector3(0.4, -0.15, 0.0)  # held by its inner top corner
-	towel_mesh.subdivide_width = 6
+	towel_mesh.size = TOWEL_SIZE
+	towel_mesh.center_offset = Vector3(0.0, -TOWEL_SIZE.y * 0.5, 0.0)  # hangs from its top edge
+	towel_mesh.subdivide_width = 8
+	towel_mesh.subdivide_depth = 12
 	var tsh := Shader.new()
 	tsh.code = TOWEL_SHADER
 	var towel_mat := ShaderMaterial.new()
 	towel_mat.shader = tsh
 	towel_mat.set_shader_parameter("col", Color(0.9, 0.89, 0.85))  # under the glow threshold
+	towel_mat.set_shader_parameter("stripe_col", Color(0.55, 0.72, 0.86))
+	towel_mat.set_shader_parameter("size", TOWEL_SIZE)
 	var glow_mesh := QuadMesh.new()
 	glow_mesh.size = Vector2(0.6, 0.7)
 	var glow_mat := StandardMaterial3D.new()
@@ -468,9 +512,9 @@ func _place_towel(t: Vector2i, face: Vector3) -> void:
 	base.y = maxi(storey - 1, 0) * game.FLOOR_HEIGHT + game.FLOOR_HEIGHT * 0.6
 	window_glow.global_position = base + face * 0.03
 	window_glow.global_transform.basis = Basis.looking_at(-face, Vector3.UP)
-	# Held out of the window: the towel's flat side faces along the wall, its length points out.
-	towel.global_position = base + face * 0.05 + Vector3(0, 0.15, 0)
-	towel.global_transform.basis = Basis(face, Vector3.UP, face.cross(Vector3.UP))
+	# Hung over the sill (the bottom edge of the window glow), its face turned out from the wall.
+	towel.global_position = base + face * 0.13 - Vector3(0, 0.3, 0)  # clear of the sill ledge
+	towel.global_transform.basis = Basis(Vector3.UP.cross(face), Vector3.UP, face)
 
 
 func _pulse() -> void:
