@@ -3,6 +3,8 @@ extends Control
 ## it (picture in a circle: reached = cream with a green tick, the next one glows, later
 ## ones dark), their star numbers below. `shown` is the fill (animate it with fill_to);
 ## the part between `before` and `shown` is the newly earned stars, drawn brighter.
+## Labelled version (skill tree page): under each mark its stars ("5 to go" on the next
+## one) and its name, in two staggered rows so neighbouring names never overlap.
 
 const D = preload("res://scripts/core/game_data.gd")
 const Icons = preload("res://scripts/ui/icons.gd")
@@ -19,8 +21,10 @@ const TICK := Color(0.18, 0.6, 0.23)
 
 var before := 0.0  # lifetime stars when the shift began
 var shown := 0.0   # current fill, in stars
-var compact := false  # small version (skill tree page): smaller marks, no numbers
+var labelled := false  # skill tree page: star count and name under every mark
 var r := 28.0      # mark circle radius
+const LABEL_W := 140.0  # width of one mark's name
+const ROW_H := 58.0     # step between the two label rows
 var _tween: Tween
 
 
@@ -28,12 +32,13 @@ func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
-func setup(have: float, from: float, small := false) -> void:
-	compact = small
-	r = 18.0 if small else 28.0
+func setup(have: float, from: float, with_names := false) -> void:
+	labelled = with_names
+	r = 26.0 if with_names else 28.0
 	before = minf(from, have)
 	shown = have
-	custom_minimum_size = Vector2(custom_minimum_size.x, _track_top() + 34.0 + (0.0 if small else 32.0))
+	var below := 2.0 * ROW_H + 40.0 if with_names else 32.0
+	custom_minimum_size = Vector2(custom_minimum_size.x, _track_top() + _bar_h() + below)
 	queue_redraw()
 
 
@@ -68,6 +73,10 @@ func _track_top() -> float:
 	return 2.0 * r + 10.0
 
 
+func _bar_h() -> float:
+	return 30.0 if labelled else 34.0
+
+
 ## State of each mark at the current fill: "reached", "next" or "locked".
 func mark_state(k: int) -> String:
 	var v := float(D.BAR_MARKS[k].stars)
@@ -85,7 +94,7 @@ func _process(_d: float) -> void:
 
 func _draw() -> void:
 	var top := _track_top()
-	var h := 34.0 if not compact else 24.0
+	var h := _bar_h()
 	# Track, old fill, new fill.
 	var x0 := x_of(0.0) - r * 0.5
 	var x1 := x_of(max_stars()) + r * 0.5
@@ -116,11 +125,13 @@ func _draw() -> void:
 		draw_texture(tex, c - Vector2(isz, isz) * 0.5, Color(1, 1, 1, 1.0 if st != "locked" else 0.35))
 		if st == "reached":
 			var b := c + Vector2(r * 0.72, r * 0.72)
-			draw_circle(b, 11.0 if not compact else 8.0, INK)
-			draw_circle(b, 9.0 if not compact else 6.5, TICK)
-			var s := 4.0 if not compact else 3.0
+			draw_circle(b, 11.0, INK)
+			draw_circle(b, 9.0, TICK)
+			var s := 4.0
 			draw_polyline(PackedVector2Array([b + Vector2(-s, 0), b + Vector2(-s * 0.3, s * 0.8), b + Vector2(s, -s * 0.8)]), Color.WHITE, 2.0)
-		if not compact:
+		if labelled:
+			_draw_label(k, c.x, top + h, st)
+		else:
 			var col := GOLD if st == "next" else (CREAM if st == "reached" else Color(0.6, 0.65, 0.78))
 			var txt := str(m.stars)
 			var fsz := 20
@@ -129,6 +140,27 @@ func _draw() -> void:
 	# The star riding the end of the fill.
 	var ssz := int(h * 1.35)
 	draw_texture(Icons.tex("star", ssz), Vector2(clampf(fs, x0 + 4, x1 - 4) - ssz * 0.5, top + h * 0.5 - ssz * 0.5))
+
+
+## Under mark k (centre x, bar bottom y): its stars, or "n to go" on the next one, and its
+## name; odd marks one row lower, joined to the bar by a thin line.
+func _draw_label(k: int, x: float, y: float, st: String) -> void:
+	var m: Dictionary = D.BAR_MARKS[k]
+	var row := k % 2
+	var ly := y + 8.0 + row * ROW_H
+	if row == 1:
+		draw_line(Vector2(x, y + 2.0), Vector2(x, ly + 2.0), Color(0.35, 0.38, 0.5), 2.0)
+	var col := GOLD if st == "next" else (CREAM if st == "reached" else Color(0.6, 0.65, 0.78))
+	var left := clampf(x - LABEL_W * 0.5, 0.0, size.x - LABEL_W)
+	var txt := tr("trees.to_go") % (int(m.stars) - int(shown)) if st == "next" else str(m.stars)
+	var fsz := 19
+	var ssz := 18
+	var w := FONT.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz).x
+	var sx := left + (LABEL_W - w - ssz - 2.0) * 0.5
+	draw_string(FONT, Vector2(sx, ly + 18.0), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz, col)
+	draw_texture(Icons.tex("star", ssz), Vector2(sx + w + 2.0, ly + 2.0))
+	var body := get_theme_font("font", "Label")
+	draw_multiline_string(body, Vector2(left, ly + 36.0), tr(str(m.name)), HORIZONTAL_ALIGNMENT_CENTER, LABEL_W, 14, 2, col)
 
 
 func _round_rect(rect: Rect2, radius: float, col: Color) -> void:

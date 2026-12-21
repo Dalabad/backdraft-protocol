@@ -1252,6 +1252,9 @@ func _career_tests() -> void:
 	check("tree page: 30 nodes, owned ones ticked, the card says why it's locked", page.buttons.size() == 30
 		and str(page.buttons["walk"].get_meta("state")) == "owned" and str(page.unlock_button.get_meta("block")) == "stars"
 		and page.unlock_button.disabled)
+	check("tree page: Next up shows the first mark not reached and the stars to go, the bar names every mark",
+		page.next_name.text == tr(str(D.BAR_MARKS[0].name)) and page.next_to_go.text == tr("trees.to_go") % (int(D.BAR_MARKS[0].stars) - 3)
+		and page.bar.labelled and page.collected_label.text == tr("trees.collected") % 3)
 	c.lifetime = 10
 	page._sig = ""
 	page.refresh()

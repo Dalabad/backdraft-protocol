@@ -2335,6 +2335,26 @@ msgid "tree.walk.name"
 msgstr "Schneller laufen"
 
 # ---- trees
+#. en: Next up
+msgid "trees.next"
+msgstr "Als Nächstes"
+
+#. en: %d to go
+msgid "trees.to_go"
+msgstr "noch %d"
+
+#. en: %d collected
+msgid "trees.collected"
+msgstr "%d gesammelt"
+
+#. en: to spend
+msgid "trees.to_spend"
+msgstr "zum Ausgeben"
+
+#. en: Everything unlocked!
+msgid "trees.all_done"
+msgstr "Alles freigeschaltet!"
+
 #. en: Back
 msgid "trees.back"
 msgstr "Zurück"

@@ -1760,6 +1760,21 @@ msgid "tree.walk.name"
 msgstr "Faster walking"
 
 # ---- trees
+msgid "trees.next"
+msgstr "Next up"
+
+msgid "trees.to_go"
+msgstr "%d to go"
+
+msgid "trees.collected"
+msgstr "%d collected"
+
+msgid "trees.to_spend"
+msgstr "to spend"
+
+msgid "trees.all_done"
+msgstr "Everything unlocked!"
+
 msgid "trees.back"
 msgstr "Back"
 
