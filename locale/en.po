@@ -123,63 +123,6 @@ msgstr "Oil / grease"
 msgid "help.all_keys"
 msgstr "  All keys"
 
-msgid "help.keys_text"
-msgstr ""
-"CONTROLS (TOUCH: every key also has a button on screen)\n"
-"  Tap a vehicle or crew to select it, then tap where it should go (a tile, a victim, a fire,\n"
-"  its bay to send it home). Tap another unit to select that one; tap the selected one again\n"
-"  (or X) to let go. A crew tapping its parked van gets in. Drag one finger to pan,\n"
-"  pinch to zoom, twist two fingers to turn the view.\n"
-"  WASD / arrows   pan camera        Mouse wheel / + -   zoom\n"
-"  Hold middle mouse + drag sideways   turn the camera to see other sides\n"
-"  Hold right mouse + drag   pan the camera (a right-click without dragging still sends)\n"
-"  Arrows on the screen edge point to fires out of view: click one to jump there\n"
-"  1-5 / bay cards   select the vehicle in that FIRE STATION bay\n"
-"  Mouse: click works like a tap (select, then click where to go); right-click also sends\n"
-"  I     show / hide the details panel (tile, unit hints)\n"
-"  R   send the selected vehicle back to its bay (it backs in, ready to roll out again)\n"
-"  C   switch the selected engine's agent: Water / Foam / CO2 (deck gun and attack crew)\n"
-"  T   switch the selected troop carrier's crew between Rescue and Attack (hand line)\n"
-"  Fire Engines have two crews: one lays the supply line, one attacks on a hand line\n"
-"  Troop Carriers bring their crew to the kerb nearest the job: tap (right-click) a victim with the\n"
-"  carrier (or the crew) selected; the crew carries them out on a stretcher, an ambulance does the rest\n"
-"  Vehicles never leave their crews behind: moving or sending one home packs up first\n"
-"  The city lives by the clock (top bar): busy streets at rush hour, quiet at night.\n"
-"  Cars pull onto the kerb for vehicles with beacons on; people cross at the zebras\n"
-"  CAR CRASHES (amber arrow): the wreck blocks the road. A rescue crew cuts each trapped\n"
-"  person free (8s), then carries them out. Spilt fuel lights from fire or a passing car's\n"
-"  spark: cover it with Foam. A leaking car catches fire on its own unless it is foamed.\n"
-"  Once it is safe, tow trucks clear the road (+$150)\n"
-"  The station grows: build bays and buy vehicles with what you earn (bay cards, or the\n"
-"  station panel in the main menu). Money carries over from mission to mission.\n"
-"\n"
-"WATER SUPPLY\n"
-"  Crews and engines first go to a water source within 8 tiles of their spot,\n"
-"  couple up, then lay the hose back to their spot. Only then can crews spray.\n"
-"  Engines carry a 20s tank: they park and spray from it right away while a crew member\n"
-"  walks to the source and lays the line back, then climbs aboard. Hooked up they spray\n"
-"  without limit. Empty tank: the engine drives to the source itself to hook up or refill.\n"
-"  Moving within hose reach of the same source? They drag the charged line along.\n"
-"  Sources: red hydrants (2 lines), ponds (2), a hooked-up engine (3),\n"
-"  or a tap on another crew's charged line (2). Moving a source cuts the crews behind it.\n"
-"  Esc   deselect\n"
-"  F     fast-forward x4 between alarms (drops back to 1x on a new alarm)\n"
-"  Space slow-motion\n"
-"  P     pause                         F1  toggle this help\n"
-"  L     show / hide the radio log history (latest messages fade out on their own)\n"
-"  M     sound on / off\n"
-"\n"
-"READ THE FIRE BEFORE YOU COMMIT\n"
-"  Clean flames            Normal (wood, paper) -> Water. Anything helps.\n"
-"  Heavy black smoke       Oil / grease         -> Foam.  WATER SPREADS IT.\n"
-"  Blue electric sparks    Electrical           -> CO2.   Water and foam make it worse.\n"
-"Engines and crews spray the hottest fire in range that their agent knocks down, and\n"
-"hold fire on types their agent would make worse: switch the agent to match the fire.\n"
-"Only a limited number of fires burn at once: new alarms wait until you clear one.\n"
-"\n"
-"Win: survive the outbreaks and put every fire out.\n"
-"Lose: too many victims lost or buildings collapsed."
-
 msgid "help.lesson.crash.caption"
 msgstr "Cut them free, then the tow truck clears the road."
 
@@ -2210,3 +2153,151 @@ msgstr "Open the skill trees (menu)"
 
 msgid "tutorial.task.tree_node"
 msgstr "Tap a picture in a tree"
+
+# ---- keys (help card, All keys)
+msgid "keys.prompt"
+msgstr "Tap a coloured key to see what it does."
+
+msgid "keys.space"
+msgstr "Space"
+
+msgid "keys.group.camera"
+msgstr "Camera"
+
+msgid "keys.group.vehicles"
+msgstr "Vehicles"
+
+msgid "keys.group.crew"
+msgstr "Crew & tools"
+
+msgid "keys.group.time"
+msgstr "Time"
+
+msgid "keys.group.screens"
+msgstr "Screens"
+
+msgid "keys.mouse.click"
+msgstr "Left button"
+
+msgid "keys.mouse.right"
+msgstr "Right button"
+
+msgid "keys.mouse.wheel"
+msgstr "Wheel"
+
+msgid "keys.pan.title"
+msgstr "Move the camera"
+
+msgid "keys.pan.text"
+msgstr "Slides the city around. Dragging with one finger, or holding the right mouse button and dragging, does the same."
+
+msgid "keys.zoom.title"
+msgstr "Zoom in and out"
+
+msgid "keys.zoom.text"
+msgstr "+ comes closer, - goes further away. The mouse wheel does the same, or pinch with two fingers."
+
+msgid "keys.wheel.title"
+msgstr "Wheel and middle button"
+
+msgid "keys.wheel.text"
+msgstr "Roll to zoom. Hold the middle button and drag sideways to turn the camera."
+
+msgid "keys.esc.title"
+msgstr "Let go"
+
+msgid "keys.esc.text"
+msgstr "Deselects the vehicle or crew you picked."
+
+msgid "keys.ret.title"
+msgstr "Back to the station"
+
+msgid "keys.ret.text"
+msgstr "Sends the picked vehicle home. It backs into its bay, ready for the next alarm."
+
+msgid "keys.click.title"
+msgstr "Left click"
+
+msgid "keys.click.text"
+msgstr "Click a vehicle or crew to pick it, then click where it should go."
+
+msgid "keys.right.title"
+msgstr "Right click"
+
+msgid "keys.right.text"
+msgstr "Sends the picked vehicle there. Hold it and drag to move the camera."
+
+msgid "keys.bay.title"
+msgstr "Bay %d"
+
+msgid "keys.bay.text"
+msgstr "Picks the vehicle parked in bay %d of your fire station. Then click where it should go."
+
+msgid "keys.bay.more"
+msgstr "Only when your station has that many bays."
+
+msgid "keys.agent.title"
+msgstr "Water, foam or CO2"
+
+msgid "keys.agent.text"
+msgstr "Switches what the picked engine sprays: water for normal fires, foam for oil, CO2 for electric sparks."
+
+msgid "keys.role.title"
+msgstr "Rescue or attack"
+
+msgid "keys.role.text"
+msgstr "Switches the picked troop carrier's crew between saving people and fighting the fire with a hose."
+
+msgid "keys.legs.title"
+msgstr "Ladder legs"
+
+msgid "keys.legs.text"
+msgstr "Puts the ladder truck's legs down to set it up, or packs them up again."
+
+msgid "keys.board.title"
+msgstr "Into the basket"
+
+msgid "keys.board.text"
+msgstr "Sends the ladder crew up into the basket."
+
+msgid "keys.slow.title"
+msgstr "Slow motion"
+
+msgid "keys.slow.text"
+msgstr "Slows the game down so you have time to plan."
+
+msgid "keys.fast.title"
+msgstr "Fast-forward"
+
+msgid "keys.fast.text"
+msgstr "Time runs 4x faster between alarms. It drops back to normal when a new alarm comes in."
+
+msgid "keys.pause.title"
+msgstr "Pause"
+
+msgid "keys.pause.text"
+msgstr "Stops the game. Press again to go on."
+
+msgid "keys.help.title"
+msgstr "Help"
+
+msgid "keys.help.text"
+msgstr "Opens or closes this help."
+
+msgid "keys.info.title"
+msgstr "Details"
+
+msgid "keys.info.text"
+msgstr "Shows or hides the details panel with hints about the tile or vehicle."
+
+msgid "keys.log.title"
+msgstr "Radio log"
+
+msgid "keys.log.text"
+msgstr "Shows or hides the list of radio messages."
+
+msgid "keys.mute.title"
+msgstr "Sound"
+
+msgid "keys.mute.text"
+msgstr "Turns the sound on or off."

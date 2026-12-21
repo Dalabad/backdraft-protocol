@@ -10,6 +10,7 @@ extends PanelContainer
 ## ([from, to, t0, t1]: a hose line growing from `from` to `to`).
 
 const Icons = preload("res://scripts/ui/icons.gd")
+const KeyMap = preload("res://scripts/ui/key_map.gd")
 
 const STAGE := Vector2(600, 400)
 const ACTOR := 64
@@ -66,7 +67,16 @@ var ring: Panel
 var hose: Line2D
 var caption: Label
 var stage_box: VBoxContainer   # the stage and its caption
-var keys_view: ScrollContainer  # all keys (instead of the stage)
+var body: HBoxContainer        # stage and lesson list
+var keys_page: VBoxContainer   # All keys: the keyboard (key_map.gd) in place of the body
+var key_map: Control
+var key_icon: TextureRect      # the picked job's picture, name, keys and text
+var key_icon_box: PanelContainer
+var key_title: Label
+var key_caps: HBoxContainer
+var key_text: Label
+var title: Label
+var back_button: Button
 const PAD_LEFT := 22  # left padding inside the lesson buttons
 
 var lesson_buttons: Array[Button] = []
@@ -90,8 +100,12 @@ func setup(h: Node, g: Node) -> void:
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 12)
 	v.add_child(head)
+	back_button = hud.square_button(head, "back", play.bind(0))
+	back_button.custom_minimum_size = Vector2(hud.TOUCH_MIN, hud.TOUCH_MIN)
+	back_button.tooltip_text = tr("trees.back")
+	back_button.visible = false
 	hud.icon_rect(head, "help", 44)
-	var title: Label = hud.label(head, 32)
+	title = hud.label(head, 32)
 	title.text = tr("help.title")
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var close := Button.new()
@@ -102,11 +116,12 @@ func setup(h: Node, g: Node) -> void:
 	close.tooltip_text = tr("common.close")
 	close.pressed.connect(hud.toggle_help)
 	head.add_child(close)
-	var body := HBoxContainer.new()
+	body = HBoxContainer.new()
 	body.add_theme_constant_override("separation", 22)
 	v.add_child(body)
 	_build_stage(body)
 	_build_lessons(body)
+	_build_keys(v)
 
 
 func _build_stage(parent: Control) -> void:
@@ -166,15 +181,6 @@ func _build_stage(parent: Control) -> void:
 	caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	caption.custom_minimum_size = Vector2(500, 0)
-	keys_view = ScrollContainer.new()
-	keys_view.custom_minimum_size = Vector2(STAGE.x, STAGE.y + 78)
-	keys_view.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	keys_view.visible = false
-	left.add_child(keys_view)
-	var kl: Label = hud.label(keys_view, 13)
-	kl.text = tr("help.keys_text")
-	kl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	kl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 
 func _build_lessons(parent: Control) -> void:
@@ -232,6 +238,108 @@ func _build_lessons(parent: Control) -> void:
 	right.add_child(try_button)
 
 
+## All keys: the group colours on top, the keyboard and mouse, and under them what the
+## picked key does.
+func _build_keys(parent: Control) -> void:
+	keys_page = VBoxContainer.new()
+	keys_page.add_theme_constant_override("separation", 12)
+	keys_page.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	keys_page.visible = false
+	parent.add_child(keys_page)
+	var legend := HBoxContainer.new()
+	legend.alignment = BoxContainer.ALIGNMENT_CENTER
+	legend.add_theme_constant_override("separation", 26)
+	keys_page.add_child(legend)
+	for g: String in KeyMap.GROUP_ORDER:
+		var item := HBoxContainer.new()
+		item.add_theme_constant_override("separation", 8)
+		legend.add_child(item)
+		var dot := Panel.new()
+		dot.custom_minimum_size = Vector2(22, 22)
+		dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var col: Color = KeyMap.GROUPS[g].color
+		dot.add_theme_stylebox_override("panel", hud.menu_box(col.lerp(Color.WHITE, 0.78), 6, col, 2, col.darkened(0.3), 3))
+		item.add_child(dot)
+		var l: Label = hud.label(item, 18)
+		l.text = tr(KeyMap.GROUPS[g].name)
+	key_map = KeyMap.new()
+	key_map.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	key_map.picked.connect(_on_key_picked)
+	keys_page.add_child(key_map)
+	var strip := PanelContainer.new()
+	var ssb: StyleBoxFlat = hud.menu_box(Color.WHITE, 20, Color.WHITE, 0, Color(0.89, 0.84, 0.77), 4)
+	ssb.content_margin_left = 22
+	ssb.content_margin_right = 22
+	ssb.content_margin_top = 12
+	ssb.content_margin_bottom = 12
+	strip.add_theme_stylebox_override("panel", ssb)
+	strip.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	keys_page.add_child(strip)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 20)
+	strip.add_child(row)
+	key_icon_box = PanelContainer.new()
+	key_icon_box.custom_minimum_size = Vector2(76, 76)
+	key_icon_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(key_icon_box)
+	key_icon = hud.icon_rect(key_icon_box, "help", 52)
+	var col_v := VBoxContainer.new()
+	col_v.add_theme_constant_override("separation", 4)
+	col_v.alignment = BoxContainer.ALIGNMENT_CENTER
+	col_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(col_v)
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 10)
+	col_v.add_child(top)
+	key_title = hud.label(top, 26)
+	key_caps = HBoxContainer.new()
+	key_caps.add_theme_constant_override("separation", 6)
+	key_caps.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	top.add_child(key_caps)
+	key_text = hud.label(col_v, 19)
+	key_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	key_text.add_theme_color_override("font_color", Color(0.29, 0.23, 0.18))
+	_show_no_key()
+
+
+## Before any key is picked: the prompt alone.
+func _show_no_key() -> void:
+	key_icon_box.visible = false
+	key_title.text = tr("keys.prompt")
+	for c in key_caps.get_children():
+		c.queue_free()
+	key_text.text = ""
+
+
+func _on_key_picked(act: String) -> void:
+	var col: Color = KeyMap.group_color(act)
+	key_icon_box.visible = true
+	key_icon_box.add_theme_stylebox_override("panel", hud.menu_box(col.lerp(Color.WHITE, 0.78), 18, col, 0, col, 0))
+	key_icon.texture = Icons.tex(KeyMap.ACTS[act][1], 52)
+	var n := act.trim_prefix("bay").to_int() if act.begins_with("bay") else 0
+	if n > 0:
+		key_title.text = tr("keys.bay.title") % n
+		key_text.text = tr("keys.bay.text") % n + ("" if n <= 5 else " " + tr("keys.bay.more"))
+	else:
+		key_title.text = tr("keys.%s.title" % act)
+		key_text.text = tr("keys.%s.text" % act)
+	for c in key_caps.get_children():
+		c.queue_free()
+	for label in key_map.labels_for(act):
+		var cap := Label.new()
+		cap.text = label
+		cap.add_theme_font_size_override("font_size", 18)
+		cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		cap.custom_minimum_size = Vector2(40, 0)
+		var sb: StyleBoxFlat = hud.menu_box(col.lerp(Color.WHITE, 0.78), 10, col, 2, col.darkened(0.3), 4)
+		sb.content_margin_left = 10
+		sb.content_margin_right = 10
+		sb.content_margin_top = 2
+		sb.content_margin_bottom = 2
+		cap.add_theme_stylebox_override("normal", sb)
+		key_caps.add_child(cap)
+
+
 ## Wider left padding than the menu theme gives, so icons sit clear of the rounded edge.
 func _pad_left(b: Button) -> void:
 	for st in ["normal", "hover", "pressed", "disabled"]:
@@ -250,7 +358,10 @@ func play(k: int) -> void:
 	lesson = clampi(k, 0, LESSONS.size() - 1)
 	t = 0.0
 	stage_box.visible = true
-	keys_view.visible = false
+	body.visible = true
+	keys_page.visible = false
+	back_button.visible = false
+	title.text = tr("help.title")
 	for a in actors:
 		a.queue_free()
 	actors.clear()
@@ -267,10 +378,13 @@ func play(k: int) -> void:
 	_refresh_buttons()
 
 
+## All keys fills the card; the back button returns to the lessons.
 func show_keys() -> void:
 	stage_box.visible = false
-	keys_view.visible = true
-	_refresh_buttons()
+	body.visible = false
+	keys_page.visible = true
+	back_button.visible = true
+	title.text = tr("help.all_keys").strip_edges()
 
 
 func _refresh_buttons() -> void:
@@ -286,9 +400,7 @@ func _refresh_buttons() -> void:
 		if watched.has(k) and not on:
 			mark = "   ✓"
 		b.text = "  " + tr(LESSONS[k].name) + mark
-	var ksb: StyleBox = hud.menu_box(
-		Color(1.0, 0.95, 0.93) if keys_view.visible else Color.WHITE, 16,
-		hud.MENU_RED if keys_view.visible else Color.WHITE, 4 if keys_view.visible else 0, Color(0, 0, 0, 0), 0)
+	var ksb: StyleBox = hud.menu_box(Color.WHITE, 16, Color.WHITE, 0, Color(0, 0, 0, 0), 0)
 	ksb.content_margin_left = PAD_LEFT
 	keys_button.add_theme_stylebox_override("normal", ksb)
 

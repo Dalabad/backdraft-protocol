@@ -159,64 +159,6 @@ msgstr "Öl / Fett"
 msgid "help.all_keys"
 msgstr "  Alle Tasten"
 
-#. en: CONTROLS (TOUCH: every key also has a button on screen)\n  Tap a vehicle or crew to select it, then tap where it should go (a tile, a victim, a fire,\n  its bay to send it home). Tap another unit to select that one; tap the selected one again\n  (or X) to let go. A crew tapping its parked van gets in. Drag one finger to pan,\n  pinch to zoom, twist two fingers to turn the view.\n  WASD / arrows   pan camera        Mouse wheel / + -   zoom\n  Hold middle mouse + drag sideways   turn the camera to see other sides\n  Hold right mouse + drag   pan the camera (a right-click without dragging still sends)\n  Arrows on the screen edge point to fires out of view: click one to jump there\n  1-5 / bay cards   select the vehicle in that FIRE STATION bay\n  Mouse: click works like a tap (select, then click where to go); right-click also sends\n  I     show / hide the details panel (tile, unit hints)\n  R   send the selected vehicle back to its bay (it backs in, ready to roll out again)\n  C   switch the selected engine's agent: Water / Foam / CO2 (deck gun and attack crew)\n  T   switch the selected troop carrier's crew between Rescue and Attack (hand line)\n  Fire Engines have two crews: one lays the supply line, one attacks on a hand line\n  Troop Carriers bring their crew to the kerb nearest the job: tap (right-click) a victim with the\n  carrier (or the crew) selected; the crew carries them out on a stretcher, an ambulance does the rest\n  Vehicles never leave their crews behind: moving or sending one home packs up first\n  The city lives by the clock (top bar): busy streets at rush hour, quiet at night.\n  Cars pull onto the kerb for vehicles with beacons on; people cross at the zebras\n  CAR CRASHES (amber arrow): the wreck blocks the road. A rescue crew cuts each trapped\n  person free (8s), then carries them out. Spilt fuel lights from fire or a passing car's\n  spark: cover it with Foam. A leaking car catches fire on its own unless it is foamed.\n  Once it is safe, tow trucks clear the road (+$150)\n  The station grows: build bays and buy vehicles with what you earn (bay cards, or the\n  station panel in the main menu). Money carries over from mission to mission.\n\nWATER SUPPLY\n  Crews and engines first go to a water source within 8 tiles of their spot,\n  couple up, then lay the hose back to their spot. Only then can crews spray.\n  Engines carry a 20s tank: they park and spray from it right away while a crew member\n  walks to the source and lays the line back, then climbs aboard. Hooked up they spray\n  without limit. Empty tank: the engine drives to the source itself to hook up or refill.\n  Moving within hose reach of the same source? They drag the charged line along.\n  Sources: red hydrants (2 lines), ponds (2), a hooked-up engine (3),\n  or a tap on another crew's charged line (2). Moving a source cuts the crews behind it.\n  Esc   deselect\n  F     fast-forward x4 between alarms (drops back to 1x on a new alarm)\n  Space slow-motion\n  P     pause                         F1  toggle this help\n  L     show / hide the radio log history (latest messages fade out on their own)\n  M     sound on / off\n\nREAD THE FIRE BEFORE YOU COMMIT\n  Clean flames            Normal (wood, paper) -> Water. Anything helps.\n  Heavy black smoke       Oil / grease         -> Foam.  WATER SPREADS IT.\n  Blue electric sparks    Electrical           -> CO2.   Water and foam make it worse.\nEngines and crews spray the hottest fire in range that their agent knocks down, and\nhold fire on types their agent would make worse: switch the agent to match the fire.\nOnly a limited number of fires burn at once: new alarms wait until you clear one.\n\nWin: survive the outbreaks and put every fire out.\nLose: too many victims lost or buildings collapsed.
-msgid "help.keys_text"
-msgstr ""
-"STEUERUNG (TOUCH: Jede Taste hat auch einen Knopf auf dem Bildschirm)\n"
-"  Tippe ein Fahrzeug oder einen Trupp an, dann tippe, wohin es soll (ein Feld, ein Opfer, ein Feuer,\n"
-"  seine Garage, um es heimzuschicken). Tippe eine andere Einheit an, um sie zu wählen; tippe die gewählte\n"
-"  noch einmal an (oder X), um sie loszulassen. Ein Trupp, der seinen geparkten Wagen antippt, steigt ein.\n"
-"  Mit einem Finger ziehen: Karte schieben, zwei Finger auseinander: zoomen, zwei Finger drehen: Ansicht drehen.\n"
-"  WASD / Pfeiltasten   Kamera schieben        Mausrad / + -   zoomen\n"
-"  Mittlere Maustaste halten + seitlich ziehen   Kamera drehen, um andere Seiten zu sehen\n"
-"  Rechte Maustaste halten + ziehen   Kamera schieben (Rechtsklick ohne Ziehen schickt weiterhin los)\n"
-"  Pfeile am Bildschirmrand zeigen auf Feuer außerhalb des Bildes: Klick darauf springt dorthin\n"
-"  1-5 / Garagenkarten   das Fahrzeug in dieser Garage der FEUERWACHE wählen\n"
-"  Maus: Klick wirkt wie Tippen (wählen, dann klicken, wohin); Rechtsklick schickt auch los\n"
-"  I     Detailanzeige ein / aus (Feld, Hinweise zur Einheit)\n"
-"  R   das gewählte Fahrzeug zurück in seine Garage schicken (es setzt zurück, bereit zum Ausrücken)\n"
-"  C   Löschmittel des gewählten Löschfahrzeugs wechseln: Wasser / Schaum / CO2 (Wasserwerfer und Angriffstrupp)\n"
-"  T   Trupp des gewählten Mannschaftswagens wechseln: Rettung oder Angriff (Handleitung)\n"
-"  Löschfahrzeuge haben zwei Trupps: Einer legt die Versorgungsleitung, einer greift mit der Handleitung an\n"
-"  Mannschaftswagen bringen ihren Trupp an den Straßenrand nahe dem Einsatz: Tippe (Rechtsklick) ein Opfer\n"
-"  an, während der Wagen (oder der Trupp) gewählt ist; der Trupp trägt es auf der Trage hinaus, ein Rettungswagen macht den Rest\n"
-"  Fahrzeuge lassen ihre Trupps nie zurück: Wer fährt oder heimkehrt, packt erst zusammen\n"
-"  Die Stadt lebt nach der Uhr (obere Leiste): volle Straßen im Berufsverkehr, ruhig in der Nacht.\n"
-"  Autos fahren für Fahrzeuge mit Blaulicht an den Rand; Menschen gehen am Zebrastreifen über die Straße\n"
-"  AUTOUNFÄLLE (gelber Pfeil): Das Wrack blockiert die Straße. Ein Rettungstrupp befreit jede eingeklemmte\n"
-"  Person (8 s) und trägt sie dann hinaus. Ausgelaufenes Benzin entzündet sich durch Feuer oder den Funken\n"
-"  eines vorbeifahrenden Autos: Bedecke es mit Schaum. Ein auslaufendes Auto fängt von selbst Feuer, wenn es nicht eingeschäumt wird.\n"
-"  Ist alles sicher, räumen Abschleppwagen die Straße (+$150)\n"
-"  Die Wache wächst: Baue Garagen und kaufe Fahrzeuge mit deinem Verdienst (Garagenkarten oder das\n"
-"  Wachen-Fenster im Hauptmenü). Das Geld bleibt von Einsatz zu Einsatz erhalten.\n"
-"\n"
-"WASSERVERSORGUNG\n"
-"  Trupps und Löschfahrzeuge gehen zuerst zu einer Wasserquelle bis 8 Felder von ihrem Platz,\n"
-"  kuppeln an und legen dann den Schlauch zurück zu ihrem Platz. Erst dann können Trupps spritzen.\n"
-"  Löschfahrzeuge haben einen Tank für 20 s: Sie parken und spritzen sofort daraus, während ein\n"
-"  Feuerwehrmann zur Quelle läuft, die Leitung zurücklegt und dann wieder aufsteigt. Angeschlossen spritzen sie\n"
-"  ohne Ende. Tank leer: Das Fahrzeug fährt selbst zur Quelle, um anzuschließen oder nachzufüllen.\n"
-"  Bewegung in Schlauchreichweite derselben Quelle? Sie ziehen die gefüllte Leitung mit.\n"
-"  Quellen: rote Hydranten (2 Leitungen), Teiche (2), ein angeschlossenes Löschfahrzeug (3),\n"
-"  oder ein Abzweig an der gefüllten Leitung eines anderen Trupps (2). Wer eine Quelle bewegt, trennt die Trupps dahinter.\n"
-"  Esc   loslassen\n"
-"  F     schneller Vorlauf x4 zwischen Alarmen (zurück auf 1x bei neuem Alarm)\n"
-"  Leertaste Zeitlupe\n"
-"  P     Pause                         F1  diese Hilfe ein / aus\n"
-"  L     Funkverlauf ein / aus (neueste Meldungen verblassen von selbst)\n"
-"  M     Ton an / aus\n"
-"\n"
-"LIES DAS FEUER, BEVOR DU LOSLEGST\n"
-"  Klare Flammen           Normal (Holz, Papier) -> Wasser. Alles hilft.\n"
-"  Dicker schwarzer Rauch  Öl / Fett             -> Schaum. WASSER VERTEILT ES.\n"
-"  Blaue Funken            Elektrisch            -> CO2.    Wasser und Schaum machen es schlimmer.\n"
-"Löschfahrzeuge und Trupps spritzen auf das heißeste Feuer in Reichweite, das ihr Löschmittel bekämpft, und\n"
-"halten bei Feuern still, die ihr Löschmittel schlimmer machen würde: Wechsle das Löschmittel passend zum Feuer.\n"
-"Nur eine begrenzte Zahl von Feuern brennt gleichzeitig: Neue Alarme warten, bis du eins gelöscht hast.\n"
-"\n"
-"Sieg: Überstehe die Ausbrüche und lösche jedes Feuer.\n"
-"Niederlage: zu viele Opfer verloren oder Gebäude eingestürzt."
-
 #. en: Cut them free, then the tow truck clears the road.
 msgid "help.lesson.crash.caption"
 msgstr "Befreie sie, dann räumt der Abschleppwagen die Straße."
@@ -2915,3 +2857,200 @@ msgstr "Öffne die Fähigkeiten (Menü)"
 #. en: Tap a picture in a tree
 msgid "tutorial.task.tree_node"
 msgstr "Tipp ein Bild in einem Baum an"
+
+# ---- keys (help card, All keys)
+#. en: Tap a coloured key to see what it does.
+msgid "keys.prompt"
+msgstr "Tipp auf eine bunte Taste, dann siehst du, was sie macht."
+
+#. en: Space
+msgid "keys.space"
+msgstr "Leertaste"
+
+#. en: Camera
+msgid "keys.group.camera"
+msgstr "Kamera"
+
+#. en: Vehicles
+msgid "keys.group.vehicles"
+msgstr "Fahrzeuge"
+
+#. en: Crew & tools
+msgid "keys.group.crew"
+msgstr "Trupp & Geräte"
+
+#. en: Time
+msgid "keys.group.time"
+msgstr "Zeit"
+
+#. en: Screens
+msgid "keys.group.screens"
+msgstr "Anzeigen"
+
+#. en: Left button
+msgid "keys.mouse.click"
+msgstr "Linke Taste"
+
+#. en: Right button
+msgid "keys.mouse.right"
+msgstr "Rechte Taste"
+
+#. en: Wheel
+msgid "keys.mouse.wheel"
+msgstr "Mausrad"
+
+#. en: Move the camera
+msgid "keys.pan.title"
+msgstr "Kamera bewegen"
+
+#. en: Slides the city around. Dragging with one finger, or holding the right mouse button and dragging, does the same.
+msgid "keys.pan.text"
+msgstr "Schiebt die Stadt hin und her. Mit einem Finger ziehen oder mit gedrückter rechter Maustaste ziehen geht auch."
+
+#. en: Zoom in and out
+msgid "keys.zoom.title"
+msgstr "Näher und weiter weg"
+
+#. en: + comes closer, - goes further away. The mouse wheel does the same, or pinch with two fingers.
+msgid "keys.zoom.text"
+msgstr "+ kommt näher, - geht weiter weg. Das Mausrad geht auch, oder zwei Finger zusammen- und auseinanderziehen."
+
+#. en: Wheel and middle button
+msgid "keys.wheel.title"
+msgstr "Mausrad und mittlere Taste"
+
+#. en: Roll to zoom. Hold the middle button and drag sideways to turn the camera.
+msgid "keys.wheel.text"
+msgstr "Drehen zum Zoomen. Mittlere Taste halten und zur Seite ziehen dreht die Kamera."
+
+#. en: Let go
+msgid "keys.esc.title"
+msgstr "Loslassen"
+
+#. en: Deselects the vehicle or crew you picked.
+msgid "keys.esc.text"
+msgstr "Das ausgewählte Fahrzeug oder den Trupp wieder loslassen."
+
+#. en: Back to the station
+msgid "keys.ret.title"
+msgstr "Zurück zur Wache"
+
+#. en: Sends the picked vehicle home. It backs into its bay, ready for the next alarm.
+msgid "keys.ret.text"
+msgstr "Schickt das ausgewählte Fahrzeug heim. Es setzt in seine Garage zurück, bereit für den nächsten Alarm."
+
+#. en: Left click
+msgid "keys.click.title"
+msgstr "Linksklick"
+
+#. en: Click a vehicle or crew to pick it, then click where it should go.
+msgid "keys.click.text"
+msgstr "Klick ein Fahrzeug oder einen Trupp an, dann klick, wo es hin soll."
+
+#. en: Right click
+msgid "keys.right.title"
+msgstr "Rechtsklick"
+
+#. en: Sends the picked vehicle there. Hold it and drag to move the camera.
+msgid "keys.right.text"
+msgstr "Schickt das ausgewählte Fahrzeug dorthin. Halten und ziehen schiebt die Kamera."
+
+#. en: Bay %d
+msgid "keys.bay.title"
+msgstr "Garage %d"
+
+#. en: Picks the vehicle parked in bay %d of your fire station. Then click where it should go.
+msgid "keys.bay.text"
+msgstr "Wählt das Fahrzeug in Garage %d deiner Wache. Dann klick, wo es hin soll."
+
+#. en: Only when your station has that many bays.
+msgid "keys.bay.more"
+msgstr "Nur wenn deine Wache so viele Garagen hat."
+
+#. en: Water, foam or CO2
+msgid "keys.agent.title"
+msgstr "Wasser, Schaum oder CO2"
+
+#. en: Switches what the picked engine sprays: water for normal fires, foam for oil, CO2 for electric sparks.
+msgid "keys.agent.text"
+msgstr "Wechselt, was das ausgewählte Löschfahrzeug spritzt: Wasser bei normalem Feuer, Schaum bei Öl, CO2 bei Stromfunken."
+
+#. en: Rescue or attack
+msgid "keys.role.title"
+msgstr "Retten oder Löschen"
+
+#. en: Switches the picked troop carrier's crew between saving people and fighting the fire with a hose.
+msgid "keys.role.text"
+msgstr "Schaltet den Trupp des ausgewählten Mannschaftswagens zwischen Menschen retten und Feuer löschen mit dem Schlauch."
+
+#. en: Ladder legs
+msgid "keys.legs.title"
+msgstr "Stützen der Drehleiter"
+
+#. en: Puts the ladder truck's legs down to set it up, or packs them up again.
+msgid "keys.legs.text"
+msgstr "Stellt die Stützen der Drehleiter aus oder packt sie wieder ein."
+
+#. en: Into the basket
+msgid "keys.board.title"
+msgstr "Rein in den Korb"
+
+#. en: Sends the ladder crew up into the basket.
+msgid "keys.board.text"
+msgstr "Schickt den Leitertrupp in den Korb."
+
+#. en: Slow motion
+msgid "keys.slow.title"
+msgstr "Zeitlupe"
+
+#. en: Slows the game down so you have time to plan.
+msgid "keys.slow.text"
+msgstr "Macht das Spiel langsamer, damit du Zeit zum Planen hast."
+
+#. en: Fast-forward
+msgid "keys.fast.title"
+msgstr "Vorspulen"
+
+#. en: Time runs 4x faster between alarms. It drops back to normal when a new alarm comes in.
+msgid "keys.fast.text"
+msgstr "Zwischen den Alarmen läuft die Zeit 4x schneller. Beim nächsten Alarm wird sie wieder normal."
+
+#. en: Pause
+msgid "keys.pause.title"
+msgstr "Pause"
+
+#. en: Stops the game. Press again to go on.
+msgid "keys.pause.text"
+msgstr "Hält das Spiel an. Nochmal drücken, dann geht es weiter."
+
+#. en: Help
+msgid "keys.help.title"
+msgstr "Hilfe"
+
+#. en: Opens or closes this help.
+msgid "keys.help.text"
+msgstr "Öffnet oder schließt diese Hilfe."
+
+#. en: Details
+msgid "keys.info.title"
+msgstr "Details"
+
+#. en: Shows or hides the details panel with hints about the tile or vehicle.
+msgid "keys.info.text"
+msgstr "Zeigt oder versteckt die Details mit Tipps zum Feld oder Fahrzeug."
+
+#. en: Radio log
+msgid "keys.log.title"
+msgstr "Funkprotokoll"
+
+#. en: Shows or hides the list of radio messages.
+msgid "keys.log.text"
+msgstr "Zeigt oder versteckt die Liste der Funksprüche."
+
+#. en: Sound
+msgid "keys.mute.title"
+msgstr "Ton"
+
+#. en: Turns the sound on or off.
+msgid "keys.mute.text"
+msgstr "Schaltet den Ton an oder aus."

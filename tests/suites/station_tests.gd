@@ -918,7 +918,22 @@ func _save_tests() -> void:
 	hp._process(5.0)
 	check("a lesson watched to the end gets its tick", hp.watched.has(2))
 	hp.show_keys()
-	check("All keys shows the key list", hp.keys_view.visible and not hp.stage_box.visible)
+	check("All keys shows the keyboard in place of the lessons", hp.keys_page.visible and not hp.body.visible and hp.back_button.visible)
+	var km = hp.key_map
+	var c_key: Dictionary = km.keys.filter(func(k): return k.label == "C")[0]
+	km._gui_input(_click_at(c_key.rect.get_center()))
+	check("tapping C picks the agent switch and says what it does", km.selected == "agent"
+		and hp.key_title.text == tr("keys.agent.title") and hp.key_text.text == tr("keys.agent.text"))
+	var umlaut: bool = km.keys.any(func(k): return k.label == "Ü")
+	check("the keyboard follows the language (German QWERTZ, else US), + zooms",
+		umlaut == TranslationServer.get_locale().begins_with("de")
+		and km.labels_for("zoom").has("+") and km.labels_for("pan").has("W"))
+	var bare: Dictionary = km.keys.filter(func(k): return k.label == "Q")[0]
+	km._gui_input(_click_at(bare.rect.get_center()))
+	check("a key with no job changes nothing", km.selected == "agent")
+	hp.back_button.pressed.emit()
+	check("back returns to the lessons", hp.body.visible and not hp.keys_page.visible)
+	hp.show_keys()
 	hp.try_button.pressed.emit()
 	check("Try it: a practice shift on a new station", game.practice and game.in_mission() and not hp.visible
 		and game.bank == D.START_BANK and game.district == "elm")
@@ -2563,3 +2578,12 @@ func _fire_near(p: Vector3, r: int) -> Vector2i:
 				bd = d
 				best = n
 	return best
+
+
+## A left mouse press at `p` (local to the control it is sent to).
+func _click_at(p: Vector2) -> InputEventMouseButton:
+	var ev := InputEventMouseButton.new()
+	ev.button_index = MOUSE_BUTTON_LEFT
+	ev.pressed = true
+	ev.position = p
+	return ev

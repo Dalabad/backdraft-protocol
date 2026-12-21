@@ -248,7 +248,8 @@ func _setup_input() -> void:
 	var binds := {
 		"cam_left": [KEY_A, KEY_LEFT], "cam_right": [KEY_D, KEY_RIGHT],
 		"cam_up": [KEY_W, KEY_UP], "cam_down": [KEY_S, KEY_DOWN],
-		"zoom_in": [KEY_EQUAL, KEY_KP_ADD], "zoom_out": [KEY_MINUS, KEY_KP_SUBTRACT],
+		# Zoom: the US = and - keys, the German + and - keys (US ] and /), and the keypad.
+		"zoom_in": [KEY_EQUAL, KEY_BRACKETRIGHT, KEY_KP_ADD], "zoom_out": [KEY_MINUS, KEY_SLASH, KEY_KP_SUBTRACT],
 		"bay_1": [KEY_1, KEY_KP_1], "bay_2": [KEY_2, KEY_KP_2], "bay_3": [KEY_3, KEY_KP_3], "bay_4": [KEY_4, KEY_KP_4], "bay_5": [KEY_5, KEY_KP_5],
 		# Bays 6-10 (the test map has up to ten): keys 6 7 8 9 and 0, and the same on the keypad.
 		"bay_6": [KEY_6, KEY_KP_6], "bay_7": [KEY_7, KEY_KP_7], "bay_8": [KEY_8, KEY_KP_8], "bay_9": [KEY_9, KEY_KP_9], "bay_10": [KEY_0, KEY_KP_0],
