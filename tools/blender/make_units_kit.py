@@ -136,6 +136,7 @@ PARTS = {
     "glass_blue": (0.42, 0.64, 0.86, 1),
     "glass_frosted": (0.42, 0.64, 0.86, 1),
     "anthracite": (0.23, 0.26, 0.32, 1),
+    "neon": (0.8, 0.95, 0.1, 1), "neon_red": (1.0, 0.26, 0.14, 1),  # ambulance livery
     "concrete": (0.62, 0.62, 0.6, 1),
     "roofing": (0.22, 0.22, 0.24, 1),
     "ems": (0.1, 0.35, 0.85, 1),
@@ -297,9 +298,9 @@ class Builder:
 
     def prism_z(self, part, pts, z0, z1):
         """Prism along Godot Z: the polygon pts (x, y pairs, counter-clockwise seen from +Z)
-        extruded from z0 to z1. For flat marks that are not rectangles (slanted stripes)."""
-        ring0 = [self.bm.verts.new(bl(self._xf((x, y, z0)))) for x, y in pts]
-        ring1 = [self.bm.verts.new(bl(self._xf((x, y, z1)))) for x, y in pts]
+        extruded from z0 to z1, stretched like box(). For flat marks that are not rectangles (slanted stripes)."""
+        ring0 = [self.bm.verts.new(bl(self._xf(self._s((x, y, z0))))) for x, y in pts]
+        ring1 = [self.bm.verts.new(bl(self._xf(self._s((x, y, z1))))) for x, y in pts]
         n = len(pts)
         faces = [self.bm.faces.new(ring0), self.bm.faces.new(ring1[::-1])]
         for i in range(n):
@@ -758,8 +759,49 @@ def rescue_carry(coll):
     return b.finish(coll)
 
 
+def _clip_rect(poly, x0, x1, y0, y1):
+    """Sutherland-Hodgman: the convex polygon poly ((x, y) pairs) cut to the rectangle."""
+    def cut(pts, inside, cross):
+        out = []
+        for i, p in enumerate(pts):
+            q = pts[i - 1]
+            if inside(p):
+                if not inside(q):
+                    out.append(cross(q, p))
+                out.append(p)
+            elif inside(q):
+                out.append(cross(q, p))
+        return out
+
+    def at_x(x):
+        return lambda q, p: (x, q[1] + (p[1] - q[1]) * (x - q[0]) / (p[0] - q[0]))
+
+    def at_y(y):
+        return lambda q, p: (q[0] + (p[0] - q[0]) * (y - q[1]) / (p[1] - q[1]), y)
+
+    for inside, cross in ((lambda p: p[0] >= x0, at_x(x0)), (lambda p: p[0] <= x1, at_x(x1)),
+                          (lambda p: p[1] >= y0, at_y(y0)), (lambda p: p[1] <= y1, at_y(y1))):
+        if len(poly) < 3:
+            return []
+        poly = cut(poly, inside, cross)
+    return poly if len(poly) >= 3 else []
+
+
+def _checks(b, sx, x, z0, z1, rows, cols):
+    """Livery checks on side sx (outer face at x): rows of (y0, y1), cols squares from z0 to z1,
+    fluorescent yellow-green and red in turn."""
+    dz = (z1 - z0) / cols
+    for r, (y0, y1) in enumerate(rows):
+        for k in range(cols):
+            part = "neon" if (r + k) % 2 == 0 else "neon_red"
+            b.box(part, sx * x - 0.008, sx * x + 0.008, y0, y1, z0 + k * dz, min(z0 + (k + 1) * dz, z1))
+
+
 def ambulance(coll):
-    """Box ambulance facing -Z: cab at the front, white box body with red/blue livery, rear doors at +Z."""
+    """Box ambulance facing -Z, in a Red Cross ambulance livery (no lettering): white cab and patient box,
+    red / fluorescent yellow-green checks low along the sides and in a thin row under the roof,
+    a red bonnet and front over a dark bumper, red and yellow-green chevrons over the rear doors,
+    blue lights on the cab and on the box corners."""
     b = Builder("ambulance")
     w = 0.5
     for z in (-0.6, 0.62):
@@ -767,22 +809,24 @@ def ambulance(coll):
             b.cyl("tire", (sx * (w - 0.05), 0.19, z), 0.19, 0.13, "x", 14)
             b.cyl("chrome", (sx * (w + 0.02), 0.19, z), 0.09, 0.02, "x", 10)
     b.box("dark", -w + 0.06, w - 0.06, 0.12, 0.22, -0.95, 0.98)
-    # Cab with a sloped bonnet.
-    b.box("white", -w, w, 0.22, 0.58, -1.0, -0.42)
+    # Cab: red lower front with the bonnet, white upper cab with a sloped windscreen.
+    b.box("neon_red", -w, w, 0.22, 0.58, -1.0, -0.42)
     b.box("white", -w, w, 0.58, 0.98, -0.78, -0.42)
     b.box("glass", -w + 0.05, w - 0.05, 0.6, 0.92, -0.8, -0.76, rx=-25)  # windscreen
     for sx in (-1, 1):
         b.box("glass", sx * w - 0.01, sx * w + 0.01, 0.6, 0.9, -0.74, -0.46)
         b.box("chrome", sx * (w + 0.04) - 0.02, sx * (w + 0.04) + 0.02, 0.62, 0.76, -0.76, -0.72)
         b.box("lamp", sx * 0.36 - 0.07, sx * 0.36 + 0.07, 0.4, 0.5, -1.01, -0.99)
-    b.box("dark", -0.28, 0.28, 0.28, 0.44, -1.005, -0.99)
-    b.box("chrome", -w - 0.02, w + 0.02, 0.15, 0.26, -1.05, -0.98)
-    # Patient box body, taller than the cab.
+        b.box("anthracite", sx * w - 0.006, sx * w + 0.006, 0.22, 0.3, -1.0, -0.42)  # dark sill under the doors
+        _checks(b, sx, w, -1.0, -0.42, ((0.3, 0.44), (0.44, 0.58)), 3)
+    b.box("dark", -0.28, 0.28, 0.28, 0.44, -1.005, -0.99)                 # grille
+    b.box("anthracite", -w - 0.02, w + 0.02, 0.13, 0.3, -1.05, -0.98)     # bumper
+    # Patient box body, taller than the cab, with a red band over the cab.
     b.box("white", -w - 0.02, w + 0.02, 0.22, 1.22, -0.42, 1.0)
+    b.box("neon_red", -w - 0.02, w + 0.02, 0.98, 1.22, -0.432, -0.42)
     for sx in (-1, 1):
-        b.box("medic", sx * (w + 0.02) - 0.012, sx * (w + 0.02) + 0.012, 0.42, 0.52, -0.42, 1.0)  # red band
-        b.box("ems", sx * (w + 0.02) - 0.012, sx * (w + 0.02) + 0.012, 0.36, 0.42, -0.42, 1.0)    # blue band
-        b.box("ems", sx * w - 0.012, sx * w + 0.012, 0.36, 0.42, -1.0, -0.42)
+        _checks(b, sx, w + 0.02, -0.42, 1.0, ((0.3, 0.46), (0.46, 0.62)), 6)  # two rows low
+        _checks(b, sx, w + 0.02, -0.42, 1.0, ((1.12, 1.19),), 12)             # thin row under the roof
         # Red cross on each side.
         b.box("medic", sx * (w + 0.02) - 0.015, sx * (w + 0.02) + 0.015, 0.66, 1.04, 0.22, 0.34)
         b.box("medic", sx * (w + 0.02) - 0.015, sx * (w + 0.02) + 0.015, 0.79, 0.91, 0.09, 0.47)
@@ -790,21 +834,33 @@ def ambulance(coll):
     # Cross on the roof (seen from the iso camera).
     b.box("medic", -0.07, 0.07, 1.22, 1.235, 0.05, 0.65)
     b.box("medic", -0.3, 0.3, 1.22, 1.235, 0.28, 0.42)
-    # Rear doors and step.
-    b.box("dark", -0.005, 0.005, 0.3, 1.16, 1.0, 1.012)
+    # Rear doors: yellow-green panel with red chevrons rising to the centre, dark windows, seam.
+    x0, x1, y0, y1 = -w, w, 0.28, 1.18
+    b.box("neon", x0, x1, y0, y1, 1.0, 1.008)
+    pitch = 0.2
+    for i in range(-8, 8):
+        u = i * pitch
+        # Seen from behind, the stripes of both halves rise toward the centre line: chevrons pointing up.
+        quad = [(u, y0), (u + pitch / 2, y0), (u + pitch / 2 + (y1 - y0), y1), (u + (y1 - y0), y1)]
+        for sx in (-1, 1):
+            pts = _clip_rect([(sx * px, py) for px, py in quad], min(0.0, sx * x1), max(0.0, sx * x1), y0, y1)
+            if pts:
+                b.prism_z("neon_red", pts, 1.008, 1.012)
+    b.box("dark", -0.005, 0.005, 0.3, 1.16, 1.012, 1.02)
     for sx in (-1, 1):
-        b.box("glass", sx * 0.25 - 0.13, sx * 0.25 + 0.13, 0.8, 1.05, 1.0, 1.012)
-        b.box("light", sx * 0.44 - 0.05, sx * 0.44 + 0.05, 0.98, 1.12, 1.0, 1.015)
+        b.box("dark", sx * 0.25 - 0.13, sx * 0.25 + 0.13, 0.8, 1.05, 1.012, 1.02)
+        b.box("light", sx * 0.44 - 0.05, sx * 0.44 + 0.05, 0.98, 1.12, 1.012, 1.022)
     b.box("chrome", -w, w, 0.2, 0.26, 1.0, 1.08)
-    # Light bar on the cab and lamps on the box corners.
+    # Light bar on the cab (both lamps blue) and blue lights on the box corners.
     b.box("dark", -0.34, 0.34, 0.98, 1.0, -0.7, -0.6)
-    b.box("light", -0.32, -0.03, 1.0, 1.06, -0.69, -0.61)
+    b.box("ems", -0.32, -0.03, 1.0, 1.06, -0.69, -0.61)
     b.box("ems", 0.03, 0.32, 1.0, 1.06, -0.69, -0.61)
     # Electronic siren loudspeaker behind the light bar, grille facing forward.
     b.box("dark", -0.1, 0.1, 1.0, 1.06, -0.58, -0.44)
     b.box("metal", -0.08, 0.08, 1.012, 1.05, -0.588, -0.58)
     for sx in (-1, 1):
-        b.box("light", sx * 0.44 - 0.05, sx * 0.44 + 0.05, 1.22, 1.28, -0.4, -0.32)
+        for z in (-0.4, 0.9):
+            b.box("ems", sx * 0.44 - 0.05, sx * 0.44 + 0.05, 1.22, 1.28, z, z + 0.08)
     return b.finish(coll)
 
 

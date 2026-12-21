@@ -25,6 +25,7 @@ const PART_COLORS := {
 	"planks": Color(0.79, 0.54, 0.29), "barn_red": Color(0.82, 0.13, 0.09), "roof_red": Color(0.7, 0.19, 0.12),
 	"suit": Color(0.16, 0.16, 0.19), "suit_stripe": Color(1.0, 0.82, 0.2), "helmet": Color(1.0, 0.82, 0.23),
 	"panel": Color(0.84, 0.86, 0.89), "glass_blue": Color(0.42, 0.64, 0.86), "glass_frosted": Color(0.42, 0.64, 0.86), "anthracite": Color(0.23, 0.26, 0.32),
+	"neon": Color(0.8, 0.95, 0.1), "neon_red": Color(1.0, 0.26, 0.14),
 }
 ## Rigged civilians (pedestrians and victims): one person each, three looks. Besides idle and
 ## walk they have run, wait (at the kerb), wave (calling for help), cough (walking out of smoke)
@@ -36,8 +37,21 @@ const METALLIC := ["chrome", "metal"]
 static var _meshes := {}  # name -> Mesh
 static var _origins := {} # name -> where the kit placed the model (its pivot, for parts drawn around one)
 static var _mats := {}    # part -> Material
+static var _vmats := {}   # vehicle part (or "paint|<colour>") -> ShaderMaterial of VEHICLE_SHADER
 static var _rigs := {}    # rigged model name -> PackedScene of its "<name>_rig" node (Skeleton3D + skinned mesh)
 static var _anims := {}   # rigged model name -> AnimationLibrary ("idle", "walk")
+
+## Vehicles (models whose name starts with one of these) get VEHICLE_SHADER on the parts in
+## VEHICLE_LOOK; their other parts, and every other model, keep the plain part materials.
+const VEHICLE_SHADER := preload("res://shaders/vehicle.gdshader")
+const VEHICLE_MODELS := ["engine", "ladder", "carrier", "crew_van", "ambulance", "tow_truck", "car_"]
+## Part -> [kind (see vehicle.gdshader), roughness, road grime, fluorescent glow].
+const VEHICLE_LOOK := {
+	"red": [0, 0.35, 0.5, 0.0], "white": [0, 0.35, 0.5, 0.0], "medic": [0, 0.35, 0.3, 0.0],
+	"anthracite": [0, 0.45, 0.3, 0.0], "neon": [0, 0.4, 0.25, 0.3], "neon_red": [0, 0.4, 0.25, 0.25],
+	"chrome": [1, 0.28, 0.0, 0.0], "metal": [1, 0.45, 0.0, 0.0], "glass": [2, 0.05, 0.0, 0.0],
+	"tire": [3, 0.85, 0.0, 0.0], "hivis": [4, 0.45, 0.0, 0.0], "dark": [5, 0.7, 0.0, 0.0],
+}
 
 ## Metres walked per walk cycle (two steps) at playback speed 1.
 const WALK_CYCLE_M := 1.6
@@ -220,10 +234,55 @@ static func make(model: String, accent: Material) -> MeshInstance3D:
 	_load()
 	var mi := MeshInstance3D.new()
 	mi.mesh = _meshes[model]
+	var vehicle := is_vehicle(model)
+	if model.begins_with("car_") and accent is StandardMaterial3D:
+		accent = _paint((accent as StandardMaterial3D).albedo_color)  # the car's body colour
 	for s in mi.mesh.get_surface_count():
 		var part := _part_of(mi.mesh, s)
-		mi.set_surface_override_material(s, accent if part == "accent" else _part_mat(part))
+		var mat := accent
+		if part != "accent":
+			mat = _vehicle_mat(part) if vehicle and VEHICLE_LOOK.has(part) else _part_mat(part)
+		mi.set_surface_override_material(s, mat)
 	return mi
+
+
+## Whether the kit has a model of this name.
+static func has(model: String) -> bool:
+	_load()
+	return _meshes.has(model)
+
+
+static func is_vehicle(model: String) -> bool:
+	for p in VEHICLE_MODELS:
+		if model.begins_with(p):
+			return true
+	return false
+
+
+static func _vehicle_mat(part: String) -> ShaderMaterial:
+	if not _vmats.has(part):
+		var look: Array = VEHICLE_LOOK[part]
+		_vmats[part] = _shaded(look, PART_COLORS[part])
+	return _vmats[part]
+
+
+## Car body paint in colour c (one material per colour).
+static func _paint(c: Color) -> ShaderMaterial:
+	var key := "paint|" + c.to_html()
+	if not _vmats.has(key):
+		_vmats[key] = _shaded([0, 0.3, 0.5, 0.0], c)
+	return _vmats[key]
+
+
+static func _shaded(look: Array, c: Color) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = VEHICLE_SHADER
+	m.set_shader_parameter("kind", look[0])
+	m.set_shader_parameter("colour", c)
+	m.set_shader_parameter("roughness", look[1])
+	m.set_shader_parameter("dirt", look[2])
+	m.set_shader_parameter("fluor", look[3])
+	return m
 
 
 ## Where the kit placed model `model`: the pivot of a part that was drawn around one (the ladder

@@ -90,7 +90,7 @@ func setup(model: Node3D, model_name: String, size_id := "") -> void:
 		for d in DOMES[size_id]:
 			_add_dome(d)
 		return
-	var cols := [AMBER, AMBER] if model_name == "tow_truck" else ([BLUE, BLUE] if turn > 0.0 else [RED, BLUE])
+	var cols := [AMBER, AMBER] if model_name == "tow_truck" else ([BLUE, BLUE] if turn > 0.0 or model_name == "ambulance" else [RED, BLUE])
 	var box: Array = LAMPS[model_name]
 	for k in 2:
 		var lo: Vector3 = D.vehicle_point(size_id, box[k * 2]) - Vector3.ONE * GROW

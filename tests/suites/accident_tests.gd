@@ -835,7 +835,11 @@ func _fallen_tests() -> void:
 			check("... the crash is right in front of it, someone trapped", next_to and w.victims.size() == 1,
 				"%s vs %s" % [w.tiles, f2.blocked])
 			var m0: MeshInstance3D = w.models[0]
-			var same: bool = range(m0.mesh.get_surface_count()).any(func(i): return m0.get_surface_override_material(i) == sent[1])
+			# Car bodies are drawn with the vehicle paint shader in the car's colour (UnitKit.make).
+			var colour: Color = (sent[1] as StandardMaterial3D).albedo_color
+			var same: bool = range(m0.mesh.get_surface_count()).any(func(i):
+				var mat := m0.get_surface_override_material(i) as ShaderMaterial
+				return mat != null and mat.get_shader_parameter("colour") == colour)
 			check("... the wreck is that car (its colour), the car left traffic", same and not game.traffic.cars.has(sent[0]))
 		check("... the tree still closes the road", f2.open() and f2.blocked.all(func(c): return g.blocked_set.has(c)))
 
