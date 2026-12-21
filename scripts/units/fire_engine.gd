@@ -42,6 +42,7 @@ var laid: Array[Vector2i] = []
 var supply_line: MeshInstance3D
 ## Emergency lights: red/blue beacons on the roof, flashing in turn.
 var light_bar: Node3D
+var headlights: Node3D       # headlights, and the work lamps of the vehicles that have them
 var beacons: Array = []        # [MeshInstance3D red, MeshInstance3D blue]
 var beacon_lights: Array = []  # [OmniLight3D red, OmniLight3D blue]
 var spray_fx: Node3D
@@ -115,9 +116,9 @@ func _setup_extra() -> void:
 	beacons = light_bar.beacons
 	beacon_lights = light_bar.lights
 	# Headlights, on as it gets dark.
-	var hl := HeadlightsScript.new()
-	model.add_child(hl)  # turns with the body
-	hl.setup(model as MeshInstance3D, game.daylight)
+	headlights = HeadlightsScript.new()
+	model.add_child(headlights)  # turns with the body
+	headlights.setup(model as MeshInstance3D, game.daylight, size_id())
 	if D.VEHICLE_NICKNAME.has(vtype):
 		nickname_tag = Label3D.new()
 		nickname_tag.text = D.VEHICLE_NICKNAME[vtype]
@@ -145,6 +146,7 @@ func _setup_extra() -> void:
 
 func _frame() -> void:
 	light_bar.flash()
+	headlights.set_work(not at_home and path.is_empty())
 	sync_reel()
 	if gun and (target.x < 0 or not path.is_empty()):
 		_turn_gun(0.0, 0.0, get_process_delta_time())  # nothing to spray at, or driving: back to straight ahead

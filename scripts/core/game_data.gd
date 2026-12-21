@@ -204,7 +204,7 @@ const VEHICLE_SIZE := {
 ## coordinates. The city tests check the kit meshes against VEHICLE_SIZE.
 const VEHICLE_STRETCH := {
 	"engine": [1.2931, 1.5702, 2.3025, 1.4446],
-	"engine_gtlf": [1.5000, 1.8040, 2.3264, 2.2490],  # a fit, not a stretch: see GT_FIT in the script
+	"engine_gtlf": [1.5000, 1.8040, 3.0611, 1.8193],  # a fit, not a stretch: see GT_FIT in the script
 	"engine_lf8": [1.3200, 1.6750, 1.8282, 1.5805],  # a fit, not a stretch: see LF8_FIT in the script
 	"engine_lf16": [0.2500, 1.5850, 1.5899, 1.4799],  # a fit, not a stretch: see LF16_FIT in the script
 	"carrier": [1.0345, 1.2719, 1.5493, 0.6768],

@@ -2104,8 +2104,58 @@ func _ladder_truck_tests() -> void:
 		var same: bool = bar.rear.size() == 2 and bar.rear[0].material_override == bar.beacons[0].material_override
 		check("ladder: %s has rear roof beacons in step with its bar" % vt, same)
 		host.free()
+	_added_lamp_tests()
 	game.career.lifetime = stars
 	game.station_mgr.reset_station()
+
+
+## The baked rear beacons and the ambulance's corner lights lie under lamps that flash, and the work
+## and fog lamps shine at night (work lamps only while switched on).
+func _added_lamp_tests() -> void:
+	var Beacons = load("res://scripts/fx/beacons.gd")
+	for pair in [["engine", "engine_gtlf"], ["engine", "ladder"], ["ambulance", "ambulance"]]:
+		var id: String = pair[1]
+		var model := UnitKitScript.make(id, StandardMaterial3D.new())
+		root.add_child(model)
+		var bar: Node3D = Beacons.new()
+		bar.setup(model, pair[0], id)
+		var lamps: Array = bar.rear + bar.corners.map(func(c): return c[0])
+		var on_kit := true
+		var seen := {}
+		for m in lamps:
+			var half: Vector3 = m.mesh.get_aabb().size * 0.5
+			var kit := _lamp_aabb(model.mesh, m.position - half, m.position + half)
+			on_kit = on_kit and kit.size != Vector3.ZERO and kit.get_center().distance_to(m.position) <= 0.02
+		for i in 16:
+			bar.flash(i * Beacons.CYCLE / 16.0)
+			for m in lamps:
+				if m.material_override.emission_enabled:
+					seen[m] = true
+		check("%s: every rear or corner light sits on the kit's and flashes" % id,
+			lamps.size() == (4 if id == "ambulance" else 2) and on_kit and seen.size() == lamps.size())
+		model.free()
+	var dl: Node3D = load("res://scripts/world/daylight.gd").new()
+	root.add_child(dl)
+	dl.setup()
+	var Headlights = load("res://scripts/fx/headlights.gd")
+	for id in Headlights.LAMPS:
+		var mid: String = D.VEHICLE_INFO[id].model if D.VEHICLE_INFO.has(id) else id
+		var model := UnitKitScript.make(mid, StandardMaterial3D.new())
+		root.add_child(model)
+		var hl: Node3D = Headlights.new()
+		model.add_child(hl)
+		dl.update(0.0)
+		hl.setup(model, dl, id)
+		var lamp: SpotLight3D = hl.get_child(2)
+		hl.set_work(true)
+		var day: bool = lamp.visible
+		dl.update(300.0)
+		var night: bool = lamp.visible and lamp.light_energy > 1.0
+		hl.set_work(false)
+		var off: bool = lamp.visible != bool(Headlights.LAMPS[id][0][0])  # a fog lamp stays on
+		check("%s: added lamps dark by day, lit at night, work lamps switch off" % id, not day and night and off)
+		model.free()
+	dl.free()
 
 
 ## Runs a rig's queued moves to their end; true so it can sit inside a check.

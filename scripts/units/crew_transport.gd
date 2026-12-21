@@ -33,6 +33,7 @@ var pick := Vector2i(-1, -1)    # road tile it picks the crew up on
 var park_pos := Vector3.ZERO
 var park_dir := Vector3.ZERO
 var light_bar: Node3D
+var headlights: Node3D       # headlights, and the work lamps of the vehicles that have them
 var loaded := false          # a crew is on board
 var helmets: MeshInstance3D  # the crew's helmets in the windows (kit <model>_crew)
 var ladder: Node3D = null    # a ladder truck's moving parts (ladder_truck.gd), null on every other carrier
@@ -103,9 +104,9 @@ func _setup_extra() -> void:
 	light_bar = BeaconsScript.new()
 	# On the model: turns with it. The lamp boxes of the base drawing; the ladder truck's bar is the engine's.
 	light_bar.setup(model, "engine" if is_ladder() else "crew_van", size_id())
-	var hl := HeadlightsScript.new()
-	model.add_child(hl)  # turns with the body
-	hl.setup(model as MeshInstance3D, game.daylight)
+	headlights = HeadlightsScript.new()
+	model.add_child(headlights)  # turns with the body
+	headlights.setup(model as MeshInstance3D, game.daylight, size_id())
 	helmets = UnitKit.make(model_name() + "_crew", game.make_mat(Color(0.95, 0.95, 0.95)))
 	helmets.name = "Helmets"
 	model.add_child(helmets)  # carrier space, turns with the body
@@ -138,6 +139,7 @@ func sync_helmets() -> void:
 
 func _frame() -> void:
 	light_bar.flash()
+	headlights.set_work(not at_home and path.is_empty())
 	# The crew on board is hidden: the carrier shows its picture (rescue, or the attack agent).
 	var c = dropped
 	var aboard: bool = c != null and is_instance_valid(c) and c.alive and c.riding == self

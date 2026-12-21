@@ -95,10 +95,10 @@ void fragment() {
 		rough = mix(0.92, 0.75, running);
 	} else if (kind == 4) {
 		vec3 cell = floor(opos * 220.0);
-		float glint = step(0.9, hash(cell));
+		float glint = step(0.96, hash(cell));
 		float retro = pow(facing, 6.0);
 		c *= 0.94 + 0.12 * hash(cell * 1.7);
-		EMISSION = colour * (0.12 + 0.35 * retro) + vec3(0.25) * glint * retro;
+		EMISSION = colour * (0.12 + 0.35 * retro) + vec3(0.12) * glint * retro;
 		rough = 0.45;
 	} else {
 		c *= 0.9 + 0.18 * noise(opos * 35.0);

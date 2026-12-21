@@ -3,7 +3,8 @@ extends Node3D
 ## model (tools/blender/make_units_kit.py), left on in slots 0 and 2, right on in slots 4 and 6
 ## of a 0.8 s cycle, each with a coloured glow. Added as a child of the model, so it turns with it.
 ## The big engines (HLF, GTLF) and the ladder truck also carry a pair of round beacons on the rear
-## corners of the roof, flashing with the bar's lamp on the same side (REAR, built here, not baked).
+## corners of the roof, and the ambulance blue lights on the corners of its box (CORNERS), flashing
+## with the bar's lamp on the same side.
 ## Older vehicles (D.vehicle_era) carry turning beacons instead of the LED bar, laid over the kit's
 ## round domes (DOMES): the 1990s engine's two blue domes each sweep a beam round, half a turn apart;
 ## an oldtimer's one blue dome turns slower. A turning lamp glows while on and flares once a turn, as its
@@ -25,16 +26,24 @@ const LAMPS := {
 }
 ## Rear roof beacons by vehicle type (D.VEHICLE_STRETCH key): the right-hand lamp's base centre in model
 ## space (u); the left one is its mirror. From the kit drawings: the HLF's rear roof corner (base drawing
-## x 0.42, y 0.96, z 0.93), the GTLF's and the ladder truck's at a 0.3 m from the tail, 0.95 m off centre,
-## on the 3.0 m / 2.35 m roof.
+## x 0.42, y 0.96, z 0.93), the GTLF's and the ladder truck's at a 0.25 m from the tail, 0.95 m off centre,
+## on the 3.0 m / 2.35 m roof (rear_beacons in the script).
 const REAR := {
 	"engine": Vector3(0.543, 1.507, 3.586),
-	"engine_gtlf": Vector3(0.57, 1.765, 5.17),
-	"ladder": Vector3(0.57, 1.41, 5.17),
+	"engine_gtlf": Vector3(0.57, 1.765, 5.2),
+	"ladder": Vector3(0.57, 1.41, 5.2),
 }
-const REAR_R := 0.07      # dome radius (u)
-const REAR_H := 0.1       # dome height
+const REAR_BAKED := ["engine_gtlf", "ladder"]  # these models carry the base and dome themselves
+const REAR_R := 0.08      # dome radius (u)
+const REAR_H := 0.11      # dome height
 const REAR_BASE_H := 0.03 # dark base under it
+const REAR_GLOW_RANGE := 3.0
+## Further blue lights baked into a model, as boxes on its right side in the base drawing [min, max]; the
+## left ones mirror them. Each flashes with the bar's lamp on its side.
+const CORNERS := {
+	"ambulance": [[Vector3(0.39, 1.22, -0.4), Vector3(0.49, 1.28, -0.32)],
+		[Vector3(0.39, 1.22, 0.9), Vector3(0.49, 1.28, 0.98)]],
+}
 ## Seconds per turn of a turning beacon, by era (D.VEHICLE_ERA); the modern LED bar does not turn.
 const TURN := {"1990s": 0.5, "oldtimer": 1.1}
 ## The round turning beacons of the older vehicles, copied from the kit (model space, already real
@@ -68,6 +77,8 @@ var mats: Array = []           # [[on, off] left, [on, off] right]
 var era := "modern"            # D.vehicle_era of the vehicle: "modern", "1990s" or "oldtimer"
 var turn := 0.0                # seconds per turn of a turning lamp (0: the LED bar flashes)
 var rear: Array = []           # rear roof beacon domes [left, right] (empty when the vehicle has none)
+var rear_lights: Array = []    # the glow over each rear dome
+var corners: Array = []        # [MeshInstance3D, side 0 left / 1 right] of every CORNERS light
 var flash_offset := 0.0
 var active := true
 
@@ -99,7 +110,9 @@ func setup(model: Node3D, model_name: String, size_id := "") -> void:
 		bm.size = hi - lo
 		_add_lamp(bm, (lo + hi) * 0.5, cols[k])
 	if REAR.has(size_id):
-		_add_rear(REAR[size_id])
+		_add_rear(REAR[size_id], size_id in REAR_BAKED)
+	for c in CORNERS.get(size_id, []):
+		_add_corner(D.vehicle_point(size_id, c[0]), D.vehicle_point(size_id, c[1]))
 
 
 ## One lamp: `mesh` at `at`, an on and an off material in colour `col`, and its light (a glow
@@ -156,32 +169,56 @@ func _add_dome(d: Array) -> void:
 	_add_lamp(mesh, d[0], BLUE)
 
 
-## Two round beacons on the rear roof corners: a dark base and a dome that flashes like the bar.
-func _add_rear(right: Vector3) -> void:
+## A pair of baked box lights (`lo`..`hi` on the right, its mirror on the left), GROW bigger all round.
+func _add_corner(lo: Vector3, hi: Vector3) -> void:
+	var bm := BoxMesh.new()
+	bm.size = hi - lo + Vector3.ONE * GROW * 2.0
+	var mid := (lo + hi) * 0.5
+	for k in 2:
+		var m := MeshInstance3D.new()
+		m.mesh = bm
+		m.position = Vector3(-mid.x if k == 0 else mid.x, mid.y, mid.z)
+		m.material_override = mats[k][1]
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(m)
+		corners.append([m, k])
+
+
+## Two round beacons on the rear roof corners: a dark base (unless the model has it) and a dome that
+## flashes like the bar, with a glow.
+func _add_rear(right: Vector3, baked: bool) -> void:
 	var base_mat := StandardMaterial3D.new()
 	base_mat.albedo_color = Color(0.1, 0.1, 0.11)
 	for k in 2:
 		var p := Vector3(-right.x if k == 0 else right.x, right.y, right.z)
-		var base := MeshInstance3D.new()
-		var bc := CylinderMesh.new()
-		bc.top_radius = REAR_R * 1.25
-		bc.bottom_radius = REAR_R * 1.25
-		bc.height = REAR_BASE_H
-		base.mesh = bc
-		base.material_override = base_mat
-		base.position = p + Vector3(0.0, REAR_BASE_H * 0.5, 0.0)
-		add_child(base)
+		if not baked:
+			var base := MeshInstance3D.new()
+			var bc := CylinderMesh.new()
+			bc.top_radius = REAR_R * 1.25
+			bc.bottom_radius = REAR_R * 1.25
+			bc.height = REAR_BASE_H
+			base.mesh = bc
+			base.material_override = base_mat
+			base.position = p + Vector3(0.0, REAR_BASE_H * 0.5, 0.0)
+			add_child(base)
 		var dome := MeshInstance3D.new()
 		var dc := CylinderMesh.new()
-		dc.top_radius = REAR_R * 0.8
-		dc.bottom_radius = REAR_R
-		dc.height = REAR_H
+		dc.top_radius = REAR_R * 0.8 + GROW
+		dc.bottom_radius = REAR_R + GROW
+		dc.height = REAR_H + GROW
 		dome.mesh = dc
 		dome.material_override = mats[k][1]
 		dome.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		dome.position = p + Vector3(0.0, REAR_BASE_H + REAR_H * 0.5, 0.0)
+		dome.position = p + Vector3(0.0, REAR_BASE_H + (REAR_H + GROW) * 0.5, 0.0)
 		add_child(dome)
 		rear.append(dome)
+		var l := OmniLight3D.new()
+		l.light_color = (mats[k][0] as StandardMaterial3D).emission
+		l.omni_range = REAR_GLOW_RANGE
+		l.light_energy = 0.0
+		l.position = dome.position + Vector3(0.0, 0.2, 0.0)
+		add_child(l)
+		rear_lights.append(l)
 
 
 ## Which lamps are lit at time t (s), one entry per lamp: [left, right] on a bar or a 1990s engine,
@@ -217,6 +254,9 @@ func flash(t := -1.0) -> void:
 		(lights[k] as OmniLight3D).light_energy = 3.0 if on else 0.0
 		if k < rear.size():
 			(rear[k] as MeshInstance3D).material_override = mats[k][0] if on else mats[k][1]
+			(rear_lights[k] as OmniLight3D).light_energy = 2.0 if on else 0.0
+	for c in corners:
+		(c[0] as MeshInstance3D).material_override = mats[c[1]][0] if lit[c[1]] else mats[c[1]][1]
 
 
 ## Turning lamps: each glows while on, flares as its beam passes the front, and its spot light

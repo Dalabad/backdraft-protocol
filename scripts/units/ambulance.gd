@@ -45,7 +45,7 @@ func _setup_extra() -> void:
 	# Headlights, on as it gets dark.
 	var hl := HeadlightsScript.new()
 	model.add_child(hl)  # turns with the body
-	hl.setup(model as MeshInstance3D, game.daylight)
+	hl.setup(model as MeshInstance3D, game.daylight, size_id())
 	label.font_size = 40
 	label.position.y = 2.0
 	label.text = tr("label.ambulance")

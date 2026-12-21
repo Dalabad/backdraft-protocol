@@ -183,6 +183,9 @@ VEHICLE_SIZE = {
     "ladder": (6.3, 1.5, 2.04),
 }
 VEHICLE_NOSE = 0.95
+# False while sized() measures a base drawing: the vehicles skip their small details (mirrors,
+# plates, wipers ...), so those never change the stretch and the game's D.VEHICLE_STRETCH.
+DETAILS = True
 STRETCH = None  # (sx, sy, sz, dz) picked up by every Builder made while it is set
 
 
@@ -190,10 +193,12 @@ def sized(size_id, make):
     """Build make() at base size, measure it, then build it again stretched to
     VEHICLE_SIZE[size_id] with the nose at -VEHICLE_NOSE. Prints the stretch for
     D.VEHICLE_STRETCH (game code maps its base-size points through it)."""
-    global STRETCH
-    STRETCH = None  # measure at base size
+    global STRETCH, DETAILS
+    STRETCH = None  # measure at base size, without the details
+    DETAILS = False
     tmp_coll = bpy.data.collections.new("measure")
     probe = make(tmp_coll)
+    DETAILS = True
     pts = [(v.co.x, v.co.z, -v.co.y) for v in probe.data.vertices]
     lo = [min(p[k] for p in pts) for k in range(3)]
     hi = [max(p[k] for p in pts) for k in range(3)]
@@ -270,6 +275,8 @@ class Builder:
         """Box from Godot bounds; optional rotation (degrees) about its centre: X then Y then Z (Godot axes)."""
         x0, y0, z0 = self._s((x0, y0, z0))
         x1, y1, z1 = self._s((x1, y1, z1))
+        # Mirrored drawings pass bounds as (s * a, s * b): sorted, so a box is never inside out.
+        (x0, x1), (y0, y1), (z0, z1) = sorted((x0, x1)), sorted((y0, y1)), sorted((z0, z1))
         c = ((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2)
         s = (x1 - x0, y1 - y0, z1 - z0)
         # Godot axes in Blender: X -> X, Y -> Z, Z -> -Y.
@@ -666,9 +673,20 @@ def car(coll, name, hatch):
     L = 0.75 if hatch else 0.9  # half length
     for z in (-L + 0.27, L - 0.27):
         for sx in (-1, 1):
-            b.cyl("tire", (sx * (w - 0.07), 0.15, z), 0.15, 0.13, "x", 14)
+            b.cyl("tire", (sx * (w - 0.063), 0.15, z), 0.15, 0.13, "x", 14)
             b.cyl("chrome", (sx * (w - 0.0), 0.15, z), 0.07, 0.02, "x", 10)
-    b.box("accent", -w, w, 0.13, 0.42, -L, L)                      # lower body
+    # Lower body with an open arch round each wheel, so the whole tyre shows in the body side.
+    ARCH, ARCH_TOP, ARCH_IN = 0.15, 0.325, w - 0.15   # half length, top edge, inner wall
+    zf, zr = -L + 0.27, L - 0.27
+    b.box("accent", -w, w, ARCH_TOP, 0.42, -L, L)
+    b.box("dark", -ARCH_IN, ARCH_IN, 0.13, ARCH_TOP, -L + 0.05, L - 0.05)
+    for z0, z1 in ((-L, zf - ARCH), (zf + ARCH, zr - ARCH), (zr + ARCH, L)):
+        b.box("accent", -w, w, 0.13, ARCH_TOP, z0, z1)
+    for z in (zf, zr):
+        for sx in (-1, 1):
+            for e in (-1, 1):   # cut-off upper corners round the arch
+                b_prism_x(b, "accent", [(z + e * ARCH, ARCH_TOP), (z + e * (ARCH - 0.05), ARCH_TOP),
+                                        (z + e * ARCH, ARCH_TOP - 0.06)], sx * ARCH_IN, sx * w)
     b.box("dark", -w + 0.02, w - 0.02, 0.1, 0.21, -L - 0.03, -L + 0.06)  # bumpers
     b.box("dark", -w + 0.02, w - 0.02, 0.1, 0.21, L - 0.06, L + 0.03)
     b.box("accent", -w + 0.01, w - 0.01, 0.4, 0.46, -L, -L + 0.45)  # bonnet
@@ -687,6 +705,27 @@ def car(coll, name, hatch):
         b.box("lamp", sx * (w - 0.13) - 0.07, sx * (w - 0.13) + 0.07, 0.27, 0.35, -L - 0.01, -L + 0.02)
         b.box("light", sx * (w - 0.1) - 0.06, sx * (w - 0.1) + 0.06, 0.29, 0.37, L - 0.02, L + 0.01)
     b.box("dark", -0.12, 0.12, 0.22, 0.3, -L - 0.015, -L + 0.01)  # grille
+    if not DETAILS:  # sized() is measuring
+        return b.finish(coll)
+    # Details: mirrors, door seams and handles, side indicators, parked wipers, blank plates,
+    # exhaust and wheel nuts.
+    zm = (z0 + z1) * 0.5
+    for sx in (-1, 1):
+        # Mirror on the door sill, no further out than the wheels: engines pass parked cars closely.
+        b.box("accent", sx * (w - 0.035), sx * (w + 0.016), 0.42, 0.48, z0 + 0.06, z0 + 0.1)
+        b.box("dark", sx * (w - 0.015), sx * (w + 0.012), 0.435, 0.475, z0 + 0.1, z0 + 0.102)
+        for z in (z0 + 0.02, zm, z1 - 0.01) if not hatch else (z0 + 0.02, zm):
+            b.box("dark", sx * w, sx * (w + 0.005), 0.15, 0.41, z - 0.005, z + 0.005)    # door seams
+        for z in (zm - 0.1, z1 - 0.1) if not hatch else (zm - 0.1,):
+            b.box("chrome", sx * w, sx * (w + 0.01), 0.36, 0.375, z - 0.03, z + 0.03)    # handles
+        b.box("amber", sx * w, sx * (w + 0.006), 0.33, 0.35, -L + 0.12, -L + 0.16)       # indicators
+        for z in (-L + 0.27, L - 0.27):
+            b_studs(b, w + 0.01, 0.15, z, 0.04, sx, n=4, size=0.012)
+    for x0, x1 in ((-w + 0.07, -0.03), (0.03, w - 0.07)):
+        b.box("dark", x0, x1, 0.43, 0.445, z0 - 0.012, z0 - 0.004)              # wipers
+    b_plate(b, -L - 0.03, -1, 0.12, w=0.22, hh=0.055)
+    b_plate(b, L + 0.03, 1, 0.12, w=0.22, hh=0.055)
+    b.cyl("dark", (0.25, 0.11, L + 0.03), 0.02, 0.08, "z", 8)                  # exhaust
     return b.finish(coll)
 
 
@@ -702,7 +741,7 @@ def tow_truck(coll):
     b.box("dark", -w + 0.06, w - 0.06, 0.12, 0.24, -0.95, 0.98)           # chassis
     b.box("hivis", -w, w, 0.24, 0.58, -1.0, -0.68)                         # bonnet
     b.box("hivis", -w, w, 0.24, 1.08, -0.68, -0.08)                        # cab
-    b.box("glass", -w + 0.05, w - 0.05, 0.62, 0.98, -0.73, -0.69, rx=-18)  # windscreen
+    b_windscreen(b, w - 0.04, 0.62, 1.0, -0.68)
     for sx in (-1, 1):
         b.box("glass", sx * w - 0.012, sx * w + 0.012, 0.64, 0.96, -0.6, -0.2)
         b.box("dark", sx * w - 0.012, sx * w + 0.012, 0.3, 0.34, -0.66, -0.1)   # side stripe
@@ -719,6 +758,31 @@ def tow_truck(coll):
     b.box("hivis", -0.07, 0.07, 0.5, 0.62, 0.1, 1.08, rx=-18)
     b.box("dark", -0.01, 0.01, 0.55, 0.88, 1.04, 1.06)
     b.box("chrome", -0.05, 0.05, 0.5, 0.56, 1.0, 1.1)
+    if not DETAILS:  # sized() is measuring
+        return b.finish(coll)
+    # Details: wheel nuts, parked wipers, mirrors, door gaps and handles, blank plates, exhaust
+    # stack, tool boxes and rails on the deck, the boom's lifting ram, wheel-lift bar, markers.
+    for z in (-0.6, 0.45, 0.72):
+        for sx in (-1, 1):
+            b_studs(b, w + 0.03, 0.18, z, 0.05, sx)
+    b_wipers(b, w - 0.06, 0.645, -0.69)
+    for sx in (-1, 1):
+        b.box("dark", sx * w, sx * (w + 0.06), 0.7, 0.73, -0.67, -0.64)               # mirror arm
+        b.box("chrome", sx * (w + 0.05), sx * (w + 0.07), 0.6, 0.8, -0.68, -0.62)       # mirror
+        b.box("dark", sx * w, sx * (w + 0.012), 0.36, 1.0, -0.17, -0.155)              # door gap
+        b.box("chrome", sx * (w + 0.008), sx * (w + 0.02), 0.6, 0.625, -0.27, -0.21)    # handle
+        b.box("amber", sx * (w + 0.008), sx * (w + 0.016), 0.27, 0.3, -0.95, -0.9)     # markers
+        b.box("metal", sx * (w - 0.15), sx * w, 0.32, 0.45, 0.02, 0.34)                # tool box
+        b.box("dark", sx * (w - 0.14), sx * (w + 0.002), 0.43, 0.437, 0.04, 0.32)
+        b.box("dark", sx * (w - 0.025), sx * w, 0.32, 0.37, 0.36, 0.98)                # deck rail
+    b_plate(b, -1.05, -1, 0.16)
+    b_plate(b, 0.98, 1, 0.13)
+    b.cyl("chrome", (0.42, 0.85, -0.05), 0.025, 0.5, "y", 8)                # exhaust stack
+    b.cyl("dark", (0.42, 1.11, -0.05), 0.03, 0.03, "y", 8)
+    b.box("chrome", -0.025, 0.025, 0.42, 0.48, 0.25, 0.65, rx=-18)          # lifting ram under the boom
+    b.box("dark", -0.3, 0.3, 0.13, 0.19, 0.98, 1.06)                       # wheel-lift bar
+    for sx in (-1, 1):
+        b.box("hivis", sx * 0.3 - 0.05, sx * 0.3 + 0.05, 0.12, 0.2, 1.0, 1.08)
     return b.finish(coll)
 
 
@@ -757,6 +821,149 @@ def rescue_carry(coll):
     for z in (-0.2, 0.25):
         b.box("dark", -0.25, 0.25, 0.445, 0.46, z - 0.03, z + 0.03)
     return b.finish(coll)
+
+
+# ---------------------------------------------------------------- shared vehicle details
+# Small parts most vehicles carry. The metre helpers take a metre drawing helper g (MetreDraw,
+# GtlfDraw or EngineDraw: a along the vehicle from the tail, l across from the centre line, h up,
+# all in metres); the b_ helpers draw in a stretched base drawing's units (Builder, sized()).
+
+
+def wheel_studs(g, a, l_out, h, r, s, n=6, size=0.035):
+    """Wheel nuts: n studs on a circle of radius r round the hub at (a, h), standing on the
+    wheel's outer face at l_out on side s."""
+    for k in range(n):
+        t = 2 * math.pi * k / n
+        da, dh = r * math.cos(t), r * math.sin(t)
+        g.box("metal", a + da - size / 2, a + da + size / 2, s * l_out, s * (l_out + 0.02),
+              h + dh - size / 2, h + dh + size / 2)
+
+
+def parked_wipers(g, a, half, h):
+    """Two wiper arms parked along the foot of an upright windscreen whose glass face is at a,
+    half the glass width `half`, each with its pivot boss at the outer end."""
+    for l0, l1 in ((-half + 0.06, -0.08), (0.08, half - 0.06)):
+        g.box("dark", a, a + 0.02, l0, l1, h, h + 0.025)
+    for l in (-half + 0.1, 0.12):
+        g.box("dark", a, a + 0.035, l - 0.03, l + 0.03, h - 0.02, h + 0.035)
+
+
+def number_plate(g, a, face, h, w=0.52, hh=0.11, lc=0.0):
+    """Blank number plate (no lettering) on the surface at a, facing the front (face 1) or the
+    back (face -1): dark frame, white field and the blue band on the viewer's left (the
+    vehicle's right seen from the front, its left seen from behind). Bottom edge at h."""
+    def span(d0, d1):
+        return (a + face * d0, a + face * d1) if face > 0 else (a + face * d1, a + face * d0)
+    band = (lc + w / 2 - 0.06, lc + w / 2) if face > 0 else (lc - w / 2, lc - w / 2 + 0.06)
+    g.box("dark", *span(0.0, 0.012), lc - w / 2 - 0.015, lc + w / 2 + 0.015, h - 0.015, h + hh + 0.015)
+    g.box("white", *span(0.012, 0.018), lc - w / 2, lc + w / 2, h, h + hh)
+    g.box("ems", *span(0.012, 0.02), band[0], band[1], h, h + hh)
+
+
+def grab_handle(g, a, l, h0, h1, s):
+    """Upright chrome grab handle beside a door, on the body side at l on side s."""
+    g.box("chrome", a - 0.02, a + 0.02, s * l, s * (l + 0.045), h0, h1)
+    for h in (h0, h1 - 0.03):
+        g.box("dark", a - 0.03, a + 0.03, s * l, s * (l + 0.02), h, h + 0.03)
+
+
+def rear_ladder(g, a, l0, l1, h0, h1, depth=0.07):
+    """Access ladder up the back (the surface at a, the ladder standing `depth` proud of it toward
+    the tail): two rails from l0 to l1, rungs every 0.28 m, two stand-offs."""
+    for l in (l0, l1):
+        g.box("metal", a - depth, a - depth / 2, l - 0.02, l + 0.02, h0, h1)
+    k = 1
+    while h0 + 0.28 * k < h1 - 0.1:
+        h = h0 + 0.28 * k
+        g.box("metal", a - depth * 0.93, a - depth * 0.57, l0, l1, h, h + 0.03)
+        k += 1
+    for h in (h0 + 0.1, h1 - 0.15):
+        g.box("dark", a - depth / 2, a, l0 - 0.02, l1 + 0.02, h, h + 0.04)
+
+
+def fuel_tank(g, a0, a1, l_in, l_out, h0, h1, s):
+    """Diesel tank under the body on side s: metal box with two dark straps and a filler cap."""
+    g.box("metal", a0, a1, s * l_in, s * l_out, h0, h1)
+    for a in (a0 + 0.2, a1 - 0.2):
+        g.box("dark", a - 0.03, a + 0.03, s * l_in, s * (l_out + 0.01), h0 - 0.01, h1 + 0.01)
+    g.box("dark", a1 - 0.45, a1 - 0.35, s * (l_out - 0.15), s * (l_out - 0.05), h1, h1 + 0.04)
+
+
+def antenna(g, a, l, h, length=0.45):
+    """Radio aerial standing on the roof at height h: dark foot and a thin whip."""
+    g.box("dark", a - 0.04, a + 0.04, l - 0.04, l + 0.04, h, h + 0.03)
+    g.box("dark", a - 0.008, a + 0.008, l - 0.008, l + 0.008, h + 0.03, h + length)
+
+
+def b_studs(b, x_out, y, z, r, sx, n=5, size=0.014):
+    """Wheel nuts of a base-drawing wheel: n studs round the hub at (y, z) on the outer face x_out."""
+    for k in range(n):
+        t = 2 * math.pi * k / n
+        dy, dz = r * math.sin(t), r * math.cos(t)
+        b.box("metal", sx * x_out, sx * (x_out + 0.008), y + dy - size / 2, y + dy + size / 2,
+              z + dz - size / 2, z + dz + size / 2)
+
+
+def tilted_bar(b, part, x0, x1, yc, zc, dy, dz, rx, hy, hz):
+    """A small box lying on a tilted slab: the slab is centred at (yc, zc) and turned by rx degrees
+    about X (Builder.box); the bar sits at the slab's local offset (dy, dz), half sizes hy, hz.
+    Works out the offset in stretched space, where Builder.box turns the slab."""
+    sx, sy, sz, dzs = b.stretch if b.stretch else (1.0, 1.0, 1.0, 0.0)
+    t = math.radians(rx)
+    ly, lz = dy * sy, dz * sz
+    y = yc * sy + ly * math.cos(t) - lz * math.sin(t)
+    z = zc * sz + dzs + ly * math.sin(t) + lz * math.cos(t)
+    yb, zb = y / sy, (z - dzs) / sz
+    b.box(part, x0, x1, yb - hy, yb + hy, zb - hz, zb + hz, rx=rx)
+
+
+def tilted_wipers(b, half, yc, zc, glass_hh, glass_ht, rx):
+    """Two parked wiper arms at the foot of a tilted windscreen slab (Builder units): the glass
+    is centred at (yc, zc), glass_hh half tall, glass_ht half thick, turned by rx degrees."""
+    for x0, x1 in ((-half + 0.03, -0.03), (0.03, half - 0.03)):
+        tilted_bar(b, "dark", x0, x1, yc, zc, -glass_hh + 0.03, -glass_ht - 0.008, rx, 0.012, 0.008)
+
+
+def b_windscreen(b, half, y0, y1, z):
+    """Upright windscreen lying flat on the cab front at z (Builder units): dark frame, glass in it."""
+    b.box("dark", -half, half, y0, y1, z - 0.005, z)
+    b.box("glass", -half + 0.015, half - 0.015, y0 + 0.015, y1 - 0.015, z - 0.01, z - 0.005)
+
+
+def b_wipers(b, half, y, z):
+    """Two wiper arms parked at height y on the glass of b_windscreen, whose face is at z."""
+    for x0, x1 in ((-half + 0.03, -0.03), (0.03, half - 0.03)):
+        b.box("dark", x0, x1, y, y + 0.012, z - 0.006, z)
+
+
+def b_prism_x(b, part, pts, x0, x1):
+    """Side profile (z, y) in Builder units extruded across the vehicle from x0 to x1 (convex)."""
+    rings = [[b.bm.verts.new(bl(b._xf(b._s((x, y, z))))) for z, y in pts] for x in (x0, x1)]
+    n = len(pts)
+    faces = [b.bm.faces.new(rings[0]), b.bm.faces.new(rings[1][::-1])]
+    for i in range(n):
+        faces.append(b.bm.faces.new((rings[0][i], rings[0][(i + 1) % n], rings[1][(i + 1) % n], rings[1][i])))
+    bmesh.ops.recalc_face_normals(b.bm, faces=faces)
+    b._tag(rings[0] + rings[1], part)
+
+
+def rear_beacons(b, x, y, z):
+    """The pair of round blue beacons on the rear roof corners (game units, real-size models): dark
+    foot and blue dome. Sizes and places match REAR in scripts/fx/beacons.gd, which flashes them."""
+    for s in (-1, 1):
+        b.cyl("dark", (s * x, y + 0.015, z), 0.1, 0.03, "y", 16)
+        b.cyl("ems", (s * x, y + 0.085, z), 0.08, 0.11, "y", 16, r2=0.064)
+
+
+def b_plate(b, z, face, y, w=0.26, hh=0.06):
+    """Blank number plate (no lettering) of a base drawing on the surface at z, facing the front
+    (face -1, toward -Z) or the back (face 1): frame, white field, blue band on the viewer's left."""
+    def span(d0, d1):
+        return (z + face * d1, z + face * d0) if face < 0 else (z + face * d0, z + face * d1)
+    band = (w / 2 - 0.03, w / 2) if face < 0 else (-w / 2, -w / 2 + 0.03)
+    b.box("dark", -w / 2 - 0.008, w / 2 + 0.008, y - 0.008, y + hh + 0.008, *span(0.0, 0.006))
+    b.box("white", -w / 2, w / 2, y, y + hh, *span(0.006, 0.009))
+    b.box("ems", band[0], band[1], y, y + hh, *span(0.006, 0.01))
 
 
 def _clip_rect(poly, x0, x1, y0, y1):
@@ -809,10 +1016,10 @@ def ambulance(coll):
             b.cyl("tire", (sx * (w - 0.05), 0.19, z), 0.19, 0.13, "x", 14)
             b.cyl("chrome", (sx * (w + 0.02), 0.19, z), 0.09, 0.02, "x", 10)
     b.box("dark", -w + 0.06, w - 0.06, 0.12, 0.22, -0.95, 0.98)
-    # Cab: red lower front with the bonnet, white upper cab with a sloped windscreen.
+    # Cab: red lower front with the bonnet, white upper cab with an upright windscreen.
     b.box("neon_red", -w, w, 0.22, 0.58, -1.0, -0.42)
     b.box("white", -w, w, 0.58, 0.98, -0.78, -0.42)
-    b.box("glass", -w + 0.05, w - 0.05, 0.6, 0.92, -0.8, -0.76, rx=-25)  # windscreen
+    b_windscreen(b, w - 0.04, 0.61, 0.93, -0.78)
     for sx in (-1, 1):
         b.box("glass", sx * w - 0.01, sx * w + 0.01, 0.6, 0.9, -0.74, -0.46)
         b.box("chrome", sx * (w + 0.04) - 0.02, sx * (w + 0.04) + 0.02, 0.62, 0.76, -0.76, -0.72)
@@ -861,6 +1068,30 @@ def ambulance(coll):
     for sx in (-1, 1):
         for z in (-0.4, 0.9):
             b.box("ems", sx * 0.44 - 0.05, sx * 0.44 + 0.05, 1.22, 1.28, z, z + 0.08)
+    if not DETAILS:  # sized() is measuring
+        return b.finish(coll)
+    # Details: wheel nuts, parked wipers, blank plates, fog lamps, the sliding door on
+    # the right with its grab rail, grab handles at the rear doors, side markers, roof air
+    # conditioner and aerial.
+    for z in (-0.6, 0.62):
+        for sx in (-1, 1):
+            b_studs(b, w + 0.03, 0.19, z, 0.055, sx)
+    b_wipers(b, w - 0.06, 0.635, -0.79)
+    b_plate(b, -1.05, -1, 0.17)
+    b_plate(b, 1.022, 1, 0.29)
+    for sx in (-1, 1):
+        b.box("lamp", sx * 0.38 - 0.04, sx * 0.38 + 0.04, 0.18, 0.23, -1.056, -1.05)
+        b.box("amber", sx * (w + 0.028), sx * (w + 0.036), 0.25, 0.28, 0.0, 0.06)   # side markers
+        b.box("amber", sx * (w + 0.028), sx * (w + 0.036), 0.25, 0.28, 0.9, 0.96)
+        b.box("chrome", sx * 0.47 - 0.012, sx * 0.47 + 0.012, 0.55, 0.95, 1.02, 1.04)  # grab handles
+    for z in (-0.4, 0.02):                                                  # sliding door gaps
+        b.box("dark", w + 0.028, w + 0.034, 0.24, 1.1, z - 0.006, z + 0.006)
+    b.box("dark", w + 0.028, w + 0.04, 1.05, 1.07, -0.36, -0.02)          # grab rail over the window
+    b.box("chrome", w + 0.03, w + 0.04, 0.62, 0.65, -0.06, 0.0)           # door handle
+    b.box("white", -0.2, 0.2, 1.22, 1.3, 0.7, 0.88)                       # air conditioner
+    b.box("dark", -0.16, 0.16, 1.3, 1.302, 0.73, 0.85)
+    b.box("dark", 0.28, 0.32, 0.98, 1.0, -0.52, -0.48)                    # aerial foot ...
+    b.box("dark", 0.296, 0.304, 1.0, 1.2, -0.504, -0.496)                 # ... and whip
     return b.finish(coll)
 
 
@@ -889,7 +1120,7 @@ def crew_van(coll):
     # Short bonnet, then one tall body (crew cab + kit space).
     b.box("red", -w, w, 0.22, 0.6, -1.0, -0.7)
     b.box("red", -w, w, 0.22, 1.12, -0.7, 1.0)
-    b.box("glass", -w + 0.05, w - 0.05, 0.64, 1.0, -0.76, -0.72, rx=-20)  # windscreen
+    b_windscreen(b, w - 0.04, 0.64, 1.04, -0.7)
     b.box("dark", -0.3, 0.3, 0.3, 0.48, -1.005, -0.99)                     # grille
     b.box("chrome", -w - 0.02, w + 0.02, 0.15, 0.26, -1.05, -0.98)          # bumper
     for sx in (-1, 1):
@@ -932,6 +1163,30 @@ def crew_van(coll):
     b.box("metal", -0.08, 0.08, 1.155, 1.2, -0.528, -0.52)
     b.box("light", -0.34, -0.03, 1.16, 1.22, -0.65, -0.55)
     b.box("light", 0.03, 0.34, 1.16, 1.22, -0.65, -0.55)
+    if not DETAILS:  # sized() is measuring
+        return b.finish(coll)
+    # Details: wheel nuts, mud flaps, parked wipers, blank plates, rear door windows
+    # and an access ladder, front door handles, side markers and a fuel tank.
+    for z in (-0.62, 0.62):
+        for sx in (-1, 1):
+            b_studs(b, w + 0.03, 0.19, z, 0.055, sx)
+    for sx in (-1, 1):
+        b.box("dark", sx * (w - 0.14), sx * (w - 0.01), 0.04, 0.22, 0.86, 0.875)    # mud flaps
+        b.box("chrome", sx * (w + 0.012), sx * (w + 0.024), 0.6, 0.63, -0.42, -0.34)  # door handles
+        for z in (-0.9, 0.0, 0.9):
+            b.box("amber", sx * (w + 0.012), sx * (w + 0.02), 0.27, 0.3, z - 0.03, z + 0.03)
+        b.box("glass", sx * 0.08, sx * 0.34, 0.76, 1.0, 1.0, 1.012)                   # rear windows
+    b_wipers(b, w - 0.06, 0.665, -0.71)
+    b_plate(b, -1.05, -1, 0.17)
+    b_plate(b, 1.012, 1, 0.28)
+    for x in (-0.49, -0.37):                                                  # rear ladder rails
+        b.box("metal", x - 0.012, x + 0.012, 0.3, 1.14, 1.025, 1.04)
+    for y in (0.42, 0.56, 0.7, 0.84, 0.98):
+        b.box("metal", -0.49, -0.37, y, y + 0.014, 1.028, 1.038)
+    b.box("dark", -0.505, -0.355, 0.5, 0.52, 1.012, 1.025)
+    b.box("metal", -(w - 0.04), -(w - 0.2), 0.1, 0.21, -0.32, 0.12)       # fuel tank
+    for z in (-0.25, 0.05):
+        b.box("dark", -(w - 0.035), -(w - 0.205), 0.095, 0.215, z - 0.012, z + 0.012)
     return b.finish(coll)
 
 
@@ -1017,6 +1272,11 @@ class MetreDraw:
             x = l + w / 2
             for k, (part, f) in enumerate((("dark", 0.74), ("chrome", 0.5), ("metal", 0.18))):
                 self.b.cyl(part, (s * (x * CR_U + 0.004 * (k + 1)), r * CR_U, self.z(a)), r * f * CR_U, 0.008, "x", 14)
+            wheel_studs(self, a, x + 0.012, r, r * 0.33, s, size=0.04)
+
+    def tilt_wipers(self, a, h, half, length, thick, rx):
+        """Two parked wiper arms at the foot of the glass drawn by tilt(a, h, half, length, thick, rx)."""
+        tilted_wipers(self.b, (half - 0.02) * CR_U, h * CR_U, self.z(a), length / 2 * CR_U, thick / 2 * CR_U, rx)
 
     def shutter(self, s, a0, a1, h0, h1, l=0.95):
         """Roller-shutter locker door on side s: grey panel, dark ribs, white top rail, handle."""
@@ -1109,13 +1369,13 @@ def carrier_4x4(coll, name="carrier_4x4"):
     # Body: tall box behind the cab, cab in front; yellow stripe over a white sill.
     m.box("red", ab, 4.2, -H, H, 1.0, 2.55)
     m.box("red", 4.2, af, -H, H, 1.0, 2.4)
-    m.sides("hivis", ab, af, H, H + 0.015, 1.15, 1.29)
-    m.sides("white", ab, af, H, H + 0.012, 1.0, 1.08)
+    m.sides("hivis", ab, af, H, H + 0.008, 1.15, 1.29)   # flatter than the door edges, which cut it
+    m.sides("white", ab, af, H, H + 0.006, 1.0, 1.08)
     for s in (-1, 1):
         for a0, a1 in ((0.3, 1.2), (1.35, 2.25), (2.4, 3.3), (3.45, 4.1), (4.3, 5.2)):
             m.window(s, a0, a1, 1.75, 2.35 if a0 < 4.0 else 2.38, H)
-        m.box("dark", 4.2, 4.25, s * H, s * (H + 0.014), 1.05, 2.4)   # cab / body seam
-        m.box("dark", 3.33, 3.37, s * H, s * (H + 0.014), 1.05, 2.4)  # door edge
+        m.box("dark", 4.2, 4.25, s * H, s * (H + 0.02), 1.0, 2.4)     # cab / body seam
+        m.box("dark", 3.33, 3.37, s * H, s * (H + 0.02), 1.0, 2.4)    # door edge
         m.box("chrome", 4.0, 4.14, s * H, s * (H + 0.03), 1.45, 1.5)  # door handle
         m.box("light", ab - 0.02, ab, s * 0.78, s * 0.93, 1.75, 2.0)  # tail lights
         m.box("lamp", af, af + 0.02, s * 0.72, s * 0.93, 1.1, 1.32)   # headlamps
@@ -1135,7 +1395,7 @@ def carrier_4x4(coll, name="carrier_4x4"):
     m.box("dark", 5.12, 5.3, 0.93, 1.04, 2.7, 2.8)
     # Rear: dark door gap, yellow band, plate, step bumper.
     m.box("dark", ab - 0.012, ab, -0.02, 0.02, 1.1, 2.45)
-    m.box("hivis", ab - 0.012, ab, -H, H, 1.0, 1.15)
+    m.box("hivis", ab - 0.012, ab, -H - 0.008, H + 0.008, 1.15, 1.29)   # level with the side stripes
     m.box("white", ab - 0.016, ab - 0.012, -0.2, 0.2, 0.92, 1.12)
     m.box("dark", 0.0, ab, -1.0, 1.0, 0.75, 1.0)
     m.box("metal", 0.0, 0.12, -0.05, 0.05, 0.6, 0.75)
@@ -1153,6 +1413,22 @@ def carrier_4x4(coll, name="carrier_4x4"):
     carrier_lamps(b, fit)
     siren_speaker(m, 4.45, 2.4)  # behind the light bar
     _carrier_driver(m, 4.75, 2.05, H)
+    # Details: parked wipers, front plate beside the winch, spare wheel and access ladder on the
+    # back, side steps, grab handles, aerial, work lamps on the rack, side markers.
+    parked_wipers(m, af + 0.02, H - 0.06, 1.76)
+    number_plate(m, 5.45, 1, 0.86, w=0.42, hh=0.1, lc=-0.6)
+    # Spare wheel kept within the rear bumper's depth, so the 5.5 m length holds.
+    m.cyl("tire", ab - 0.06, 0.45, 1.78, 0.38, 0.1, "z", 20)
+    m.cyl("dark", ab - 0.112, 0.45, 1.78, 0.26, 0.004, "z", 16)
+    m.cyl("chrome", ab - 0.115, 0.45, 1.78, 0.14, 0.004, "z", 14)
+    rear_ladder(m, ab, -0.85, -0.55, 1.1, 2.55)
+    for s in (-1, 1):
+        m.box("dark", 3.4, 4.15, s * H, s * (H + 0.1), 0.88, 0.93)         # side step: within the mirrors' 2.1 m
+        grab_handle(m, 4.3, H, 1.5, 2.1, s)
+        for a in (0.45, 2.8):
+            m.box("amber", a - 0.06, a + 0.06, s * H, s * (H + 0.02), 1.05, 1.1)
+        m.box("lamp", 3.95, 4.02, s * 0.4, s * 0.62, 2.62, 2.74)            # work lamps
+    antenna(m, 4.6, -0.75, 2.4, length=0.38)  # up to the snorkel's 2.8 m
     return b.finish(coll)
 
 
@@ -1178,14 +1454,14 @@ def carrier_mzf(coll, name="carrier_mzf"):
     m.prism_x("red", [(ab, 0.85), (ab, 2.1), (3.7, 2.1), (4.25, 1.45), (4.25, 0.85)], -H, H)
     m.box("red", 4.25, af, -H, H, 0.85, 1.45)
     m.box("white", ab, 2.5, -H + 0.03, H - 0.03, 2.1, 2.2)   # hard top over the back
-    m.sides("hivis", ab, af, H, H + 0.015, 1.0, 1.1)
+    m.sides("hivis", ab, af, H, H + 0.008, 1.0, 1.1)   # flatter than the door edges, which cut it
     for s in (-1, 1):
         m.shutter(s, 0.2, 1.25, 1.2, 1.95, H)
         m.shutter(s, 1.35, 2.4, 1.2, 1.95, H)
         m.window(s, 2.6, 3.4, 1.5, 2.0, H)                                           # rear door
         m.prism_x("glass", [(3.55, 2.0), (3.55, 1.5), (4.1, 1.5), (3.85, 2.0)], s * H, s * (H + 0.02))
-        m.box("dark", 2.48, 2.52, s * H, s * (H + 0.014), 0.9, 2.1)                  # door edges
-        m.box("dark", 3.45, 3.49, s * H, s * (H + 0.014), 0.9, 2.1)
+        m.box("dark", 2.48, 2.52, s * H, s * (H + 0.02), 0.85, 2.1)                  # door edges
+        m.box("dark", 3.45, 3.49, s * H, s * (H + 0.02), 0.85, 2.1)
         m.box("metal", 2.95, 3.25, s * H, s * (H + 0.03), 1.3, 1.35)                 # handle
         m.box("light", ab - 0.02, ab, s * 0.75, s * 0.9, 1.7, 1.92)                  # tail lights
         m.box("lamp", af, af + 0.02, s * 0.7, s * 0.9, 1.05, 1.25)                   # headlamps
@@ -1198,10 +1474,10 @@ def carrier_mzf(coll, name="carrier_mzf"):
     m.box("white", af, af + CR_BUMPER, -1.0, 1.0, 0.6, 0.85)
     m.box("dark", af + 0.05, af + CR_BUMPER, -0.3, 0.3, 0.65, 0.8)
     # Rear: shutter panel, yellow band, bumper.
-    m.box("door", ab - 0.012, ab, -0.85, 0.85, 1.05, 2.0)
+    m.box("door", ab - 0.012, ab, -0.85, 0.85, 1.12, 2.0)
     for i in range(1, 9):
-        m.box("dark", ab - 0.016, ab - 0.012, -0.83, 0.83, 1.05 + 0.1 * i, 1.062 + 0.1 * i)
-    m.box("hivis", ab - 0.016, ab, -H, H, 0.9, 1.04)
+        m.box("dark", ab - 0.016, ab - 0.012, -0.83, 0.83, 1.12 + 0.1 * i, 1.132 + 0.1 * i)
+    m.box("hivis", ab - 0.016, ab, -H - 0.008, H + 0.008, 1.0, 1.1)   # level with the side stripes
     m.box("white", 0.0, ab, -1.0, 1.0, 0.55, 0.83)
     m.box("white", ab - 0.02, ab, -0.25, 0.25, 0.6, 0.78)
     # Light bar on the cab roof.
@@ -1211,6 +1487,20 @@ def carrier_mzf(coll, name="carrier_mzf"):
     carrier_lamps(b, fit)
     siren_speaker(m, 2.9, 2.1, height=0.09)  # behind the light bar, on the cab roof
     _carrier_driver(m, 3.8, 1.78, H)
+    # Details: parked wipers, front plate, fog lamps, door handles, side steps, roof rails on the
+    # hard top, tow hitch, aerial.
+    m.tilt_wipers(3.985, 1.78, H - 0.07, 0.76, 0.06, 40.2)
+    number_plate(m, af + CR_BUMPER, 1, 0.66)
+    for s in (-1, 1):
+        m.box("lamp", af + CR_BUMPER, af + CR_BUMPER + 0.01, s * 0.68, s * 0.84, 0.67, 0.76)
+        m.box("metal", 3.6, 3.8, s * H, s * (H + 0.03), 1.4, 1.44)            # front door handle
+        m.box("dark", 2.55, 4.1, s * H, s * (H + 0.05), 0.78, 0.83)          # side step: within the mirrors' 2.0 m
+        m.box("metal", 0.3, 2.3, s * 0.8, s * 0.84, 2.2, 2.26)               # roof rails
+        for a in (0.35, 2.25):
+            m.box("dark", a - 0.03, a + 0.03, s * 0.79, s * 0.85, 2.2, 2.25)
+    m.box("dark", 0.0, 0.1, -0.05, 0.05, 0.47, 0.55)                         # tow hitch under the bumper
+    m.cyl("metal", 0.05, 0.0, 0.5, 0.045, 0.08, "y", 10)
+    antenna(m, 2.65, 0.75, 2.1, length=0.19)  # within the 2.3 m height
     return b.finish(coll)
 
 
@@ -1272,6 +1562,21 @@ def carrier_mtf(coll, name="carrier_mtf"):
     m.cyl("chrome", 5.085, 0.0, 2.695, 0.13, 0.03, "y", 20)
     air_horns(m, 5.3, 0.4, 2.4, length=0.36, r_back=0.025, r_bell=0.055)
     _carrier_driver(m, 4.425, 1.98, H)
+    # Details: mirrors on long arms, parked wipers, blank plates, door handles, chrome roof rack,
+    # bullet indicators at the front corners.
+    for s in (-1, 1):
+        m.box("dark", 5.3, 5.36, s * H, s * 1.06, 1.95, 1.99)                # mirror arm
+        m.box("chrome", 5.24, 5.32, s * 1.03, s * 1.07, 1.75, 2.05)          # mirror
+        m.box("chrome", 4.65, 4.8, s * H, s * (H + 0.03), 1.45, 1.5)         # door handle
+        m.cyl("amber", af - 0.05, s * 0.86, 1.5, 0.05, 0.1, "z", 10)         # bullet indicator
+        m.box("chrome", 0.6, 4.6, s * 0.6, s * 0.63, 2.44, 2.48)             # roof rack rail
+        for a in (0.65, 1.95, 3.25, 4.55):
+            m.box("chrome", a - 0.02, a + 0.02, s * 0.6, s * 0.63, 2.36, 2.44)
+    for a in (1.3, 2.6, 3.9):
+        m.box("chrome", a - 0.02, a + 0.02, -0.6, 0.6, 2.44, 2.47)
+    parked_wipers(m, 5.425, 0.76, 1.8)
+    number_plate(m, 5.8, 1, 0.6)
+    number_plate(m, ab, -1, 0.9)
     return b.finish(coll)
 
 
@@ -2527,9 +2832,9 @@ GT_LEN = 10.5
 GT_HALF = 1.15   # body half width in metres: the mirrors reach 1.25, the 2.5 m of the sheet
 # Game code places things on this model with D.vehicle_point(): its base-drawing points
 # (beacon lamps, rear axle) map through a fit [sx, sy, sz, dz] instead of a stretch, so they
-# land on the GTLF's own light bar (lamps a 8.12..8.42 m, h 3.10..3.28 m, 0.1..0.85 m off
+# land on the GTLF's own light bar (lamps a 9.76..10.17 m, h 3.10..3.28 m, 0.1..0.85 m off
 # centre) and the middle of its tandem axle (a 2.9 m). D.VEHICLE_STRETCH["engine_gtlf"].
-GT_FIT = (1.5, 1.804, 2.3264, 2.249)
+GT_FIT = (1.5, 1.804, 3.0611, 1.8193)
 GT_DECK_GUN_TIP = (0.0, 2.0 - 0.058, -VEHICLE_NOSE + (GT_LEN - 4.35) * GT_U)  # D.VEHICLE_DECK_GUN_TIP
 
 
@@ -2644,11 +2949,12 @@ def engine_gtlf(coll, name="engine_gtlf"):
                 g.box("dark", a0 + 0.02, a0 + w - 0.02, s * (H + 0.02), s * (H + 0.028), y, y + 0.012)
             g.box("dark", a0 + w - 0.25, a0 + w - 0.1, s * (H + 0.02), s * (H + 0.04), 1.75, 1.82)
     # Roof: blue light bar on the cab (kept exact for Beacons.gd), tank hatch, deck gun.
-    g.box("dark", 8.1, 8.45, -0.95, 0.95, 3.0, 3.1)
-    g.box("ems", 8.12, 8.42, -0.85, -0.1, 3.1, 3.28)
-    g.box("ems", 8.12, 8.42, 0.1, 0.85, 3.1, 3.28)
-    g.box("accent", 8.12, 8.42, -0.1, 0.1, 3.1, 3.24)  # centre lamp (gear colour)
-    air_horns(g, 8.05, 0.3, 3.0, lift=0.14)             # compressed-air horns behind the light bar, raised over it
+    g.box("dark", 9.74, 10.19, -0.95, 0.95, 3.0, 3.1)   # at the front edge of the cab roof
+    g.box("ems", 9.762, 10.17, -0.85, -0.1, 3.1, 3.28)
+    g.box("ems", 9.762, 10.17, 0.1, 0.85, 3.1, 3.28)
+    g.box("accent", 9.762, 10.17, -0.1, 0.1, 3.1, 3.24)  # centre lamp (gear colour)
+    rear_beacons(b, 0.57, 3.0 * GT_UH, 5.2)
+    air_horns(g, 9.69, 0.3, 3.0, lift=0.14)             # compressed-air horns behind the light bar, raised over it
     g.box("chrome", 4.2, 5.4, -0.5, 0.5, 3.0, 3.12)    # big tank hatch
     g.box("white", 4.3, 5.3, -0.4, 0.4, 3.12, 3.14)
     g.box("dark", 4.7, 4.9, -0.12, 0.12, 3.14, 3.19)   # hatch handle
@@ -2681,6 +2987,24 @@ def engine_gtlf(coll, name="engine_gtlf"):
     g.box("chrome", 0.0, 0.14, -1.2, 1.2, 0.6, 0.95)      # rear bumper
     g.box("white", 0.0, 0.01, -0.3, 0.3, 0.68, 0.86)      # plate
     g.sides("amber", -0.03, 0.01, 0.6, 0.85, 0.66, 0.89)
+    # Details: wheel nuts, parked wipers, front plate beside the winch, access ladder up the back,
+    # rear work lamps, fuel tank and battery box, fold-down steps under the shutters, grab
+    # handles at the crew doors, aerial.
+    for a in (2.2, 3.6, 8.9):
+        for s in (-1, 1):
+            wheel_studs(g, a, 1.175, 0.52, 0.16, s)
+    parked_wipers(g, 10.385, 1.0, 1.93)
+    number_plate(g, 10.44, 1, 0.7, w=0.45, hh=0.1, lc=-0.65)
+    rear_ladder(g, 0.0, 0.55, 0.85, 1.5, 3.0, depth=0.03)  # no further back than the tail lights
+    for s in (-1, 1):
+        g.box("lamp", -0.03, 0.0, s * 0.62, s * 0.92, 2.8, 2.9)               # rear work lamps
+        grab_handle(g, 7.45, H, 1.5, 2.6, s)
+        for a0, w in ((0.35, 1.35), (1.9, 1.35), (3.45, 1.35), (5.05, 1.7)):
+            g.box("dark", a0 + 0.1, a0 + w - 0.1, s * H, s * (H + 0.1), 1.3, 1.36)  # fold-down step
+    fuel_tank(g, 4.6, 6.0, 0.7, 1.05, 0.45, 0.9, -1)
+    g.box("dark", 4.6, 5.4, 0.7, 1.05, 0.5, 0.9)                              # battery box
+    g.box("metal", 4.65, 5.35, 1.05, 1.055, 0.55, 0.85)
+    antenna(g, 9.0, 0.8, 3.0, length=0.28)
     return b.finish(coll)
 
 
@@ -2812,6 +3136,7 @@ class EngineDraw:
             self.cyl("dark", a, s * (x + 0.005), r_m, r_m * 0.68, 0.02, "x", 16)
             self.cyl("chrome", a, s * (x + 0.015), r_m, r_m * 0.46, 0.02, "x", 16)
             self.cyl("metal", a, s * (x + 0.025), r_m, 0.09, 0.02, "x", 10)
+            wheel_studs(self, a, x + 0.025, r_m, r_m * 0.32, s)
 
 
 def engine_lf8(coll, name="engine_lf8"):
@@ -2909,6 +3234,18 @@ def engine_lf8(coll, name="engine_lf8"):
     g.box("white", 0.0, 0.14, -1.2, 1.2, 0.55, 0.85)
     g.sides("light", 0.0, 0.05, 0.92, 1.12, 2.3, 2.58)
     g.box("white", 0.0, 0.15, -0.3, 0.3, 0.6, 0.78)
+    # Details: parked wipers, front plate, access ladder up the back, rear work lamps, fuel tank,
+    # grab handles at the windscreen pillars, side markers on the sill, aerial.
+    parked_wipers(g, F + 0.02, 1.0, 1.73)
+    number_plate(g, 7.5, 1, 0.64)
+    rear_ladder(g, 0.0, 0.42, 0.72, 1.0, 2.8, depth=0.04)
+    for s in (-1, 1):
+        g.box("lamp", -0.03, 0.0, s * 0.55, s * 0.85, 2.62, 2.72)            # rear work lamps
+        grab_handle(g, 7.26, H, 1.6, 2.4, s)
+        for a in (0.5, 3.0, 4.6):
+            g.box("amber", a - 0.06, a + 0.06, s * H, s * (H + 0.016), 0.87, 0.93)
+    fuel_tank(g, 2.5, 3.5, 0.75, 1.05, 0.48, 0.84, -1)
+    antenna(g, 5.4, 0.8, 2.82, length=0.3)  # up to the beacons' 3.12 m
     return b.finish(coll)
 
 
@@ -3010,6 +3347,19 @@ def engine_lf16(coll, name="engine_lf16"):
     g.box("dark", 0.0, 0.045, -0.02, 0.02, 1.2, 2.2)
     g.box("white", 0.0, 0.14, -1.2, 1.2, 0.5, 0.8)
     g.sides("light", 0.0, 0.05, 0.9, 1.1, 2.25, 2.5)
+    # Details: mirrors on arms, parked wipers, blank plates, sidelights on the wings, a semaphore
+    # indicator on each cab side, grab handles, a spotlight at the windscreen.
+    for s in (-1, 1):
+        g.box("dark", 5.8, 5.86, s * HC, s * 1.12, 2.0, 2.04)                # mirror arm
+        g.box("chrome", 5.76, 5.86, s * 1.1, s * 1.15, 1.85, 2.15)           # mirror
+        g.sphere("lamp", 6.1, s * 1.06, 1.69, 0.06)                          # sidelight on the wing
+        g.box("amber", 4.8, 4.95, s * HC, s * (HC + 0.02), 2.47, 2.52)       # semaphore indicator
+        grab_handle(g, 4.48, HC, 1.0, 1.6, s)
+    g.cyl("chrome", 5.86, -0.98, 2.62, 0.08, 0.1, "z", 12)                   # spotlight
+    g.cyl("lamp", 5.92, -0.98, 2.62, 0.065, 0.02, "z", 12)
+    parked_wipers(g, 5.92, 0.88, 1.88)
+    number_plate(g, 7.0, 1, 0.58, w=0.5)
+    number_plate(g, 0.0, -1, 0.56, w=0.5)
     return b.finish(coll)
 
 
@@ -3207,8 +3557,20 @@ def ladder_truck(coll, name="ladder"):
     m.box("dark", 8.65, 9.75, -0.55, 0.55, 2.6, 2.75)            # block under the folded basket
     m.box("dark", LD_LAMP_FRONT_A - 0.4, LD_LAMP_FRONT_A, -0.95, 0.95, 2.6, 2.62)
     _ld_lamps(b)
+    rear_beacons(b, 0.57, 2.35 * CR_U, 5.2)
     # Compressed-air horns behind the light bar, beside the block under the basket (clear of its floor).
     air_horns(m, LD_LAMP_FRONT_A - 0.42, 0.78, 2.6, length=0.36, r_back=0.025, r_bell=0.05)
+    # Details: parked wipers, rear work lamps, fuel tank and battery box, fold-down steps under
+    # the shutters, grab handles at the crew doors.
+    m.tilt_wipers(10.405, 2.03, 1.05, 0.78, 0.03, 13.2)
+    for s in (-1, 1):
+        m.box("lamp", -0.03, 0.0, s * 0.62, s * 0.92, 2.28, 2.34)            # rear work lamps
+        grab_handle(m, 7.45, H, 1.5, 2.4, s)
+        for a0, a1 in ((0.35, 1.5), (1.75, 2.9), (3.15, 4.3), (4.55, 5.7), (5.95, 6.9)):
+            m.box("dark", a0 + 0.1, a1 - 0.1, s * H, s * (H + 0.1), 1.3, 1.36)  # fold-down step
+    fuel_tank(m, 4.5, 5.7, 0.7, 1.05, 0.45, 0.9, -1)
+    m.box("dark", 4.5, 5.3, 0.7, 1.05, 0.5, 0.9)                              # battery box
+    m.box("metal", 4.55, 5.25, 1.05, 1.055, 0.55, 0.85)
     return b.finish(coll)
 
 
