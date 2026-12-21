@@ -31,6 +31,7 @@ const MUTED := Color(0.6, 0.65, 0.78)
 const TRACK := Color(0.16, 0.2, 0.34)
 const CARD_BG := Color(0.09, 0.12, 0.25)
 const NEXT_INK := Color(0.54, 0.32, 0.0)
+const UNLOCK_W := 340  # Unlock button width; its text shrinks to fit inside
 
 var hud: Node
 var game: Node
@@ -161,7 +162,7 @@ func setup(h: Node, g: Node) -> void:
 	detail_desc.custom_minimum_size.y = 72
 	detail_desc.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	card.custom_minimum_size.y = 128
-	unlock_button = hud.pill_button(ch, "star", "Unlock", Color(0.3, 0.7, 0.32), Color(0.1, 0.37, 0.14), 290, _unlock)
+	unlock_button = hud.pill_button(ch, "star", "Unlock", Color(0.3, 0.7, 0.32), Color(0.1, 0.37, 0.14), UNLOCK_W, _unlock)
 	unlock_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	for st in ["disabled"]:
 		unlock_button.add_theme_stylebox_override(st, hud.menu_box(Color(0.6, 0.62, 0.68), 999, hud.HUD_INK, 3, hud.HUD_DEEP, 3))
@@ -571,6 +572,14 @@ func _fill_detail() -> void:
 	unlock_button.mouse_filter = Control.MOUSE_FILTER_IGNORE if hide else Control.MOUSE_FILTER_STOP
 	unlock_button.text = tr("trees.pick") if pick else tr("trees.unlock") % int(info.cost)
 	unlock_button.icon = Icons.tex("looks" if pick else "star", 52)
+	# Longer words ("Freischalten  2") shrink to fit the pill: picture, gap and margins
+	# take the rest of its width.
+	var font: Font = hud.LOGO_FONT
+	var room := UNLOCK_W - 52 - 14 - 22 - 34 - 8
+	var fs := 38
+	while fs > 22 and font.get_string_size(unlock_button.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > room:
+		fs -= 1
+	unlock_button.add_theme_font_size_override("font_size", fs)
 	unlock_button.set_meta("block", block)
 
 
