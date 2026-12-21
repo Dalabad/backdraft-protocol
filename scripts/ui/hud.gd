@@ -22,6 +22,7 @@ const SettingsCardScript = preload("res://scripts/ui/settings_card.gd")
 const PlayControlsScript = preload("res://scripts/ui/play_controls.gd")
 const BayShopScript = preload("res://scripts/ui/bay_shop.gd")
 const FailCardScript = preload("res://scripts/ui/fail_card.gd")
+const TutorialViewScript = preload("res://scripts/ui/tutorial_view.gd")
 ## The job bar's height (px at the 1600x900 base size): panels above it sit this high.
 const BAR_H := 108.0  # job bar height (slim strip)
 ## Icon sizes (px): action buttons, bay cards, info box.
@@ -62,6 +63,7 @@ var saves_panel: PanelContainer   # Saves: the three slots
 var settings_panel: PanelContainer  # Settings: sound and picture
 var saves_card := SavesCardScript.new(self)  # saves_card.gd: fills and runs the Saves card
 var settings_card := SettingsCardScript.new(self)  # settings_card.gd: builds the Settings card
+var menu_tutorial: Button         # starts the interview tutorial (tutorial.gd)
 var menu_nav: Control             # New, Play and the save panel (slot, Station, Looks)
 ## Pictures of the active save slot in the Station card and Looks page headers; refresh_slot_badges keeps them on the active slot.
 var slot_badges: Array[TextureRect] = []
@@ -106,8 +108,10 @@ var guide_panel: PanelContainer   # practice shift: the step to do now
 var guide_label: Label
 var guide_dots: Array[Panel] = []
 var guide_hand: TextureRect       # points at what to tap
+var tutorial_view: Control        # the tutorial's scenes and task card (tutorial_view.gd)
 var controls: Control             # top left: the menu button and its sheet
 var menu_button: Button           # yellow round button, opens hud_menu
+var menu_trees_button: Button     # the Skill trees row in hud_menu
 var hud_menu: PanelContainer      # radio log, info, help, sound, end shift; how to zoom and turn
 var mute_button: Button
 var action_panel: PanelContainer  # bottom right: buttons for the selected unit
@@ -254,6 +258,10 @@ func setup(g: Node) -> void:
 	root.add_child(unlock_card)
 	unlock_card.setup(self, game)
 	_build_debug()
+	tutorial_view = TutorialViewScript.new()
+	root.add_child(tutorial_view)
+	tutorial_view.setup(self, game, game.tutorial)
+	game.tutorial.view = tutorial_view
 	show_menu()
 
 
@@ -338,8 +346,9 @@ func _build_menu() -> void:
 	nav.add_theme_constant_override("separation", 28)
 	nav.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	menu_panel.add_child(nav)
-	place(nav, 0.5, 1, 0.5, 1, -400, -290, 400, -40)
+	place(nav, 0.5, 1, 0.5, 1, -540, -290, 540, -40)
 	menu_nav = nav
+	menu_tutorial = _round_button(nav, "person", tr("menu.tutorial"), 112, Color(0.2, 0.66, 0.32), Color(0.1, 0.42, 0.18), game.tutorial.start)
 	_round_button(nav, "new", tr("menu.new"), 112, Color(1.0, 0.54, 0.12), Color(0.72, 0.35, 0.03), setup_card.open_setup)
 	_round_button(nav, "play", tr("menu.play"), 150, MENU_RED, MENU_RED_DARK, func(): saves_card.ask_mode(game.saves.active))
 	# The active save in one white panel: its slot (tap for the Saves card) on top, and
@@ -528,6 +537,7 @@ func menu_card(title: String, icon: String, w: float, h: float) -> Array:
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var close := Button.new()
 	close.icon = Icons.tex("close", 28)
+	close.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	close.custom_minimum_size = Vector2(TOUCH_MIN, TOUCH_MIN)
 	close.focus_mode = Control.FOCUS_NONE
 	close.tooltip_text = tr("common.close")
@@ -920,14 +930,16 @@ func refresh_guide() -> void:
 func _update_guide() -> void:
 	if guide_hand == null:
 		return
-	var target = game.coach.practice_target() if game.practice_step > 0 else null
+	var target = game.tutorial.target() if game.tutorial.active else (game.coach.practice_target() if game.practice_step > 0 else null)
 	guide_hand.visible = target != null and game.camera != null and not help_panel.visible
 	if not guide_hand.visible:
 		return
-	var p: Vector2 = game.camera.unproject_position(target)
+	# A button on screen (Control) or a spot in the city (Vector3).
+	var p: Vector2 = (target as Control).get_global_rect().get_center() if target is Control \
+		else game.camera.unproject_position(target)
 	var vp := root.size
 	p.x = clampf(p.x, 40.0, vp.x - 80.0)
-	p.y = clampf(p.y, 150.0, vp.y - 120.0)
+	p.y = clampf(p.y, 40.0 if target is Control else 150.0, vp.y - 120.0)
 	var bob := absf(sin(Time.get_ticks_msec() / 1000.0 * 4.0)) * 18.0
 	guide_hand.position = p - Vector2(96 * 0.4, 96 * 0.1) + Vector2(0, bob)
 

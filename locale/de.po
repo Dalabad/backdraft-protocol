@@ -595,6 +595,10 @@ msgstr "Uniform"
 msgid "menu.new"
 msgstr "Neu"
 
+#. en: Tutorial
+msgid "menu.tutorial"
+msgstr "Tutorial"
+
 #. en: Play
 msgid "menu.play"
 msgstr "Spielen"
@@ -2822,3 +2826,92 @@ msgstr "FEUERWACHE"
 #. en: HOSPITAL
 msgid "world.sign.hospital"
 msgstr "KRANKENHAUS"
+
+# ---- tutorial
+#. en: Skip
+msgid "tutorial.skip"
+msgstr "Überspringen"
+
+#. en: Next
+msgid "tutorial.next"
+msgstr "Weiter"
+
+#. en: Only the mouse this time!
+msgid "tutorial.mouse_only_hint"
+msgstr "Diesmal nur die Maus!"
+
+#. en: Move the view to each incident
+msgid "tutorial.task.camera_tour"
+msgstr "Schieb die Ansicht zu jedem Einsatz"
+
+#. en: Zoom in or out
+msgid "tutorial.task.zoom"
+msgstr "Zoom näher ran oder weiter weg"
+
+#. en: Turn the city: hold the mouse wheel and drag
+msgid "tutorial.task.turn"
+msgstr "Dreh die Stadt: Mausrad halten und ziehen"
+
+#. en: Click the arrow at the edge
+msgid "tutorial.task.edge_arrow"
+msgstr "Klick auf den Pfeil am Rand"
+
+#. en: Pick the fire engine
+msgid "tutorial.task.select_engine"
+msgstr "Wähl das Löschfahrzeug"
+
+#. en: Send it to the fire
+msgid "tutorial.task.send_engine"
+msgstr "Schick es zum Feuer"
+
+#. en: Watch: the crew puts the fire out
+msgid "tutorial.task.fire_out"
+msgstr "Schau zu: Der Trupp löscht das Feuer"
+
+#. en: Switch to foam and put out the fat fire
+msgid "tutorial.task.foam"
+msgstr "Wechsel auf Schaum und lösch das Fett-Feuer"
+
+#. en: Send the engine home
+msgid "tutorial.task.home"
+msgstr "Schick das Fahrzeug heim"
+
+#. en: Pause the game
+msgid "tutorial.task.pause"
+msgstr "Halte das Spiel an"
+
+#. en: Slow motion
+msgid "tutorial.task.slowmo"
+msgstr "Zeitlupe"
+
+#. en: Fast forward
+msgid "tutorial.task.fast_forward"
+msgstr "Schneller Vorlauf"
+
+#. en: A whole call, with the mouse only
+msgid "tutorial.task.mouse_only"
+msgstr "Ein ganzer Einsatz, nur mit der Maus"
+
+#. en: Send the troop carrier to the person
+msgid "tutorial.task.rescue"
+msgstr "Schick den Mannschaftswagen zur Person"
+
+#. en: Switch the crew: rescue or attack
+msgid "tutorial.task.role"
+msgstr "Wechsel den Trupp: Rettung oder Angriff"
+
+#. en: Car crash: free the people, foam the fuel
+msgid "tutorial.task.crash"
+msgstr "Autounfall: Menschen befreien, Benzin einschäumen"
+
+#. en: A bin is on fire: send any vehicle
+msgid "tutorial.task.bin"
+msgstr "Ein Mülleimer brennt: Schick ein Fahrzeug"
+
+#. en: Open the skill trees (menu)
+msgid "tutorial.task.trees_open"
+msgstr "Öffne die Fähigkeiten (Menü)"
+
+#. en: Tap a picture in a tree
+msgid "tutorial.task.tree_node"
+msgstr "Tipp ein Bild in einem Baum an"

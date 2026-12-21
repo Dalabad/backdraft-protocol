@@ -302,6 +302,7 @@ func _gui_input(event: InputEvent) -> void:
 		var s = _site_at(event.position)
 		if s != null:
 			game.focus_camera(s.pos)
+			game.tutorial.arrow_clicked = true
 			accept_event()
 
 

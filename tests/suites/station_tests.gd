@@ -854,7 +854,7 @@ func _save_tests() -> void:
 	check("... the shift runs at the time picked", game.time_of_day == other_tod)
 	game.set_time_of_day(was_tod)
 	game.set_menu_state()
-	var nav_play: Button = game.hud.menu_nav.find_children("*", "Button", true, false)[1]
+	var nav_play: Button = game.hud.menu_nav.find_children("*", "Button", true, false)[2]  # Tutorial, New, Play
 	nav_play.pressed.emit()
 	check("the main menu's Play asks Mission or Endless too", mc.mode_panel.visible and not game.is_playing())
 	game.hud.close_cards()
@@ -865,7 +865,7 @@ func _save_tests() -> void:
 	var nav_btns: Array = hd.menu_nav.find_children("*", "Button", true, false)
 	var save_box: Control = hd.menu_pill.get_parent().get_parent()
 	check("one panel holds the save slot, Station and Looks", save_box.get_parent() == hd.menu_nav
-		and nav_btns.size() == 5 and nav_btns.slice(2).all(func(b: Button): return save_box.is_ancestor_of(b))
+		and nav_btns.size() == 6 and nav_btns.slice(3).all(func(b: Button): return save_box.is_ancestor_of(b))
 		and hd.menu_pill.icon == load("res://scripts/ui/icons.gd").tex("slot_%d" % game.saves.active, 44))
 	var on_slot := func(t: TextureRect) -> bool:
 		return t.texture == load("res://scripts/ui/icons.gd").tex("slot_%d" % game.saves.active, int(t.get_meta("size")))

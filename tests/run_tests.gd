@@ -19,6 +19,7 @@ const AccidentTests = preload("res://tests/suites/accident_tests.gd")
 const MissionTests = preload("res://tests/suites/mission_tests.gd")
 const BalanceTests = preload("res://tests/suites/balance_tests.gd")
 const LanguageTests = preload("res://tests/suites/language_tests.gd")
+const TutorialTests = preload("res://tests/suites/tutorial_tests.gd")
 
 var game: Node
 var passed := 0
@@ -44,7 +45,7 @@ func _process(_delta: float) -> bool:
 
 
 func _run_all() -> void:
-	var suites: PackedStringArray = ["grid", "station", "touch", "city", "accident", "mission", "language"]
+	var suites: PackedStringArray = ["grid", "station", "touch", "city", "accident", "mission", "language", "tutorial"]
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--suite="):
 			suites = a.trim_prefix("--suite=").split(",")
@@ -67,6 +68,8 @@ func _run_all() -> void:
 		await _suite("save slots", st._save_tests)
 		await _suite("career stars and debug", st._career_tests)
 		await _suite("debug test map", st._test_map_tests)
+	if "tutorial" in suites:
+		await _suite("tutorial", TutorialTests.new(self)._tutorial_tests)
 	if "touch" in suites:
 		await _suite("touch and on-screen buttons", TouchTests.new(self)._touch_tests)
 	if "city" in suites:

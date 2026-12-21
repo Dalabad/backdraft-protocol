@@ -67,6 +67,8 @@ var hose: Line2D
 var caption: Label
 var stage_box: VBoxContainer   # the stage and its caption
 var keys_view: ScrollContainer  # all keys (instead of the stage)
+const PAD_LEFT := 22  # left padding inside the lesson buttons
+
 var lesson_buttons: Array[Button] = []
 var keys_button: Button
 var try_button: Button
@@ -94,6 +96,7 @@ func setup(h: Node, g: Node) -> void:
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var close := Button.new()
 	close.icon = Icons.tex("close", 28)
+	close.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	close.custom_minimum_size = Vector2(hud.TOUCH_MIN, hud.TOUCH_MIN)
 	close.focus_mode = Control.FOCUS_NONE
 	close.tooltip_text = tr("common.close")
@@ -189,6 +192,7 @@ func _build_lessons(parent: Control) -> void:
 		b.add_theme_font_size_override("font_size", 19)
 		b.pressed.connect(play.bind(k))
 		right.add_child(b)
+		_pad_left(b)
 		lesson_buttons.append(b)
 	keys_button = Button.new()
 	keys_button.text = tr("help.all_keys")
@@ -199,17 +203,26 @@ func _build_lessons(parent: Control) -> void:
 	keys_button.add_theme_font_size_override("font_size", 19)
 	keys_button.pressed.connect(show_keys)
 	right.add_child(keys_button)
+	_pad_left(keys_button)
 	var gap := Control.new()
 	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	right.add_child(gap)
 	try_button = Button.new()
-	try_button.text = tr("help.practice")
-	try_button.icon = Icons.tex("play", 32)
 	try_button.custom_minimum_size = Vector2(0, 72)
 	try_button.focus_mode = Control.FOCUS_NONE
-	try_button.add_theme_font_size_override("font_size", 22)
-	try_button.add_theme_color_override("font_color", Color.WHITE)
-	try_button.add_theme_color_override("font_hover_color", Color.WHITE)
+	# Icon and text side by side, centred together (a Button keeps its icon at the edge).
+	var try_row := HBoxContainer.new()
+	try_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	try_row.add_theme_constant_override("separation", 12)
+	try_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	try_row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	try_button.add_child(try_row)
+	var try_icon: TextureRect = hud.icon_rect(try_row, "play", 32)
+	try_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var try_label: Label = hud.label(try_row, 22)
+	try_label.text = tr("help.practice").strip_edges()
+	try_label.add_theme_color_override("font_color", Color.WHITE)
+	try_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var blue := Color(0.18, 0.49, 0.88)
 	for st in ["normal", "hover", "pressed"]:
 		try_button.add_theme_stylebox_override(st, hud.menu_box(blue.lightened(0.1) if st == "hover" else blue, 999, Color.WHITE, 4, Color(0.1, 0.31, 0.58), 3 if st == "pressed" else 6))
@@ -217,6 +230,14 @@ func _build_lessons(parent: Control) -> void:
 		hud.toggle_help()
 		game.coach.start_practice())
 	right.add_child(try_button)
+
+
+## Wider left padding than the menu theme gives, so icons sit clear of the rounded edge.
+func _pad_left(b: Button) -> void:
+	for st in ["normal", "hover", "pressed", "disabled"]:
+		var sb: StyleBox = b.get_theme_stylebox(st).duplicate()
+		sb.content_margin_left = PAD_LEFT
+		b.add_theme_stylebox_override(st, sb)
 
 
 ## Opened from the menu (Try it shown) or during a shift (no Try it).
@@ -256,16 +277,20 @@ func _refresh_buttons() -> void:
 	for k in lesson_buttons.size():
 		var b := lesson_buttons[k]
 		var on := stage_box.visible and k == lesson
-		b.add_theme_stylebox_override("normal", hud.menu_box(
+		var sb: StyleBox = hud.menu_box(
 			Color(1.0, 0.95, 0.93) if on else (Color(0.87, 0.94, 0.88) if watched.has(k) else Color.WHITE),
-			16, hud.MENU_RED if on else Color.WHITE, 4 if on else 0, Color(0, 0, 0, 0), 0))
+			16, hud.MENU_RED if on else Color.WHITE, 4 if on else 0, Color(0, 0, 0, 0), 0)
+		sb.content_margin_left = PAD_LEFT
+		b.add_theme_stylebox_override("normal", sb)
 		var mark := ""
 		if watched.has(k) and not on:
 			mark = "   ✓"
 		b.text = "  " + tr(LESSONS[k].name) + mark
-	keys_button.add_theme_stylebox_override("normal", hud.menu_box(
+	var ksb: StyleBox = hud.menu_box(
 		Color(1.0, 0.95, 0.93) if keys_view.visible else Color.WHITE, 16,
-		hud.MENU_RED if keys_view.visible else Color.WHITE, 4 if keys_view.visible else 0, Color(0, 0, 0, 0), 0))
+		hud.MENU_RED if keys_view.visible else Color.WHITE, 4 if keys_view.visible else 0, Color(0, 0, 0, 0), 0)
+	ksb.content_margin_left = PAD_LEFT
+	keys_button.add_theme_stylebox_override("normal", ksb)
 
 
 func _process(delta: float) -> void:

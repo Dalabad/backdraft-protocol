@@ -1,0 +1,369 @@
+extends Control
+## What the onboarding tutorial (tutorial.gd) shows: its interview scenes, full screen (no
+## task: intro and outro) or picture-in-picture in the bottom-right corner over the game,
+## and during a task a card under the top bar saying what to do (a picture, the keys and
+## the mouse, for players who may not read). Every scene can be skipped (Esc or the skip
+## button); a full-screen scene waits for Weiter at its end.
+##
+## A scene plays res://assets/tutorial/<take>.ogv once it exists (tutorial_steps.gd
+## video_path); until then a placeholder card shows the speaker and the line for the
+## scene's length. The video runs in real time whatever the game's speed (slow motion,
+## fast forward, a pause while the skill trees are open).
+##
+## During the camera tour a circle marks the middle of the screen and an arrow at the edge
+## (or a ring on the spot) shows where the next stop is.
+
+const AudioScript = preload("res://scripts/audio/audio.gd")
+const Icons = preload("res://scripts/ui/icons.gd")
+const Steps = preload("res://scripts/core/tutorial_steps.gd")
+const TutorialScript = preload("res://scripts/core/tutorial.gd")
+
+const PIP_WIDTH := 0.3          # PiP width as a share of the screen's
+const PIP_MARGIN := 16.0
+const PIP_TOP := 96.0           # PiP top edge when the top bar is hidden
+const TASK_LEFT := 100.0        # task card stays right of the menu button
+const NAMES := {"jana": "Jana", "michael": "Michael", "lukas": "Lukas", "group": "Jana, Michael, Lukas"}
+const COLOURS := {"jana": Color(0.77, 0.12, 0.09), "michael": Color(0.11, 0.16, 0.33),
+	"lukas": Color(0.85, 0.6, 0.1), "group": Color(0.3, 0.2, 0.15)}
+## Task cards: picture, keys (shown as key caps; empty for mouse-only), what the mouse does
+## (a picture), caption.
+const TASKS := {
+	"camera_tour": {"icon": "fires_out", "keys": ["W", "A", "S", "D"], "mouse": "hand", "text": "tutorial.task.camera_tour"},
+	"zoom": {"icon": "info", "keys": ["+", "-"], "mouse": "hand", "text": "tutorial.task.zoom"},
+	"turn": {"icon": "retry", "keys": [], "mouse": "hand", "text": "tutorial.task.turn"},
+	"edge_arrow": {"icon": "next", "keys": [], "mouse": "hand", "text": "tutorial.task.edge_arrow"},
+	"select_engine": {"icon": "engine", "keys": ["1"], "mouse": "hand", "text": "tutorial.task.select_engine"},
+	"send_engine": {"icon": "fire_normal", "keys": [], "mouse": "hand", "text": "tutorial.task.send_engine"},
+	"fire_out": {"icon": "water", "keys": [], "mouse": "", "text": "tutorial.task.fire_out"},
+	"foam": {"icon": "foam", "keys": ["C"], "mouse": "hand", "text": "tutorial.task.foam"},
+	"home": {"icon": "home", "keys": ["R"], "mouse": "hand", "text": "tutorial.task.home"},
+	"pause": {"icon": "pause", "keys": ["P"], "mouse": "hand", "text": "tutorial.task.pause"},
+	"slowmo": {"icon": "slow", "keys": ["␣"], "mouse": "hand", "text": "tutorial.task.slowmo"},
+	"fast_forward": {"icon": "fast", "keys": ["F"], "mouse": "hand", "text": "tutorial.task.fast_forward"},
+	"mouse_only": {"icon": "engine", "keys": [], "mouse": "hand", "text": "tutorial.task.mouse_only"},
+	"rescue": {"icon": "carrier", "keys": ["2"], "mouse": "hand", "text": "tutorial.task.rescue"},
+	"role": {"icon": "mode_attack", "keys": ["T"], "mouse": "hand", "text": "tutorial.task.role"},
+	"crash": {"icon": "crash", "keys": [], "mouse": "hand", "text": "tutorial.task.crash"},
+	"bin": {"icon": "t_bin", "keys": [], "mouse": "hand", "text": "tutorial.task.bin"},
+	"trees_open": {"icon": "tree", "keys": [], "mouse": "hand", "text": "tutorial.task.trees_open"},
+	"tree_node": {"icon": "star", "keys": [], "mouse": "hand", "text": "tutorial.task.tree_node"},
+}
+
+var hud: Node
+var game: Node
+var tut: RefCounted           # tutorial.gd
+
+var full: Control             # full-screen scene: dark backdrop and the picture
+var full_pic: Control
+var pip: PanelContainer       # picture-in-picture frame
+var pip_pic: Control
+var pip_name: Label
+var pip_icon: TextureRect
+var skip_button: Button
+var next_button: Button       # Weiter, at the end of a full-screen scene
+var task_card: PanelContainer
+var task_icon: TextureRect
+var task_keys: HBoxContainer
+var task_mouse: TextureRect
+var task_text: Label
+var task_hint: Label
+var marks: Control            # camera tour: centre circle and edge arrow
+
+var player: VideoStreamPlayer
+var card: PanelContainer      # placeholder: speaker, line, time left
+var card_name: Label
+var card_line: Label
+var card_bar: ProgressBar
+var _speaker := ""            # last scene's speaker (the PiP keeps them during the task)
+var _video := false
+var use_videos := true       # false: always the placeholder card, timed by the scene's secs (tests)
+
+
+func setup(h: Node, g: Node, t: RefCounted) -> void:
+	hud = h
+	game = g
+	tut = t
+	theme = hud.menu_theme()
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.place(self, 0, 0, 1, 1, 0, 0, 0, 0)
+	marks = Control.new()
+	marks.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(marks)
+	hud.place(marks, 0, 0, 1, 1, 0, 0, 0, 0)
+	marks.draw.connect(_draw_marks)
+	_build_full()
+	_build_pip()
+	_build_player()
+	_build_task_card()
+	skip_button = _button("next", "tutorial.skip", func(): tut.skip())
+	next_button = _button("check", "tutorial.next", func(): tut.end_scene())
+	visible = false
+
+
+func _build_full() -> void:
+	full = ColorRect.new()
+	(full as ColorRect).color = Color(0.02, 0.03, 0.06)
+	full.mouse_filter = Control.MOUSE_FILTER_STOP  # the game behind takes no clicks
+	add_child(full)
+	hud.place(full, 0, 0, 1, 1, 0, 0, 0, 0)
+	full_pic = Control.new()
+	full_pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	full.add_child(full_pic)
+	hud.place(full_pic, 0, 0, 1, 1, 0, 0, 0, 0)
+
+
+func _build_pip() -> void:
+	pip = PanelContainer.new()
+	pip.mouse_filter = Control.MOUSE_FILTER_STOP
+	var sb: StyleBoxFlat = hud.menu_box(hud.MENU_CREAM, 18, hud.MENU_RED, 4, hud.MENU_RED_DARK, 6)
+	sb.set_content_margin_all(8)
+	pip.add_theme_stylebox_override("panel", sb)
+	add_child(pip)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 6)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pip.add_child(v)
+	pip_pic = Control.new()
+	pip_pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pip_pic.clip_contents = true
+	pip_pic.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(pip_pic)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(row)
+	pip_icon = hud.icon_rect(row, "person", 28)
+	pip_name = hud.label(row, 20)
+	pip_name.add_theme_color_override("font_color", hud.MENU_INK)
+
+
+func _build_player() -> void:
+	player = VideoStreamPlayer.new()
+	player.expand = true
+	player.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	player.bus = AudioScript.BUS  # the takes' voice follows the game's mute like every other sound
+	player.finished.connect(_on_video_finished)
+	card = PanelContainer.new()
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var v := VBoxContainer.new()
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", 10)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(v)
+	card_name = hud.label(v, 30)
+	card_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	card_name.add_theme_color_override("font_color", Color.WHITE)
+	card_line = hud.label(v, 18)
+	card_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	card_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	card_line.add_theme_color_override("font_color", Color(1, 1, 1, 0.92))
+	card_line.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	card_bar = ProgressBar.new()
+	card_bar.show_percentage = false
+	card_bar.custom_minimum_size = Vector2(0, 8)
+	card_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(card_bar)
+
+
+func _build_task_card() -> void:
+	task_card = PanelContainer.new()
+	task_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sb: StyleBoxFlat = hud.menu_box(hud.MENU_CREAM, 999, hud.MENU_RED, 4, hud.MENU_RED_DARK, 5)
+	sb.content_margin_left = 18
+	sb.content_margin_right = 26
+	sb.content_margin_top = 8
+	sb.content_margin_bottom = 8
+	task_card.add_theme_stylebox_override("panel", sb)
+	add_child(task_card)
+	var v := VBoxContainer.new()
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	task_card.add_child(v)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 14)
+	h.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(h)
+	task_icon = hud.icon_rect(h, "engine", 48)
+	task_text = hud.label(h, 22)
+	task_text.add_theme_color_override("font_color", hud.MENU_INK)
+	task_keys = HBoxContainer.new()
+	task_keys.add_theme_constant_override("separation", 4)
+	task_keys.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_child(task_keys)
+	task_mouse = hud.icon_rect(h, "hand", 40)
+	task_hint = hud.label(v, 16)
+	task_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	task_hint.add_theme_color_override("font_color", hud.MENU_RED)
+	task_hint.text = tr("tutorial.mouse_only_hint")
+
+
+func _button(icon: String, key: String, cb: Callable) -> Button:
+	var b := Button.new()
+	b.text = tr(key)
+	b.icon = Icons.tex(icon, 28)
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(0, hud.TOUCH_MIN)
+	b.add_theme_font_size_override("font_size", 20)
+	for st in ["normal", "hover", "pressed"]:
+		var c: Color = Color(1.0, 0.93, 0.8) if st == "hover" else Color.WHITE
+		b.add_theme_stylebox_override(st, hud.menu_box(c, 999, hud.MENU_RED, 3, hud.MENU_SHADE, 2 if st == "pressed" else 4))
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	b.pressed.connect(cb)
+	add_child(b)
+	return b
+
+
+# ---------------------------------------------------------------- scenes
+
+## Start scene `step`: its video if the file exists, else the placeholder card.
+func play(step: Dictionary) -> void:
+	_speaker = step.who
+	var holder: Control = full_pic if step.get("mode", Steps.PIP) == Steps.FULL else pip_pic
+	_put_in(holder)
+	var path := Steps.video_path(step)
+	_video = use_videos and ResourceLoader.exists(path)
+	player.visible = _video
+	card.visible = not _video
+	if _video:
+		player.stream = load(path)
+		player.play()
+	else:
+		player.stop()
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = COLOURS.get(step.who, Color.DIM_GRAY)
+		sb.set_corner_radius_all(10)
+		sb.set_content_margin_all(18)
+		card.add_theme_stylebox_override("panel", sb)
+		card_name.text = "%s  ·  Szene %s" % [NAMES.get(step.who, step.who), step.scene]
+		card_line.text = Steps.LINES.get(step.scene, "")
+		card_bar.max_value = float(step.secs)
+	refresh()
+
+
+func playing_video() -> bool:
+	return _video and player.is_playing()
+
+
+func _on_video_finished() -> void:
+	_video = false
+	tut.scene_left = 0.0
+	if tut.scene.get("mode", Steps.PIP) != Steps.FULL:
+		tut.end_scene()
+
+
+func _put_in(holder: Control) -> void:
+	for n: Control in [player, card]:
+		if n.get_parent() != holder:
+			if n.get_parent():
+				n.get_parent().remove_child(n)
+			holder.add_child(n)
+		hud.place(n, 0, 0, 1, 1, 0, 0, 0, 0)
+
+
+func refresh() -> void:
+	visible = tut.active
+	if not visible:
+		player.stop()
+		return
+	var sc: Dictionary = tut.scene
+	var is_full: bool = not sc.is_empty() and sc.get("mode", Steps.PIP) == Steps.FULL
+	full.visible = is_full
+	# The PiP stays up through the task with the last speaker (listening) until the next scene.
+	pip.visible = not is_full and _speaker != ""
+	pip_name.text = NAMES.get(_speaker, "")
+	pip.modulate.a = 1.0 if not sc.is_empty() else 0.75
+	skip_button.visible = not sc.is_empty()
+	next_button.visible = false
+	var spec: Dictionary = TASKS.get(tut.task, {})
+	# The card shows from the scene that explains the task on (the task counts from then).
+	task_card.visible = not spec.is_empty() and not is_full and not tut.state.has("sub")
+	if task_card.visible:
+		task_icon.texture = Icons.tex(spec.icon, 48)
+		task_text.text = tr(spec.text)
+		for c in task_keys.get_children():
+			c.queue_free()
+		for k in spec["keys"]:
+			_key_cap(k)
+		task_mouse.visible = spec.mouse != ""
+		task_hint.visible = false
+	_layout()
+
+
+func _key_cap(text: String) -> void:
+	var p := PanelContainer.new()
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sb: StyleBoxFlat = hud.menu_box(Color.WHITE, 8, hud.MENU_INK, 2, hud.MENU_SHADE, 3)
+	sb.content_margin_left = 10
+	sb.content_margin_right = 10
+	p.add_theme_stylebox_override("panel", sb)
+	task_keys.add_child(p)
+	var l: Label = hud.label(p, 20)
+	l.text = text
+	l.add_theme_color_override("font_color", hud.MENU_INK)
+
+
+## PiP top right under the top bar, 16:9, clear of the action bar at the bottom; the skip
+## button under the picture; the task card centred in the space left of the PiP.
+func _layout() -> void:
+	var vp := get_viewport_rect().size
+	var w := vp.x * PIP_WIDTH
+	var h := w * 9.0 / 16.0 + 44.0
+	var top := PIP_TOP
+	if hud.top_bar != null and hud.top_bar.visible:
+		top = maxf(top, hud.top_bar.get_global_rect().end.y + PIP_MARGIN)
+	var left := vp.x - PIP_MARGIN - w
+	pip.position = Vector2(left, top)
+	pip.size = Vector2(w, h)
+	for b: Button in [skip_button, next_button]:
+		b.reset_size()
+	if full.visible:
+		skip_button.position = vp - skip_button.size - Vector2(24, 24)
+		next_button.position = vp - next_button.size - Vector2(24, 24)
+	else:
+		skip_button.position = Vector2(left + w - skip_button.size.x, top + h + 8)
+	task_card.reset_size()
+	var free_w := (left if pip.visible else vp.x) - TASK_LEFT
+	task_card.position = Vector2(TASK_LEFT + maxf((free_w - task_card.size.x) * 0.5, 0.0), top)
+
+
+func _process(_d: float) -> void:
+	if not visible:
+		return
+	if _video and Engine.time_scale > 0.0:
+		player.speed_scale = 1.0 / Engine.time_scale  # real time in slow motion, fast forward and pause
+	var sc: Dictionary = tut.scene
+	if not sc.is_empty() and not _video:
+		card_bar.value = float(sc.secs) - tut.scene_left
+	var waiting: bool = full.visible and not sc.is_empty() and tut.scene_left <= 0.0 and not _video
+	if waiting != next_button.visible:
+		next_button.visible = waiting
+		skip_button.visible = not waiting
+		_layout()
+	if task_card.visible:
+		task_hint.visible = tut.task == "mouse_only" and tut.keys_used
+	if pip.visible:
+		_layout()
+	marks.queue_redraw()
+
+
+# ---------------------------------------------------------------- camera tour marks
+
+func _draw_marks() -> void:
+	var target = tut.tour_target()
+	if target == null or game.camera == null:
+		return
+	var vp := get_viewport_rect().size
+	var mid := vp * 0.5
+	var r: float = TutorialScript.REACH_FRACTION * minf(vp.x, vp.y) * 2.0
+	marks.draw_arc(mid, r, 0.0, TAU, 64, Color(1, 1, 1, 0.5), 4.0, true)
+	var p: Vector2 = game.camera.unproject_position(target)
+	var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 1000.0 * 5.0)
+	var inside := Rect2(Vector2(60, 140), vp - Vector2(120, 140 + hud.BAR_H + 40)).has_point(p)
+	if inside:
+		marks.draw_arc(p, 40.0 + 12.0 * pulse, 0.0, TAU, 48, hud.HUD_GOLD, 6.0, true)
+		return
+	var dir := (p - mid).normalized()
+	var edge := mid + dir * minf((vp.x * 0.5 - 70.0) / maxf(absf(dir.x), 0.001), (vp.y * 0.5 - 110.0) / maxf(absf(dir.y), 0.001))
+	var side := Vector2(-dir.y, dir.x)
+	var tip := edge + dir * (8.0 * pulse)
+	marks.draw_colored_polygon(PackedVector2Array([tip + dir * 30.0, tip - dir * 14.0 + side * 24.0, tip - dir * 14.0 - side * 24.0]), hud.HUD_GOLD)

@@ -34,6 +34,7 @@ const CameraInput = preload("res://scripts/core/camera_input.gd")
 const StationManager = preload("res://scripts/core/station_manager.gd")
 const IncidentDirector = preload("res://scripts/core/incident_director.gd")
 const PracticeCoach = preload("res://scripts/core/practice_coach.gd")
+const Tutorial = preload("res://scripts/core/tutorial.gd")
 const TestMap = preload("res://scripts/core/test_map.gd")
 
 const TILE := D.TILE_M
@@ -131,6 +132,8 @@ var station_mgr := StationManager.new(self)  # station_manager.gd: bank, bays, f
 var incident_dir := IncidentDirector.new(self)  # incident_director.gd: alarm schedule, outbreaks, crashes, car fires, flare-ups, caps
 var tmap := TestMap.new(self)  # test_map.gd: the debug test map
 var coach := PracticeCoach.new(self)  # practice_coach.gd: the guided practice shift
+var tutorial := Tutorial.new(self)  # tutorial.gd: the interview onboarding (Help, Tutorial)
+var tutorial_fire: Array = []  # tiles of the tutorial's current house fire
 var street_lamps: Array = []  # OmniLight3D per lamp post
 var lamp_roads := {}          # Vector2i road tile -> true: a street lamp stands at its kerb
 ## The menu city is for watching: its streams run a little stronger than a shift's, so its fires come and go.
@@ -295,6 +298,9 @@ func focus_camera(p: Vector3) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if tutorial.note_input(event):
+		get_viewport().set_input_as_handled()
+		return
 	view.handle(event)
 
 
@@ -574,7 +580,7 @@ func load_endless() -> bool:
 ## in this save.
 ## The menu's demo city shows everything.
 func incident_on(id: String) -> bool:
-	return demo or test_map or career.has(id)
+	return demo or test_map or career.has(id) or (tutorial.active and id in Tutorial.INCIDENTS)
 
 
 ## The station style this save builds (today's until Station styles is bought).
@@ -1918,6 +1924,9 @@ func _process(delta: float) -> void:
 	else:
 		var scale := SLOW_SCALE if slow else (FAST_SCALE if fast_forward else 1.0)
 		Engine.time_scale = 0.0 if paused else scale * speed_mult
+		if paused and tutorial.playing_scene():
+			Engine.time_scale = Tutorial.PAUSE_SCALE  # paused under a tutorial scene: its video plays on
+	tutorial.tick(real_dt)
 	if state == State.PLAYING:
 		_tick_mission(delta)
 		station_mgr.tick(delta)
@@ -1946,7 +1955,8 @@ func _tick_mission(delta: float) -> void:
 	incident_dir.run_schedule()
 	if storm != null:
 		storm.advance(delta)
-	sim_accum += delta
+	if not tutorial.holding():  # a tutorial scene: fires, people and wrecks wait (the city moves on)
+		sim_accum += delta
 	while sim_accum >= SIM_TICK:
 		sim_accum -= SIM_TICK
 		var r := grid.tick()

@@ -192,7 +192,7 @@ func build_menu_sheet() -> void:
 	_sheet_row(v, "radio", tr("sheet.radio_log"), hud.toggle_log)
 	_sheet_row(v, "info", tr("sheet.info"), hud.toggle_info)
 	_sheet_row(v, "help", tr("sheet.help"), hud.toggle_help)
-	_sheet_row(v, "tree", tr("shift_done.skill_trees"), func(): hud.skill_trees.open())
+	hud.menu_trees_button = _sheet_row(v, "tree", tr("shift_done.skill_trees"), func(): hud.skill_trees.open())
 	hud.mute_button = _sheet_row(v, "sound", tr("sheet.sound"), Callable(game, "toggle_mute"))
 	var line := ColorRect.new()
 	line.color = Color(hud.HUD_GOLD.r, hud.HUD_GOLD.g, hud.HUD_GOLD.b, 0.4)

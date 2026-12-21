@@ -463,6 +463,9 @@ msgstr "Uniform"
 msgid "menu.new"
 msgstr "New"
 
+msgid "menu.tutorial"
+msgstr "Tutorial"
+
 msgid "menu.play"
 msgstr "Play"
 
@@ -2140,3 +2143,70 @@ msgstr "FIRE STATION"
 
 msgid "world.sign.hospital"
 msgstr "HOSPITAL"
+
+# ---- tutorial
+msgid "tutorial.skip"
+msgstr "Skip"
+
+msgid "tutorial.next"
+msgstr "Next"
+
+msgid "tutorial.mouse_only_hint"
+msgstr "Only the mouse this time!"
+
+msgid "tutorial.task.camera_tour"
+msgstr "Move the view to each incident"
+
+msgid "tutorial.task.zoom"
+msgstr "Zoom in or out"
+
+msgid "tutorial.task.turn"
+msgstr "Turn the city: hold the mouse wheel and drag"
+
+msgid "tutorial.task.edge_arrow"
+msgstr "Click the arrow at the edge"
+
+msgid "tutorial.task.select_engine"
+msgstr "Pick the fire engine"
+
+msgid "tutorial.task.send_engine"
+msgstr "Send it to the fire"
+
+msgid "tutorial.task.fire_out"
+msgstr "Watch: the crew puts the fire out"
+
+msgid "tutorial.task.foam"
+msgstr "Switch to foam and put out the fat fire"
+
+msgid "tutorial.task.home"
+msgstr "Send the engine home"
+
+msgid "tutorial.task.pause"
+msgstr "Pause the game"
+
+msgid "tutorial.task.slowmo"
+msgstr "Slow motion"
+
+msgid "tutorial.task.fast_forward"
+msgstr "Fast forward"
+
+msgid "tutorial.task.mouse_only"
+msgstr "A whole call, with the mouse only"
+
+msgid "tutorial.task.rescue"
+msgstr "Send the troop carrier to the person"
+
+msgid "tutorial.task.role"
+msgstr "Switch the crew: rescue or attack"
+
+msgid "tutorial.task.crash"
+msgstr "Car crash: free the people, foam the fuel"
+
+msgid "tutorial.task.bin"
+msgstr "A bin is on fire: send any vehicle"
+
+msgid "tutorial.task.trees_open"
+msgstr "Open the skill trees (menu)"
+
+msgid "tutorial.task.tree_node"
+msgstr "Tap a picture in a tree"
