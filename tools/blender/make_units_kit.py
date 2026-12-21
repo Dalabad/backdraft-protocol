@@ -213,6 +213,74 @@ def sized(size_id, make):
     return STRETCH
 
 
+ARCH_ROOM = 1.13     # wheel arch radius over tyre radius
+ARCH_SIDES = 8       # straight pieces of the half circle
+
+
+def _clip(poly, n, d):
+    """Convex polygon clipped to the half space n . p <= d."""
+    out = []
+    for i, p in enumerate(poly):
+        q = poly[(i + 1) % len(poly)]
+        a, b = n.dot(p) - d, n.dot(q) - d
+        if a <= 1e-7:
+            out.append(p)
+        if (a < -1e-7 and b > 1e-7) or (a > 1e-7 and b < -1e-7):
+            out.append(p.lerp(q, a / (a - b)))
+    return out if len(out) >= 3 else []
+
+
+def _normal(poly):
+    """Polygon normal, its length twice the area."""
+    n = Vector((0.0, 0.0, 0.0))
+    for i in range(1, len(poly) - 1):
+        n += (poly[i] - poly[0]).cross(poly[i + 1] - poly[0])
+    return n
+
+
+def _area(poly):
+    return _normal(poly).length / 2 if len(poly) >= 3 else 0.0
+
+
+def _outside(poly, regions):
+    """The parts of a convex polygon outside all the convex regions (lists of planes)."""
+    parts = [poly] if len(poly) >= 3 else []
+    for g in regions:
+        out = []
+        for part in parts:
+            inside, cut = part, []
+            for n, d in g:
+                rest = _clip(inside, -n, -d)
+                if _area(rest) > 1e-8:
+                    cut.append(rest)
+                inside = _clip(inside, n, d)
+                if _area(inside) < 1e-8:
+                    inside = []
+                    break
+            out += cut if inside else [part]    # untouched parts stay whole
+        parts = out
+    return parts
+
+
+def _section(polys, n, d):
+    """The convex solid with faces `polys`, cut by the plane n . p = d: a polygon ([] if it misses)."""
+    pts = []
+    for poly in polys:
+        for i, p in enumerate(poly):
+            q = poly[(i + 1) % len(poly)]
+            a, b = n.dot(p) - d, n.dot(q) - d
+            if a * b < 0.0:
+                x = p.lerp(q, a / (a - b))
+                if all((x - o).length > 1e-6 for o in pts):
+                    pts.append(x)
+    if len(pts) < 3:
+        return []
+    mid = sum(pts, Vector((0.0, 0.0, 0.0))) / len(pts)
+    u = (pts[0] - mid).normalized()
+    w = n.cross(u)
+    return sorted(pts, key=lambda p: math.atan2((p - mid).dot(w), (p - mid).dot(u)))
+
+
 class Builder:
     """Boxes, cylinders and spheres in Godot coords, merged into one mesh with material slots."""
 
@@ -229,6 +297,8 @@ class Builder:
         self.figures = []                # per figure: {"prefix", "pose"}
         self.anims = ["idle", "walk"]    # actions made for a rigged model
         self.dl = self.bm.verts.layers.deform.verify()
+        self.rl = self.bm.faces.layers.int.new("reverse")  # 1 on reversing lights, see mark_motion()
+        self.wheels = []                 # (centre, radius, half width) of every tyre rolling along Z
         self.stretch = STRETCH           # (sx, sy, sz, dz): real-scale vehicle, see sized()
 
     def _s(self, c):
@@ -257,6 +327,9 @@ class Builder:
         return Matrix.Rotation(self.spin, 4, "Z")
 
     def _tag(self, verts, part):
+        reverse = part == "reverse"      # a reversing light: part "light", marked for its shader
+        if reverse:
+            part = "light"
         if part not in self.slots:
             self.slots.append(part)
         idx = self.slots.index(part)
@@ -270,6 +343,115 @@ class Builder:
         for f in self.bm.faces:
             if f.verts[0] in vs and all(v in vs for v in f.verts):
                 f.material_index = idx
+                f[self.rl] = int(reverse)
+
+    def mark_motion(self):
+        """UV marks for the vehicle shaders (vehicle.gdshaderinc, vehicle_lights.gdshader). A wheel is a
+        tyre, every rim part centred on it and every wheel nut (part "metal") on its outer side; their vertices get
+        UV = hub z, y and UV2 = hub x, 1 (rolls) or 2 (front axle: also steers). Reversing lights get
+        UV2 = 0, 3, everything else zeros. Cuts the wheel arches on the way. The exporter turns v into 1 - v, so v is stored that way."""
+        uv = self.bm.loops.layers.uv.new("UVMap")
+        uv2 = self.bm.loops.layers.uv.new("UVMotion")
+        front = min(c[2] for c, _, _ in self.wheels)
+        wheel_faces, body = {}, []
+        for piece in self._pieces():
+            hub = self._wheel_of(piece)
+            faces = {f for v in piece for f in v.link_faces}
+            if hub is None:
+                body.append(faces)
+            else:
+                wheel_faces.update((f, hub) for f in faces)
+        self.carve_arches(body, front)
+        for f in self.bm.faces:
+            c = wheel_faces.get(f)
+            for lp in f.loops:
+                if c is None:
+                    lp[uv].uv = (0.0, 1.0)
+                    lp[uv2].uv = (0.0, 1.0 - 3.0 * f[self.rl])
+                else:
+                    lp[uv].uv = (c[2], 1.0 - c[1])
+                    lp[uv2].uv = (c[0], 1.0 - (2.0 if c[2] < front + 0.05 else 1.0))
+
+    def _pieces(self):
+        """Vertex lists of the separate pieces; each is one drawn primitive (box, cylinder, prism ...)."""
+        seen, out = set(), []
+        for start in self.bm.verts:
+            if start in seen:
+                continue
+            piece, todo = [], [start]
+            seen.add(start)
+            while todo:
+                v = todo.pop()
+                piece.append(v)
+                for e in v.link_edges:
+                    o = e.other_vert(v)
+                    if o not in seen:
+                        seen.add(o)
+                        todo.append(o)
+            out.append(piece)
+        return out
+
+    def _wheel_of(self, piece):
+        """Hub centre of the wheel this piece belongs to, or None."""
+        if not piece[0].link_faces:
+            return None
+        part = self.slots[piece[0].link_faces[0].material_index]
+        if part not in ("tire", "dark", "chrome", "metal"):   # unit_kit.gd WHEEL_PARTS
+            return None
+        pts = [(v.co.x, v.co.z, -v.co.y) for v in piece]
+        mid = [sum(p[k] for p in pts) / len(pts) for k in range(3)]
+        for c, r, half in self.wheels:
+            s = 1 if c[0] > 0 else -1
+            centred = math.hypot(mid[1] - c[1], mid[2] - c[2]) < 0.002
+            if (centred or part == "metal") and all(math.hypot(p[1] - c[1], p[2] - c[2]) < r + 1e-3
+                                                    and -half - 1e-3 < s * (p[0] - c[0]) < half + 0.08 for p in pts):
+                return c
+        return None
+
+    def carve_arches(self, body, front):
+        """Cut a round wheel arch around every wheel out of the `body` pieces (sets of faces, each a convex
+        solid), so no wheel stands half inside the body and the front wheels have room to steer. The cut
+        faces are dark. An arch is a convex region given by planes (normal pointing out of it, distance)."""
+        regions = []
+        for c, r, half in self.wheels:
+            s = 1.0 if c[0] > 0 else -1.0
+            room = 0.5 * r if c[2] < front + 0.05 else 0.02    # inwards: the steered wheel's edge
+            inner = max(abs(c[0]) - half - room, 0.02)
+            planes = [(Vector((-s, 0.0, 0.0)), -inner)]
+            for k in range(ARCH_SIDES + 1):
+                t = math.pi * k / ARCH_SIDES
+                n = Vector((0.0, math.sin(t), math.cos(t)))
+                planes.append((n, n.y * c[1] + n.z * c[2] + r * ARCH_ROOM))
+            regions.append(planes)
+        for faces in body:
+            polys = [([Vector((v.co.x, v.co.z, -v.co.y)) for v in f.verts], f.material_index, f[self.rl]) for f in faces]
+            pts = [p for poly, _, _ in polys for p in poly]
+            hit = [g for g in regions if all(min(n.dot(p) for p in pts) < d - 1e-5 for n, d in g)]
+            if not hit:
+                continue
+            made = []
+            for poly, mat, rev in polys:
+                made += [(q, mat, rev) for q in _outside(poly, hit)]
+            if all(abs(_area(poly) - sum(_area(q) for q in _outside(poly, hit))) < 1e-9 for poly, _, _ in polys):
+                continue    # the boxes overlap, the shapes do not
+            if "dark" not in self.slots:
+                self.slots.append("dark")
+            dark = self.slots.index("dark")
+            for g in hit:
+                for n, d in g:
+                    cap = _section([poly for poly, _, _ in polys], n, d)
+                    for m, e in g:
+                        if m is not n:
+                            cap = _clip(cap, m, e)
+                    for q in _outside(cap, [h for h in hit if h is not g]):
+                        made.append((q if _normal(q).dot(n) < 0.0 else q[::-1], dark, 0))
+            bmesh.ops.delete(self.bm, geom=list({v for f in faces for v in f.verts}), context="VERTS")
+            for poly, mat, rev in made:
+                if _area(poly) < 1e-7:
+                    continue
+                f = self.bm.faces.new([self.bm.verts.new(bl(p)) for p in poly])
+                f.material_index = mat
+                f[self.rl] = rev
 
     def box(self, part, x0, x1, y0, y1, z0, z1, rx=0.0, ry=0.0, rz=0.0):
         """Box from Godot bounds; optional rotation (degrees) about its centre: X then Y then Z (Godot axes)."""
@@ -296,6 +478,8 @@ class Builder:
             r *= f
             r2 = None if r2 is None else r2 * f
             c = self._s(c)
+        if part == "tire" and axis == "x":
+            self.wheels.append((tuple(c), r, length / 2))
         orient = {"y": Matrix(), "x": Matrix.Rotation(math.pi / 2, 4, "Y"),
                   "z": Matrix.Rotation(math.pi / 2, 4, "X")}[axis]
         mat = Matrix.Translation(bl(self._xf(c))) @ self._rot() @ orient
@@ -348,6 +532,8 @@ class Builder:
     def finish(self, collection):
         me = bpy.data.meshes.new(self.name)
         self.bm.normal_update()
+        if self.wheels and not self.bones:
+            self.mark_motion()
         optimize(self.bm, self.name, drop_floor=False)
         self.bm.normal_update()
         self.bm.to_mesh(me)
@@ -675,18 +861,7 @@ def car(coll, name, hatch):
         for sx in (-1, 1):
             b.cyl("tire", (sx * (w - 0.063), 0.15, z), 0.15, 0.13, "x", 14)
             b.cyl("chrome", (sx * (w - 0.0), 0.15, z), 0.07, 0.02, "x", 10)
-    # Lower body with an open arch round each wheel, so the whole tyre shows in the body side.
-    ARCH, ARCH_TOP, ARCH_IN = 0.15, 0.325, w - 0.15   # half length, top edge, inner wall
-    zf, zr = -L + 0.27, L - 0.27
-    b.box("accent", -w, w, ARCH_TOP, 0.42, -L, L)
-    b.box("dark", -ARCH_IN, ARCH_IN, 0.13, ARCH_TOP, -L + 0.05, L - 0.05)
-    for z0, z1 in ((-L, zf - ARCH), (zf + ARCH, zr - ARCH), (zr + ARCH, L)):
-        b.box("accent", -w, w, 0.13, ARCH_TOP, z0, z1)
-    for z in (zf, zr):
-        for sx in (-1, 1):
-            for e in (-1, 1):   # cut-off upper corners round the arch
-                b_prism_x(b, "accent", [(z + e * ARCH, ARCH_TOP), (z + e * (ARCH - 0.05), ARCH_TOP),
-                                        (z + e * ARCH, ARCH_TOP - 0.06)], sx * ARCH_IN, sx * w)
+    b.box("accent", -w, w, 0.13, 0.42, -L, L)                      # lower body
     b.box("dark", -w + 0.02, w - 0.02, 0.1, 0.21, -L - 0.03, -L + 0.06)  # bumpers
     b.box("dark", -w + 0.02, w - 0.02, 0.1, 0.21, L - 0.06, L + 0.03)
     b.box("accent", -w + 0.01, w - 0.01, 0.4, 0.46, -L, -L + 0.45)  # bonnet
@@ -704,6 +879,7 @@ def car(coll, name, hatch):
     for sx in (-1, 1):
         b.box("lamp", sx * (w - 0.13) - 0.07, sx * (w - 0.13) + 0.07, 0.27, 0.35, -L - 0.01, -L + 0.02)
         b.box("light", sx * (w - 0.1) - 0.06, sx * (w - 0.1) + 0.06, 0.29, 0.37, L - 0.02, L + 0.01)
+        b.box("reverse", sx * (w - 0.1) - 0.06, sx * (w - 0.1) + 0.06, 0.24, 0.28, L - 0.02, L + 0.01)
     b.box("dark", -0.12, 0.12, 0.22, 0.3, -L - 0.015, -L + 0.01)  # grille
     if not DETAILS:  # sized() is measuring
         return b.finish(coll)
@@ -739,14 +915,15 @@ def tow_truck(coll):
             b.cyl("tire", (sx * (w - 0.05), 0.18, z), 0.18, 0.13, "x", 14)
             b.cyl("chrome", (sx * (w + 0.02), 0.18, z), 0.08, 0.02, "x", 10)
     b.box("dark", -w + 0.06, w - 0.06, 0.12, 0.24, -0.95, 0.98)           # chassis
-    b.box("hivis", -w, w, 0.24, 0.58, -1.0, -0.68)                         # bonnet
-    b.box("hivis", -w, w, 0.24, 1.08, -0.68, -0.08)                        # cab
+    b.box("hivis", -w, w, 0.24, 0.58, -1.0, -0.68)            # bonnet
+    b.box("hivis", -w, w, 0.24, 1.08, -0.68, -0.08)           # cab
     b_windscreen(b, w - 0.04, 0.62, 1.0, -0.68)
     for sx in (-1, 1):
         b.box("glass", sx * w - 0.012, sx * w + 0.012, 0.64, 0.96, -0.6, -0.2)
         b.box("dark", sx * w - 0.012, sx * w + 0.012, 0.3, 0.34, -0.66, -0.1)   # side stripe
         b.box("lamp", sx * 0.36 - 0.07, sx * 0.36 + 0.07, 0.38, 0.48, -1.01, -0.99)
         b.box("light", sx * 0.42 - 0.05, sx * 0.42 + 0.05, 0.3, 0.4, 0.98, 1.0)
+        b.box("reverse", sx * 0.42 - 0.05, sx * 0.42 + 0.05, 0.25, 0.29, 0.98, 1.0)
     b.box("dark", -0.3, 0.3, 0.3, 0.46, -1.005, -0.99)                      # grille
     b.box("chrome", -w - 0.02, w + 0.02, 0.14, 0.25, -1.05, -0.98)          # bumper
     b.box("dark", -0.36, 0.36, 1.08, 1.11, -0.5, -0.32)                     # beacon bar
@@ -881,6 +1058,12 @@ def rear_ladder(g, a, l0, l1, h0, h1, depth=0.07):
         g.box("dark", a - depth / 2, a, l0 - 0.02, l1 + 0.02, h, h + 0.04)
 
 
+def side_skirts(g, half, a0, a1, h0, h1):
+    """Red side panels below a truck's body, down between the wheels: with them the wheel arches
+    (Builder.carve_arches) reach round the upper half of the tyres."""
+    g.sides("red", a0, a1, half - 0.1, half, h0, h1)
+
+
 def fuel_tank(g, a0, a1, l_in, l_out, h0, h1, s):
     """Diesel tank under the body on side s: metal box with two dark straps and a filler cap."""
     g.box("metal", a0, a1, s * l_in, s * l_out, h0, h1)
@@ -934,17 +1117,6 @@ def b_wipers(b, half, y, z):
     """Two wiper arms parked at height y on the glass of b_windscreen, whose face is at z."""
     for x0, x1 in ((-half + 0.03, -0.03), (0.03, half - 0.03)):
         b.box("dark", x0, x1, y, y + 0.012, z - 0.006, z)
-
-
-def b_prism_x(b, part, pts, x0, x1):
-    """Side profile (z, y) in Builder units extruded across the vehicle from x0 to x1 (convex)."""
-    rings = [[b.bm.verts.new(bl(b._xf(b._s((x, y, z))))) for z, y in pts] for x in (x0, x1)]
-    n = len(pts)
-    faces = [b.bm.faces.new(rings[0]), b.bm.faces.new(rings[1][::-1])]
-    for i in range(n):
-        faces.append(b.bm.faces.new((rings[0][i], rings[0][(i + 1) % n], rings[1][(i + 1) % n], rings[1][i])))
-    bmesh.ops.recalc_face_normals(b.bm, faces=faces)
-    b._tag(rings[0] + rings[1], part)
 
 
 def rear_beacons(b, x, y, z):
@@ -1028,9 +1200,11 @@ def ambulance(coll):
         _checks(b, sx, w, -1.0, -0.42, ((0.3, 0.44), (0.44, 0.58)), 3)
     b.box("dark", -0.28, 0.28, 0.28, 0.44, -1.005, -0.99)                 # grille
     b.box("anthracite", -w - 0.02, w + 0.02, 0.13, 0.3, -1.05, -0.98)     # bumper
-    # Patient box body, taller than the cab, with a red band over the cab.
+    # Patient box body, taller than the cab, with a red line across its front behind the light bar.
     b.box("white", -w - 0.02, w + 0.02, 0.22, 1.22, -0.42, 1.0)
-    b.box("neon_red", -w - 0.02, w + 0.02, 0.98, 1.22, -0.432, -0.42)
+    # The red line runs on across the back; both level with the sides' row under the roof.
+    b.box("neon_red", -w - 0.028, w + 0.028, 1.12, 1.19, -0.428, -0.42)
+    b.box("neon_red", -w - 0.028, w + 0.028, 1.12, 1.19, 1.0, 1.008)
     for sx in (-1, 1):
         _checks(b, sx, w + 0.02, -0.42, 1.0, ((0.3, 0.46), (0.46, 0.62)), 6)  # two rows low
         _checks(b, sx, w + 0.02, -0.42, 1.0, ((1.12, 1.19),), 12)             # thin row under the roof
@@ -1042,7 +1216,7 @@ def ambulance(coll):
     b.box("medic", -0.07, 0.07, 1.22, 1.235, 0.05, 0.65)
     b.box("medic", -0.3, 0.3, 1.22, 1.235, 0.28, 0.42)
     # Rear doors: yellow-green panel with red chevrons rising to the centre, dark windows, seam.
-    x0, x1, y0, y1 = -w, w, 0.28, 1.18
+    x0, x1, y0, y1 = -w, w, 0.28, 1.1
     b.box("neon", x0, x1, y0, y1, 1.0, 1.008)
     pitch = 0.2
     for i in range(-8, 8):
@@ -1053,10 +1227,11 @@ def ambulance(coll):
             pts = _clip_rect([(sx * px, py) for px, py in quad], min(0.0, sx * x1), max(0.0, sx * x1), y0, y1)
             if pts:
                 b.prism_z("neon_red", pts, 1.008, 1.012)
-    b.box("dark", -0.005, 0.005, 0.3, 1.16, 1.012, 1.02)
+    b.box("dark", -0.005, 0.005, 0.3, 1.1, 1.012, 1.02)
     for sx in (-1, 1):
         b.box("dark", sx * 0.25 - 0.13, sx * 0.25 + 0.13, 0.8, 1.05, 1.012, 1.02)
-        b.box("light", sx * 0.44 - 0.05, sx * 0.44 + 0.05, 0.98, 1.12, 1.012, 1.022)
+        b.box("light", sx * 0.44 - 0.05, sx * 0.44 + 0.05, 0.97, 1.09, 1.012, 1.022)
+        b.box("reverse", sx * 0.44 - 0.05, sx * 0.44 + 0.05, 0.91, 0.96, 1.012, 1.022)
     b.box("chrome", -w, w, 0.2, 0.26, 1.0, 1.08)
     # Light bar on the cab (both lamps blue) and blue lights on the box corners.
     b.box("dark", -0.34, 0.34, 0.98, 1.0, -0.7, -0.6)
@@ -1083,7 +1258,7 @@ def ambulance(coll):
         b.box("lamp", sx * 0.38 - 0.04, sx * 0.38 + 0.04, 0.18, 0.23, -1.056, -1.05)
         b.box("amber", sx * (w + 0.028), sx * (w + 0.036), 0.25, 0.28, 0.0, 0.06)   # side markers
         b.box("amber", sx * (w + 0.028), sx * (w + 0.036), 0.25, 0.28, 0.9, 0.96)
-        b.box("chrome", sx * 0.47 - 0.012, sx * 0.47 + 0.012, 0.55, 0.95, 1.02, 1.04)  # grab handles
+        b.box("chrome", sx * 0.47 - 0.012, sx * 0.47 + 0.012, 0.5, 0.88, 1.02, 1.04)  # grab handles
     for z in (-0.4, 0.02):                                                  # sliding door gaps
         b.box("dark", w + 0.028, w + 0.034, 0.24, 1.1, z - 0.006, z + 0.006)
     b.box("dark", w + 0.028, w + 0.04, 1.05, 1.07, -0.36, -0.02)          # grab rail over the window
@@ -1133,6 +1308,7 @@ def crew_van(coll):
         for z0 in (-0.62, -0.22, 0.18, 0.58):
             b.box("glass", sx * w - 0.012, sx * w + 0.012, 0.66, 0.96, z0, z0 + 0.32)
         b.box("light", sx * 0.44 - 0.05, sx * 0.44 + 0.05, 0.8, 0.94, 1.0, 1.015)  # tail lights
+        b.box("reverse", sx * 0.44 - 0.05, sx * 0.44 + 0.05, 0.73, 0.79, 1.0, 1.015)
     # The driver's helmet in the first window on the left (driver's side): the driver
     # stays with the truck, so it is part of the carrier, not of crew_van_crew.
     b.sphere("helmet", (-(w - 0.06), 0.8, -0.46), 0.115, sy=0.8)
@@ -1360,12 +1536,11 @@ def carrier_4x4(coll, name="carrier_4x4"):
     m = MetreDraw(b, 5.5)
     H = 0.95
     ab, af = 0.12, 5.5 - CR_BUMPER   # body from the rear bumper to the front bumper
-    # Chassis, axles (rear 1.0 m, front 4.4 m from the tail) and big tyres with flares over them.
+    # Chassis, axles (rear 1.0 m, front 4.4 m from the tail) and big tyres.
     m.box("dark", 0.3, 5.0, -0.8, 0.8, 0.7, 1.05)
     for a in (1.0, 4.4):
         m.box("dark", a - 0.1, a + 0.1, -0.95, 0.95, 0.55, 0.7)
         m.wheels(a, 0.86, 0.62, 0.34)
-        m.sides("dark", a - 0.7, a + 0.7, 0.93, 1.05, 1.18, 1.26)
     # Body: tall box behind the cab, cab in front; yellow stripe over a white sill.
     m.box("red", ab, 4.2, -H, H, 1.0, 2.55)
     m.box("red", 4.2, af, -H, H, 1.0, 2.4)
@@ -1378,6 +1553,7 @@ def carrier_4x4(coll, name="carrier_4x4"):
         m.box("dark", 3.33, 3.37, s * H, s * (H + 0.02), 1.0, 2.4)    # door edge
         m.box("chrome", 4.0, 4.14, s * H, s * (H + 0.03), 1.45, 1.5)  # door handle
         m.box("light", ab - 0.02, ab, s * 0.78, s * 0.93, 1.75, 2.0)  # tail lights
+        m.box("reverse", ab - 0.02, ab, s * 0.78, s * 0.93, 1.36, 1.46)
         m.box("lamp", af, af + 0.02, s * 0.72, s * 0.93, 1.1, 1.32)   # headlamps
         # Mirror on a short arm: the outer edge is the 2.1 m overall width.
         m.box("dark", 4.88, 4.98, s * H, s * 1.0, 2.0, 2.05)
@@ -1464,6 +1640,7 @@ def carrier_mzf(coll, name="carrier_mzf"):
         m.box("dark", 3.45, 3.49, s * H, s * (H + 0.02), 0.85, 2.1)
         m.box("metal", 2.95, 3.25, s * H, s * (H + 0.03), 1.3, 1.35)                 # handle
         m.box("light", ab - 0.02, ab, s * 0.75, s * 0.9, 1.7, 1.92)                  # tail lights
+        m.box("reverse", ab - 0.02, ab, s * 0.75, s * 0.9, 1.6, 1.68)
         m.box("lamp", af, af + 0.02, s * 0.7, s * 0.9, 1.05, 1.25)                   # headlamps
         m.box("dark", 3.9, 4.0, s * H, s * 0.98, 1.8, 1.85)                          # mirror: 2.0 m overall
         m.box("chrome", 3.85, 4.05, s * 0.97, s * 1.0, 1.65, 1.95)
@@ -1535,6 +1712,7 @@ def carrier_mtf(coll, name="carrier_mtf"):
         m.box("door", 0.2, 1.4, s * H, s * (H + 0.02), 1.1, 1.6)    # luggage hatch
         m.box("dark", 4.86, 4.9, s * H, s * (H + 0.014), 0.9, 2.15)  # door edge
         m.box("light", ab - 0.02, ab, s * 0.78, s * 0.93, 1.1, 1.38)
+        m.box("reverse", ab - 0.02, ab, s * 0.78, s * 0.93, 1.0, 1.08)
         m.box("dark", 1.0, 2.2, s * H, s * (H + 0.012), 0.75, 0.85)  # red/dark trim under the sill
         m.box("dark", 3.5, 4.7, s * H, s * (H + 0.012), 0.75, 0.85)
         m.box("chrome", 5.0, 5.15, s * H, s * (H + 0.05), 1.0, 1.05)  # side flash
@@ -2624,18 +2802,8 @@ def engine(coll, name="engine", with_gun=True):
             b.cyl("dark", (sx * (w + 0.02), 0.2, z), 0.135, 0.02, "x", 14)
             b.cyl("chrome", (sx * (w + 0.03), 0.2, z), 0.105, 0.02, "x", 12)
             b.cyl("metal", (sx * (w + 0.04), 0.2, z), 0.048, 0.02, "x", 10)
-    # Chassis and wheel arches / mudflaps.
+    # Chassis (the wheel arches are cut out of the body: Builder.carve_arches).
     b.box("dark", -w + 0.06, w - 0.06, 0.12, 0.24, -0.92, 0.95)
-    for sx in (-1, 1):
-        ax0, ax1 = sorted((sx * (w - 0.08), sx * (w + 0.03)))
-        # Front wheel arch + rear mudflap.
-        b.box("dark", ax0, ax1, 0.39, 0.44, -0.81, -0.39)
-        b.box("dark", ax0, ax1, 0.20, 0.41, -0.83, -0.78)
-        b.box("dark", ax0, ax1, 0.14, 0.41, -0.43, -0.38)
-        # Tandem rear wheel arch + mudflaps.
-        b.box("dark", ax0, ax1, 0.39, 0.44, 0.23, 0.93)
-        b.box("dark", ax0, ax1, 0.20, 0.41, 0.22, 0.27)
-        b.box("dark", ax0, ax1, 0.14, 0.41, 0.89, 0.94)
     # Cab shell, roof and sun visor brow.
     b.box("red", -w, w, 0.24, 0.95, -0.98, -0.42)
     b.box("white", -w, w, 0.95, 0.99, -0.98, -0.42)  # white cab roof
@@ -2696,12 +2864,13 @@ def engine(coll, name="engine", with_gun=True):
     for sx in (-1, 1):
         b.box("dark", sx * w - 0.01, sx * w + 0.01, 0.24, 0.88, -0.426, -0.414)  # cab/body seam
         # Three ribbed roller shutters with drip rail, scene worklight and handle.
-        for (z0, z1) in ((-0.30, 0.07), (0.12, 0.50), (0.55, 0.93)):
-            b.box("dark", sx * w - 0.01, sx * w + 0.01, 0.355, 0.845, z0 - 0.008, z1 + 0.008)
-            b.box("metal", sx * w - 0.014, sx * w + 0.014, 0.365, 0.835, z0, z1)
-            for sy in (0.44, 0.52, 0.60, 0.68, 0.76):
+        # The two over the tandem wheels are shorter: they end just above the arches (0.426), uncut.
+        for (z0, z1, y0) in ((-0.30, 0.07, 0.365), (0.12, 0.50, 0.445), (0.55, 0.93, 0.445)):
+            b.box("dark", sx * w - 0.01, sx * w + 0.01, y0 - 0.01, 0.845, z0 - 0.008, z1 + 0.008)
+            b.box("metal", sx * w - 0.014, sx * w + 0.014, y0, 0.835, z0, z1)
+            for sy in [y for y in (0.44, 0.52, 0.60, 0.68, 0.76) if y > y0 + 0.06]:
                 b.box("dark", sx * w - 0.016, sx * w + 0.016, sy - 0.005, sy + 0.005, z0 + 0.01, z1 - 0.01)
-            b.box("chrome", sx * w - 0.02, sx * w + 0.02, 0.39, 0.42, z1 - 0.12, z1 - 0.04)  # handle
+            b.box("chrome", sx * w - 0.02, sx * w + 0.02, y0 + 0.025, y0 + 0.055, z1 - 0.12, z1 - 0.04)  # handle
             b.box("lamp", sx * w - 0.016, sx * w + 0.016, 0.85, 0.87, z0 + 0.06, z1 - 0.06)  # scene light
         # Pump operator panel between cab and first locker: gauges, valves and suction intake.
         b.box("chrome", sx * w - 0.014, sx * w + 0.014, 0.36, 0.83, -0.41, -0.32)
@@ -2726,7 +2895,7 @@ def engine(coll, name="engine", with_gun=True):
         for y0 in (0.36, 0.46, 0.56):
             b.box("reflect", *sorted((sx * 0.42, sx * 0.49)), y0, y0 + 0.05, 0.98, 0.99)
         # Rear light cluster: reverse, brake/tail, amber indicator + upper warning strobe.
-        b.box("white", sx * 0.45 - 0.032, sx * 0.45 + 0.032, 0.64, 0.68, 0.98, 1.0)
+        b.box("reverse", sx * 0.45 - 0.032, sx * 0.45 + 0.032, 0.64, 0.68, 0.98, 1.0)
         b.box("light", sx * 0.45 - 0.032, sx * 0.45 + 0.032, 0.68, 0.76, 0.98, 1.002)
         b.box("amber", sx * 0.45 - 0.032, sx * 0.45 + 0.032, 0.76, 0.81, 0.98, 1.0)
         b.box("light" if sx < 0 else "ems", sx * 0.45 - 0.03, sx * 0.45 + 0.03, 0.83, 0.875, 0.98, 1.005)
@@ -2901,12 +3070,14 @@ def engine_gtlf(coll, name="engine_gtlf"):
             g.cyl("chrome", a, s * 1.165, 0.52, 0.24, 0.02, "x", 16)
             g.cyl("metal", a, s * 1.175, 0.52, 0.09, 0.02, "x", 10)
     for a in (2.2, 3.6):  # mudguards behind the tandem
-        g.sides("dark", a + 0.58, a + 0.64, 0.85, 1.15, 0.2, 0.95)
+        g.sides("dark", a + 0.62, a + 0.68, 0.85, 1.04, 0.2, 0.75)
     # Body and cab (a 7.0..7.15 is the dark seam between them).
     g.box("red", 0.04, 7.0, -H, H, 0.95, 3.0)
     g.box("dark", 7.0, 7.15, -H + 0.05, H - 0.05, 0.95, 3.0)
     g.box("red", 7.15, 10.35, -H, H, 0.95, 3.0)
     g.box("red", 10.35, 10.49, -H, H, 0.95, 1.15)       # sloped nose, flat here
+    side_skirts(g, H, 0.14, 7.0, 0.62, 0.95)
+    side_skirts(g, H, 7.15, 10.3, 0.62, 0.95)
     g.box("hivis", 10.49, 10.5, -H, H, 1.0, 1.12)       # front stripe
     g.sides("hivis", 0.04, 10.35, H, H + 0.015, 1.05, 1.21)  # stripe along both sides
     # Front: windscreen, grille, headlamps, bumper and winch.
@@ -2933,7 +3104,9 @@ def engine_gtlf(coll, name="engine_gtlf"):
         sd("dark", 8.88, 8.92, 1.2, 2.9, H, H + 0.015)           # door gaps
         sd("dark", 7.58, 7.62, 1.2, 2.9, H, H + 0.015)
         sd("metal", 8.15, 8.65, 1.45, 1.51, H, H + 0.02)         # handle strip
-        sd("dark", 8.1, 10.0, 0.95, 1.07, H - 0.02, H + 0.1)     # entry step
+        sd("dark", 7.65, 8.25, 0.62, 0.7, H - 0.02, H + 0.1)      # entry steps, either side of the front wheel
+        sd("dark", 9.55, 10.0, 0.62, 0.7, H - 0.02, H + 0.1)
+        sd("dark", 7.58, 7.62, 0.62, 1.2, H, H + 0.015)           # the door gap runs down the skirt
         # Mirror on a short arm: the outer edge is the 2.5 m overall width.
         sd("dark", 10.03, 10.1, 2.55, 2.6, H, H + 0.05)
         sd("chrome", 9.95, 10.25, 2.4, 2.8, H + 0.05, 1.25)
@@ -2984,6 +3157,7 @@ def engine_gtlf(coll, name="engine_gtlf"):
             g.poly("red", clipped, 0.0, 0.015)
     # Tail lights low beside the plate, standing proud of the bumper (the rear beacons are Beacons.gd's).
     g.sides("light", -0.03, 0.01, 0.85, 1.1, 0.66, 0.89)
+    g.sides("reverse", -0.03, 0.01, 0.42, 0.58, 0.66, 0.89)
     g.box("chrome", 0.0, 0.14, -1.2, 1.2, 0.6, 0.95)      # rear bumper
     g.box("white", 0.0, 0.01, -0.3, 0.3, 0.68, 0.86)      # plate
     g.sides("amber", -0.03, 0.01, 0.6, 0.85, 0.66, 0.89)
@@ -3155,18 +3329,19 @@ def engine_lf8(coll, name="engine_lf8"):
         g.box("dark", a - 0.12, a + 0.12, -1.0, 1.0, 0.42, 0.62)
         for s in (-1, 1):
             g.wheel(a, s * 1.0, 0.5)
-            g.box("dark", a - 0.6, a + 0.6, s * H, s * (H + 0.012), 0.85, 1.0)  # wheel arch lip
-    g.sides("dark", 2.08, 2.14, 0.85, 1.15, 0.2, 0.85)  # mud flaps behind the rear wheels
+    g.sides("dark", 2.08, 2.14, 0.85, 1.04, 0.2, 0.75)  # mud flaps behind the rear wheels
     # Rear body and cab (a 4.9..5.02 m is the dark seam between them), roof slab.
     g.box("red", 0.04, 4.9, -H, H, 0.85, 2.75)
     g.box("dark", 4.9, 5.02, -H + 0.05, H - 0.05, 0.85, 2.75)
     g.box("red", 5.02, F, -H, H, 0.85, 2.75)
+    side_skirts(g, H, 0.14, 4.9, 0.62, 0.85)
+    side_skirts(g, H, 5.02, F, 0.62, 0.85)
     g.box("red", 0.04, F - 0.04, -H + 0.04, H - 0.04, 2.75, 2.82)    # roof, framed by a dark trim
     g.sides("dark", 0.0, F, H - 0.04, H - 0.01, 2.75, 2.82)
     g.box("dark", F - 0.04, F - 0.01, -H + 0.04, H - 0.04, 2.75, 2.82)
     g.box("dark", 0.0, 0.04, -H + 0.04, H - 0.04, 2.75, 2.82)
     # White sill and the yellow / black side stripe, both sides.
-    g.sides("white", 0.04, F, H, H + 0.012, 0.85, 0.95)
+    g.sides("white", 0.14, F, H, H + 0.012, 0.62, 0.72)
     g.sides("hivis", 0.04, F, H, H + 0.014, 0.95, 1.11)
     g.sides("dark", 0.04, F, H, H + 0.016, 1.03, 1.07)
     # Front: windscreen, grille with the sign panel, headlamps, white bumper, yellow corner chevrons.
@@ -3202,7 +3377,7 @@ def engine_lf8(coll, name="engine_lf8"):
             sd("dark", a, a + 0.04, 0.97, 2.75, H, H + 0.015)  # door gaps
         for a0, a1 in ((5.95, 6.12), (7.0, 7.17)):
             sd("metal", a0, a1, 1.5, 1.55, H, H + 0.025)
-        sd("dark", 5.1, 7.0, 0.85, 0.97, H - 0.02, H + 0.1)  # entry step
+        sd("dark", 6.52, 7.15, 0.62, 0.7, H - 0.02, H + 0.1)  # entry step
         sd("dark", 7.24, 7.3, 2.1, 2.17, H, 1.2)             # mirror arm
         sd("chrome", 7.2, 7.36, 1.95, 2.4, 1.17, 1.25)       # mirror, turned to look back along the side
         g.cyl("lamp", 7.28, s * H, 2.5, 0.09, 0.14, "z", 12)  # spotlight
@@ -3233,6 +3408,7 @@ def engine_lf8(coll, name="engine_lf8"):
     g.box("dark", 0.0, 0.045, -H, H, 1.03, 1.07)
     g.box("white", 0.0, 0.14, -1.2, 1.2, 0.55, 0.85)
     g.sides("light", 0.0, 0.05, 0.92, 1.12, 2.3, 2.58)
+    g.sides("reverse", 0.0, 0.05, 1.02, 1.12, 2.18, 2.28)
     g.box("white", 0.0, 0.15, -0.3, 0.3, 0.6, 0.78)
     # Details: parked wipers, front plate, access ladder up the back, rear work lamps, fuel tank,
     # grab handles at the windscreen pillars, side markers on the sill, aerial.
@@ -3243,7 +3419,7 @@ def engine_lf8(coll, name="engine_lf8"):
         g.box("lamp", -0.03, 0.0, s * 0.55, s * 0.85, 2.62, 2.72)            # rear work lamps
         grab_handle(g, 7.26, H, 1.6, 2.4, s)
         for a in (0.5, 3.0, 4.6):
-            g.box("amber", a - 0.06, a + 0.06, s * H, s * (H + 0.016), 0.87, 0.93)
+            g.box("amber", a - 0.06, a + 0.06, s * H, s * (H + 0.016), 0.64, 0.7)
     fuel_tank(g, 2.5, 3.5, 0.75, 1.05, 0.48, 0.84, -1)
     antenna(g, 5.4, 0.8, 2.82, length=0.3)  # up to the beacons' 3.12 m
     return b.finish(coll)
@@ -3347,6 +3523,7 @@ def engine_lf16(coll, name="engine_lf16"):
     g.box("dark", 0.0, 0.045, -0.02, 0.02, 1.2, 2.2)
     g.box("white", 0.0, 0.14, -1.2, 1.2, 0.5, 0.8)
     g.sides("light", 0.0, 0.05, 0.9, 1.1, 2.25, 2.5)
+    g.sides("reverse", 0.0, 0.05, 0.9, 1.1, 2.13, 2.23)
     # Details: mirrors on arms, parked wipers, blank plates, sidelights on the wings, a semaphore
     # indicator on each cab side, grab handles, a spotlight at the windscreen.
     for s in (-1, 1):
@@ -3491,13 +3668,15 @@ def ladder_truck(coll, name="ladder"):
         m.box("dark", a - 0.12, a + 0.12, -1.0, 1.0, 0.42, 0.62)
         m.wheels(a, 1.0, 0.52, 0.3)
     for a in (2.2, 3.6):
-        m.sides("dark", a + 0.58, a + 0.64, 0.85, 1.15, 0.2, 0.95)  # mudguards behind the tandem
+        m.sides("dark", a + 0.62, a + 0.68, 0.85, 1.04, 0.2, 0.75)  # mudguards behind the tandem
     # Body (0.04..7.0), dark seam, cab (7.15..10.5, front sloped): the cab outline is one prism.
     m.box("red", 0.04, 7.0, -H, H, 0.95, 2.35)
     m.box("dark", 7.0, 7.15, -H + 0.05, H - 0.05, 0.95, 2.6)
     m.prism_x("red", [(7.15, 0.95), (10.5, 0.95), (10.5, 1.6), (10.3, 2.45), (10.15, 2.6), (7.15, 2.6)], -H, H)
     m.sides("hivis", 0.04, 10.35, H, H + 0.015, 1.05, 1.21)  # stripe along both sides
     m.box("hivis", 10.5, 10.51, -H, H, 1.0, 1.12)
+    side_skirts(m, H, 0.14, 7.0, 0.62, 0.95)
+    side_skirts(m, H, 7.15, 10.3, 0.62, 0.95)
     # Front: slanted windscreen, grille, headlamps, bumper and winch.
     m.tilt("dark", 10.4, 2.03, 1.1, 0.88, 0.03, 13.2)
     m.tilt("glass", 10.405, 2.03, 1.05, 0.78, 0.03, 13.2)
@@ -3520,7 +3699,9 @@ def ladder_truck(coll, name="ladder"):
         sd("dark", 8.88, 8.92, 1.0, 2.55, H, H + 0.015)           # door gaps
         sd("dark", 7.58, 7.62, 1.0, 2.55, H, H + 0.015)
         sd("metal", 8.15, 8.65, 1.5, 1.56, H, H + 0.02)           # handle strip
-        sd("dark", 8.1, 10.0, 0.95, 1.07, H - 0.02, H + 0.1)      # entry step
+        sd("dark", 7.65, 8.25, 0.62, 0.7, H - 0.02, H + 0.1)      # entry steps, either side of the front wheel
+        sd("dark", 9.55, 10.0, 0.62, 0.7, H - 0.02, H + 0.1)
+        sd("dark", 7.58, 7.62, 0.62, 1.0, H, H + 0.015)           # the door gap runs down the skirt
         sd("dark", 10.03, 10.1, 1.75, 1.8, H, H + 0.05)           # mirror arm: outer edge 2.5 m overall
         sd("chrome", 9.95, 10.25, 1.55, 1.95, H + 0.05, 1.25)
         for a in (0.6, 4.9, 7.3, 10.2):
@@ -3544,6 +3725,7 @@ def ladder_truck(coll, name="ladder"):
         m.box("dark", 0.0, 0.045, -0.98, 0.98, y, y + 0.012)
     # Tail lights low beside the plate, standing proud of the bumper (the rear beacons are Beacons.gd's).
     m.sides("light", -0.03, 0.01, 0.85, 1.1, 0.66, 0.89)
+    m.sides("reverse", -0.03, 0.01, 0.42, 0.58, 0.66, 0.89)
     m.sides("amber", -0.03, 0.01, 0.6, 0.85, 0.66, 0.89)
     # Water intakes (both sides, between the first two shutters): blue coupling, chrome ring, blue cap.
     for s in (-1, 1):

@@ -44,6 +44,9 @@ static var _anims := {}   # rigged model name -> AnimationLibrary ("idle", "walk
 ## Vehicles (models whose name starts with one of these) get VEHICLE_SHADER on the parts in
 ## VEHICLE_LOOK; their other parts, and every other model, keep the plain part materials.
 const VEHICLE_SHADER := preload("res://shaders/vehicle.gdshader")
+const WHEEL_SHADER := preload("res://shaders/vehicle_wheels.gdshader")   # parts wheels are made of
+const LIGHTS_SHADER := preload("res://shaders/vehicle_lights.gdshader")  # part "light"
+const WHEEL_PARTS := ["tire", "dark", "chrome", "metal"]  # as in make_units_kit.py mark_motion()
 const VEHICLE_MODELS := ["engine", "ladder", "carrier", "crew_van", "ambulance", "tow_truck", "car_"]
 ## Part -> [kind (see vehicle.gdshader), roughness, road grime, fluorescent glow].
 const VEHICLE_LOOK := {
@@ -241,7 +244,7 @@ static func make(model: String, accent: Material) -> MeshInstance3D:
 		var part := _part_of(mi.mesh, s)
 		var mat := accent
 		if part != "accent":
-			mat = _vehicle_mat(part) if vehicle and VEHICLE_LOOK.has(part) else _part_mat(part)
+			mat = _vehicle_mat(part) if vehicle and (VEHICLE_LOOK.has(part) or part == "light") else _part_mat(part)
 		mi.set_surface_override_material(s, mat)
 	return mi
 
@@ -261,8 +264,16 @@ static func is_vehicle(model: String) -> bool:
 
 static func _vehicle_mat(part: String) -> ShaderMaterial:
 	if not _vmats.has(part):
-		var look: Array = VEHICLE_LOOK[part]
-		_vmats[part] = _shaded(look, PART_COLORS[part])
+		var m: ShaderMaterial
+		if part == "light":
+			m = ShaderMaterial.new()
+			m.shader = LIGHTS_SHADER
+			m.set_shader_parameter("colour", PART_COLORS[part])
+		else:
+			m = _shaded(VEHICLE_LOOK[part], PART_COLORS[part])
+			if part in WHEEL_PARTS:
+				m.shader = WHEEL_SHADER
+		_vmats[part] = m
 	return _vmats[part]
 
 

@@ -6,6 +6,7 @@ extends "res://tests/test_base.gd"
 ## Fire service vehicles swing out round cars at the kerb, bodies ease round corners,
 ## garage doors roll up for cars, and the station's door signals show green only when open.
 func _vehicle_motion_tests() -> void:
+	_wheel_and_lean_tests()
 	var g: FireGrid = game.grid
 	var tr = game.traffic
 	# A car parked at a kerb, an engine driving past it in the same lane.
@@ -1650,3 +1651,64 @@ func _building_height_tests() -> void:
 	check("side flames come out of the top storey", bad.is_empty(), str(bad.slice(0, 4)))
 	game.district = "elm"
 	game.city_seed = 1
+
+
+## Rolling, steering wheels, body lean, brake and reversing lights (vehicle_motion.gd), and the
+## wheel marks the shaders need on every vehicle model of the kit.
+func _wheel_and_lean_tests() -> void:
+	for id in ["engine", "engine_gtlf", "engine_lf8", "engine_lf16", "ladder", "crew_van", "carrier_4x4",
+			"carrier_mzf", "carrier_mtf", "ambulance", "tow_truck", "car_sedan", "car_hatch"]:
+		var m := UnitKitScript.make(id, StandardMaterial3D.new())
+		var hubs := {}     # rounded hub place -> steers
+		var reverse := 0
+		var on_road := true
+		for s in m.mesh.get_surface_count():
+			var arr: Array = m.mesh.surface_get_arrays(s)
+			if arr[Mesh.ARRAY_TEX_UV2] == null:
+				continue
+			for i in arr[Mesh.ARRAY_VERTEX].size():
+				var uv: Vector2 = arr[Mesh.ARRAY_TEX_UV][i]
+				var uv2: Vector2 = arr[Mesh.ARRAY_TEX_UV2][i]
+				if uv2.y > 2.5:
+					reverse += 1
+				elif uv2.y > 0.5:
+					hubs[Vector2(snappedf(uv2.x, 0.05), snappedf(uv.x, 0.05))] = uv2.y > 1.5
+					var v: Vector3 = arr[Mesh.ARRAY_VERTEX][i]
+					on_road = on_road and Vector2(v.z - uv.x, v.y - uv.y).length() <= uv.y + 0.02
+		var wheels: int = 6 if id in ["engine", "engine_gtlf", "ladder", "tow_truck"] else 4
+		check("%s: every wheel rolls, the front pair steers, it has reversing lights" % id,
+			hubs.size() == wheels and hubs.values().count(true) == 2 and reverse > 0 and on_road,
+			"%d wheels, %d steer" % [hubs.size(), hubs.values().count(true)])
+		m.free()
+	var holder := Node3D.new()
+	root.add_child(holder)
+	var body := UnitKitScript.make("car_sedan", StandardMaterial3D.new())
+	holder.add_child(body)
+	var mo = load("res://scripts/fx/vehicle_motion.gd").new()
+	var go := func(speed: float, turn: float, secs: float, waiting: bool) -> Vector2:
+		var low := Vector2.ZERO  # lowest pitch, lowest roll on the way
+		for i in int(secs / DT):
+			holder.rotation.y += turn * DT
+			holder.position += -holder.global_transform.basis.z * speed * DT
+			body.position.y = 0.0
+			mo.follow(body, DT, waiting)
+			low = low.min(Vector2(mo.pitch, mo.roll))
+		return low
+	go.call(0.0, 0.0, 0.2, true)
+	go.call(5.0, 0.0, 2.0, true)
+	check("driving straight: wheels roll as far as it drives, body level, no brake lights", absf(mo.travel - 10.0) < 0.3
+		and absf(mo.steer) < 0.01 and absf(mo.pitch) < 0.002 and not mo.braking and not mo.reversing, "travel %.2f" % mo.travel)
+	var low: Vector2 = go.call(5.0, 1.5, 0.8, true)
+	check("a left turn: front wheels to the left, body leans out to the right", mo.steer > 0.1 and low.y < -0.005,
+		"steer %.2f roll %.3f" % [mo.steer, low.y])
+	go.call(5.0, 0.0, 1.5, true)
+	low = go.call(0.0, 0.0, 0.3, true)
+	check("braking: the nose dips and the brake lights come on", low.x < -0.005 and mo.braking, "pitch %.3f" % low.x)
+	go.call(0.0, 0.0, 3.0, true)
+	check("waiting in traffic: brake lights stay on, body level again", mo.braking and mo.pitch == 0.0 and mo.roll == 0.0)
+	go.call(0.0, 0.0, 1.0, false)
+	check("parked: brake lights off", not mo.braking)
+	go.call(-2.0, 0.0, 0.5, true)
+	check("reversing: the reversing lights are on", mo.reversing and mo._sent.reverse == 1.0)
+	holder.free()
+

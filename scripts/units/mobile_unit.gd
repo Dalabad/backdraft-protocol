@@ -10,6 +10,7 @@ extends Node3D
 const D = preload("res://scripts/core/game_data.gd")
 const UnitKit = preload("res://scripts/world/unit_kit.gd")
 const Icons = preload("res://scripts/ui/icons.gd")
+const VehicleMotion = preload("res://scripts/fx/vehicle_motion.gd")
 
 enum Kind { ENGINE, CREW, HOSE_CREW, AMBULANCE, TRANSPORT, ATTACK, CAR }
 
@@ -43,6 +44,7 @@ var at_home := false
 var backing := 0
 var _turn_left := 0.0
 var _still_for := 0.0
+var motion := VehicleMotion.new()  # vehicles: rolling wheels, body lean, brake lights
 var _last_pos := Vector3.ZERO
 ## Vehicles: the heading of the body (model). The node itself turns at once (logic and
 ## tests rely on that); the body steers like a real vehicle (see _steer_model). It also
@@ -774,6 +776,7 @@ func advance(delta: float) -> void:
 		_pass_kerb_cars(delta)
 		_bay_pull(delta)
 		_place_body(pass_side, _pull)
+		motion.follow(model, delta, not path.is_empty())
 
 
 ## Point the body the way a real vehicle would. Driving forwards, the front axle follows

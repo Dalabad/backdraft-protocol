@@ -210,6 +210,7 @@ func advance(dt: float) -> void:
 	# The body follows once the node has moved (and maybe turned) this frame.
 	_steer_model(dt)
 	_place_body(_side, _back)  # body +X: the kerb side of the lane (keep right)
+	motion.follow(model, dt, st == St.DRIVING or st == St.YIELDING)
 
 
 func _drive(dt: float) -> void:
