@@ -9,6 +9,7 @@ extends Control
 ## glow; later = grey with a padlock; not in the game yet = "Soon!". Its price in stars
 ## sits on a pill at the bottom of the node, its name under it.
 ## Tapping a node shows its card at the bottom: picture, name, what it does, Unlock.
+## A double tap (or double click) on a node that can be bought unlocks it like that button.
 ## Opened from the end card, from the main menu, from a locked tile on the Looks page (Back
 ## returns there) and from the menu sheet during a shift (the game pauses while it is open; decorations bought then go up on the
 ## station at once). "Pick" on the owned Uniforms / Station styles card opens the Looks
@@ -34,6 +35,7 @@ const MUTED := Color(0.6, 0.65, 0.78)
 const TRACK := Color(0.16, 0.2, 0.34)
 const CARD_BG := Color(0.09, 0.12, 0.25)
 const NEXT_INK := Color(0.54, 0.32, 0.0)
+const TAP_SLOP := 24.0  # a press that moves further than this is a drag, no part of a double tap
 const UNLOCK_W := 340  # Unlock button width; its text shrinks to fit inside
 
 var hud: Node
@@ -61,6 +63,12 @@ var unlock_button: Button
 const PICK_NODES := ["uniforms", "paint"]
 var _sig := ""
 var _was_paused := false
+# Double tap on a node. Kept here, not on the button: every selection rebuilds the buttons.
+var _last_tap := ""        # node of the last tap that can still become a double tap
+var _last_tap_ms := 0
+var _press_from := Vector2.ZERO  # where on its node the current press began
+var _press_second := false  # the current press follows a tap on the same node in time
+var _press_moved := false
 var _back_to_looks := false  # opened from the Looks page: closing goes back to it
 
 
@@ -285,6 +293,7 @@ func open(from_looks := false) -> void:
 		_was_paused = game.paused
 		game.paused = true
 	_sig = ""
+	_last_tap = ""
 	visible = true
 	if selected == "":
 		selected = _first_open()
@@ -315,6 +324,32 @@ func select(id: String) -> void:
 	selected = id
 	_sig = ""
 	refresh()
+
+
+## Follows a press on node id. Every new press uses up the tap before it, so a drag or a tap
+## on another node in between ends a double tap.
+func _node_input(ev: InputEvent, id: String) -> void:
+	if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT and ev.pressed:
+		_press_from = ev.position
+		_press_moved = false
+		_press_second = id == _last_tap and Time.get_ticks_msec() - _last_tap_ms <= int(D.DOUBLE_TAP_TIME * 1000.0)
+		_last_tap = ""
+	elif ev is InputEventMouseMotion and ev.button_mask & MOUSE_BUTTON_MASK_LEFT:
+		_press_moved = _press_moved or ev.position.distance_to(_press_from) > TAP_SLOP
+
+
+## A tap selects the node; the second of a double tap buys it if it can be bought. Timed here
+## instead of read from the event's double_click: not every touch screen reports double taps.
+func _tap_node(id: String) -> void:
+	var second := _press_second and not _press_moved
+	_press_second = false
+	select(id)  # a node that can't be bought: its card says why
+	if second:
+		if game.career.unlock_block(id) == "":
+			_unlock()
+	elif not _press_moved:
+		_last_tap = id
+		_last_tap_ms = Time.get_ticks_msec()
 
 
 func refresh() -> void:
@@ -509,7 +544,8 @@ func _node(lane: Control, nd: Dictionary, k: int) -> void:
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	if not owned and not ready:
 		b.modulate = Color(1, 1, 1, 0.75)
-	b.pressed.connect(select.bind(id))
+	b.gui_input.connect(_node_input.bind(id))
+	b.pressed.connect(_tap_node.bind(id))
 	lane.add_child(b)
 	b.custom_minimum_size = Vector2(NODE, NODE)
 	b.position = Vector2(x, y)
