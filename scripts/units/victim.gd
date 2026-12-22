@@ -32,11 +32,9 @@ var badge: Sprite3D               # waving person on a cream disc, at the top of
 ## The window nearest the victim (on a building wall facing the camera) flickers warm.
 ## Hidden when no such wall has a window there.
 var window_glow: MeshInstance3D
-var body: Node3D  # rigged civilian; the shirt (accent) shows the status colour
+var body: Node3D  # rigged civilian in everyday clothes (the shirt is the accent colour)
 var hurt := false  # trapped and injured: lies down instead of waving
-var status_col := Color.WHITE
 var shirt := Color.WHITE   # body accent colour
-var shirt_glow := true     # only trapped victims wear the glowing status shirt
 var scorched := false      # shirt shows the red heat warning right now
 ## Trapped in a crashed car: hidden inside it; a rescue crew has to cut them free for
 ## this many seconds before they can be lifted out.
@@ -52,8 +50,7 @@ var held := false           # stepping into or riding the ladder truck's basket:
 var stay_in := false
 ## Leaving by this tile first (the door a crew is at), then on to an exit; (-1, -1): straight to an exit.
 var exit_via := Vector2i(-1, -1)
-const RESCUED_SHIRT := Color(0.36, 0.5, 0.72)  # plain (not glowing) once a crew has them
-## Everyday clothes for civilians walking out on their own (not glowing).
+## Everyday clothes, the same for everyone: who needs saving shows by the beacon, not by a shirt colour.
 const CIVILIAN_SHIRTS := [Color(0.36, 0.5, 0.72), Color(0.55, 0.35, 0.3), Color(0.3, 0.45, 0.32),
 	Color(0.62, 0.58, 0.48), Color(0.4, 0.4, 0.45), Color(0.6, 0.5, 0.25)]
 
@@ -66,13 +63,8 @@ func setup(g: Node, k: int, c: Vector2i) -> void:
 		position = game.town.indoor_spot(c)  # inside the walls, never on the sidewalk strip
 	else:
 		position = game.cell_to_world(c) + Vector3(randf_range(-0.4, 0.4), 0, randf_range(-0.4, 0.4))
-	var col := Color(0.2, 0.9, 0.4) if kind == Kind.MOBILE else Color(1.0, 0.3, 0.9)
-	status_col = col
-	shirt = col
-	if kind == Kind.MOBILE:
-		shirt = CIVILIAN_SHIRTS[randi() % CIVILIAN_SHIRTS.size()]
-		shirt_glow = false
-	body = UnitKit.make_rigged(UnitKit.CIVILIANS[randi() % UnitKit.CIVILIANS.size()], game.make_mat(shirt, shirt_glow))
+	shirt = CIVILIAN_SHIRTS[randi() % CIVILIAN_SHIRTS.size()]
+	body = UnitKit.make_rigged(UnitKit.CIVILIANS[randi() % UnitKit.CIVILIANS.size()], game.make_mat(shirt))
 	body.scale = Vector3.ONE * randf_range(0.92, 1.08)
 	add_child(body)
 	body.rotation.y = randf_range(-PI, PI)
@@ -198,13 +190,11 @@ static func shared_parts() -> Dictionary:
 	return _res
 
 
-## Rescued: the glowing status shirt (pink = trapped, green = walking out) has done
-## its job; a plain shirt from here on, so the patient doesn't glow on the stretcher.
-func _set_rescued_look() -> void:
-	shirt = RESCUED_SHIRT
-	shirt_glow = false
-	scorched = false
-	UnitKit.set_accent(body, game.make_mat(shirt))
+## Out of the heat: the red warning off, their own shirt again.
+func _clear_scorched() -> void:
+	if scorched:
+		scorched = false
+		UnitKit.set_accent(body, game.make_mat(shirt))
 
 
 ## Pick the animation for the current state (mps: walking speed in metres per second).
@@ -259,7 +249,7 @@ func pin_in_wreck(t: float) -> void:
 
 
 ## Caught inside when a gas leak goes off (gas_leak.gd): from waiting to leave to trapped, waiting for a
-## rescue crew (the glowing pink shirt and the beacon, like any trapped victim).
+## rescue crew (with the beacon, like any trapped victim).
 func trap() -> void:
 	stay_in = false
 	exit_via = Vector2i(-1, -1)
@@ -267,10 +257,6 @@ func trap() -> void:
 	cut_off = false
 	path.clear()
 	hurt = randf() < 0.5
-	status_col = Color(1.0, 0.3, 0.9)
-	shirt = status_col
-	shirt_glow = true
-	UnitKit.set_accent(body, game.make_mat(shirt, shirt_glow))
 	_animate()
 	_update_label()
 
@@ -332,7 +318,7 @@ func pick_up(by: Node3D) -> void:
 	# Onto the stretcher, lying along the carry direction.
 	pinned = 0.0
 	body.visible = true
-	_set_rescued_look()
+	_clear_scorched()
 	body.rotation = Vector3.ZERO
 	body.position = Vector3.ZERO
 	_animate()
@@ -504,9 +490,7 @@ func advance(delta: float) -> void:
 			UnitKit.set_accent(body, game.make_mat(Color(1, 0.2, 0.1), true))
 	else:
 		danger = maxf(0.0, danger - delta * 0.5)
-		if scorched:
-			scorched = false
-			UnitKit.set_accent(body, game.make_mat(shirt, shirt_glow))
+		_clear_scorched()
 	if kind == Kind.TRAPPED and danger > 0.0 and not hurt:
 		hurt = true  # the heat got them: down on the floor
 	if danger > D.VICTIM_DEATH_TIME:
