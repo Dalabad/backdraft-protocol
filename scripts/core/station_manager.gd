@@ -9,6 +9,7 @@ const FireGrid = preload("res://scripts/core/fire_grid.gd")
 const HoseCrewScript = preload("res://scripts/units/hose_crew.gd")
 const MobileUnitScript = preload("res://scripts/units/mobile_unit.gd")
 const FireEngineScript = preload("res://scripts/units/fire_engine.gd")
+const HorseCarriageScript = preload("res://scripts/units/horse_carriage.gd")
 const RescueCrewScript = preload("res://scripts/units/rescue_crew.gd")
 const AttackCrewScript = preload("res://scripts/units/attack_crew.gd")
 
@@ -248,12 +249,14 @@ func spawn_vehicle(kind: String, k := -1) -> Node3D:
 	var grid: FireGrid = game.grid
 	var tile: Vector2i = grid.station_bays[maxi(k, 0)]
 	if D.vehicle_kind(kind) == "engine":
-		var e: Node3D = FireEngineScript.new()
+		var e: Node3D = HorseCarriageScript.new() if kind == "engine_horse" else FireEngineScript.new()
 		e.bay = k
 		e.vtype = kind
 		game.world.add_child(e)
 		e.setup(game, tile)
 		_settle_in_bay(e, k)
+		if kind == "engine_horse" and k >= 0 and game.station:
+			game.station.add_stable(k)
 		e.at_home = true
 		e.light_bar.active = false
 		e._update_label()
@@ -379,7 +382,7 @@ func selection_actions() -> Dictionary:
 	if s.kind == MobileUnitScript.Kind.ATTACK and s._engine_ok():
 		s = s.engine
 	if s.kind == MobileUnitScript.Kind.ENGINE:
-		out.kind = "engine"
+		out.kind = "engine" if s.carries(D.Agent.FOAM) else "water_only"  # nothing to pick
 		out.agent = s.agent
 		return out
 	if s.get("ladder") != null:  # rescue or attack mode, and whether water reaches the gun
@@ -414,7 +417,7 @@ func set_selected_agent(a: int) -> void:
 	if s.kind == MobileUnitScript.Kind.ATTACK and s._engine_ok():
 		s = s.engine
 	if s.kind == MobileUnitScript.Kind.ENGINE:
-		if s.agent != a:
+		if s.agent != a and s.carries(a):
 			s.set_agent(a)
 			game.callout(tr("radio.engine.switched_agent") % tr(D.AGENT_NAMES[a]))
 		return

@@ -788,6 +788,9 @@ func _mission_tests() -> void:
 			and teng.cell == teng.park and teng.path.is_empty() and teng.tank > D.ENGINE_TANK * 0.5, 90.0),
 			"at %s run %d tank %.1f" % [teng.cell, teng.run, teng.tank])
 
+
+## Whole shifts from start to end: unattended, won, endless, and the city behind the menu.
+func _shift_tests() -> void:
 	# Unattended: must end, cap must hold, alarms must queue.
 	game.start_mission(1, 42)
 	game.money = 0.0
@@ -810,7 +813,9 @@ func _mission_tests() -> void:
 	for i in game.grid.intensity.size():
 		game.grid.intensity[i] = 0.0
 	game.step(DT)
-	check("all fires out after last alarm = victory", game.won and not game.is_playing())
+	check("all fires out after last alarm = victory", game.won and not game.is_playing(), "burning %d, crashes %d, cats %d, bins %d, trees %d, grass %d, gas %d, floods %d, storm %s" % [game.grid.burning_count(),
+		game.accidents.size(), game.cat_calls.size(), game.bin_fires.size(), game.fallen_trees.size(), game.grass_fires.size(),
+		game.gas_leaks.size(), game.floods.size(), game.storm != null])
 
 	# Endless mode: alarms never run out, all fires out doesn't end it, only losses or End shift.
 	game.endless = true

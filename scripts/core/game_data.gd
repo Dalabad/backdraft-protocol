@@ -142,6 +142,11 @@ const VEHICLE_INFO := {
 	"engine_lf16": {"name": "vehicle.engine_lf16.name", "short": "vehicle.short.oldtimer", "tag": "LF 16-TS", "kind": "engine", "model": "engine_lf16", "cost": 200,
 		"lock": "engine_models", "tank": 0.0, "deck_gun": false, "gun_flow": 1.0, "gun_range": 0.0, "speed": 0.85, "crews": 2, "hose": 2,
 		"special": "two_crews"},
+	# Horse carriage (scripts/units/horse_carriage.gd): water only, drives off the road; hand_hose: tiles of
+	# hand line; its two men lay the hose, hold the nozzle and pump by hand (no second crew).
+	"engine_horse": {"name": "vehicle.engine_horse.name", "short": "vehicle.short.horse", "tag": "1898", "kind": "engine", "model": "engine_horse", "cost": 150,
+		"lock": "horse", "tank": 0.0, "deck_gun": false, "gun_flow": 1.0, "gun_range": 0.0, "speed": 0.84, "crews": 1, "hose": 0, "hand_hose": 8,
+		"special": "hand_pump"},
 	"carrier": {"name": "vehicle.carrier.name", "short": "common.todays", "tag": "MTW", "kind": "carrier", "model": "crew_van", "cost": 250,
 		"speed": 1.0},
 	"carrier_4x4": {"name": "vehicle.carrier_4x4.name", "short": "vehicle.short.off_road", "tag": "MTW 4x4", "kind": "carrier", "model": "carrier_4x4", "cost": 350,
@@ -159,10 +164,10 @@ const VEHICLE_INFO := {
 ## Lights and sirens by vehicle age: today's vehicles carry the LED light bar (red/blue double flash)
 ## and the two-tone siren; the 1990s engine two turning blue domes and a deeper, slower air horn; the
 ## oldtimers one slower turning blue dome, a ringing bell and a wind-up siren (scripts/fx/beacons.gd,
-## scripts/audio/synth.gd). Vehicle types not listed here are "modern".
-const VEHICLE_ERA := {"engine_lf8": "1990s", "engine_lf16": "oldtimer", "carrier_mtf": "oldtimer"}
+## scripts/audio/synth.gd); the horse carriage has no lights and a hand bell. Vehicle types not listed here are "modern".
+const VEHICLE_ERA := {"engine_lf8": "1990s", "engine_lf16": "oldtimer", "carrier_mtf": "oldtimer", "engine_horse": "horse"}
 ## The siren loop (synth.gd LOOPS) of each era.
-const ERA_SIREN := {"modern": "siren", "1990s": "siren_horn", "oldtimer": "siren_bell"}
+const ERA_SIREN := {"modern": "siren", "1990s": "siren_horn", "oldtimer": "siren_bell", "horse": "hand_bell"}
 
 ## Tall buildings (real scale, 3 m storeys): from LADDER_STOREYS up, people on the upper
 ## floors can only be reached with the ladder truck. Only a few apartment blocks are that
@@ -187,6 +192,7 @@ const VEHICLE_SIZE := {
 	"engine_gtlf": [6.3, 1.5, 2.0],  # GTLF: 10.5 x 2.55 x 3.4 m
 	"engine_lf8": [4.5, 1.5, 1.88],  # LF 8/6: 7.5 x 2.5 x 3.0 m, 3.12 m to the top of its beacons
 	"engine_lf16": [4.2, 1.45, 1.83], # LF 16-TS: 7.0 x 2.4 x 2.8 m, 3.04 m to the top of its beacon
+	"engine_horse": [4.15, 1.1, 1.47], # horses, carriage and rear steps: 6.9 x 1.8 x 2.5 m to the crew's helmets
 	"carrier": [3.3, 1.2, 1.6],      # MTW: 5.5 x 2.0 x 2.6 m
 	"carrier_4x4": [3.3, 1.26, 1.68],  # MTW 4x4: 5.5 x 2.1 x 2.8 m
 	"carrier_mzf": [3.12, 1.2, 1.38],  # MZF: 5.2 x 2.0 x 2.3 m
@@ -207,6 +213,7 @@ const VEHICLE_STRETCH := {
 	"engine_gtlf": [1.5000, 1.8040, 3.0611, 1.8193],  # a fit, not a stretch: see GT_FIT in the script
 	"engine_lf8": [1.3200, 1.6750, 1.8282, 1.5805],  # a fit, not a stretch: see LF8_FIT in the script
 	"engine_lf16": [0.2500, 1.5850, 1.5899, 1.4799],  # a fit, not a stretch: see LF16_FIT in the script
+	"engine_horse": [1.0, 1.0, 1.0, 0.0],  # drawn in place
 	"carrier": [1.0345, 1.2719, 1.5493, 0.6768],
 	# The other carriers are drawn at real size: fits onto their own light bar and rear axle
 	# (carrier_fit in the script), like engine_gtlf.
@@ -238,7 +245,7 @@ const TAIL_SLACK := 0.4
 ## the middle of the pair on a tandem axle). In a turn the body pivots about it: see
 ## rear_axle() and mobile_unit.gd _steer_model.
 const VEHICLE_REAR_AXLE := {
-	"engine": 0.585, "engine_gtlf": 0.585, "engine_lf8": 0.585, "engine_lf16": 0.585,
+	"engine": 0.585, "engine_gtlf": 0.585, "engine_lf8": 0.585, "engine_lf16": 0.585, "engine_horse": 2.18,
 	"carrier": 0.62, "carrier_4x4": 0.62, "carrier_mzf": 0.62, "carrier_mtf": 0.62, "ladder": 0.585,
 	"ambulance": 0.62, "tow_truck": 0.585,
 	"car_sedan": 0.63, "car_hatch": 0.48,
@@ -619,7 +626,9 @@ const BAR_MARKS := [
 		"for": "unlock.bay.desc", "where": "bay", "bay": 4},
 	{"stars": 55, "id": "random", "icon": "dice", "name": "district.random", "use": "new",
 		"for": "unlock.random.desc", "where": "district"},
-	{"stars": 70, "id": "golden_engine", "icon": "engine_gold", "name": "unlock.golden_engine.name", "use": "picture",
+	{"stars": 70, "id": "horse", "icon": "engine_horse", "name": "unlock.horse.name", "use": "hand_pump",
+		"for": "unlock.horse.desc", "where": "vehicles"},
+	{"stars": 85, "id": "golden_engine", "icon": "engine_gold", "name": "unlock.golden_engine.name", "use": "picture",
 		"for": "unlock.golden_engine.desc", "soon": true},
 ]
 ## Skill trees: spend stars, left to right, each node needs the one

@@ -23,6 +23,7 @@ var travel := 0.0      # distance driven, backwards counts down (u)
 var steer := 0.0       # front wheels (radians, left positive)
 var pitch := 0.0       # nose up positive (radians)
 var roll := 0.0        # right side up positive (radians)
+var raised := 0.0      # u the whole model stands above the ground plane (a floor under it)
 var braking := false
 var reversing := false
 
@@ -63,7 +64,7 @@ func follow(model: MeshInstance3D, dt: float, waiting: bool) -> void:
 	model.rotation.x = pitch
 	model.rotation.z = roll
 	var lift := _mid * sin(pitch)  # lean about the middle, not about the origin near the nose
-	model.position.y = lift
+	model.position.y = lift + raised
 	_send(model, "lean", Vector3(pitch, roll, lift))
 	_send(model, "wheel_travel", travel)
 	_send(model, "wheel_steer", steer)

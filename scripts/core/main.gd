@@ -258,6 +258,7 @@ func _setup_input() -> void:
 		"mute": [KEY_M], "debug": [KEY_F12],
 		# Ladder truck on Normal and harder: legs down / pack up, crew into the basket.
 		"ladder_legs": [KEY_G], "ladder_board": [KEY_B],
+		"pump": [KEY_E],  # horse carriage: a stroke of the hand pump
 	}
 	for action in binds:
 		if InputMap.has_action(action):
@@ -922,7 +923,9 @@ func _route_around(who: Node) -> void:
 	var dest: Vector2i = who.path[who.path.size() - 1]
 	var ok := func(c: Vector2i) -> bool: return who.passable(c) and not tile_taken(c, who)
 	var p: Array[Vector2i]
-	if who.drives():
+	if who.has_method("detour"):
+		p = who.detour(dest, ok)
+	elif who.drives():
 		p = grid.road_path(who.cell, {dest: true}, ok, not who.may_go_wrong_way())
 		var lb = who.get("light_bar")
 		if lb == null or not lb.active:

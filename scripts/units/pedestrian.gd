@@ -8,6 +8,7 @@ const D = preload("res://scripts/core/game_data.gd")
 const UnitKit = preload("res://scripts/world/unit_kit.gd")
 
 const FADE_TIME := 0.6
+const GAZE_TIME := 6.0
 
 var mgr: Node
 var ids := PackedInt64Array()
@@ -23,6 +24,7 @@ var watching := Vector2i(-1, -1)  # fire tile being watched (onlooker), or (-1, 
 var phone: MeshInstance3D = null
 var _watch_left := 0.0
 var model: Node3D
+var _gaze_left := GAZE_TIME  # s left to watch the horse carriage this time
 var _fade := 0.0
 var _waited := 0.0
 
@@ -62,6 +64,8 @@ func advance(dt: float) -> void:
 			look_at(f, Vector3.UP)
 		UnitKit.play(model, "idle")
 		return
+	if crossing.is_empty() and not running and _look_at_horses(dt):
+		return
 	var nxt: int = ids[k]
 	if crossing.is_empty() and k > 0:
 		var tiles: Array = mgr.crossing_tiles(ids[k - 1], nxt)
@@ -85,6 +89,23 @@ func advance(dt: float) -> void:
 	if position.distance_to(target) < 0.02:
 		k += 1
 		crossing = []
+
+
+## The horse carriage gallops past: stop and turn to it, some of them waving. True while watching it.
+func _look_at_horses(dt: float) -> bool:
+	var h: Node3D = mgr.horses_near(position)
+	if h == null:
+		_gaze_left = GAZE_TIME
+		return false
+	_gaze_left -= dt
+	if _gaze_left <= 0.0:
+		return false  # it is held up here: walk on
+	var at := h.global_position
+	at.y = position.y
+	if at.distance_to(position) > 0.05:
+		look_at(at, Vector3.UP)
+	UnitKit.play(model, "wave" if ids[0] % 2 == 0 else "idle")
+	return true
 
 
 ## Fire nearby: run for it. Route ahead closed off: find another way (or go inside).

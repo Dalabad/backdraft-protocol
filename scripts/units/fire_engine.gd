@@ -183,7 +183,7 @@ func display_name() -> String:
 	elif run == Run.FILLING:
 		water = tr("unit.engine.filling")
 	elif run == Run.CREW_LAYING:
-		water = tr("unit.engine.crew") % (tr("unit.engine.crew_laying") % _supply_name() if lay_phase == Lay.OUT else tr("unit.engine.crew_walking"))
+		water = tr("unit.engine.crew") % (tr("unit.engine.crew_laying") % _supply_name() if lay_phase == Lay.OUT else tr(own_text("unit.engine.crew_walking")))
 	elif at_home:
 		water = tr("unit.engine.in_bay")
 	elif returning or backing > 0:
@@ -251,6 +251,69 @@ func _crew_ok(a: Node3D) -> bool:
 	return a != null and is_instance_valid(a) and not a.is_queued_for_deletion() and a.alive
 
 
+## One crew for both lines (the horse carriage): the nozzle is manned only after the supply line is laid,
+## and the line is rolled up only once the nozzle crew is back.
+func one_team() -> bool:
+	return false
+
+
+## The parked engine's crew lays the supply line on foot (else it drives to the source and lays it back).
+func lays_on_foot() -> bool:
+	return tank > 0.0
+
+
+## Kit model of the crew laying the supply line.
+func layer_model() -> String:
+	return "hose_crew"
+
+
+## Parked on scene: the attack crews may get out now.
+func crews_ready() -> bool:
+	return run == Run.NONE or run == Run.CREW_LAYING
+
+
+## The hand line: its length in tiles, its flow as a share of D.HANDLINE_FLOW, extra reach in tiles.
+func hand_reach() -> int:
+	return D.ATTACK_HOSE_REACH
+
+
+func hand_flow() -> float:
+	return 1.0
+
+
+func hand_range() -> float:
+	return 0.0
+
+
+## Whether it can spray agent a.
+func carries(_a: int) -> bool:
+	return true
+
+
+## The text id to use for `id` with this vehicle: its own wording where it is not called an engine.
+func own_text(id: String) -> String:
+	return id
+
+
+## Where its crews get off and on (world); Vector3.INF: at the engine's own point.
+func crew_door() -> Vector3:
+	return Vector3.INF
+
+
+## Point p, moved beside the vehicle if it lies under it.
+func keep_out(p: Vector3) -> Vector3:
+	return p
+
+
+## The corners to walk by so that the way from a to b does not lead through the vehicle; empty: go straight.
+func way_round(_a: Vector3, _b: Vector3) -> PackedVector3Array:
+	return PackedVector3Array()
+
+
+func say_laying(tiles: int) -> void:
+	game.callout(tr("radio.engine.spraying_from_tank") % [tiles, _supply_name()])
+
+
 ## The attack crews still with this engine (one, or two on the Oldtimer).
 func attack_crews() -> Array:
 	return [attack, attack2].filter(_crew_ok)
@@ -299,15 +362,15 @@ func _start_packing() -> void:
 		lay_phase = Lay.ROLL_OUT
 		lay_pos = 0.0
 		lay_end = hose_path.size() - 1
-		layer.global_position = global_position
-		layer.visible = true
+		layer.global_position = _lay_point(0.0)
+		layer.visible = not (one_team() and _any_attack_out())
 	run = Run.PACKING
 	_update_label()
 
 
 func layer_ready() -> bool:
 	if layer == null:
-		layer = UnitKit.make_rigged("hose_crew", game.make_mat(D.GEAR_COLOR))
+		layer = UnitKit.make_rigged(layer_model(), game.make_mat(D.GEAR_COLOR))
 		layer.top_level = true
 		add_child(layer)
 		# What the hose crew is doing, above it like every crew's status (mobile_unit.refresh_status).
@@ -349,6 +412,11 @@ func _layer_status() -> void:
 
 ## Packing: roll the line up; once both crews are aboard, carry on.
 func _pack_step(delta: float) -> void:
+	if rolling and one_team():
+		if _any_attack_out():
+			_draw_line()
+			return
+		layer.visible = true
 	if rolling:
 		var prev := layer.global_position
 		if lay_phase == Lay.ROLL_OUT:
@@ -508,7 +576,7 @@ func on_sim_tick() -> void:
 	_clear_for = 0.0
 	if path.is_empty() and not returning and not light_bar.active:
 		light_bar.active = true  # it flared up again right here: back to work
-	if path.is_empty() and not returning and (run == Run.NONE or run == Run.CREW_LAYING) and not attack_held:
+	if path.is_empty() and not returning and crews_ready() and not attack_held:
 		for a in attack_crews():
 			if not a.is_out():
 				a.deploy()  # parked on scene: attack crews out onto the fire
@@ -650,11 +718,11 @@ func _plan_refill() -> void:
 ## hose reach, then back laying the line. No source in reach: just drive there dry.
 func _plan_run() -> void:
 	var r: Dictionary = game.find_supply(park, self, true)
-	var stays: bool = cell == park and (tank > 0.0 or r.is_empty())
+	var stays: bool = cell == park and (lays_on_foot() or r.is_empty())
 	if not stays and _wait_for_crews(_plan_run):
 		return
-	if not r.is_empty() and tank > 0.0:
-		# Water aboard: go straight to the spot and spray; a crew member lays the line.
+	if not r.is_empty() and lays_on_foot():
+		# Straight to the spot (an engine with water aboard sprays at once); a crew member lays the line.
 		if cell == park:
 			_crew_lay(r)
 			return
@@ -690,17 +758,42 @@ func _crew_lay(r: Dictionary) -> void:
 	lay_pos = 0.0
 	lay_end = maxi(hose_path.find(game.couple_tile(r)), 0)
 	layer_ready()
-	layer.global_position = global_position
+	layer.global_position = _lay_point(0.0)
 	layer.visible = true
-	game.callout(tr("radio.engine.spraying_from_tank") % [hose_path.size() - 1, _supply_name()])
+	say_laying(hose_path.size() - 1)
 	_update_label()
 
 
 ## World point at position t (tiles) along hose_path.
 func _lay_point(t: float) -> Vector3:
 	var i := clampi(int(floor(t)), 0, hose_path.size() - 1)
-	var j := mini(i + 1, hose_path.size() - 1)
-	return _lay_spot(i).lerp(_lay_spot(j), t - float(i))
+	if i == hose_path.size() - 1:
+		return _lay_spot(i)
+	var leg := _lay_leg(i)
+	var left := (t - float(i)) * _length_of(leg)
+	for k in range(1, leg.size()):
+		var d := leg[k - 1].distance_to(leg[k])
+		if left <= d and d > 0.0:
+			return leg[k - 1].lerp(leg[k], left / d)
+		left -= d
+	return leg[leg.size() - 1]
+
+
+## The way the crew walks from spot i of the line to the next one.
+func _lay_leg(i: int) -> PackedVector3Array:
+	var a := _lay_spot(i)
+	var b := _lay_spot(i + 1)
+	var leg := PackedVector3Array([a])
+	leg.append_array(way_round(a, b))
+	leg.append(b)
+	return leg
+
+
+static func _length_of(pts: PackedVector3Array) -> float:
+	var sum := 0.0
+	for k in range(1, pts.size()):
+		sum += pts[k - 1].distance_to(pts[k])
+	return sum
 
 
 ## Position t moved `tiles` tile lengths of real ground towards `end` (both along hose_path).
@@ -715,7 +808,7 @@ func _lay_move(t: float, end: float, tiles: float) -> float:
 		var fwd := end > t
 		var i := clampi(int(floor(t)) if fwd else int(ceil(t)) - 1, 0, last - 1)
 		var bound := minf(float(i + 1), end) if fwd else maxf(float(i), end)
-		var seg := _lay_spot(i).distance_to(_lay_spot(i + 1))
+		var seg := _length_of(_lay_leg(i))
 		var need := absf(bound - t) * seg
 		if need <= left:
 			t = bound

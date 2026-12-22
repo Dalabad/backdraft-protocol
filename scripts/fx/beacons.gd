@@ -74,7 +74,7 @@ const GROW := 0.01  # the flashing box covers the baked lamp by this much on eve
 var beacons: Array = []        # [MeshInstance3D left, MeshInstance3D right]; [dome] on an oldtimer
 var lights: Array = []         # one per lamp: OmniLight3D on the LED bar, a turning SpotLight3D otherwise
 var mats: Array = []           # [[on, off] left, [on, off] right]
-var era := "modern"            # D.vehicle_era of the vehicle: "modern", "1990s" or "oldtimer"
+var era := "modern"            # D.vehicle_era of the vehicle: "modern", "1990s", "oldtimer" or "horse"
 var turn := 0.0                # seconds per turn of a turning lamp (0: the LED bar flashes)
 var rear: Array = []           # rear roof beacon domes [left, right] (empty when the vehicle has none)
 var rear_lights: Array = []    # the glow over each rear dome
@@ -97,6 +97,8 @@ func setup(model: Node3D, model_name: String, size_id := "") -> void:
 	flash_offset = randf() * 2.0
 	era = D.vehicle_era(size_id) if model_name in ["engine", "crew_van"] else "modern"
 	turn = TURN.get(era, 0.0)
+	if era == "horse":
+		return  # no lights: `active` alone (its bell)
 	if DOMES.has(size_id) and turn > 0.0:
 		for d in DOMES[size_id]:
 			_add_dome(d)

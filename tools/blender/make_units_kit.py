@@ -24,6 +24,11 @@ Models:
                   ladder_crew, ladder_beam, ladder_leg, ladder_turntable, ladder_sec1/2/3, ladder_ram_body,
                   ladder_ram_rod, ladder_basket, ladder_rails, ladder_flap, ladder_gun_riser and ladder_gun_head
                   (see "Ladder truck (DLK)" below)
+  engine_horse    the horse carriage with a manual pump (about 1898), without its moving parts: engine_horse_pump
+                  (the rocking beam, origin on its pivot), engine_horse_reel, engine_horse_crew (the two men on the
+                  bench), engine_horse_rear (the two on the steps at the back) and the horses, drawn once in parts: horse_body, horse_head, horse_thigh, horse_shin and
+                  horse_tail, each around its own joint (scripts/units/horse_team.gd holds the joint positions)
+  stable          straw, hay bales, a trough and a bucket for the bay the carriage lives in, in bay space
   engine_gun      the engine's deck gun turret, drawn around its swivel pivot and placed there (engine_gtlf_gun:
                   the GTLF's); the engines keep only the pedestal
   engine_reel     the engine's hose reel, in engine space (add it to the engine; hidden while the crew is out)
@@ -150,6 +155,8 @@ PARTS = {
     "brick_old": (0.45, 0.17, 0.1, 1),
     "stone": (0.78, 0.74, 0.66, 1),
     "wood": (0.55, 0.33, 0.15, 1),
+    "brass": (0.86, 0.62, 0.2, 1), "spoke": (0.5, 0.07, 0.05, 1), "hay": (0.88, 0.7, 0.28, 1), "straw": (0.6, 0.45, 0.24, 1),
+    "leather": (0.2, 0.11, 0.06, 1),
 }
 
 argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
@@ -299,6 +306,7 @@ class Builder:
         self.dl = self.bm.verts.layers.deform.verify()
         self.rl = self.bm.faces.layers.int.new("reverse")  # 1 on reversing lights, see mark_motion()
         self.wheels = []                 # (centre, radius, half width) of every tyre rolling along Z
+        self.arches = True               # cut wheel arches into the body (off for open carriages)
         self.stretch = STRETCH           # (sx, sy, sz, dz): real-scale vehicle, see sized()
 
     def _s(self, c):
@@ -361,7 +369,8 @@ class Builder:
                 body.append(faces)
             else:
                 wheel_faces.update((f, hub) for f in faces)
-        self.carve_arches(body, front)
+        if self.arches:
+            self.carve_arches(body, front)
         for f in self.bm.faces:
             c = wheel_faces.get(f)
             for lp in f.loops:
@@ -396,14 +405,14 @@ class Builder:
         if not piece[0].link_faces:
             return None
         part = self.slots[piece[0].link_faces[0].material_index]
-        if part not in ("tire", "dark", "chrome", "metal"):   # unit_kit.gd WHEEL_PARTS
+        if part not in ("tire", "dark", "chrome", "metal", "spoke"):   # unit_kit.gd WHEEL_PARTS
             return None
         pts = [(v.co.x, v.co.z, -v.co.y) for v in piece]
         mid = [sum(p[k] for p in pts) / len(pts) for k in range(3)]
         for c, r, half in self.wheels:
             s = 1 if c[0] > 0 else -1
             centred = math.hypot(mid[1] - c[1], mid[2] - c[2]) < 0.002
-            if (centred or part == "metal") and all(math.hypot(p[1] - c[1], p[2] - c[2]) < r + 1e-3
+            if (centred or part in ("metal", "spoke")) and all(math.hypot(p[1] - c[1], p[2] - c[2]) < r + 1e-3
                                                     and -half - 1e-3 < s * (p[0] - c[0]) < half + 0.08 for p in pts):
                 return c
         return None
@@ -564,7 +573,7 @@ IDLE_FRAMES = 48
 ANIM_FRAMES = {"idle": IDLE_FRAMES, "walk": WALK_FRAMES, "run": WALK_FRAMES, "wait": IDLE_FRAMES,
                "wave": WALK_FRAMES, "cough": WALK_FRAMES, "down": IDLE_FRAMES,
                "raise": WALK_FRAMES, "brace": IDLE_FRAMES, "climb": WALK_FRAMES, "saw": WALK_FRAMES,
-               "carry": WALK_FRAMES, "wrench": WALK_FRAMES}
+               "carry": WALK_FRAMES, "wrench": WALK_FRAMES, "pump": WALK_FRAMES}
 
 
 def make_rig(ob, bones, figures, collection, anims=("idle", "walk")):
@@ -673,6 +682,14 @@ def _pose(anim, ph, fig, k):
         v[p + "leg.R"] = (-0.15, 0.0, -0.08, 0.0)
         v[p + "arm.L"] = (1.15, 0.0, 0.14 + sweep, 0.0)
         v[p + "arm.R"] = (1.15, 0.0, -0.14 + sweep, 0.0)
+    elif anim == "pump":
+        # Working the handle of a manual pump: hands on the bar in front, arms and back going down and up
+        # with it. Half the cycle down, half up; the game sets the phase from the pump's beam.
+        v[p + "body"] = (0.2 + 0.2 * s1, 0.0, 0.0, -0.02 * s1)
+        v[p + "leg.L"] = (0.25, 0.0, 0.06, 0.0)
+        v[p + "leg.R"] = (-0.25, 0.0, -0.06, 0.0)
+        v[p + "arm.L"] = (1.3 - 0.4 * s1, 0.0, 0.1, 0.0)
+        v[p + "arm.R"] = (1.3 - 0.4 * s1, 0.0, -0.1, 0.0)
     elif anim == "carry":
         # Walking with a log or a bundle of branches held low in front with both hands.
         leg = 0.4 * s1
@@ -769,6 +786,11 @@ def figure(b, at, facing_deg=0.0, suit="suit", helmet="helmet", pose="stand", ta
     for sx in (-1, 1):
         on("leg." + ("L" if sx < 0 else "R"))
         x = sx * 0.075
+        if pose == "sit":  # thighs forward, shins down over the edge of the seat
+            b.box(trousers, x - 0.06, x + 0.06, 0.42, 0.54, -0.28, 0.08)
+            b.box(trousers, x - 0.055, x + 0.055, 0.22, 0.46, -0.3, -0.18)
+            b.box(boots, x - 0.06, x + 0.06, 0.14, 0.23, -0.36, -0.17)
+            continue
         b.box(trousers, x - 0.06, x + 0.06, 0.06, 0.44, -0.065, 0.065)
         b.box(boots, x - 0.065, x + 0.065, 0.0, 0.08, -0.1, 0.07)
     # Torso (slightly wider at the shoulders).
@@ -778,7 +800,7 @@ def figure(b, at, facing_deg=0.0, suit="suit", helmet="helmet", pose="stand", ta
     if stripes:
         b.box(stripes, -0.175, 0.175, 0.47, 0.51, -0.115, 0.115)
         b.box(stripes, -0.195, 0.195, 0.7, 0.73, -0.125, 0.125)
-        for sx in (-1, 1):  # trouser bands
+        for sx in (-1, 1) if pose != "sit" else ():  # trouser bands
             on("leg." + ("L" if sx < 0 else "R"))
             x = sx * 0.075
             b.box(stripes, x - 0.065, x + 0.065, 0.15, 0.18, -0.07, 0.07)
@@ -790,7 +812,7 @@ def figure(b, at, facing_deg=0.0, suit="suit", helmet="helmet", pose="stand", ta
         if pose == "wave":
             b.box(suit, x - 0.055, x + 0.055, 0.74, 1.08, -0.06, 0.06, rz=-sx * 18)
             b.sphere(hand, (x + sx * 0.06, 1.12, 0.0), 0.055)
-        elif pose == "hold":
+        elif pose in ("hold", "sit"):
             # Forearms forward, gripping something in front of the chest.
             b.box(suit, x - 0.055, x + 0.055, 0.56, 0.8, -0.06, 0.06)
             b.box(suit, x - 0.05 - sx * 0.06, x + 0.05 - sx * 0.06, 0.55, 0.64, -0.3, -0.02)
@@ -2628,7 +2650,7 @@ def ladder_hand(coll):
     wrench, sweeping it to and fro)."""
     b = Builder("ladder_hand")
     figure(b, (0.0, 0, 0.0), pose="stand", rig=True)
-    b.anims = ["idle", "walk", "raise", "brace", "climb", "saw", "carry", "wrench"]
+    b.anims = ["idle", "walk", "raise", "brace", "climb", "saw", "carry", "wrench", "pump"]
     return b.finish(coll)
 
 
@@ -3555,6 +3577,257 @@ def engine_lf16_reel(coll, name="engine_lf16_reel"):
     return b.finish(coll)
 
 
+# ---------------------------------------------------------------- Horse carriage with a manual pump (about 1898)
+
+# Drawn directly in game units (0.6 u per metre) in engine space: the horses' noses reach -VEHICLE_NOSE, the
+# men on the rear steps end at HC_TAIL (D.VEHICLE_SIZE engine_horse). The horses are not part of the carriage mesh.
+HC_FRONT, HC_REAR = (0.98, 0.26), (2.18, 0.38)   # axles: (z, wheel radius)
+HC_WHEEL_X = 0.47
+HC_PUMP = (0.0, 0.92, 1.66)                      # pivot of the pump's beam (scripts/units/horse_carriage.gd PUMP_AT)
+HC_TAIL = 3.2
+HC_STEP = (0.34, 0.36, 3.08)                      # rear steps: x of each man, top of the step, z he stands at
+HC_RAIL = (0.96, 2.76)                           # grab rail in front of them: (y, z), where their hands are
+
+
+def spoked_wheel(b, x, z, r, spokes=10):
+    """Open wooden wheel rolling along Z: an iron tyre ring, a wooden rim, spokes and a brass hub cap."""
+    half, seg = 0.026, 24
+    b.wheels.append(((x, r, z), r, half))
+    for part, r0, r1, w in (("tire", r - 0.024, r, half), ("spoke", r - 0.06, r - 0.022, half * 0.85)):
+        rings = []
+        for rad, dx in ((r0, -w), (r1, -w), (r1, w), (r0, w)):
+            rings.append([b.bm.verts.new(bl((x + dx, r + rad * math.sin(2 * math.pi * i / seg),
+                                             z + rad * math.cos(2 * math.pi * i / seg)))) for i in range(seg)])
+        faces = []
+        for k in range(4):
+            p, q = rings[k], rings[(k + 1) % 4]
+            for i in range(seg):
+                j = (i + 1) % seg
+                faces.append(b.bm.faces.new((p[i], p[j], q[j], q[i])))
+        bmesh.ops.recalc_face_normals(b.bm, faces=faces)
+        b._tag([v for ring in rings for v in ring], part)
+    for i in range(spokes):
+        a = 2 * math.pi * i / spokes
+        m = b.mark()
+        b.box("spoke", x - 0.012, x + 0.012, r + 0.03, r + r - 0.045, z - 0.013, z + 0.013)
+        cs, sn = math.cos(a), math.sin(a)
+        b.transform_since(m, lambda g: (g[0], r + (g[1] - r) * cs - (g[2] - z) * sn, z + (g[1] - r) * sn + (g[2] - z) * cs))
+    s = 1 if x > 0 else -1
+    b.cyl("spoke", (x, r, z), 0.05, half * 2.0, "x", 12)
+    b.cyl("metal", (x + s * 0.035, r, z), 0.032, 0.03, "x", 10)
+
+
+def engine_horse(coll, name="engine_horse"):
+    """Horse carriage facing -Z: pole between the horses, driver's bench with lanterns and a hand bell, the
+    pump's tub with its air dome, side rails and the reel's bracket at the back."""
+    global STRETCH
+    STRETCH = None
+    b = Builder(name)
+    b.arches = False
+    for z, r in (HC_FRONT, HC_REAR):
+        b.box("dark", -HC_WHEEL_X, HC_WHEEL_X, r - 0.025, r + 0.025, z - 0.025, z + 0.025)
+        for s in (-1, 1):
+            spoked_wheel(b, s * HC_WHEEL_X, z, r, 10 if r < 0.3 else 12)
+            b.box("dark", s * 0.27, s * 0.31, r + 0.02, 0.5, z - 0.03, z + 0.03)      # spring block
+            b.box("dark", s * 0.265, s * 0.315, r + 0.03, r + 0.055, z - 0.2, z + 0.2)  # leaf spring
+    # Pole, crossbar with the two swingletrees, frame.
+    b.box("wood", -0.025, 0.025, 0.5, 0.55, -0.5, 0.95)
+    b.cyl("brass", (0, 0.525, -0.5), 0.035, 0.05, "z", 10)
+    b.box("wood", -0.42, 0.42, 0.5, 0.54, 0.6, 0.65)
+    for s in (-1, 1):
+        b.box("wood", s * 0.12, s * 0.42, 0.51, 0.545, 0.54, 0.575)
+        b.box("red", s * 0.24, s * 0.31, 0.5, 0.57, 0.72, 2.6)
+        b.box("brass", s * 0.31, s * 0.316, 0.525, 0.545, 0.74, 2.58)
+    b.box("wood", -0.24, 0.24, 0.53, 0.56, 0.78, 2.6)
+    # Footboard, box under the bench, bench with a low back.
+    b.box("red", -0.34, 0.34, 0.54, 0.58, 0.62, 0.86)
+    b.box("red", -0.34, 0.34, 0.54, 0.74, 0.6, 0.63, rx=-18)
+    b.box("red", -0.33, 0.33, 0.56, 0.78, 0.94, 1.2)
+    b.box("brass", -0.335, 0.335, 0.745, 0.76, 0.935, 1.205)
+    b.box("leather", -0.36, 0.36, 0.78, 0.83, 0.9, 1.2)
+    b.box("leather", -0.36, 0.36, 0.83, 1.0, 1.2, 1.24)
+    for s in (-1, 1):
+        # Lantern: bracket, glass, cap.
+        b.box("dark", s * 0.36, s * 0.42, 0.86, 0.88, 0.98, 1.0)
+        b.box("lamp", s * 0.385, s * 0.455, 0.88, 0.99, 0.955, 1.025)
+        b.cyl("brass", (s * 0.42, 1.01, 0.99), 0.055, 0.05, "y", 8, r2=0.015)
+        b.box("brass", s * 0.38, s * 0.46, 0.865, 0.882, 0.95, 1.03)
+    # Hand bell on a post at the driver's right.
+    b.cyl("brass", (0.3, 0.72, 0.68), 0.012, 0.36, "y", 8)
+    b.cyl("brass", (0.3, 0.89, 0.68), 0.065, 0.09, "y", 14, r2=0.03)
+    b.sphere("dark", (0.3, 0.835, 0.68), 0.018)
+    # Pump: red tub with brass bands, two cylinders and the copper air dome, the beam's bearing posts.
+    b.box("red", -0.29, 0.29, 0.56, 0.76, 1.32, 2.0)
+    for y in (0.585, 0.73):
+        b.box("brass", -0.297, 0.297, y, y + 0.018, 1.313, 2.007)
+    for z in (1.5, 1.82):
+        b.cyl("brass", (0, 0.79, z), 0.06, 0.08, "y", 14)
+    b.cyl("brass", (-0.17, 0.85, 1.66), 0.075, 0.18, "y", 16)
+    b.sphere("brass", (-0.17, 0.94, 1.66), 0.075, segs=16, rings=8)
+    for s in (-1, 1):
+        b.box("dark", s * 0.07, s * 0.095, 0.76, 0.96, 1.64, 1.68)
+    # Couplings: suction on the left, the hand line's outlet on the right.
+    for s in (-1, 1):
+        b.cyl("brass", (s * 0.31, 0.65, 1.66), 0.04, 0.06, "x", 12)
+    # Tool box and the reel's bracket at the back.
+    b.box("red", -0.28, 0.28, 0.56, 0.7, 2.06, 2.3)
+    b.box("brass", -0.03, 0.03, 0.62, 0.66, 2.3, 2.306)
+    for s in (-1, 1):
+        b.box("dark", s * 0.25, s * 0.28, 0.56, 0.84, 2.44, 2.5)
+    # Grab rail and a small step for each of the two men riding at the back.
+    rail_y, rail_z = HC_RAIL
+    sx, top, sz = HC_STEP
+    b.cyl("brass", (0, rail_y, rail_z), 0.016, 2 * sx + 0.36, "x", 10)
+    for s in (-1, 1):
+        b.box("dark", s * 0.255, s * 0.285, 0.5, 0.53, 2.56, rail_z + 0.015)            # frame extension
+        b.box("dark", s * 0.255, s * 0.285, 0.5, rail_y, rail_z - 0.015, rail_z + 0.015)  # rail post
+        b.box("dark", s * 0.255, s * 0.285, top - 0.05, 0.53, rail_z - 0.015, rail_z + 0.015)
+        b.box("dark", s * 0.255, s * 0.285, top - 0.06, top - 0.03, rail_z - 0.015, sz + 0.06)
+        b.box("wood", s * (sx - 0.15), s * (sx + 0.15), top - 0.03, top, sz - 0.14, sz + 0.11)
+        b.box("brass", s * (sx - 0.15), s * (sx + 0.15), top - 0.035, top + 0.004, sz + 0.105, sz + 0.115)
+    b.sphere("light", (-0.29, 0.6, 2.62), 0.028)
+    b.sphere("light", (0.29, 0.6, 2.62), 0.028)
+    return b.finish(coll)
+
+
+def engine_horse_reel(coll):
+    """The carriage's hose reel in engine space, lying across its back."""
+    b = Builder("engine_horse_reel")
+    c = (0.0, 0.82, 2.47)
+    b.cyl("accent", c, 0.2, 0.36, "x", 20)
+    for s in (-1, 1):
+        b.cyl("spoke", (s * 0.19, c[1], c[2]), 0.25, 0.02, "x", 20)
+        b.cyl("brass", (s * 0.21, c[1], c[2]), 0.05, 0.03, "x", 12)
+    return b.finish(coll)
+
+
+def engine_horse_pump(coll):
+    """The pump's beam around its pivot: it rocks about X, a handle bar across each end."""
+    b = Builder("engine_horse_pump")
+    b.box("dark", -0.035, 0.035, -0.02, 0.03, -0.56, 0.56)
+    b.cyl("brass", (0, 0, 0), 0.035, 0.24, "x", 12)
+    for s in (-1, 1):
+        b.cyl("metal", (0, -0.06, s * 0.16), 0.018, 0.12, "y", 8)
+        b.cyl("wood", (0, 0.01, s * 0.56), 0.022, 1.02, "x", 10)
+    return b.finish(coll)
+
+
+def engine_horse_crew(coll):
+    """The two men riding on the bench, in engine space (hidden while they are out)."""
+    b = Builder("engine_horse_crew")
+    for s in (-1, 1):
+        figure(b, (s * 0.18, 0.38, 1.08), pose="sit", tank=False)
+    b.box("leather", -0.24, -0.22, 0.97, 0.98, -0.05, 0.78)   # reins, from the driver's hands to the horses
+    b.box("leather", -0.14, -0.12, 0.97, 0.98, -0.05, 0.78)
+    return b.finish(coll)
+
+
+def engine_horse_rear(coll):
+    """The two men standing on the rear steps and holding the rail, in engine space (hidden while they are out)."""
+    b = Builder("engine_horse_rear")
+    for s in (-1, 1):
+        figure(b, (s * HC_STEP[0], HC_STEP[1], HC_STEP[2]), pose="hold", tank=False)
+    return b.finish(coll)
+
+
+def horse_body(coll):
+    """A draught horse's trunk facing -Z (withers 0.98 high), with collar, girth and traces. Coat = accent."""
+    b = Builder("horse_body")
+    b.cyl("accent", (0, 0.78, 0.02), 0.185, 0.62, "z", 14, r2=0.175)
+    b.sphere("accent", (0, 0.78, -0.28), 0.19, sy=1.08, segs=14, rings=8)
+    b.sphere("accent", (0, 0.8, 0.32), 0.2, sy=1.02, segs=14, rings=8)
+    b.cyl("leather", (0, 0.78, 0.0), 0.194, 0.05, "z", 16)
+    b.cyl("brass", (0, 0.985, 0.0), 0.02, 0.04, "y", 8)
+    m = b.mark()
+    b.cyl("leather", (0, 0.0, 0.0), 0.2, 0.07, "z", 16)
+    b.cyl("brass", (0, 0.0, -0.04), 0.185, 0.02, "z", 16)
+    cs, sn = math.cos(-0.35), math.sin(-0.35)
+    b.transform_since(m, lambda g: (g[0], 0.83 + g[1] * 1.12 * cs - g[2] * sn, -0.36 + g[1] * 1.12 * sn + g[2] * cs))
+    for s in (-1, 1):
+        b.box("leather", s * 0.185, s * 0.2, 0.7, 0.73, -0.36, 0.72)
+    return b.finish(coll)
+
+
+def horse_head(coll):
+    """Neck and head around the joint at the withers, looking to -Z, with mane, ears, blinkers and bridle."""
+    b = Builder("horse_head")
+    m = b.mark()
+    b.cyl("accent", (0, 0.2, 0), 0.135, 0.46, "y", 12, r2=0.085)
+    b.box("hair", -0.022, 0.022, 0.0, 0.46, 0.06, 0.125)
+    cs, sn = math.cos(-0.72), math.sin(-0.72)
+    b.transform_since(m, lambda g: (g[0], g[1] * cs - g[2] * sn, g[1] * sn + g[2] * cs))
+    m = b.mark()
+    b.cyl("accent", (0, 0, -0.12), 0.062, 0.3, "z", 12, r2=0.09)
+    b.sphere("accent", (0, 0.005, 0.03), 0.092, segs=12, rings=8)
+    b.sphere("dark", (0, -0.005, -0.265), 0.062, segs=12, rings=8)
+    b.box("white", -0.02, 0.02, 0.05, 0.088, -0.2, 0.02)
+    b.box("hair", -0.03, 0.03, 0.07, 0.115, -0.03, 0.1)
+    b.cyl("leather", (0, 0, -0.19), 0.08, 0.018, "z", 12)
+    for s in (-1, 1):
+        b.box("leather", s * 0.082, s * 0.1, -0.03, 0.05, -0.06, 0.02)
+        b.cyl("accent", (s * 0.05, 0.12, 0.05), 0.025, 0.09, "y", 6, r2=0.005)
+        b.sphere("dark", (s * 0.076, 0.035, -0.07), 0.016)
+    cs, sn = math.cos(-0.6), math.sin(-0.6)
+    b.transform_since(m, lambda g: (g[0], 0.35 + g[1] * cs - g[2] * sn, -0.31 + g[1] * sn + g[2] * cs))
+    return b.finish(coll)
+
+
+def horse_leg(coll):
+    """Upper leg around the hip or shoulder and lower leg around the knee, both hanging down, 0.33 u each."""
+    b = Builder("horse_thigh")
+    b.cyl("accent", (0, -0.13, 0), 0.05, 0.38, "y", 10, r2=0.085)
+    b.sphere("accent", (0, -0.33, 0), 0.05)
+    up = b.finish(coll)
+    b = Builder("horse_shin")
+    b.cyl("accent", (0, -0.12, 0), 0.036, 0.26, "y", 10, r2=0.045)
+    b.cyl("white", (0, -0.24, 0), 0.058, 0.1, "y", 10, r2=0.04)
+    b.cyl("dark", (0, -0.31, -0.008), 0.064, 0.05, "y", 10, r2=0.052)
+    return [up, b.finish(coll)]
+
+
+def horse_tail(coll):
+    b = Builder("horse_tail")
+    b.cyl("hair", (0, -0.08, 0.05), 0.04, 0.2, "y", 8, r2=0.03)
+    b.cyl("hair", (0, -0.29, 0.06), 0.015, 0.26, "y", 8, r2=0.045)
+    return b.finish(coll)
+
+
+def stable(coll):
+    """Stable fittings in bay space (the door is to +X, the carriage stands in the front half): straw on the
+    floor, hay bales, a fork and a bucket at the back; beside the horses' heads a water trough on one side
+    and a hay bale on the other, close to the walls so the carriage has its way out free
+    (scripts/world/fire_station.gd STABLE_BESIDE)."""
+    b = Builder("stable")
+    b.box("straw", -3.8, 3.3, 0.012, 0.026, -0.8, 0.8)
+    for x, y, z, ry in ((-3.45, 0.03, -0.45, 0), (-3.45, 0.03, 0.4, 4), (-3.4, 0.4, -0.05, -6), (-2.75, 0.03, -0.5, 88)):
+        b.box("hay", x - 0.26, x + 0.26, y, y + 0.36, z - 0.38, z + 0.38, ry=ry)
+        for dz in (-0.18, 0.18):
+            if abs(ry) < 45:
+                b.box("leather", x - 0.265, x + 0.265, y - 0.002, y + 0.364, z + dz - 0.012, z + dz + 0.012, ry=0)
+    # Trough: four boards, two iron bands and the water a little below the rim.
+    x0, x1, z0, z1 = 2.2, 3.2, 0.7, 0.95
+    for box in ((x0, x1, z0, z0 + 0.025), (x0, x1, z1 - 0.025, z1), (x0, x0 + 0.025, z0, z1), (x1 - 0.025, x1, z0, z1)):
+        b.box("wood", box[0], box[1], 0.026, 0.4, box[2], box[3])
+    for x in (x0 + 0.2, x1 - 0.24):
+        b.box("dark", x, x + 0.04, 0.026, 0.404, z0 - 0.006, z0 + 0.002)
+    b.box("ems", x0 + 0.02, x1 - 0.02, 0.33, 0.35, z0 + 0.02, z1 - 0.02)
+    # Bale for the horses, with two strings and some loose hay on top.
+    x0, x1, z0, z1 = 2.3, 3.0, -0.95, -0.7
+    b.box("hay", x0, x1, 0.026, 0.4, z0, z1)
+    for x in (x0 + 0.16, x1 - 0.18):
+        b.box("leather", x, x + 0.02, 0.026, 0.404, z0 - 0.004, z1 + 0.004)
+    b.box("hay", x0 + 0.22, x1 - 0.2, 0.4, 0.45, z0 + 0.04, z1 - 0.03, ry=5)
+    b.cyl("metal", (-1.05, 0.14, 0.62), 0.1, 0.22, "y", 14, r2=0.13)
+    b.box("wood", -3.0, -2.97, 0.03, 1.2, 0.7, 0.73, rz=6)
+    b.box("metal", -3.1, -2.86, 1.18, 1.2, 0.68, 0.75, rz=6)
+    return b.finish(coll)
+
+
+def horse_carriage(coll):
+    return [engine_horse(coll), engine_horse_reel(coll), engine_horse_pump(coll), engine_horse_crew(coll), engine_horse_rear(coll),
+            horse_body(coll), horse_head(coll), *horse_leg(coll), horse_tail(coll), stable(coll)]
+
+
 # ---------------------------------------------------------------- Ladder truck (DLK)
 
 # The ladder truck is drawn directly at real size from the approved model sheets (Round 22,
@@ -4026,6 +4299,7 @@ def vehicles(coll):
         out += [ob, crew_make(coll)]
         print("VEHICLE_STRETCH %s [%.4f, %.4f, %.4f, %.4f] (fit, see carrier_fit)" % ((ob.name,) + CARRIER_FIT[ob.name]))
         print("CARRIER_SIZE %s %s (m*0.6, x y z)" % (ob.name, tuple(round(d, 3) for d in ob.dimensions)))
+    out += horse_carriage(coll)
     out += ladder_parts(coll)
     print("VEHICLE_STRETCH ladder [%.4f, %.4f, %.4f, %.4f] (fit, see LD_FIT)" % LD_FIT)
     for size_id, make in (("ambulance", ambulance), ("tow_truck", tow_truck),

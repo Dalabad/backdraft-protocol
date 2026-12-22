@@ -230,6 +230,24 @@ func play_at(name: String, pos: Vector3, vol_db := 0.0, pitch := 1.0) -> void:
 	p.play()
 
 
+## A player on `owner` for many short overlapping sounds (hoofbeats): each play() picks one of `names`,
+## a little different every time. Null while sound is off.
+func make_strikes(owner: Node3D, names: Array) -> AudioStreamPlayer3D:
+	if not enabled:
+		return null
+	var mix := AudioStreamRandomizer.new()
+	mix.playback_mode = AudioStreamRandomizer.PLAYBACK_RANDOM_NO_REPEATS
+	mix.random_pitch = 1.1
+	mix.random_volume_offset_db = 2.5
+	for n in names:
+		mix.add_stream(-1, Synth.make(n))
+	var p := _player3d()
+	p.stream = mix
+	p.max_polyphony = 10
+	owner.add_child(p)
+	return p
+
+
 ## Interface / radio sound, not placed in the world.
 func play_ui(name: String, vol_db := -4.0) -> void:
 	_log(name)
@@ -319,7 +337,8 @@ func update(_dt: float) -> void:
 		var siren_name := D.vehicle_siren(str(u.get("vtype")) if u.get("vtype") != null else "")
 		for sn in D.ERA_SIREN.values():  # the vehicle's own siren, by its age
 			set_loop(u, sn, siren and sn == siren_name, 1.0, -6.0)
-		set_loop(u, "diesel", moving, 0.85 + 0.25 * minf(1.0, u._move_speed() / 3.0), -10.0)
+		var horses: bool = u.has_method("turns_heads")
+		set_loop(u, "diesel", moving and not horses, 0.85 + 0.25 * minf(1.0, u._move_speed() / 3.0), -10.0)
 		_spray_loops(u)
 	for c in game.crews:
 		if not is_instance_valid(c) or c.is_queued_for_deletion():

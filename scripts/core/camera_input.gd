@@ -211,6 +211,8 @@ func handle(event: InputEvent) -> void:
 		game.station_mgr.ladder_legs()
 	elif event.is_action_pressed("ladder_board"):
 		game.station_mgr.ladder_board()
+	elif event.is_action_pressed("pump"):
+		game.hud.pump_game.press()
 	elif event.is_action_pressed("zoom_in"):
 		zoom(-CAM_ZOOM_STEP)
 	elif event.is_action_pressed("zoom_out"):

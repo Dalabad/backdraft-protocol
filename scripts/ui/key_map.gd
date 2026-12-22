@@ -30,6 +30,7 @@ const ACTS := {
 	"bay1": ["veh", "bay"], "bay2": ["veh", "bay"], "bay3": ["veh", "bay"], "bay4": ["veh", "bay"], "bay5": ["veh", "bay"],
 	"bay6": ["veh", "bay"], "bay7": ["veh", "bay"], "bay8": ["veh", "bay"], "bay9": ["veh", "bay"], "bay10": ["veh", "bay"],
 	"agent": ["crew", "water"], "role": ["crew", "mode_rescue"], "legs": ["crew", "ladder_legs"], "board": ["crew", "ladder_board"],
+	"pump": ["crew", "hand_pump"],
 	"slow": ["time", "slow"], "fast": ["time", "fast"], "pause": ["time", "pause"],
 	"help": ["scr", "help"], "info": ["scr", "info"], "log": ["scr", "radio"], "mute": ["scr", "sound"],
 }
@@ -126,7 +127,7 @@ func _build() -> void:
 	k.call("⌫", 13, top, 2)
 	# Letter rows.
 	var jobs := {"W": "pan", "A": "pan", "S": "pan", "D": "pan", "R": "ret", "T": "role", "I": "info", "P": "pause",
-		"F": "fast", "G": "legs", "L": "log", "C": "agent", "B": "board", "M": "mute"}
+		"F": "fast", "G": "legs", "L": "log", "C": "agent", "B": "board", "E": "pump", "M": "mute"}
 	if german:
 		jobs["+"] = "zoom"
 		jobs["-"] = "zoom"

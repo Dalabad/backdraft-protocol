@@ -12,11 +12,11 @@ const AGENTS := ["water", "foam", "co2"]
 const FIRES := ["fire_normal", "fire_oil", "fire_electric"]
 const VEHICLES := ["engine", "carrier", "ambulance", "tow_truck"]
 ## The other fire engines (D.VEHICLE_INFO types), drawn like "engine".
-const ENGINE_TYPES := ["engine_gtlf", "engine_lf8", "engine_lf16"]
+const ENGINE_TYPES := ["engine_gtlf", "engine_lf8", "engine_lf16", "engine_horse"]
 ## The other troop carriers (D.VEHICLE_INFO types), drawn like "carrier".
 const CARRIER_TYPES := ["carrier_4x4", "carrier_mzf", "carrier_mtf"]
 ## Shop card stats: deck gun on / off, huge tank, two hand-line crews.
-const SHOP := ["deck_gun", "no_deck_gun", "big_tank", "two_crews", "reach", "no_tank"]
+const SHOP := ["deck_gun", "no_deck_gun", "big_tank", "two_crews", "reach", "no_tank", "hand_pump"]
 ## The engine with its hose crew off the truck: reel gone, empty bracket.
 const VEHICLE_STATES := ["engine_out"]
 const ROLES := ["rescue", "attack"]
@@ -454,6 +454,30 @@ static func _vehicle(name: String) -> Array:
 			out.append(_gseg(4, 22, 77, 22, 0.8, Color(0.91, 0.78, 0.44)))
 			out.append(["circle", _g(76, 27), 1.6 / _K, Color(1.0, 0.95, 0.7)])
 			out += _gwheels([16, 66])
+		"engine_horse":
+			# Horse carriage: a brown horse in front, a red carriage with spoked wheels, a brass dome and a bell.
+			var coat := Color(0.5, 0.28, 0.14)
+			var dark := Color(0.2, 0.12, 0.08)
+			var brass := Color(0.95, 0.72, 0.25)
+			out.append(_gseg(36, 24, 56, 22, 0.9, dark))
+			for leg in [[52, 24, 49, 35], [55, 24, 57, 35], [66, 24, 64, 35], [68, 24, 73, 33]]:
+				out.append(_gseg(leg[0], leg[1], leg[2], leg[3], 1.5, coat))
+			out.append(_gseg(50, 17, 45, 26, 1.4, dark))
+			out.append(_gseg(53, 19, 67, 19, 5.2, coat))
+			out.append(_gseg(68, 17, 73, 6, 3.0, coat))
+			out.append(_gseg(73, 5, 79, 9, 2.4, coat))
+			out.append(_gseg(66, 13, 70, 3, 1.3, dark))
+			out += _gpoly([4, 14, 28, 14, 28, 24, 4, 24], Color(0.88, 0.15, 0.11))
+			out += _gpoly([28, 8, 38, 8, 40, 24, 28, 24], Color(0.77, 0.12, 0.09))
+			out.append(_gseg(5, 21, 38, 21, 0.8, brass))
+			out.append(["circle", _g(15, 11), 4.6 / _K, brass])
+			out.append(_gseg(6, 5, 25, 9, 1.0, cream))
+			for w in [[11, 27, 7.5], [33, 28, 6.0]]:
+				out.append(["ring", _g(w[0], w[1]), float(w[2]) / _K, 1.1 / _K, dark])
+				for k in 4:
+					var v := Vector2.from_angle(k * PI / 4.0) * float(w[2])
+					out.append(_gseg(w[0] - v.x, w[1] - v.y, w[0] + v.x, w[1] + v.y, 0.55, brass))
+				out.append(["circle", _g(w[0], w[1]), 1.6 / _K, dark])
 		"ladder":
 			# Ladder truck (DLK): long red body with grey lockers, crew cab, tandem axle, the ladder raised
 			# from the turntable at the back with the basket on its tip, blue light bar over the cab.
@@ -662,7 +686,7 @@ static func _shapes(name: String) -> Array:
 				["circle", _v(0.2, 0.28), 0.05, spark], ["circle", _v(0.84, 0.7), 0.05, spark],
 				["circle", _v(0.86, 0.16), 0.035, spark], ["circle", _v(0.18, 0.78), 0.035, spark],
 			]
-		"engine", "engine_out", "carrier", "ambulance", "tow_truck", "engine_gtlf", "engine_lf8", "engine_lf16", \
+		"engine", "engine_out", "carrier", "ambulance", "tow_truck", "engine_gtlf", "engine_lf8", "engine_lf16", "engine_horse", \
 		"carrier_4x4", "carrier_mzf", "carrier_mtf", "ladder":
 			return _vehicle(name)
 		"deck_gun", "no_deck_gun":  # a deck gun on its base, spraying (off: grey, crossed out)
@@ -682,6 +706,14 @@ static func _shapes(name: String) -> Array:
 				["box", _v(0.5, 0.42), _v(0.34, 0.03), 0.0, Color(0.7, 0.85, 1.0)],
 				["box", _v(0.5, 0.24), _v(0.08, 0.08), 0.02, Color(0.75, 0.77, 0.8)],
 			] + _flame(_v(0.5, 0.7), 0.09, Color(1, 1, 1), Color(1, 1, 1))
+		"hand_pump":  # a pump beam with a handle at each end over a red tub, a drop under it
+			return [
+				["box", _v(0.5, 0.74), _v(0.26, 0.16), 0.05, Color(0.88, 0.15, 0.11)],
+				["seg", _v(0.5, 0.58), _v(0.5, 0.36), 0.045, Color(0.95, 0.72, 0.25)],
+				["seg", _v(0.12, 0.46), _v(0.88, 0.24), 0.05, Color(0.55, 0.57, 0.62)],
+				["circle", _v(0.12, 0.46), 0.075, Color(0.79, 0.54, 0.29)],
+				["circle", _v(0.88, 0.24), 0.075, Color(0.79, 0.54, 0.29)],
+			] + _flame(_v(0.5, 0.78), 0.09, Color(0.5, 0.8, 1.0), Color(0.8, 0.93, 1.0))
 		"two_crews":  # two firefighters side by side
 			var out := []
 			for sh in _uniform("black"):

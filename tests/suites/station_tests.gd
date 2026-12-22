@@ -178,6 +178,7 @@ func _station_tests() -> void:
 
 	_crew_tests()
 	_engine_type_tests()
+	_horse_carriage_tests()
 	_carrier_type_tests()
 	_bay_fit_tests()
 	_ladder_truck_tests()
@@ -230,14 +231,14 @@ func _audio_tests() -> void:
 	var vt0: String = eng.vtype
 	eng.light_bar.active = true
 	var by_age := {}
-	for vt in ["engine", "engine_lf8", "engine_lf16", "carrier_mtf"]:
+	for vt in ["engine", "engine_lf8", "engine_lf16", "carrier_mtf", "engine_horse"]:
 		eng.vtype = vt
 		au.update(0.0)
 		var on: Array = au.active_loops().filter(func(n): return n in D.ERA_SIREN.values())
 		by_age[vt] = str(on[0]) if on.size() == 1 else str(on)  # exactly one siren, the vehicle's own
 	check("siren by age: two-tone today, air horn on the 1990s engine, bell and wail on the oldtimers",
 		by_age["engine"] == "siren" and by_age["engine_lf8"] == "siren_horn" and by_age["engine_lf16"] == "siren_bell"
-		and by_age["carrier_mtf"] == "siren_bell", str(by_age))
+		and by_age["carrier_mtf"] == "siren_bell" and by_age["engine_horse"] == "hand_bell", str(by_age))
 	check("the older sirens are slower: horn notes and the wind-up cycle outlast the two-tone",
 		Synth.length("siren_horn") > Synth.length("siren") and Synth.length("siren_bell") > Synth.length("siren_horn")
 		and Synth.make("siren_horn").loop_mode == AudioStreamWAV.LOOP_FORWARD and Synth.make("siren_bell").loop_mode == AudioStreamWAV.LOOP_FORWARD)
@@ -523,7 +524,7 @@ func _engine_type_tests() -> void:
 	game.career.lifetime = 10
 	var gunless_ok := true
 	for t in D.VEHICLE_INFO:
-		if D.VEHICLE_INFO[t].kind == "engine" and not D.VEHICLE_INFO[t].deck_gun:
+		if D.VEHICLE_INFO[t].kind == "engine" and not D.VEHICLE_INFO[t].deck_gun and t != "engine_horse":  # one crew does it all
 			gunless_ok = gunless_ok and int(D.VEHICLE_INFO[t].crews) >= 2  # no deck gun: one additional attack crew
 	check("every engine without a deck gun carries a second attack crew", gunless_ok)
 	check("10 stars: all three new engines in the shop", ["engine_gtlf", "engine_lf8", "engine_lf16"].all(func(t): return sm.vehicle_lock(t) == 0))
@@ -583,6 +584,153 @@ func _engine_type_tests() -> void:
 	pk._tap("engine_gtlf")
 	check("a locked card never swaps", game.station_vehicles[0] == "engine_lf8" and pk.cards["engine_gtlf"].get_meta("state") == "locked")
 	pk.close()
+	sm.reset_station()
+	game.career.lifetime = stars
+
+
+## Horse carriage (P11g): lock, water only, off the road, shy horses, one crew, and the hand pump game.
+func _horse_carriage_tests() -> void:
+	var HandPump = load("res://scripts/units/hand_pump.gd")
+	var sm = game.station_mgr
+	var stars: int = game.career.lifetime
+	# The pump on its own.
+	var p = HandPump.new()
+	var lo := 0.0
+	var hi := 0.0
+	for i in 400:
+		p.step(0.01, true)
+		lo = minf(lo, p.marker)
+		hi = maxf(hi, p.marker)
+	check("hand pump: the marker runs from end to end and back", hi > 0.98 and lo < -0.98 and hi <= 1.0 and lo >= -1.0, "%.2f..%.2f" % [lo, hi])
+	check("hand pump: no presses, a weak steady stream", p.pressure == 0.0 and p.flow() == HandPump.FLOW_IDLE and p.flow() > 0.0)
+	p.marker = 0.9
+	p._used = false
+	check("hand pump: a press in a marked area raises pressure, flow and reach", p.press() == HandPump.Stroke.GOOD
+		and p.pressure > 0.0 and p.flow() > HandPump.FLOW_IDLE and p.reach() > 0.0)
+	var after_one: float = p.pressure
+	check("... once per visit", p.press() == HandPump.Stroke.NONE and p.pressure == after_one)
+	p.marker = 0.0
+	check("... and a press in the middle lowers it", p.press() == HandPump.Stroke.MISS and p.pressure < after_one)
+	p.pressure = 1.0
+	p.step(1.0, true)
+	var working: float = p.pressure
+	p.pressure = 1.0
+	p.step(1.0, false)
+	check("hand pump: pressure leaks away, faster at rest", working < 1.0 and p.pressure < working)
+	# Shop.
+	game.set_menu_state()
+	sm.reset_station()
+	game.bank = 5000
+	game.career.lifetime = 69
+	check("the horse carriage is locked until 70 stars", sm.vehicle_lock("engine_horse") == 1 and not sm.swap_vehicle(0, "engine_horse"))
+	game.career.lifetime = 70
+	check("70 stars: it can be bought", sm.vehicle_lock("engine_horse") == 0 and sm.swap_vehicle(0, "engine_horse"))
+	# On a shift.
+	_quiet_start()
+	var g: FireGrid = game.grid
+	var car: Node3D = sm.bay_vehicle(0)
+	check("bay 1 holds the carriage in its stable", car.has_method("pump_stroke") and game.station.bays[0].has("stable"))
+	check("no tank, no deck gun, one crew", car.tank_max() == 0.0 and not car.has_deck_gun() and car.attack != null and car.attack2 == null)
+	car.set_agent(D.Agent.FOAM)
+	game._set_selected(car)
+	check("water only: foam is not taken and has no button", car.agent == D.Agent.WATER and sm.selection_actions().kind == "water_only")
+	var spot := Vector2i(11, 7)
+	var fire_c := Vector2i(-1, -1)
+	for bt in g.building_tiles[g.bld[g.idx(Vector2i(11, 4))]]:
+		if fire_c.x < 0 or Vector2(bt - spot).length() < Vector2(fire_c - spot).length():
+			fire_c = bt
+	for bt in g.building_tiles[g.bld[g.idx(fire_c)]]:
+		g.ignite(bt, D.Fire.NORMAL, 0.8, false, true, true)
+	check("sent to the burning house", car.order_move(fire_c))
+	var near := 99
+	for bt in g.building_tiles[g.bld[g.idx(fire_c)]]:
+		near = mini(near, maxi(absi(bt.x - car.park.x), absi(bt.y - car.park.y)))
+	check("the horses stop at least 3 tiles from the flames", near >= car.SHY_TILES, "%d tiles, at %s" % [near, car.park])
+	var dry := true
+	var tidy := true
+	for c in car.path:
+		tidy = tidy and (g.station_set.has(c) or (not car._in_water(c) and not car._tree_on(c) and g.bld[g.idx(c)] < 0))
+	check("its way keeps off trees, water and houses", tidy, str(car.path))
+	var laying := [false, false]  # seen the hose being laid; the pump crew stood ready meanwhile
+	var inside := [0]  # samples with a crew walking through the carriage
+	var props: Array = game.station.STABLE_BESIDE
+	var bumped := [0]  # samples with the carriage or its riders touching the trough or the bale
+	var watch := func() -> void:
+		for r: Rect2 in props:
+			for z in 42:  # along both sides, as wide as the men on the rear steps
+				for x: float in [-0.64, 0.64]:
+					var at: Vector3 = car.model.global_transform * Vector3(x, 0.0, -D.VEHICLE_NOSE + z * 0.1) - game.station.bay_center(0)
+					if r.has_point(Vector2(at.x, at.z)):
+						bumped[0] += 1
+		var body: Rect2 = car.WALK_BOX.grow(-0.3)
+		if car.attack.visible and body.has_point(car._on_plan(car.attack.position)):
+			inside[0] += 1
+		if car.layer != null and car.layer.visible and body.has_point(car._on_plan(car.layer.global_position)):
+			inside[0] += 1
+	var out_dry := func() -> bool:
+		watch.call()
+		if car.run == car.Run.CREW_LAYING and not laying[0]:
+			car.sync_reel()
+			laying[0] = true
+			laying[1] = car.layer.visible and not car.rear_riders.visible and car.pumpers.all(func(m): return m.visible)
+		dry = dry and not (car.attack.is_out() and not car.wet)
+		return car.pumping()
+	check("it hooks up and the crew pumps", run_until(out_dry, 150.0), "run %d wet %s" % [car.run, car.wet])
+	check("the rear crew lays the hose while the bench crew stands at the pump", laying[0] and laying[1])
+	check("the nozzle is manned only after the hose is laid", dry and car.wet and car.attack.is_out())
+	car.sync_reel()  # drawn frames do this; tests have none
+	check("both crews are off: two at the pump, two on the nozzle", not car.riders.visible and not car.rear_riders.visible
+		and car.pumpers.size() == 2 and car.pumpers.all(func(m): return m.visible) and signf(car.pumpers[0].position.x) != signf(car.pumpers[1].position.x))
+	var pg: Control = game.hud.pump_game
+	pg.refresh(0.1)
+	check("the pump bar shows, with a touch-size button", pg.visible and pg.carriage == car and pg.button.icon != null
+		and minf(pg.button.size.x, pg.button.size.y) >= game.hud.TOUCH_MIN)
+	car.pump.marker = -0.9
+	car.pump._used = false
+	var weak: float = car.hand_flow()
+	pg.press()
+	check("a well-timed press makes the stream stronger", car.hand_flow() > weak and car.hand_range() > 0.0)
+	# Sounds: a hoofbeat per hoof, and a call of the horses now and then.
+	var beats := [0]
+	var on_beat := func() -> void: beats[0] += 1
+	car.team.hoof_down.connect(on_beat)
+	car.team.step(0.1, 0.0, 0.0, false)
+	check("standing horses make no hoofbeats", beats[0] == 0)
+	for i in 100:
+		car.team.step(0.01, car.team.GALLOP_STRIDE * 4.0, 0.0, false)
+	check("at a gallop every hoof lands once per stride", absi(beats[0] - 32) <= 1, "%d in 4 strides of 2 horses" % beats[0])
+	car.team.hoof_down.disconnect(on_beat)
+	var calls := 0
+	for i in 1200:
+		game.audio.played.clear()
+		car._calls(0.5)
+		calls += game.audio.played.size()
+	check("the horses call now and then: 7 to 20 times in ten minutes", calls >= 7 and calls <= 20, str(calls))
+	# A tap on another place: it goes over the grass, which an engine avoids.
+	var grass := 0
+	var way: Array[Vector2i] = car._offroad_path({g.station_bays[0]: true}, func(_c: Vector2i): return true)
+	for c in way:
+		if not g.is_street(c) and not g.station_set.has(c):
+			grass += 1
+	check("it drives across grass and yards", not way.is_empty() and grass > 0, "%d of %d tiles" % [grass, way.size()])
+	car.attack.st = car.attack.St.TO_ENGINE
+	check("its crew walks back to the carriage, not to an engine", car.attack.crew_status().has("status.back_to_truck.horse")
+		and tr("status.back_to_truck.horse") != "status.back_to_truck.horse", str(car.attack.crew_status()))
+	car.attack.st = car.attack.St.OUT
+	for i in g.intensity.size():
+		g.intensity[i] = 0.0
+	check("R: crew aboard, the carriage goes back to its stable", car.order_return()
+		and run_until(func():
+			watch.call()
+			return car.at_home, 200.0) and car.attack.riding == car)
+	check("trough and hay bale leave the way out of the stable and back in free", bumped[0] == 0, "%d touches" % bumped[0])
+	check("the crews walk round the carriage, never through it", inside[0] == 0, "%d samples inside" % inside[0])
+	car.sync_reel()
+	check("both crews ride again, on the bench and on the rear steps", car.riders.visible and car.rear_riders.visible
+		and not car.pumpers.any(func(m): return m.visible))
+	pg.refresh(5.0)
+	check("the pump bar is gone", not pg.visible)
+	game.set_menu_state()
 	sm.reset_station()
 	game.career.lifetime = stars
 

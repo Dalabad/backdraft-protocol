@@ -220,6 +220,10 @@ msgstr "Handleitung vom Löschfahrzeug (%d Felder Schlauch). Tippe (Rechtsklick)
 msgid "hint.engine"
 msgstr "C: Löschmittel wechseln (Wasser / Schaum / CO2). Zwei Trupps: Einer legt die Versorgungsleitung, einer greift mit der Handleitung an. Spritzt aus dem Tank (%d s), füllt an Hydrant/Teich nach. Schließt an Hydrant/Teich an oder wird von einem angeschlossenen Löschfahrzeug in Reichweite versorgt und versorgt bis zu %d Schlauchtrupps oder Fahrzeuge. Tippe (Rechtsklick) zum Bewegen. R: zurück in die Garage."
 
+#. en: Water only, no tank: it needs a hydrant, pond or lake nearby. Drives across grass and parks. The horses keep away from flames. Press in the green areas (E) to pump harder. Tap (right-click) to move. R: back to its bay.
+msgid "hint.horse"
+msgstr "Nur Wasser, kein Tank: braucht einen Hydranten, Teich oder See in der Nähe. Fährt über Wiesen und durch Parks. Die Pferde halten Abstand zu Flammen. Drück in den grünen Feldern (E), um kräftiger zu pumpen. Tippe (Rechtsklick) zum Bewegen. R: zurück in die Garage."
+
 #. en: Tap (right-click) a road/yard tile to relocate. Within hose reach of their source they take the hose along; otherwise they fetch water again. Tap (right-click) their van to get in. R: back to the station.
 msgid "hint.hose_crew"
 msgstr "Tippe (Rechtsklick) ein Straßen- oder Hoffeld an, um den Platz zu wechseln. In Schlauchreichweite ihrer Quelle nehmen sie den Schlauch mit, sonst holen sie neu Wasser. Tippe (Rechtsklick) ihren Wagen an, um einzusteigen. R: zurück zur Wache."
@@ -1112,6 +1116,18 @@ msgstr "Leitstelle: Wiesenbrand! Er breitet sich schnell aus: Schick einen Manns
 msgid "radio.grass.out"
 msgstr "Wiesenbrand gelöscht. +$%s"
 
+#. en: Carriage in place: the crew lays %d tiles of hose to the %s, then starts pumping.
+msgid "radio.horse.laying"
+msgstr "Kutsche steht: Der Trupp legt %d Felder Schlauch (%s) und pumpt dann los."
+
+#. en: The horses won't go near the flames: the carriage stops further back.
+msgid "radio.horse.shy"
+msgstr "Die Pferde trauen sich nicht an die Flammen: Die Kutsche hält weiter weg."
+
+#. en: The horse carriage only carries water.
+msgid "radio.horse.water_only"
+msgstr "Die Pferdekutsche hat nur Wasser."
+
 #. en:  by van
 msgid "radio.hose_crew.by_van"
 msgstr " mit dem Wagen"
@@ -1911,6 +1927,10 @@ msgstr "Dorf"
 msgid "status.back_to_truck"
 msgstr "Zurück zum Fahrzeug"
 
+#. en: Back to carriage
+msgid "status.back_to_truck.horse"
+msgstr "Zurück zur Kutsche"
+
 #. en: Beating fire
 msgid "status.beating_fire"
 msgstr "Schlägt Feuer aus"
@@ -2441,6 +2461,10 @@ msgstr " (auf dem Fahrzeug)"
 msgid "unit.attack_crew.walking_back"
 msgstr " (geht zurück zum Fahrzeug)"
 
+#. en:  (walking back to the carriage)
+msgid "unit.attack_crew.walking_back.horse"
+msgstr " (geht zurück zur Kutsche)"
+
 #. en: Car
 msgid "unit.car"
 msgstr "Auto"
@@ -2460,6 +2484,10 @@ msgstr "legt die Versorgungsleitung zur Wasserquelle (%s)"
 #. en: walking back to the engine
 msgid "unit.engine.crew_walking"
 msgstr "geht zurück zum Fahrzeug"
+
+#. en: walking back to the carriage
+msgid "unit.engine.crew_walking.horse"
+msgstr "geht zurück zur Kutsche"
 
 #. en: , driving
 msgid "unit.engine.driving"
@@ -2666,6 +2694,14 @@ msgstr "Goldenes Löschfahrzeug"
 msgid "unlock.great"
 msgstr "Super!"
 
+#. en: Two horses and a hand pump from 1898! It trots right across parks and meadows.
+msgid "unlock.horse.desc"
+msgstr "Zwei Pferde und eine Handpumpe von 1898! Sie trabt einfach quer durch Park und Wiese."
+
+#. en: Horse carriage
+msgid "unlock.horse.name"
+msgstr "Pferdekutsche"
+
 #. en: in the shop
 msgid "unlock.in_shop"
 msgstr "im Laden"
@@ -2731,6 +2767,10 @@ msgstr "Löschfahrzeug"
 msgid "vehicle.engine_gtlf.name"
 msgstr "Großstadt-Löschfahrzeug"
 
+#. en: Horse Carriage
+msgid "vehicle.engine_horse.name"
+msgstr "Pferdekutsche"
+
 #. en: Oldtimer Engine
 msgid "vehicle.engine_lf16.name"
 msgstr "Oldtimer-Löschfahrzeug"
@@ -2750,6 +2790,10 @@ msgstr "90er"
 #. en: Big city
 msgid "vehicle.short.big_city"
 msgstr "Großstadt"
+
+#. en: Horses
+msgid "vehicle.short.horse"
+msgstr "Kutsche"
 
 #. en: Ladder
 msgid "vehicle.short.ladder"
@@ -2882,6 +2926,14 @@ msgstr "Tipp ein Bild in einem Baum an"
 #. en: Tap a coloured key to see what it does.
 msgid "keys.prompt"
 msgstr "Tipp auf eine bunte Taste, dann siehst du, was sie macht."
+
+#. en: Works the horse carriage's hand pump. Press while the marker is in a green area.
+msgid "keys.pump.text"
+msgstr "Bedient die Handpumpe der Pferdekutsche. Drück, wenn der Zeiger in einem grünen Feld ist."
+
+#. en: Pump
+msgid "keys.pump.title"
+msgstr "Pumpen"
 
 #. en: Space
 msgid "keys.space"
@@ -3074,3 +3126,7 @@ msgstr "Ton"
 #. en: Turns the sound on or off.
 msgid "keys.mute.text"
 msgstr "Schaltet den Ton an oder aus."
+
+#. en: Pump in the green areas [E]
+msgid "pump.tooltip"
+msgstr "Pumpen in den grünen Feldern [E]"

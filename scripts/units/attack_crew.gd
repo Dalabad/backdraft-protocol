@@ -87,7 +87,7 @@ func display_name() -> String:
 	var where := ""
 	match st:
 		St.ABOARD: where = tr("unit.attack_crew.on_engine")
-		St.TO_ENGINE: where = tr("unit.attack_crew.walking_back")
+		St.TO_ENGINE: where = tr(engine.own_text("unit.attack_crew.walking_back") if _engine_ok() else "unit.attack_crew.walking_back")
 		_:
 			if not path.is_empty():
 				where = tr("unit.attack_crew.moving")
@@ -99,7 +99,16 @@ func display_name() -> String:
 
 
 func order_hint() -> String:
-	return tr("hint.attack_crew") % D.ATTACK_HOSE_REACH
+	return tr("hint.attack_crew") % _hose_tiles()
+
+
+## Length of the hand line in tiles, and how far its stream reaches from the nozzle.
+func _hose_tiles() -> int:
+	return engine.hand_reach() if _engine_ok() else D.ATTACK_HOSE_REACH
+
+
+func _range() -> float:
+	return D.HANDLINE_RANGE + (engine.hand_range() if _engine_ok() else 0.0)
 
 
 func passable(c: Vector2i) -> bool:
@@ -124,7 +133,7 @@ func _reach() -> Dictionary:
 	while not frontier.is_empty():
 		var c: Vector2i = frontier.pop_front()
 		var d: int = out[c]
-		if d >= D.ATTACK_HOSE_REACH:
+		if d >= _hose_tiles():
 			continue
 		for dir in g.DIRS:
 			var n: Vector2i = c + dir
@@ -189,7 +198,7 @@ func _get_out() -> void:
 	riding = null
 	visible = true
 	cell = engine.cell
-	position = engine.position
+	position = engine.crew_door() if engine.crew_door() != Vector3.INF else engine.position
 	stepping_to = Vector2i(-1, -1)
 	st = St.OUT
 	_update_label()
@@ -204,7 +213,7 @@ func order_move(c: Vector2i) -> bool:
 		return false
 	var reach := _reach()
 	if not reach.has(c):
-		game.callout(tr("radio.attack_crew.hose_reach") % D.ATTACK_HOSE_REACH)
+		game.callout(tr("radio.attack_crew.hose_reach") % _hose_tiles())
 		return false
 	if st == St.ABOARD:
 		_get_out()
@@ -231,7 +240,7 @@ func recall() -> void:
 	st = St.TO_ENGINE
 	target = Vector2i(-1, -1)
 	if _next_to_engine():
-		_board_engine()
+		_reach_engine()
 		return
 	if not _path_to({engine.cell: true}, true):
 		_board_engine()  # can't walk back (boxed in): they climb aboard anyway
@@ -241,6 +250,13 @@ func recall() -> void:
 func _next_to_engine() -> bool:
 	var d: Vector2i = cell - engine.cell
 	return absi(d.x) + absi(d.y) <= 1
+
+
+## Beside the engine: climb in, or first walk round it to where they get on (_idle).
+func _reach_engine() -> void:
+	path.clear()
+	if engine.crew_door() == Vector3.INF:
+		_board_engine()
 
 
 func _board_engine() -> void:
@@ -256,14 +272,14 @@ func _board_engine() -> void:
 
 func _entered_cell() -> void:
 	if st == St.TO_ENGINE and _engine_ok() and _next_to_engine():
-		_board_engine()
+		_reach_engine()
 
 
 func _arrived() -> void:
 	if _check_home():
 		return
 	if st == St.TO_ENGINE and _engine_ok():
-		_board_engine()
+		_reach_engine()
 
 
 func on_sim_tick() -> void:
@@ -280,7 +296,34 @@ func _after_step() -> void:
 	_draw_line()
 
 
+func _step_point(c: Vector2i) -> Vector3:
+	return engine.keep_out(super(c)) if _engine_ok() else super(c)
+
+
+## Never through their own engine (fire_engine.way_round).
+func _move_along(delta: float) -> bool:
+	if not path.is_empty() and _engine_ok():
+		var way: PackedVector3Array = engine.way_round(position, _step_point(path[0]))
+		if not way.is_empty():
+			_walk_to(way[0], delta)
+			return false
+	return super(delta)
+
+
+func _walk_to(p: Vector3, delta: float) -> void:
+	_face(p)
+	position = position.move_toward(p, _move_speed() * game.tile_size * delta)
+
+
 func _idle(delta: float) -> void:
+	if st == St.TO_ENGINE and _engine_ok() and engine.crew_door() != Vector3.INF:
+		var door: Vector3 = engine.crew_door()
+		var way: PackedVector3Array = engine.way_round(position, door)
+		_walk_to(door if way.is_empty() else way[0], delta)
+		_draw_line()
+		if position.distance_to(door) < 0.05:
+			_board_engine()
+		return
 	if st != St.OUT or not _engine_ok():
 		return
 	_draw_line()
@@ -304,13 +347,13 @@ func _fire(delta: float) -> void:
 	retarget -= delta
 	var a := _agent()
 	var locked: bool = target.x >= 0 and game.grid.is_target(target) \
-		and Vector2(target - cell).length() <= D.HANDLINE_RANGE and game.grid.agent_helps(target, a)
+		and Vector2(target - cell).length() <= _range() and game.grid.agent_helps(target, a)
 	if not locked:
 		target = Vector2i(-1, -1)
 		if retarget > 0.0:
 			return
 		retarget = D.RETARGET_TIME
-		target = game.grid.find_target(cell, D.HANDLINE_RANGE, a)
+		target = game.grid.find_target(cell, _range(), a)
 		if target.x < 0:
 			_set_holding(game.grid.find_target(cell, D.HANDLINE_RANGE).x >= 0)
 			return
@@ -319,7 +362,7 @@ func _fire(delta: float) -> void:
 	var nozzle := nozzle_tip()
 	if spray_fx:
 		spray_fx.aim(nozzle, game.impact_point(target, cell))
-	game.spray(nozzle, target, a, D.HANDLINE_FLOW * game.career.mult("pump") * delta)
+	game.spray(nozzle, target, a, D.HANDLINE_FLOW * engine.hand_flow() * game.career.mult("pump") * delta)
 	if not engine.wet:
 		engine.tank = maxf(engine.tank - delta, 0.0)
 
@@ -341,7 +384,7 @@ func crew_status() -> Array:
 	var ag := Icons.agent(_agent())
 	var warn := Color(1, 0.85, 0.3)
 	if st == St.TO_ENGINE:
-		return status("engine", "status.back_to_truck", ag)
+		return status("engine_horse" if _engine_ok() and engine.one_team() else "engine", engine.own_text("status.back_to_truck") if _engine_ok() else "status.back_to_truck", ag)
 	if st != St.OUT:
 		return status("engine", "status.on_truck", ag)
 	if not path.is_empty():

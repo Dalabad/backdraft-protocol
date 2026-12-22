@@ -169,6 +169,9 @@ msgstr "Hand line off their engine (%d tiles of hose). Tap (right-click) a tile 
 msgid "hint.engine"
 msgstr "C: switch agent (Water / Foam / CO2). Two crews: one lays the supply line, one attacks on a hand line. Sprays from its tank (%ds), refills at a hydrant/pond. Hooks up to a hydrant/pond, or relays from another hooked-up engine, in reach and feeds up to %d hose crews or engines. Tap (right-click) to move. R: back to its bay."
 
+msgid "hint.horse"
+msgstr "Water only, no tank: it needs a hydrant, pond or lake nearby. Drives across grass and parks. The horses keep away from flames. Press in the green areas (E) to pump harder. Tap (right-click) to move. R: back to its bay."
+
 msgid "hint.hose_crew"
 msgstr "Tap (right-click) a road/yard tile to relocate. Within hose reach of their source they take the hose along; otherwise they fetch water again. Tap (right-click) their van to get in. R: back to the station."
 
@@ -838,6 +841,15 @@ msgstr "Dispatch: Grass fire! It spreads fast: send a troop carrier with fire be
 msgid "radio.grass.out"
 msgstr "Grass fire out. +$%s"
 
+msgid "radio.horse.laying"
+msgstr "Carriage in place: the crew lays %d tiles of hose to the %s, then starts pumping."
+
+msgid "radio.horse.shy"
+msgstr "The horses won't go near the flames: the carriage stops further back."
+
+msgid "radio.horse.water_only"
+msgstr "The horse carriage only carries water."
+
 msgid "radio.hose_crew.by_van"
 msgstr " by van"
 
@@ -1440,6 +1452,9 @@ msgstr "Village"
 msgid "status.back_to_truck"
 msgstr "Back to truck"
 
+msgid "status.back_to_truck.horse"
+msgstr "Back to carriage"
+
 msgid "status.beating_fire"
 msgstr "Beating fire"
 
@@ -1840,6 +1855,9 @@ msgstr " (on the engine)"
 msgid "unit.attack_crew.walking_back"
 msgstr " (walking back to the engine)"
 
+msgid "unit.attack_crew.walking_back.horse"
+msgstr " (walking back to the carriage)"
+
 msgid "unit.car"
 msgstr "Car"
 
@@ -1854,6 +1872,9 @@ msgstr "laying the supply line to the %s"
 
 msgid "unit.engine.crew_walking"
 msgstr "walking back to the engine"
+
+msgid "unit.engine.crew_walking.horse"
+msgstr "walking back to the carriage"
 
 msgid "unit.engine.driving"
 msgstr ", driving"
@@ -2009,6 +2030,12 @@ msgstr "Golden engine"
 msgid "unlock.great"
 msgstr "Great!"
 
+msgid "unlock.horse.desc"
+msgstr "Two horses and a hand pump from 1898! It trots right across parks and meadows."
+
+msgid "unlock.horse.name"
+msgstr "Horse carriage"
+
 msgid "unlock.in_shop"
 msgstr "in the shop"
 
@@ -2058,6 +2085,9 @@ msgstr "Fire Engine"
 msgid "vehicle.engine_gtlf.name"
 msgstr "Big City Engine"
 
+msgid "vehicle.engine_horse.name"
+msgstr "Horse Carriage"
+
 msgid "vehicle.engine_lf16.name"
 msgstr "Oldtimer Engine"
 
@@ -2072,6 +2102,9 @@ msgstr "1990s"
 
 msgid "vehicle.short.big_city"
 msgstr "Big city"
+
+msgid "vehicle.short.horse"
+msgstr "Horses"
 
 msgid "vehicle.short.ladder"
 msgstr "Ladder"
@@ -2172,6 +2205,12 @@ msgstr "Tap a picture in a tree"
 # ---- keys (help card, All keys)
 msgid "keys.prompt"
 msgstr "Tap a coloured key to see what it does."
+
+msgid "keys.pump.text"
+msgstr "Works the horse carriage's hand pump. Press while the marker is in a green area."
+
+msgid "keys.pump.title"
+msgstr "Pump"
 
 msgid "keys.space"
 msgstr "Space"
@@ -2316,3 +2355,6 @@ msgstr "Sound"
 
 msgid "keys.mute.text"
 msgstr "Turns the sound on or off."
+
+msgid "pump.tooltip"
+msgstr "Pump in the green areas [E]"

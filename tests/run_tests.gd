@@ -78,11 +78,14 @@ func _run_all() -> void:
 		var ct := CityTests.new(self)
 		await _suite("traffic flow", ct._traffic_flow_tests)
 		await _suite("parking lots", ct._parking_tests)
-	if "accident" in suites:
+	var all_accidents := "accident" in suites  # accident1 and accident2 are its halves, to run side by side
+	if all_accidents or "accident1" in suites:
 		var at := AccidentTests.new(self)
 		await _suite("car accidents", at._accident_tests)
 		await _suite("cat in a tree", at._cat_tests)
 		await _suite("bin fire", at._bin_tests)
+	if all_accidents or "accident2" in suites:
+		var at := AccidentTests.new(self)
 		await _suite("fallen tree", at._fallen_tests)
 		await _suite("grass fire", at._grass_tests)
 		await _suite("gas leak", at._gas_tests)
@@ -96,6 +99,11 @@ func _run_all() -> void:
 		await _suite("storm", AccidentTests.new(self)._storm_tests)
 	if "mission" in suites:
 		await _suite("mission", MissionTests.new(self)._mission_tests)
+		await _suite("whole shifts", MissionTests.new(self)._shift_tests)
+	elif "mission1" in suites:  # the halves of "mission", to run side by side
+		await _suite("mission", MissionTests.new(self)._mission_tests)
+	elif "mission2" in suites:
+		await _suite("whole shifts", MissionTests.new(self)._shift_tests)
 	if "language" in suites:
 		await _suite("languages", LanguageTests.new(self)._language_tests)
 	if "balance" in suites:

@@ -25,6 +25,7 @@ const PART_COLORS := {
 	"planks": Color(0.79, 0.54, 0.29), "barn_red": Color(0.82, 0.13, 0.09), "roof_red": Color(0.7, 0.19, 0.12),
 	"suit": Color(0.16, 0.16, 0.19), "suit_stripe": Color(1.0, 0.82, 0.2), "helmet": Color(1.0, 0.82, 0.23),
 	"panel": Color(0.84, 0.86, 0.89), "glass_blue": Color(0.42, 0.64, 0.86), "glass_frosted": Color(0.42, 0.64, 0.86), "anthracite": Color(0.23, 0.26, 0.32),
+	"brass": Color(0.86, 0.62, 0.2), "spoke": Color(0.5, 0.07, 0.05), "hay": Color(0.88, 0.7, 0.28), "straw": Color(0.6, 0.45, 0.24), "leather": Color(0.2, 0.11, 0.06),
 	"neon": Color(0.8, 0.95, 0.1), "neon_red": Color(1.0, 0.26, 0.14),
 }
 ## Rigged civilians (pedestrians and victims): one person each, three looks. Besides idle and
@@ -32,7 +33,7 @@ const PART_COLORS := {
 ## and down (lying injured on the back, head toward +Z, centred on the origin).
 const CIVILIANS := ["civ_a", "civ_b", "civ_c"]
 const EMISSIVE := ["light", "lamp", "reflect", "amber", "suit_stripe"]
-const METALLIC := ["chrome", "metal"]
+const METALLIC := ["chrome", "metal", "brass"]
 
 static var _meshes := {}  # name -> Mesh
 static var _origins := {} # name -> where the kit placed the model (its pivot, for parts drawn around one)
@@ -46,13 +47,14 @@ static var _anims := {}   # rigged model name -> AnimationLibrary ("idle", "walk
 const VEHICLE_SHADER := preload("res://shaders/vehicle.gdshader")
 const WHEEL_SHADER := preload("res://shaders/vehicle_wheels.gdshader")   # parts wheels are made of
 const LIGHTS_SHADER := preload("res://shaders/vehicle_lights.gdshader")  # part "light"
-const WHEEL_PARTS := ["tire", "dark", "chrome", "metal"]  # as in make_units_kit.py mark_motion()
+const WHEEL_PARTS := ["tire", "dark", "chrome", "metal", "spoke"]  # as in make_units_kit.py mark_motion()
 const VEHICLE_MODELS := ["engine", "ladder", "carrier", "crew_van", "ambulance", "tow_truck", "car_"]
 ## Part -> [kind (see vehicle.gdshader), roughness, road grime, fluorescent glow].
 const VEHICLE_LOOK := {
 	"red": [0, 0.35, 0.5, 0.0], "white": [0, 0.35, 0.5, 0.0], "medic": [0, 0.35, 0.3, 0.0],
 	"anthracite": [0, 0.45, 0.3, 0.0], "neon": [0, 0.4, 0.25, 0.3], "neon_red": [0, 0.4, 0.25, 0.25],
 	"chrome": [1, 0.28, 0.0, 0.0], "metal": [1, 0.45, 0.0, 0.0], "glass": [2, 0.05, 0.0, 0.0],
+	"brass": [1, 0.3, 0.0, 0.0], "spoke": [0, 0.5, 0.4, 0.0],
 	"tire": [3, 0.85, 0.0, 0.0], "hivis": [4, 0.45, 0.0, 0.0], "dark": [5, 0.7, 0.0, 0.0],
 }
 

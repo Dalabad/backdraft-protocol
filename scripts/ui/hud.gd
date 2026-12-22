@@ -19,6 +19,7 @@ const LadderDemoScript = preload("res://scripts/ui/ladder_demo.gd")
 const SetupCardScript = preload("res://scripts/ui/setup_card.gd")
 const SavesCardScript = preload("res://scripts/ui/saves_card.gd")
 const SettingsCardScript = preload("res://scripts/ui/settings_card.gd")
+const PumpGameScript = preload("res://scripts/ui/pump_game.gd")
 const PlayControlsScript = preload("res://scripts/ui/play_controls.gd")
 const BayShopScript = preload("res://scripts/ui/bay_shop.gd")
 const FailCardScript = preload("res://scripts/ui/fail_card.gd")
@@ -114,6 +115,7 @@ var menu_button: Button           # yellow round button, opens hud_menu
 var menu_trees_button: Button     # the Skill trees row in hud_menu
 var hud_menu: PanelContainer      # radio log, info, help, sound, end shift; how to zoom and turn
 var mute_button: Button
+var pump_game: Control           # the horse carriage's pump bar (pump_game.gd)
 var action_panel: PanelContainer  # bottom right: buttons for the selected unit
 var play_controls := PlayControlsScript.new(self)  # play_controls.gd: top bar, menu sheet, unit buttons
 var bay_shop := BayShopScript.new(self)  # bay_shop.gd: the shop in a shift, the Station card
@@ -200,6 +202,9 @@ func setup(g: Node) -> void:
 
 	play_controls.build_menu_sheet()
 	play_controls.build_action_panel()
+	pump_game = PumpGameScript.new()
+	root.add_child(pump_game)
+	pump_game.setup(self, game)
 
 	# Radio messages: a cream speech bubble with a walkie-talkie, bottom left above the bar.
 	log_panel = PanelContainer.new()
@@ -1023,6 +1028,7 @@ func refresh() -> void:
 	job_bar.refresh()
 	bay_shop.refresh_shop()
 	play_controls.refresh_actions()
+	pump_game.refresh(get_process_delta_time())
 	var m: bool = game.audio.muted
 	var mt := tr("sheet.muted") if m else tr("sheet.sound")
 	if mute_button.text != mt:

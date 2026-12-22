@@ -355,6 +355,21 @@ func door_open(k: int) -> bool:
 	return is_built(k) and float(bays[k].open) >= 1.0
 
 
+## What stands beside the horses in their bay: the trough and the bale (x and z from the bay's centre;
+## tools/blender/make_units_kit.py stable). The carriage passes between them.
+const STABLE_BESIDE := [Rect2(2.2, 0.69, 1.0, 0.26), Rect2(2.3, -0.96, 0.7, 0.26)]
+
+
+## Bay k houses the horse carriage: straw, hay bales and a trough.
+func add_stable(k: int) -> void:
+	if not is_built(k) or bays[k].has("stable"):
+		return
+	var s := UnitKit.make("stable", game.make_mat(Color.WHITE))
+	s.position = bay_center(k)
+	add_child(s)
+	bays[k].stable = s
+
+
 func door_amount(k: int) -> float:
 	return float(bays[k].open) if is_built(k) else 0.0
 

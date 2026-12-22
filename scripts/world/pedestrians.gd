@@ -159,6 +159,15 @@ func target_count() -> int:
 	return int(round(game.busy(D.PEDESTRIAN_CURVE) * D.MAX_PEDESTRIANS))
 
 
+## The horse carriage on its way to a call near world point p (null if none).
+func horses_near(p: Vector3) -> Node3D:
+	for u in game.units:
+		if is_instance_valid(u) and u.has_method("turns_heads") and u.turns_heads() \
+				and u.global_position.distance_to(p) < u.HEAD_TURN:
+			return u
+	return null
+
+
 func _process(delta: float) -> void:
 	if game != null and not game.manual_step and game.is_playing():
 		advance(delta)
