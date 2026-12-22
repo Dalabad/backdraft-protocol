@@ -74,8 +74,9 @@ func drives() -> bool:
 	return true
 
 
+## A tow truck has a job to do: held up for D.LIT_QUEUE_TIME it gets past, where a car would park up.
 func can_squeeze() -> bool:
-	return false
+	return service and blocked_for >= D.LIT_QUEUE_TIME
 
 
 func _on_grid_path() -> bool:

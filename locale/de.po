@@ -780,6 +780,10 @@ msgstr "Autobrand gelöscht. +$%s. Ein Abschleppwagen holt das Auto."
 msgid "radio.carrier.crew_cannot_get_in"
 msgstr "Mannschaftswagen: Der Trupp kann gerade nicht wieder einsteigen."
 
+#. en: Troop carrier: the crew sets the person down first, then it moves.
+msgid "radio.carrier.crew_carrying"
+msgstr "Mannschaftswagen: Der Trupp legt erst die Person ab, dann fährt er los."
+
 #. en: Troop carrier: the crew has to get back in first.
 msgid "radio.carrier.crew_first"
 msgstr "Mannschaftswagen: Der Trupp muss erst wieder einsteigen."

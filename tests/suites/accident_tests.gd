@@ -270,6 +270,169 @@ func _crowd_tests() -> void:
 	check("... and seldom drive or stand deep inside each other on the way", inside[0] < 35.0, "%.1f s" % inside[0])
 
 
+## Nobody waits for somebody who waits for them: the ambulance loads beside vehicles that stand where it
+## wanted to stop, a carrier drives off when it is told to, and over a long shift no vehicle with somewhere to
+## go stands still.
+func _stall_tests() -> void:
+	var town: String = game.district
+	var town_seed: int = game.city_seed
+	game.city_seed = 3
+	print("  --- a carrier stands where the ambulance wants to stop")
+	var late := []
+	var stays := []
+	var tried := 0
+	for d in TOWNS:
+		game.district = d
+		game.station_mgr.reset_station()
+		game.station_vehicles.assign(["carrier_mzf"])
+		for k in 3:
+			for with_order in [false, true]:
+				_quiet_start(k + 1)
+				var van: Node3D = game.station_mgr.bay_vehicle(0)
+				var crew: Node3D = van.dropped
+				var spots: Array = range(game.grid.mat.size()).map(func(i): return game.grid.cell_of(i)).filter(
+					func(c): return not game.grid.is_junction(c) and game.is_drop_tile(c))
+				van.order_move(spots[spots.size() * (k + 1) / 4])
+				run_until(func(): return van.is_parked() and not van.loaded, 120.0)
+				run_until(func(): return false, 3.0)
+				var at: Vector2i = van.cell
+				if not game.is_drop_tile(at) and game.sidewalk_dir(at) == Vector2i.ZERO:
+					continue
+				tried += 1
+				var v: Node3D = game.spawn_victim(0, at)
+				game.on_victim_out(v, at)
+				var amb: Node3D = game.ambulances.back()
+				if not with_order:
+					var held := [0.0]
+					var loads := run_until(func():
+						held[0] = maxf(held[0], amb.blocked_for)
+						return amb.st != amb.St.TO_VICTIM, 90.0)
+					if not loads or held[0] > 10.0:
+						late.append([d, at, amb.cell, amb.path, "held up %.0f s" % held[0]])
+					continue
+				# The crew stands beyond the ambulance and has to come past it to get in.
+				run_until(func(): return amb.path.size() <= 1, 60.0)
+				var far: Vector2i = at - van.heading() * 4
+				if game.grid.in_bounds(far) and game.grid.is_street(far):
+					crew.cell = far
+					crew.position = game.cell_to_world(far)
+				var from: Vector3 = van.position
+				van.order_move(spots[spots.size() * (k + 2) / 5])
+				if not run_until(func(): return van.position.distance_to(from) > 4.0, 45.0):
+					stays.append([d, at, crew.cell, crew.path])
+	check("the ambulance loads the patient although a carrier stands there", tried > 10 and late.is_empty(), "%d tried, late %s" % [tried, late])
+	check("... and the carrier drives off when told to, its crew on the far side of the ambulance", stays.is_empty(), "%s" % [stays])
+
+	print("  --- a tow truck behind a fire engine parked across the only way out")
+	game.district = "elm"
+	game.station_mgr.reset_station()
+	_quiet_start()
+	var tow: Node3D = game.traffic._new_car(Vector2i(30, 21), "tow_truck")
+	tow.service = true
+	game.traffic.plan_exit(tow)
+	var way: Array = tow.path.duplicate()
+	for i in game.grid.mat.size():
+		var c: Vector2i = game.grid.cell_of(i)
+		if game.grid.is_street(c) and not way.has(c) and not tow.covers(c):
+			game.grid.blocked_set[c] = true
+	var parked: Node3D = game.station_mgr.bay_vehicle(0)
+	parked._leave_home()
+	parked.cell = way[4]
+	parked.position = game.cell_to_world(way[4])
+	parked.reset_trail(way[4] - way[3])
+	var gone := run_until(func(): return not is_instance_valid(tow) or tow.done or not game.traffic.cars.has(tow), 120.0)
+	check("a tow truck gets past it in the end", way.size() > 6 and gone, "%d tiles, at %s" % [way.size(), tow.cell if is_instance_valid(tow) else null])
+
+	print("  --- an order while the crew carries someone")
+	game.district = "elm"
+	game.station_mgr.reset_station()
+	game.station_vehicles.assign(["carrier_mzf"])
+	_quiet_start()
+	var van: Node3D = game.station_mgr.bay_vehicle(0)
+	van.order_move(Vector2i(30, 21))
+	run_until(func(): return van.is_parked() and not van.loaded, 120.0)
+	for home in [false, true]:
+		var crew: Node3D = van.dropped
+		run_until(func(): return van.is_parked() and not van.loaded, 120.0)
+		var beside: Array = range(game.grid.mat.size()).map(func(i): return game.grid.cell_of(i)).filter(
+			func(c): return (c - van.cell).length_squared() in range(9, 26) and game.outside_scene(c) and not game.is_drop_tile(c) and crew.passable(c))
+		var v: Node3D = game.spawn_victim(0, beside[0])
+		v.trap()
+		crew.order_rescue(v)
+		var carries := run_until(func(): return crew.carrying == v, 60.0)
+		var from: Vector3 = van.position
+		var taken: bool = van.order_return() if home else van.order_move(Vector2i(12, 21))
+		van._frame()
+		var shown: bool = van.world_icon_name == "do_carry"
+		var left := run_until(func(): return van.position.distance_to(from) > 4.0, 60.0)
+		check("%s while the crew carries someone: done once they are set down, the carrier shows why it waits" % ["home" if home else "a new place"],
+			carries and taken and shown and left and (not is_instance_valid(v) or not v.is_active()),
+			"carries %s taken %s icon %s left %s" % [carries, taken, van.world_icon_name, left])
+
+	print("  --- a long shift: nobody stands still for long")
+	var stalls := []
+	for d in ["maple", "random"]:
+		_busy_shift(d, stalls)
+	check("no carrier, engine, ambulance or tow truck with somewhere to go stands still for %d s" % STALL, stalls.is_empty(), "%s" % [stalls])
+	game.district = town
+	game.city_seed = town_seed
+
+
+const STALL := 45.0  # s: longer than any queue it may have to wait in (D.BLOCK_QUEUE_TIME) and a red light
+
+
+## Ten minutes with crashes, patients and tow trucks while the carriers and the engine get order after order.
+func _busy_shift(town: String, stalls: Array) -> void:
+	game.district = town
+	game.station_mgr.reset_station()
+	game.station_vehicles.assign(["carrier_mzf", "carrier_mzf", "engine", "engine_lf8"])
+	_quiet_start(1)
+	var g: FireGrid = game.grid
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 77
+	var ours: Array = range(4).map(func(k): return game.station_mgr.bay_vehicle(k))
+	var since := {}  # vehicle id -> [where it stands, since when]
+	var next_call := 5.0
+	var next_order := 8.0
+	var t := 0.0
+	while t < 600.0 and game.is_playing():
+		game.victims_lost = 0  # (the shift goes on whoever is late)
+		game.step(DT)
+		t += DT
+		if t >= next_call:
+			next_call = t + rng.randf_range(45.0, 80.0)
+			if game.accidents.size() < 3:
+				game.incident_dir.accident(rng.randi_range(1, 2), false)
+		if t >= next_order:
+			next_order = t + rng.randf_range(6.0, 22.0)
+			var v: Node3D = ours[rng.randi() % ours.size()]
+			var trapped: Array = game.victims.filter(func(x): return is_instance_valid(x) and x.needs_rescue())
+			var near: Array = [] if game.accidents.is_empty() else range(g.mat.size()).map(func(i): return g.cell_of(i)).filter(
+				func(c): return g.is_street(c) and not g.blocked_set.has(c) and (c - game.accidents.back().tiles[0]).length() < 5.0)
+			var pick := rng.randf()
+			if pick < 0.12:
+				v.order_return()
+			elif pick < 0.7 and not trapped.is_empty() and v.get("dropped") != null:
+				var x: Node3D = trapped[rng.randi() % trapped.size()]
+				v.order_move(x.cell, x)
+			elif not near.is_empty():
+				v.order_move(near[rng.randi() % near.size()])
+		for v in ours + game.ambulances + game.traffic.cars:
+			if not is_instance_valid(v) or (v.kind == MobileUnitScript.Kind.CAR and not v.service):
+				continue
+			var goes: bool = not v.path.is_empty() or v.backing > 0
+			if v in game.ambulances:
+				goes = goes or v.st == v.St.TO_VICTIM
+			elif v.get("waiting") != null:
+				goes = true  # told to go, its crew is getting in
+			var id: int = v.get_instance_id()
+			if not goes or not since.has(id) or v.position.distance_to(since[id][0]) > 0.3:
+				since[id] = [v.position, t]
+			elif t - since[id][1] > STALL:
+				stalls.append([town, "%.0f s" % t, v.size_id(), v.cell, v.path.slice(0, 3)])
+				since[id][1] = INF  # (reported once)
+
+
 func _accident_tests() -> void:
 	game.station_mgr.reset_station()
 	print("  --- a crash blocks the road")
@@ -2006,17 +2169,20 @@ func _help_tests() -> void:
 	check("a gas leak: engine and carrier help", _tap_with(eng, gas_at).is_empty() and _tap_with(van, gas_at).is_empty())
 	check("... a ladder truck can't", _who(_tap_with(lad, gas_at)) == "carrier+rescue, engine")
 	for kind in [FloodScript.Kind.HYDRANT, FloodScript.Kind.DIP]:
-		_quiet_start()
-		game.grid.rain = 1.0 if kind == FloodScript.Kind.DIP else 0.0
-		var f := _new_flood(kind)
-		eng = mgr.bay_vehicle(0)
-		van = mgr.bay_vehicle(1)
-		lad = mgr.spawn_vehicle("ladder")
 		var wet := Vector3.INF  # a tile of it that no roof hides on screen
-		for c in f.order.filter(f.covers):
-			game.focus_camera(game.cell_to_world(c))
-			if wet == Vector3.INF and game.view.pick_cell(_tap_at(c)) == c:
-				wet = game.cell_to_world(c)
+		for sd in range(5, 11):  # (a flood may lie behind the roofs altogether: then another one)
+			_quiet_start(sd)
+			game.grid.rain = 1.0 if kind == FloodScript.Kind.DIP else 0.0
+			var f := _new_flood(kind)
+			eng = mgr.bay_vehicle(0)
+			van = mgr.bay_vehicle(1)
+			lad = mgr.spawn_vehicle("ladder")
+			for c in f.order.filter(f.covers):
+				game.focus_camera(game.cell_to_world(c))
+				if wet == Vector3.INF and game.view.pick_cell(_tap_at(c)) == c:
+					wet = game.cell_to_world(c)
+			if wet != Vector3.INF:
+				break
 		check("%s: some of the water is in view" % FloodScript.KIND_NAMES[kind], wet != Vector3.INF)
 		if wet == Vector3.INF:
 			continue

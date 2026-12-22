@@ -75,9 +75,23 @@ func _victim_ok() -> bool:
 	return victim != null and is_instance_valid(victim) and not victim.is_queued_for_deletion() and victim.is_out()
 
 
-## Park next to the patient (or on their tile if nothing next to it is free).
+## Park next to the patient (or on their tile if nothing next to it is free). Where vehicles stand on all of
+## that, on the nearest free road tile within D.AMBULANCE_REACH tiles: the carrier that brought the crew often
+## stands right there, and may not leave before the patient has.
 func _pickup_goals() -> Dictionary:
 	var goals := {}
+	var taken: Dictionary = game.claimed_tiles(self, true)
+	for r in range(1, D.AMBULANCE_REACH + 1):
+		for y in range(-r, r + 1):
+			for x in range(absi(y) - r, r - absi(y) + 1):
+				var c: Vector2i = victim.cell + Vector2i(x, y)
+				if game.grid.in_bounds(c) and passable(c) and (r == 1 or game.grid.is_street(c)) \
+						and not game.vehicle_claims(c, self, taken):
+					goals[c] = true
+		if not goals.is_empty() and not _route(goals).is_empty():
+			return goals
+	# Boxed in: right beside the patient after all, as soon as whoever stands there lets it in.
+	goals.clear()
 	if passable(victim.cell):
 		goals[victim.cell] = true
 	for d in game.grid.DIRS:
@@ -116,6 +130,12 @@ func _plan() -> void:
 	path = p
 	if path.is_empty():
 		_arrived()
+
+
+## A vehicle stands where it was going to stop: another place near the patient.
+func repick_stop() -> void:
+	if st == St.TO_VICTIM and _victim_ok():
+		_plan()
 
 
 func _go_home() -> void:
