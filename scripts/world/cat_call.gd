@@ -176,10 +176,7 @@ func _beacon_part(mesh: Mesh, mat: Material) -> MeshInstance3D:
 
 
 ## The victims' badge frame (cream disc, ink outline, rescue-red ring) around an orange cat's face.
-const BADGE_SVG := """<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
-<circle cx="64" cy="64" r="58" fill="#fff8ec" stroke="#1a1020" stroke-width="8"/>
-<circle cx="64" cy="64" r="46" fill="none" stroke="#e8251a" stroke-width="6"/>
-<g stroke="#1a1020" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round">
+const BADGE_SVG := VictimScript.BADGE_FRAME + """<g stroke="#1a1020" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round">
 <path d="M38 58 L41 28 L60 44 Z M90 58 L87 28 L68 44 Z" fill="#ff9a33"/>
 <path d="M44 50 L45 37 L54 45 Z M84 50 L83 37 L74 45 Z" fill="#ffc7c0" stroke="none"/>
 <ellipse cx="64" cy="66" rx="29" ry="24" fill="#ff9a33"/>

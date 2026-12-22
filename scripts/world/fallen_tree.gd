@@ -23,10 +23,20 @@ extends Node3D
 
 const D = preload("res://scripts/core/game_data.gd")
 const UnitKit = preload("res://scripts/world/unit_kit.gd")
-const Icons = preload("res://scripts/ui/icons.gd")
 const MobileUnitScript = preload("res://scripts/units/mobile_unit.gd")
 const RescueCrewScript = preload("res://scripts/units/rescue_crew.gd")
 const SiteTasks = preload("res://scripts/world/site_tasks.gd")
+
+## The badge's picture: the tree off its stump across a grey road, filling the disc (the "t_fallen" icon
+## is a low strip, which leaves most of the disc empty).
+const BADGE_ART := """<g stroke="#1a1020" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round">
+<path d="M23 72 A42 42 0 0 0 38 97 L90 97 A42 42 0 0 0 105 72 Z" fill="#737885"/>
+<path d="M44 89 L54 89 M66 89 L76 89" stroke="#ffffff" stroke-width="4"/>
+<path d="M28 76 L29 60 L34 65 L38 58 L42 76 Z" fill="#a8703f"/>
+<path d="M36 40 L70 56 L65 68 L32 51 L39 47 Z" fill="#a8703f"/>
+<path d="M62 74 A13 13 0 0 1 60 51 A16 16 0 0 1 84 38 A15 15 0 0 1 100 62 A13 13 0 0 1 86 81 A15 15 0 0 1 62 74 Z" fill="#4cb552"/>
+</g>
+<path d="M72 54 A9 9 0 0 1 82 47 M84 68 A9 9 0 0 0 91 61" fill="none" stroke="#8fdc84" stroke-width="4" stroke-linecap="round"/>"""
 
 enum St { FALLING, DOWN, CUT, OPEN, DONE }
 ## Where a piece is: on the ground where it was cut (or still in one with the tree), carried by the crew,
@@ -126,13 +136,7 @@ func setup(g: Node, c: Vector2i, tr: MeshInstance3D, road_c: Vector2i, closed: A
 	for k in PIECES.size() - 1:  # one cut between each two pieces, from the stump end
 		var s: float = (PIECES[k][0] + PIECES[k + 1][0]) * 0.5 * length
 		_cuts.append(trunk + fall * s)
-	badge = Sprite3D.new()
-	badge.layers = D.LABEL_LAYER
-	badge.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	badge.no_depth_test = true
-	badge.render_priority = 10
-	badge.pixel_size = 0.009
-	badge.texture = Icons.tex("t_fallen", 64)
+	badge = SiteTasks.call_badge("t_fallen", BADGE_ART)
 	add_child(badge)
 	_make_cone_tasks()
 	_place_badge()
@@ -749,5 +753,5 @@ func _place_badge() -> void:
 	badge.visible = open()
 	if badge.visible:
 		var pulse := 1.0 + 0.12 * sin(Time.get_ticks_msec() / 1000.0 * 5.0)
-		badge.global_position = centre() + Vector3(0.0, 1.6, 0.0)
+		badge.global_position = tasks.badge_at()
 		badge.scale = Vector3.ONE * pulse

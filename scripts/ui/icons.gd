@@ -81,6 +81,12 @@ static func tex(name: String, size := 64) -> Texture2D:
 	return t
 
 
+## The icon `name` as an image of its own, to be drawn into another picture (null for an unknown name).
+static func image(name: String, size: int) -> Image:
+	var shapes := _shapes(name)
+	return null if shapes.is_empty() else _render(shapes, size)
+
+
 ## Draw the icons `wanted` ([name, size] pairs) in the background, in order. tex() draws one
 ## itself if it is asked for before its turn.
 static func prepare(wanted: Array) -> void:
