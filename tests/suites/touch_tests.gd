@@ -238,13 +238,22 @@ func _escape_tests() -> void:
 	var esc := InputEventKey.new()
 	esc.physical_keycode = KEY_ESCAPE
 	esc.pressed = true
-	hud._open_station()
-	hud.skill_trees.open()
+	hud.nav_trees_button.disabled = false
+	hud.nav_trees_button.pressed.emit()
+	check("the main menu's Skill trees button opens the skill trees", hud.skill_trees.visible)
 	hud.looks.open()
 	game._unhandled_input(esc)
 	check("Esc closes the looks card first", not hud.looks.visible and hud.skill_trees.visible)
 	game._unhandled_input(esc)
-	check("Esc then closes the skill trees", not hud.skill_trees.visible and hud.station_panel.visible)
+	check("Esc then closes the skill trees", not hud.skill_trees.visible and hud.menu_nav.is_visible_in_tree())
+	hud.looks.open()
+	hud.looks._tap("uniform", "")  # nothing by that id: treated as locked
+	check("a locked look shows its skill tree node", hud.skill_trees.visible and not hud.looks.visible)
+	game._unhandled_input(esc)
+	check("Esc there goes back to the looks page", not hud.skill_trees.visible and hud.looks.visible)
+	game._unhandled_input(esc)
+	check("... and then to the main menu", not hud.looks.visible and not hud.skill_trees.visible)
+	hud._open_station()
 	game._unhandled_input(esc)
 	check("Esc then closes the station card", not hud.station_panel.visible and hud.menu_panel.visible)
 	hud.toggle_help()

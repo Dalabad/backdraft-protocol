@@ -4,8 +4,7 @@ extends RefCounted
 ## (bays bought, sold and built at once, Start over). Every buy / build / sell takes a
 ## second tap (_confirm_button).
 ## Holds hud as `hud` (panels, colours, widget helpers, the confirm state) and main as
-## `game`. hud keeps shop_panel, station_panel and station_trees_button, which it shows,
-## hides and measures; the button lists live here.
+## `game`. hud keeps shop_panel and station_panel, which it shows, hides and measures; the button lists live here.
 
 const D = preload("res://scripts/core/game_data.gd")
 const Icons = preload("res://scripts/ui/icons.gd")
@@ -230,13 +229,6 @@ func build_station() -> void:
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	(made[1] as VBoxContainer).add_child(sc)
-	# Skill trees: a big button at the top, with the stars there are to spend.
-	hud.station_trees_button = hud.pill_button(made[1], "tree", tr("shift_done.skill_trees"), Color(0.93, 0.6, 0.12), Color(0.55, 0.32, 0.0), 0,
-		func(): hud.skill_trees.open())
-	hud.station_trees_button.add_theme_font_size_override("font_size", 30)
-	hud.station_trees_button.custom_minimum_size.y = 72
-	hud.star_badge(hud.station_trees_button, Vector2(30, 10), false)
-	(made[1] as VBoxContainer).move_child(hud.station_trees_button, 1)
 	station_box = VBoxContainer.new()
 	station_box.add_theme_constant_override("separation", 8)
 	station_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL

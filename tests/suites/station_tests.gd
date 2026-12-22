@@ -1114,8 +1114,8 @@ func _save_tests() -> void:
 	hd._refresh_menu()
 	var nav_btns: Array = hd.menu_nav.find_children("*", "Button", true, false)
 	var save_box: Control = hd.menu_pill.get_parent().get_parent()
-	check("one panel holds the save slot, Station and Looks", save_box.get_parent() == hd.menu_nav
-		and nav_btns.size() == 6 and nav_btns.slice(3).all(func(b: Button): return save_box.is_ancestor_of(b))
+	check("one panel holds the save slot, Station, Looks and Skill trees", save_box.get_parent() == hd.menu_nav
+		and nav_btns.size() == 7 and nav_btns.slice(3).all(func(b: Button): return save_box.is_ancestor_of(b))
 		and hd.menu_pill.icon == load("res://scripts/ui/icons.gd").tex("slot_%d" % game.saves.active, 44))
 	var on_slot := func(t: TextureRect) -> bool:
 		return t.texture == load("res://scripts/ui/icons.gd").tex("slot_%d" % game.saves.active, int(t.get_meta("size")))
@@ -1353,7 +1353,7 @@ func _real_time_star_tests(c) -> void:
 func _star_badge_tests(c) -> void:
 	var was := [c.lifetime, c.spent, c.nodes.duplicate()]
 	var hd = game.hud
-	var badges: Array = [hd.menu_button, hd.menu_trees_button, hd.station_trees_button].map(
+	var badges: Array = [hd.menu_button, hd.menu_trees_button, hd.nav_trees_button].map(
 		func(b): return b.get_children().filter(func(n): return n.get_script() == hd.StarBadgeScript)[0])
 	var all_show := func(want: bool) -> bool:
 		for b in badges:
@@ -1364,7 +1364,7 @@ func _star_badge_tests(c) -> void:
 	c.spent = 0
 	check("no stars: no badge", all_show.call(false))
 	c.lifetime = 3
-	check("stars to spend: a badge on the menu button, its skill trees row and the Station card", all_show.call(true)
+	check("stars to spend: a badge on the menu button, its skill trees row and the main menu's Skill trees", all_show.call(true)
 		and badges[0].count.text == "3")
 	var parts := badges.duplicate()
 	for b in badges:
