@@ -551,7 +551,7 @@ msgstr "Spielen"
 
 #. en: Skill trees   %s ★
 msgid "menu.skill_trees_wallet"
-msgstr "Fähigkeiten   %s ★"
+msgstr "Freischalten   %s ★"
 
 #. en: Station
 msgid "menu.station"
@@ -2916,7 +2916,7 @@ msgstr "Ein Mülleimer brennt: Schick ein Fahrzeug"
 
 #. en: Open the skill trees (menu)
 msgid "tutorial.task.trees_open"
-msgstr "Öffne die Fähigkeiten (Menü)"
+msgstr "Öffne „Freischalten“ (Menü)"
 
 #. en: Tap a picture in a tree
 msgid "tutorial.task.tree_node"
