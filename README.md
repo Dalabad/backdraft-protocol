@@ -41,10 +41,10 @@ Nothing else to download: all assets are in the repository. Vehicles, buildings 
 Export presets for Windows, Android and iOS are included. For a Windows release, install the Godot 4.8 export templates and run:
 
 ```bash
-godot --headless --path . --export-release "Windows Desktop"
+GODOT=/path/to/godot ./tools/package_windows.sh
 ```
 
-This writes `backdraft-protocol.exe` and `win_locale_fix.dll` to `build/windows/`. Ship both files together: the DLL prevents a crash on the first start (see `addons/win_locale_fix/win_locale_fix.c`).
+This exports the game to `build/windows/` and packs `backdraft-protocol-<version>-windows.zip` there with `backdraft-protocol.exe`, `win_locale_fix.dll` and the key binding sheets `keys_de.pdf` and `keys_en.pdf`. Always ship the DLL with the game: it prevents a crash on the first start (see `addons/win_locale_fix/win_locale_fix.c`).
 
 ## Tests
 

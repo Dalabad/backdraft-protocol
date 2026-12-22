@@ -9,3 +9,6 @@ build/
 PLAN.md
 __pycache__/
 .env
+
+# Temporary DLL copies of a running Godot editor
+addons/**/~*
