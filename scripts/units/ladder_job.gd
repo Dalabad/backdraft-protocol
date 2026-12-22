@@ -18,7 +18,8 @@ extends Node3D
 ## kerb for the ambulance and steps back into the basket). Sent to someone at a high window it parks
 ## on the road in front of that wall (rescue_park), so the ladder reaches them from the street. People
 ## inside any other building are fetched too: they come to a window the ladder reaches (_window_here),
-## unless a rescue crew is already on its way to them.
+## unless a rescue crew is already on its way to them. On Easy, in rescue mode, it needs no order for that:
+## parked anywhere with people in reach (_person_here), it sets up and fetches them, nearest building first.
 ## Set up, the truck closes the road under its body, outrigger pads, ladder and basket to traffic
 ## (grid.blocked_set, as at a wreck) until it has packed up again. Every turn swings at an elevation
 ## that clears trees and buildings (_sweep_elev), and the ladder reaches out without passing through
@@ -62,6 +63,7 @@ const CARRY_SHOULDER := 1.5     # m, the carrier's shoulder: a rescued person is
 const CARRY_HIPS := 0.95        # m ... at their hips (their feet to the front, their head behind)
 const BUILDING_MARGIN := 0.15   # units kept between the ladder and a roof it swings over
 const KERB_SEARCH := 4          # tiles round the landed basket searched for an open kerb to set someone down
+const LOOK_TIME := 1.0          # seconds between looks for people in reach nobody sent the truck to
 const REPOSITION := 3.0         # attack: seconds between looks for a better basket spot
 const INTAKE_A := 1.6           # intakes from the tail, both sides (kit: LD_INTAKE_A)
 const INTAKE_H := 1.13
@@ -103,6 +105,7 @@ var _walk_t := 0.0
 var _then: Callable          # after LEAVING: the drive the player ordered
 var _skip := {}              # victims the ladder can't reach from here
 var _repos := 0.0
+var _look := 0.0             # until the next look for people in reach (_take_person_here)
 var _reach_ring: MeshInstance3D = null  # the reach shown on the ground (_show_reach)
 var _glows: Array = []       # rings over the sources in reach while the truck is selected
 var aim_cell := Vector2i(-1, -1)  # manual control: the tile the player pointed the ladder at
@@ -471,16 +474,13 @@ func _top_window(c: Vector2i) -> int:
 ## to where they are, and high up.
 func _window_here(v: Node3D) -> Dictionary:
 	var trees := _trees_near()
-	var a := axis_point()
-	var axis := Vector2(a.x, a.z)
 	var best := {}
 	var best_score := INF
 	for w in _walls_of(v):
 		var top := _top_window(w.cell)
 		for s in range(top, 0, -1):
 			var win: Vector3 = v.window_at(w.cell, s, w.face)
-			var flat := Vector2(win.x, win.z)
-			if (axis - flat).dot(Vector2(w.face.x, w.face.z)) < game.TILE * 0.5 or not _clear_line(axis, flat, w.cell):
+			if not _faces_window(win, w.face, w.cell):
 				break  # the same on every floor
 			var pose: Dictionary = LT.pose_for(rig.to_local(_basket_at(win, w.face, s)))
 			if not pose.ok:
@@ -491,6 +491,15 @@ func _window_here(v: Node3D) -> Dictionary:
 				best_score = score
 				best = {"cell": w.cell, "face": w.face, "storey": s}
 	return best
+
+
+## The turntable stands out in front of the wall of the window at `win` (tile `own`, facing `face`), with
+## nothing built in between.
+func _faces_window(win: Vector3, face: Vector3, own: Vector2i) -> bool:
+	var a := axis_point()
+	var axis := Vector2(a.x, a.z)
+	var flat := Vector2(win.x, win.z)
+	return (axis - flat).dot(Vector2(face.x, face.z)) >= game.TILE * 0.5 and _clear_line(axis, flat, own)
 
 
 ## Where the basket floor stops for a window at `win` (world), `s` storeys up in a wall facing `face`. The
@@ -830,6 +839,11 @@ func _spray(delta: float) -> void:
 
 func _job_step(delta: float) -> void:
 	match job:
+		Job.IDLE:
+			# Parked without a job, e.g. sent to a road tile: people in reach are one.
+			if not _packed and van.is_parked() and van.position.distance_to(van.park_pos) <= 0.05 \
+					and _take_person_here(delta):
+				job = Job.SETUP
 		Job.LEAVING:
 			_leaving()
 		Job.SETUP:
@@ -915,7 +929,8 @@ func _work(delta: float) -> void:
 			rig.move_to(g.turn, g.elev, g.ext)
 			job = Job.UP
 			return
-		_fallen_work()
+		if not _take_person_here(delta):
+			_fallen_work()
 		return
 	# Attack: the player's tapped fire holds the basket while it burns.
 	if aim_cell.x >= 0:
@@ -984,7 +999,8 @@ func _fallen_work() -> bool:
 	if not is_instance_valid(work_fallen) or not work_fallen.open():
 		work_fallen = null
 		# Packs up only with nothing else here (a truck that took the tree on at a fire stays set up).
-		if not game.demo and work_bld < 0 and _next_high_victim() == null and _fire_to_reach().x < 0:
+		if not game.demo and work_bld < 0 and _next_high_victim() == null and _person_here() == null \
+				and _fire_to_reach().x < 0:
 			leave(Callable())
 			game.callout(tr("radio.ladder.road_clear"))
 			return true
@@ -1280,11 +1296,49 @@ func _next_high_victim() -> Node3D:
 		if work_bld >= 0 and game.grid.bld[game.grid.idx(v.cell)] == work_bld:
 			d -= 100.0
 		elif not v.needs_ladder():
-			continue  # inside another building: left to the rescue crews
+			continue  # inside another building: only if the ladder reaches them (_person_here)
 		if d < best_d and d < 12.0:
 			best_d = d
 			best = v
 	return best
+
+
+## Now and then: the building of someone in reach (_person_here) becomes the job's. True when there is one.
+func _take_person_here(delta: float) -> bool:
+	_look -= delta
+	if _look > 0.0:
+		return false
+	_look = LOOK_TIME
+	var v := _person_here()
+	if v == null:
+		return false
+	work_bld = game.grid.bld[game.grid.idx(v.cell)]
+	return true
+
+
+## Easy, rescue mode: the nearest person in a building the ladder can fetch from where the truck stands, or
+## null. Attack mode is always the player's own choice, so there the truck leaves people alone.
+func _person_here() -> Node3D:
+	if manual() or rig.mode != LT.Mode.RESCUE:
+		return null
+	var best: Node3D = null
+	var best_d := INF
+	for v in game.victims:
+		if not _fetchable(v) or _skip.has(v):
+			continue
+		var d := Vector2(v.cell - van.cell).length()
+		if d < best_d and _reaches_person(v):
+			best_d = d
+			best = v
+	return best
+
+
+## The ladder gets to v's window from here (to one of their building's, for someone inside), from in front
+## of the wall and with nothing in between.
+func _reaches_person(v: Node3D) -> bool:
+	if not v.needs_ladder():
+		return not _window_here(v).is_empty()
+	return _faces_window(v.window, v.window_face, v.cell) and LT.pose_for(rig.to_local(_window_point(v))).ok
 
 
 ## Another ladder truck is already bringing them down.
@@ -1440,7 +1494,7 @@ func _person_out() -> void:
 func _done_here(after_cat: bool) -> bool:
 	if not after_cat or rig.mode != LT.Mode.RESCUE or game.demo:
 		return false
-	return _next_high_victim() == null and _fire_to_reach().x < 0
+	return _next_high_victim() == null and _person_here() == null and _fire_to_reach().x < 0
 
 
 func _leaving() -> void:
