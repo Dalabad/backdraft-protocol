@@ -433,6 +433,9 @@ const MIN_EVENT_GAP := 30.0
 ## seconds later (a random pick in the range; incident_director.run_schedule).
 const CALL_PAUSE_MIN := 35.0
 const CALL_PAUSE_MAX := 55.0
+## The first alarm of a shift comes no sooner than this many seconds in: time to look at the town
+## and the station. The practice guide, the tutorial and the menu city stage their own openings.
+const FIRST_CALL_WAIT := 8.0
 ## A flare-up relights only a spot put out at most this long ago (s); with none, a fresh
 ## outbreak starts in a building that has not burned yet.
 const FLAREUP_WINDOW := 90.0

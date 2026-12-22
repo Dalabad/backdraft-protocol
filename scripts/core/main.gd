@@ -155,7 +155,7 @@ var alarm_waiting := false  # next alarm is held back because the fire cap is re
 var par_time := 0.0  # clock star: win within this many seconds (set per shift)
 var last_fire_b := -1  # building of the last fire alarm (a flare-up never hits it next)
 var open_calls := 0  # incidents going on at the last schedule check
-var next_call_at := 0.0  # no alarm before this mission time (D.CALL_PAUSE_MIN..MAX after a call ends)
+var next_call_at := 0.0  # no alarm before this mission time (D.FIRST_CALL_WAIT, then D.CALL_PAUSE_MIN..MAX after a call ends)
 var rng := RandomNumberGenerator.new()
 var pause_rng := RandomNumberGenerator.new()  # call pauses only, so they never shift other random picks
 var warn_cooldown := {}
@@ -534,9 +534,7 @@ func start_mission(diff: int, seed_value := -1, demo_run := false) -> void:
 	if practice:
 		visuals_dirty = true
 		return  # practice_coach.gd practice_opening sets the scene; the alarms wait for the guide
-	callout(tr("radio.mission_start")
-		% (tr("radio.mission_start.electric") if incident_on("electric") else ""))
-	incident_dir.run_schedule()
+	next_call_at = D.FIRST_CALL_WAIT
 	visuals_dirty = true
 
 

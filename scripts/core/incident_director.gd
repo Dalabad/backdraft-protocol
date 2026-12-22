@@ -98,7 +98,8 @@ func normal_speed() -> void:
 
 ## Runs due alarms, but never more fire sites at once than the difficulty allows:
 ## a due alarm waits until a site is put out. Keeps the fire load affordable.
-## Each call that ends gives the player D.CALL_PAUSE_MIN..MAX seconds before the next alarm.
+## Each call that ends gives the player D.CALL_PAUSE_MIN..MAX seconds before the next alarm;
+## the first alarm of a shift waits D.FIRST_CALL_WAIT (main.start_mission).
 func run_schedule() -> void:
 	var grid: FireGrid = game.grid
 	game.alarm_waiting = false
@@ -117,6 +118,10 @@ func run_schedule() -> void:
 	normal_speed()
 	game.alarms_run += 1
 	game.audio.play_ui("alarm", -2.0)
+	if game.alarms_run == 1 and not game.demo:
+		# Dispatch reports a fire here, so this comes with the first alarm and not with the shift's start.
+		game.callout(tr("radio.mission_start")
+			% (tr("radio.mission_start.electric") if game.incident_on("electric") else ""))
 	dispatch(ev)
 	game.open_calls = incidents()
 	extend_endless()
