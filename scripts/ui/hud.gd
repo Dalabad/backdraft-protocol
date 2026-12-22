@@ -270,6 +270,11 @@ func setup(g: Node) -> void:
 	tutorial_view.setup(self, game, game.tutorial)
 	game.tutorial.view = tutorial_view
 	show_menu()
+	Icons.prepare(LooksScript.page_icons() + SkillTreesScript.page_icons())
+
+
+func _exit_tree() -> void:
+	Icons.finish_prepare(true)
 
 
 # ---------------------------------------------------------------- main menu
