@@ -66,7 +66,7 @@ func _run() -> void:
 			v.model.global_rotation = Vector3(0.0, q * PI * 0.5, 0.0)
 		await _shot("game_%d" % (q * 90), 30.0)
 		await _shot("close_%d" % (q * 90), 21.0)
-		for k: int in [4, 9]:  # the carriage and the ladder truck have the least room
+		for k: int in [0, 4, 9]:  # deck gun, carriage and ladder leave the least room
 			await _shot("%s_%d" % [fleet[k].vtype, q * 90], 6.0, fleet[k].global_position)
 	var tilt: Vector3 = game.camera.rotation
 	game.camera.rotation.x = -PI * 0.5
