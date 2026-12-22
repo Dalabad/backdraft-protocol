@@ -6,9 +6,9 @@ extends "res://scripts/units/mobile_unit.gd"
 ## up it sprays without limit and tops the tank back up. Unhooked with an empty tank
 ## it drives to the nearest source to refill, then comes back. Parked with water in
 ## the tank, it keeps spraying and sends a crew member on foot to lay the line from
-## the engine to the source instead; they couple it there, walk back and climb aboard. It carries Water, Foam
-## and CO2; the player picks which (cycle_agent). The deck gun holds fire on fire types the
-## agent would make worse. A hooked-up engine also feeds nearby hose crews.
+## the engine to the source instead; they couple it there, walk back and climb aboard. The water
+## flows from the coupling on, while they are still walking back. It carries Water, Foam and CO2;
+## the player picks which (cycle_agent). The deck gun holds fire on fire types the agent would make worse. A hooked-up engine also feeds nearby hose crews.
 ## Crews: the hose crew (`layer`) lays the supply line and rolls it up again; the attack
 ## crew (attack_crew.gd) works a hand line off the engine (the Oldtimer carries two).
 ## Its type (vtype, D.VEHICLE_INFO) sets the tank, deck gun, speed and extra hose: an
@@ -188,6 +188,8 @@ func display_name() -> String:
 		water = tr("unit.engine.filling")
 	elif run == Run.CREW_LAYING:
 		water = tr("unit.engine.crew") % (tr("unit.engine.crew_laying") % _supply_name() if lay_phase == Lay.OUT else tr(own_text("unit.engine.crew_walking")))
+		if line_coupled():
+			water += _line_text()
 	elif at_home:
 		water = tr("unit.engine.in_bay")
 	elif returning or backing > 0:
@@ -197,14 +199,19 @@ func display_name() -> String:
 	elif supply == null:
 		water = (tr("unit.engine.tank_no_supply") if tank_max() > 0.0
 			else tr("unit.engine.no_tank_no_supply")) % game.hose_reach(self)
-	elif not line_done:
-		water = tr("unit.engine.charging")
-	elif wet and tank < tank_max():
-		water = tr("unit.engine.hooked_filling")
+	else:
+		water = _line_text()
 	var name := tr(str(stat("name")))
 	if tank_max() <= 0.0:
 		return tr("unit.engine.name") % [name, tr(D.AGENT_NAMES[agent]), water]
 	return tr("unit.engine.name_tank") % [name, tr(D.AGENT_NAMES[agent]), water, roundi(tank_frac() * 100.0)]
+
+
+## What the coupled supply line is doing: being charged, filling the tank, or "" once the tank is full.
+func _line_text() -> String:
+	if not line_done:
+		return tr("unit.engine.charging")
+	return tr("unit.engine.hooked_filling") if wet and tank < tank_max() else ""
 
 
 ## "hydrant", "pond", "lake" or "fire engine" (relaying from another engine), translated.
@@ -459,7 +466,7 @@ func _update_label() -> void:
 		txt += tr("label.engine.refill_run")
 	elif run == Run.FILLING:
 		txt += tr("label.engine.refilling")
-	elif run == Run.CREW_LAYING:
+	elif run == Run.CREW_LAYING and not line_coupled():
 		txt += tr("label.engine.crew_laying")
 		txt += _tank_text()
 	elif path.is_empty() and not wet:
@@ -481,9 +488,15 @@ func _tank_text() -> String:
 	return (tr("label.engine.tank") % roundi(tank_frac() * 100.0)) if tank > 0.0 else tr("label.engine.tank_empty")
 
 
+## The supply line lies between the parked engine and its source, coupled at both ends. The crew
+## member who laid it may still be walking back: the water does not wait for them.
+func line_coupled() -> bool:
+	return supply != null and (run == Run.NONE or (run == Run.CREW_LAYING and lay_phase == Lay.BACK))
+
+
 ## Hooked up and parked: crews may connect to this engine.
 func is_supply_ready() -> bool:
-	return alive and run == Run.NONE and path.is_empty() and line_done and supply != null
+	return alive and line_coupled() and path.is_empty() and line_done
 
 
 func hose_anchor() -> Vector3:
@@ -695,7 +708,7 @@ func _after_step() -> void:
 	_draw_line()
 
 
-## Parked: charge the line once it is laid, then spray. Unhooked, spray from the tank.
+## Parked: charge the line once it is coupled, then spray. Unhooked, spray from the tank.
 func _idle(delta: float) -> void:
 	if at_home:
 		tank = minf(tank + D.ENGINE_REFILL_RATE * delta, tank_max())  # topped up in the bay
@@ -710,7 +723,7 @@ func _idle(delta: float) -> void:
 		_crew_step(delta)
 	if not hose_path.is_empty() and not game.supply_alive(supply):
 		_unhook()
-	if supply != null and not line_done:
+	if line_coupled() and not line_done:
 		hook_timer -= delta
 		if hook_timer <= 0.0:
 			line_done = true
@@ -898,16 +911,17 @@ func _crew_step(delta: float) -> void:
 	if lay_phase == Lay.OUT:
 		lay_pos = _lay_move(lay_pos, float(lay_end), D.HOSE_LAY_SPEED * game.hose_speed_mult() * delta)
 		if lay_pos >= float(lay_end):
-			lay_phase = Lay.BACK  # coupled at the source: walk back to the engine
+			# Coupled at the source: the line is charged (see _idle) while they walk back to the engine.
+			lay_phase = Lay.BACK
+			hook_timer = game.charge_time()
 			_update_label()
 	else:
 		lay_pos = _lay_move(lay_pos, 0.0, game.walk_speed() * delta)
 	var at := _lay_point(lay_pos)
 	if lay_phase == Lay.BACK and lay_pos <= 0.0:
-		# Back at the engine: line complete, crew climbs aboard, charge it.
+		# Back at the engine: the crew climbs aboard.
 		layer.visible = false
 		run = Run.NONE
-		hook_timer = game.charge_time()
 		_update_label()
 		return
 	_walk_layer(prev, at, delta)
@@ -961,11 +975,8 @@ func _draw_line() -> void:
 	if supply == null or hose_path.is_empty() or run == Run.TO_SOURCE:
 		supply_line.clear_line()
 		return
-	if run == Run.CREW_LAYING:
-		if lay_phase == Lay.OUT:
-			supply_line.set_line(_laid_from_engine(), 1.0, false)
-		else:
-			supply_line.set_line(game.hose_points(global_position, hose_path, supply, 0.3), 1.0, false)
+	if run == Run.CREW_LAYING and lay_phase == Lay.OUT:
+		supply_line.set_line(_laid_from_engine(), 1.0, false)
 		return
 	if run == Run.LAYING:
 		var pts: Array = [cell]
