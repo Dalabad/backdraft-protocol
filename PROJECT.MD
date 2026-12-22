@@ -98,7 +98,7 @@ Engines start on their tank, except the oldtimer and the carriage, which have no
 
 - **Difficulty:** Easy, Normal and Hard set how fast fire spreads, how many incidents run at once and how many losses fail the shift.
 - **Losing:** too many people lost or too many buildings destroyed.
-- **Stars:** up to 4 per shift: nobody lost, no building lost, finished in time, shift ended. Endless mode pays stars for every 5 minutes.
+- **Stars:** up to 4 per shift: nobody lost, no building lost, finished in time, shift ended. Endless mode pays stars for every 5 minutes really played (fast forward does not speed them up).
 - **Big bar:** the lifetime total opens bays, vehicle models and towns.
 - **Skill trees:** the same stars are also spent in three trees: **Incidents** (new calls), **Crew** (training) and **Decoration** (station styles, uniforms, flowers, dog, fireworks and more).
 - **Saves:** three slots, each with its own station and career.
@@ -126,6 +126,5 @@ Engines start on their tank, except the oldtimer and the carriage, which have no
 ## 11. Open Questions
 
 - Balance of money, stars and difficulty; the balance bot is out of the default test run until this settles
-- Golden engine, the last mark on the big bar, is shown as "Soon!"
 - 2-player co-op: an idea from the first design, not started
 - Remappable keys: not started

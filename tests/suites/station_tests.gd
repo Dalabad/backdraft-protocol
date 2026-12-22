@@ -1274,6 +1274,100 @@ func _save_tests() -> void:
 	game.station_mgr.reset_station()
 
 
+## Endless stars count real playing time: the same in fast forward and slow motion, still while paused.
+func _real_time_star_tests(c) -> void:
+	game.endless = true
+	game.start_mission(0, 4245)
+	var frame := func(delta: float) -> void:  # one frame, 50 ms after the last one
+		game._last_real_ms = Time.get_ticks_msec() - 50
+		game._process(delta)
+	game.manual_step = false
+	var got := {}
+	for speed in ["normal", "fast", "slow", "paused"]:
+		game.fast_forward = speed == "fast"
+		game.manual_slow = speed == "slow"
+		game.paused = speed == "paused"
+		var p0: float = game.play_time
+		var m0: float = game.mission_time
+		for k in 10:
+			frame.call(0.05 * {"normal": 1.0, "fast": game.FAST_SCALE, "slow": game.SLOW_SCALE, "paused": 0.0}[speed])
+		got[speed] = [game.play_time - p0, game.mission_time - m0]
+	game.fast_forward = false
+	game.manual_slow = false
+	game.paused = false
+	check("playing time runs in real seconds at every speed", ["normal", "fast", "slow"].all(func(s): return got[s][0] >= 0.49 and got[s][0] < 0.8)
+		and got.fast[1] > 1.9 and got.slow[1] < 0.2, str(got))
+	check("... and stands still while paused", got.paused[0] == 0.0, str(got.paused))
+	# The next star's block ends by playing time, not by the shift's clock.
+	game.mission_time = D.ENDLESS_STAR_BLOCK * 3
+	frame.call(0.05)
+	var early: int = c.shift_stars
+	var pc = game.hud.play_controls
+	game.play_time = D.ENDLESS_STAR_BLOCK * 0.5
+	game.hud.refresh()
+	check("endless: the pill beside the alarms shows the stars and the way to the next one", pc.star_chip.visible
+		and pc.star_label.text == "0 / 8" and absf(pc.star_bar.value - 0.5) < 0.01, "%s %.2f" % [pc.star_label.text, pc.star_bar.value])
+	game.play_time = D.ENDLESS_STAR_BLOCK - 0.01
+	game.fast_forward = true
+	frame.call(0.2)
+	check("the block's stars come after five minutes of playing", early == 0 and c.shift_stars == 2, "%d, %d" % [early, c.shift_stars])
+	check("... shown in fast forward, on the toast and on the pill", game.hud.star_toast_panel.visible
+		and pc.star_label.text == "2 / 8")
+	game.manual_step = true
+	game.fast_forward = false
+	Engine.time_scale = 1.0
+	game.step(0.1)
+	c.shift_stars = D.ENDLESS_STAR_CAP
+	game.hud.refresh()
+	check("... at the cap the pill stays, without the bar", pc.star_chip.visible and pc.star_label.text == "8 / 8" and not pc.star_bar.visible)
+	game.endless = false
+	game.start_mission(1, 4245)
+	game.hud.refresh()
+	check("no star pill on a normal shift", not pc.star_chip.visible)
+
+
+## The badge on the way to the skill trees shows only when a node can really be bought.
+func _star_badge_tests(c) -> void:
+	var was := [c.lifetime, c.spent, c.nodes.duplicate()]
+	var hd = game.hud
+	var badges: Array = [hd.menu_button, hd.menu_trees_button, hd.station_trees_button].map(
+		func(b): return b.get_children().filter(func(n): return n.get_script() == hd.StarBadgeScript)[0])
+	var all_show := func(want: bool) -> bool:
+		for b in badges:
+			b.refresh()
+		return badges.all(func(b): return b.visible == want)
+	c.nodes = []
+	c.lifetime = 0
+	c.spent = 0
+	check("no stars: no badge", all_show.call(false))
+	c.lifetime = 3
+	check("stars to spend: a badge on the menu button, its skill trees row and the Station card", all_show.call(true)
+		and badges[0].count.text == "3")
+	var parts := badges.duplicate()
+	for b in badges:
+		parts.append_array(b.find_children("*", "Control", true, false))
+	check("... and taps go through it to the button", parts.all(func(n): return n.mouse_filter == Control.MOUSE_FILTER_IGNORE))
+	c.spent = 3
+	check("all spent: the badge goes", all_show.call(false))
+	# One star, but every node next in line costs more.
+	for t in D.TREES:
+		for k in 2:
+			c.nodes.append(t.nodes[k].id)
+	c.spent = 2
+	check("too few stars for any open node: no badge", c.wallet() == 1 and int(D.TREE_COSTS[2]) > 1 and all_show.call(false))
+	c.spent = 1
+	check("... enough for one: badge", all_show.call(true))
+	c.nodes = D.TREES.map(func(t): return t.nodes.map(func(nd): return nd.id)).reduce(func(a, b): return a + b, [])
+	c.spent = 0
+	c.lifetime = 90
+	check("everything owned: no badge", all_show.call(false))
+	check("past the last mark: the big bar is full, its last mark is the horse carriage", c.next_mark().is_empty()
+		and D.BAR_MARKS.back().id == "horse" and D.BAR_MARKS.all(func(m): return not m.has("soon")))
+	c.lifetime = was[0]
+	c.spent = was[1]
+	c.nodes = was[2]
+
+
 func _career_tests() -> void:
 	var sv = game.saves
 	var c = game.career
@@ -1363,9 +1457,9 @@ func _career_tests() -> void:
 	m.set_field.value = 3
 	m._act(func(): c.debug_set(int(m.set_field.value)))
 	check("set total", c.lifetime == 3 and c.wallet() == 0)
-	var t0: float = game.mission_time
+	var t0: float = game.play_time
 	m._act(m._skip_block)
-	check("+5 min jumps to the next block", game.mission_time >= t0 and fmod(game.mission_time, D.ENDLESS_STAR_BLOCK) == 0.0)
+	check("+5 min jumps to the next block", game.play_time > t0 and fmod(game.play_time, D.ENDLESS_STAR_BLOCK) == 0.0)
 	game.bank = 1234
 	m.reset_button.pressed.emit()
 	check("reset career asks first", m.reset_confirm.visible and c.lifetime == 3)
@@ -1399,7 +1493,8 @@ func _career_tests() -> void:
 	game.start_mission(0, 4245)
 	c.endless_tick(D.ENDLESS_STAR_BLOCK, 0, 0)
 	c.endless_tick(D.ENDLESS_STAR_BLOCK * 2, 1, 0)
-	game.mission_time = D.ENDLESS_STAR_BLOCK * 2 + 60.0
+	game.play_time = D.ENDLESS_STAR_BLOCK * 2 + 60.0
+	game.mission_time = 4000.0  # fast forward: the card counts the time really played
 	game.end_shift()
 	sd.finish()
 	tl = sd.tiles.get_children()
@@ -1410,6 +1505,31 @@ func _career_tests() -> void:
 		and sd.plus_label.text == "+3" and sd.legend.visible and not sd.cap_label.visible, sd.title.text + " " + sd.plus_label.text)
 	check("endless: the unfinished block shows how far it got", str(tl[2].get_meta("progress", "")) == "1 / 5 min",
 		str(tl[2].get_meta("progress", "")))
+	check("... three blocks fit on full tiles, no arrows", not sd.more_button.visible and not sd.prev_button.visible
+		and tl[0].custom_minimum_size.x == sd.TILE_W)
+	# A long shift: every block has its tile, on pages of ten.
+	for n in [8, 13]:
+		game.start_mission(0, 4245)
+		for k in range(1, n + 1):
+			c.endless_tick(D.ENDLESS_STAR_BLOCK * k, 0 if k < 3 else 1, 0)
+		game.play_time = D.ENDLESS_STAR_BLOCK * n + 60.0
+		game.end_shift()
+		sd.finish()
+		tl = sd.tiles.get_children()
+		var shown := func() -> Array: return tl.filter(func(t): return t.visible).map(func(t): return int(t.get_meta("block")))
+		var first: Array = shown.call()
+		check("a shift of %d blocks shows them from the first minutes on" % n, tl.size() == n and first.size() == mini(n, 10)
+			and first[0] == 0, str(first))
+		check("... with arrows only when a page is full", sd.more_button.visible == (n > 10) and sd.prev_button.visible == (n > 10))
+		if n > 10:
+			sd.more_button.pressed.emit()
+			var second: Array = shown.call()
+			sd.more_button.pressed.emit()  # already on the last page
+			check("... the arrow leads to the rest", second == [10, 11, 12] and sd.page == 1, str(second))
+			sd.prev_button.pressed.emit()
+			check("... and back", shown.call() == first)
+	_real_time_star_tests(c)
+	_star_badge_tests(c)
 	check("numbers get thousands points", D.num(26804) == "26.804" and D.num(999) == "999" and D.num(1234567) == "1.234.567"
 		and D.num(-4200) == "-4.200")
 	game.endless = false

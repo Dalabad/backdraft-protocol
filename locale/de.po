@@ -1774,6 +1774,10 @@ msgid "sheet.sound"
 msgstr "Ton"
 
 # ---- shift_done
+#. en: Earlier minutes
+msgid "shift_done.earlier"
+msgstr "Frühere Minuten"
+
 #. en: Fast
 msgid "shift_done.goal.fast"
 msgstr "Schnell"
@@ -1789,6 +1793,10 @@ msgstr "Niemand verloren"
 #. en: Shift done
 msgid "shift_done.goal.shift_done"
 msgstr "Schicht geschafft"
+
+#. en: Later minutes
+msgid "shift_done.later"
+msgstr "Spätere Minuten"
 
 #. en: every 5 minutes on shift
 msgid "shift_done.legend.minutes"
@@ -2693,14 +2701,6 @@ msgstr "Drei weitere Löschfahrzeuge zum Kaufen: ein Großstadt-Fahrzeug, eins a
 #. en: New fire engines
 msgid "unlock.engine_models.name"
 msgstr "Neue Löschfahrzeuge"
-
-#. en: A shiny gold paint for your fire engine.
-msgid "unlock.golden_engine.desc"
-msgstr "Eine glänzende Goldlackierung für dein Löschfahrzeug."
-
-#. en: Golden engine
-msgid "unlock.golden_engine.name"
-msgstr "Goldenes Löschfahrzeug"
 
 #. en: Great!
 msgid "unlock.great"

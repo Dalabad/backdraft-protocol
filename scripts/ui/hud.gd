@@ -20,6 +20,7 @@ const SetupCardScript = preload("res://scripts/ui/setup_card.gd")
 const SavesCardScript = preload("res://scripts/ui/saves_card.gd")
 const SettingsCardScript = preload("res://scripts/ui/settings_card.gd")
 const PumpGameScript = preload("res://scripts/ui/pump_game.gd")
+const StarBadgeScript = preload("res://scripts/ui/star_badge.gd")
 const PlayControlsScript = preload("res://scripts/ui/play_controls.gd")
 const BayShopScript = preload("res://scripts/ui/bay_shop.gd")
 const FailCardScript = preload("res://scripts/ui/fail_card.gd")
@@ -37,7 +38,7 @@ var star_toast_panel: PanelContainer
 var star_toast_row: HBoxContainer
 var star_toast_label: Label
 var _star_toast_ms := -100000
-const STAR_TOAST_MS := 3500
+const STAR_TOAST_MS := 5000  # real time, at any game speed
 ## Debug (debug_modal.gd): the modal, the orange DEBUG tag (slot was changed with it) and
 ## a bug button for tablets once it was switched on by 7 taps on the Settings logo.
 var debug_modal: Control
@@ -389,6 +390,7 @@ func _build_menu() -> void:
 	save_v.add_child(save_row)
 	var station_button := _round_button(save_row, "station", tr("menu.station"), 104, Color(0.18, 0.49, 0.88), Color(0.1, 0.31, 0.58), _open_station)
 	var looks_button := _round_button(save_row, "looks", tr("looks.title"), 104, Color(0.49, 0.25, 0.77), Color(0.27, 0.1, 0.47), _open_looks)
+	star_badge(station_button, Vector2(20, 10))  # the skill trees open from the Station card
 	menu_save_buttons = [menu_pill, station_button, looks_button]
 
 	# Top left: settings.
@@ -1140,6 +1142,11 @@ func _info_short() -> String:
 
 # ---------------------------------------------------------------- stars
 
+## A badge on a button that leads to the skill trees (star_badge.gd).
+func star_badge(b: Button, inset: Vector2, with_count := true) -> void:
+	StarBadgeScript.new().setup(self, game, b, inset, with_count)
+
+
 ## A row for the stars a shift earned (filled by fill_stars), centred.
 func star_row(parent: Control) -> HBoxContainer:
 	var row := HBoxContainer.new()
@@ -1189,7 +1196,7 @@ func _build_star_toast() -> void:
 	star_toast_panel.add_theme_stylebox_override("panel", sb)
 	star_toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(star_toast_panel)
-	place(star_toast_panel, 0.5, 0, 0.5, 0, 0, 70, 0, 70)
+	place(star_toast_panel, 0.5, 0, 0.5, 0, 0, 122, 0, 122)  # below the alarm tag and the star pill
 	star_toast_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 10)
