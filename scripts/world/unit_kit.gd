@@ -279,6 +279,11 @@ static func _vehicle_mat(part: String) -> ShaderMaterial:
 	return _vmats[part]
 
 
+## The material of a vehicle's `part` ("red", "white", ...), for things drawn onto its body.
+static func vehicle_paint(part: String) -> ShaderMaterial:
+	return _vehicle_mat(part)
+
+
 ## Car body paint in colour c (one material per colour).
 static func _paint(c: Color) -> ShaderMaterial:
 	var key := "paint|" + c.to_html()
