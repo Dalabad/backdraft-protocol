@@ -892,6 +892,7 @@ func _horse_carriage_tests() -> void:
 		tidy = tidy and (g.station_set.has(c) or (not car._in_water(c) and not car._tree_on(c) and g.bld[g.idx(c)] < 0))
 	check("its way keeps off trees, water and houses", tidy, str(car.path))
 	var laying := [false, false]  # seen the hose being laid; the pump crew stood ready meanwhile
+	var on_way_back := [false, false]  # water on while the rear crew walked back; nozzle or pump manned already then
 	var inside := [0]  # samples with a crew walking through the carriage
 	var props: Array = game.station.STABLE_BESIDE
 	var bumped := [0]  # samples with the carriage or its riders touching the trough or the bale
@@ -914,9 +915,15 @@ func _horse_carriage_tests() -> void:
 			laying[0] = true
 			laying[1] = car.layer.visible and not car.rear_riders.visible and car.pumpers.all(func(m): return m.visible)
 		dry = dry and not (car.attack.is_out() and not car.wet)
+		if car.run == car.Run.CREW_LAYING and car.lay_phase == car.Lay.BACK and not car.wet:
+			car.lay_pos = float(car.lay_end)  # held at the source till the line is charged: the line here is only a tile long
+		if car.run == car.Run.CREW_LAYING and car.wet:
+			on_way_back[0] = true
+			on_way_back[1] = on_way_back[1] or car.attack.is_out() or car.pumping()
 		return car.pumping()
 	check("it hooks up and the crew pumps", run_until(out_dry, 150.0), "run %d wet %s" % [car.run, car.wet])
 	check("the rear crew lays the hose while the bench crew stands at the pump", laying[0] and laying[1])
+	check("water is on from the coupling, but nozzle and pump wait for the rear crew", on_way_back[0] and not on_way_back[1], str(on_way_back))
 	check("the nozzle is manned only after the hose is laid", dry and car.wet and car.attack.is_out())
 	car.sync_reel()  # drawn frames do this; tests have none
 	check("both crews are off: two at the pump, two on the nozzle", not car.riders.visible and not car.rear_riders.visible

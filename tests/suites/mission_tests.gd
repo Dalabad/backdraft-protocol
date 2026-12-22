@@ -920,6 +920,7 @@ func _water_tests() -> void:
 	_water_hose_crew()
 	_water_tap()
 	_water_engine()
+	_water_sent_off_early()
 	_water_refill_on_source()
 	_water_head_on()
 	_water_rides()
@@ -1140,10 +1141,8 @@ func _water_refill_on_source() -> void:
 	check("it stays where it was parked", eng.cell == hyd.cell and eng.path.is_empty())
 
 
-func _water_engine() -> void:
-	var g := _scenario("engine lays a line, feeds crews, relays")
-	# Engine with water aboard parks at its spot; a crew member lays the line from the hydrant.
-	# An incident nearby (just out of deck gun reach) keeps it on scene working.
+## A lasting fire near tile (16, 9), just out of deck gun reach: keeps an engine parked there on scene.
+func _fire_out_of_reach(g: FireGrid) -> void:
 	for i in g.mat.size():
 		var n := g.cell_of(i)
 		var dd: Vector2i = n - Vector2i(16, 9)
@@ -1153,6 +1152,13 @@ func _water_engine() -> void:
 			g.fuel[i] = 1000.0  # burns on for the rest of the test
 			check("a fire nearby keeps the engine on scene", g.is_burning(n))
 			break
+
+
+func _water_engine() -> void:
+	var g := _scenario("engine lays a line, feeds crews, relays")
+	# Engine with water aboard parks at its spot; a crew member lays the line from the hydrant.
+	# An incident nearby (just out of deck gun reach) keeps it on scene working.
+	_fire_out_of_reach(g)
 	var eng: Node3D = _engine_to(Vector2i(16, 9))
 	check("engine rolls out of the fire station", eng != null and g.station_set.has(eng.cell))
 	check("engine with a full tank parks first, crew walks the hose", run_until(func(): return eng.run == FireEngineScript.Run.CREW_LAYING, 30.0)
@@ -1175,8 +1181,26 @@ func _water_engine() -> void:
 	check("crew pays out the line from the engine as they walk to the hydrant", eng.lay_phase == FireEngineScript.Lay.OUT
 		and pts.size() >= 2 and pts[0].distance_to(eng.global_position) < 0.01 and pts[pts.size() - 1].distance_to(eng.layer.global_position) < 0.5,
 		"phase %d, %d points" % [eng.lay_phase, pts.size()])
+	# Water flows from the coupling on, not only once the crew member is back (FIREGAME-203).
+	eng.tank = eng.tank_max() * 0.3
+	var low: float = eng.tank
+	var early := [false]  # supplied or refilled before the line was coupled
+	run_until(func():
+		if eng.lay_phase == FireEngineScript.Lay.OUT:
+			early[0] = early[0] or eng.wet or eng.line_done or eng.is_supply_ready() or eng.tank > low
+		return eng.lay_phase == FireEngineScript.Lay.BACK, 30.0)
+	check("no water while the crew still walks out with the hose", not early[0] and eng.tank <= low, "tank %.1f of %.1f" % [eng.tank, low])
 	check("crew couples at the hydrant and walks back", run_until(func(): return eng.lay_phase == FireEngineScript.Lay.BACK, 30.0)
 		and eng.cell == Vector2i(16, 9), "pos %.1f of %d" % [eng.lay_pos, eng.lay_end])
+	check("coupled: water flows while the crew member walks back", run_until(func(): return eng.wet, 5.0)
+		and eng.run == FireEngineScript.Run.CREW_LAYING and eng.layer.visible and eng.is_supply_ready(), "run %d wet %s" % [eng.run, eng.wet])
+	low = eng.tank
+	run_until(func(): return false, 0.5)
+	check("... the tank fills meanwhile", eng.tank > low and eng.run == FireEngineScript.Run.CREW_LAYING, "%.1f -> %.1f, run %d" % [low, eng.tank, eng.run])
+	check("... and the texts say so", "filling tank" in eng.label.text and "walking back" in eng.display_name()
+		and "filling the tank" in eng.display_name(), "%s | %s" % [eng.label.text.replace("\n", " / "), eng.display_name()])
+	var early_feed: Dictionary = game.find_supply(Vector2i(15, 9))
+	check("... and crews can already draw on the engine", not early_feed.is_empty() and early_feed.src == eng)
 	check("crew climbs back aboard once the line is laid", run_until(func(): return eng.run == FireEngineScript.Run.NONE, 30.0)
 		and not eng.layer.visible)
 	check("engine has red and blue roof beacons", eng.beacons.size() == 2 and eng.beacon_lights.size() == 2)
@@ -1222,6 +1246,28 @@ func _water_engine() -> void:
 		run_until(func(): return not game.units.has(eng2), 60.0)
 	eng.order_move(Vector2i(24, 7))
 	check("engine that drives off loses its hookup", not eng.wet and not eng.is_supply_ready())
+
+
+## Ordered off while the crew member walks back from the coupling: the line is shut and rolled up
+## first, and the engine leaves only with them aboard.
+func _water_sent_off_early() -> void:
+	var g := _scenario("engine sent off while its crew walks back from the hydrant")
+	_fire_out_of_reach(g)
+	var eng: Node3D = _engine_to(Vector2i(16, 9))
+	run_until(func(): return eng.run == FireEngineScript.Run.CREW_LAYING, 30.0)
+	eng.tank = 0.0
+	check("tank dry on the way out: the engine waits for the line", run_until(func(): return eng.lay_phase == FireEngineScript.Lay.BACK, 30.0)
+		and eng.run == FireEngineScript.Run.CREW_LAYING and eng.tank <= 0.0, "run %d tank %.1f" % [eng.run, eng.tank])
+	check("... and has water again before the crew member is back", run_until(func(): return eng.tank > 0.0, 5.0)
+		and eng.wet and eng.run == FireEngineScript.Run.CREW_LAYING, "run %d wet %s" % [eng.run, eng.wet])
+	var stood: Vector2i = eng.cell
+	eng.order_move(Vector2i(24, 7))
+	check("sent off then: it packs up first, the water is off", eng.run == FireEngineScript.Run.PACKING and eng.rolling
+		and not eng.wet and not eng.is_supply_ready())
+	var left_early := [false]
+	check("... and drives once the crew member is aboard", run_until(func():
+		left_early[0] = left_early[0] or (eng.layer.visible and eng.cell != stood)
+		return eng.cell != stood, 60.0) and not left_early[0] and not eng.layer.visible)
 
 
 func _water_head_on() -> void:
