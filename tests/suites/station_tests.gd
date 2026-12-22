@@ -2652,18 +2652,18 @@ func _test_map_tests() -> void:
 		ev.pressed = true
 		game.view.handle(ev)
 		keys_ok = keys_ok and game.selected != null and game.selected == game.station_mgr.bay_vehicle(k)
-		# The number on its roof is the key just pressed (FIREGAME-192).
+		# The number on its roof is that of its bay (FIREGAME-192).
 		var roof: Node3D = game.station_mgr.bay_vehicle(k).roof_number
-		roofs += roof.key
-		roofs_ok = roofs_ok and roof.key == OS.get_keycode_string(ev.physical_keycode) and roof.visible \
-			and roof.get_child_count() > 0 and (roof.get_child(0) as MeshInstance3D).mesh != null
+		roofs += roof.number + " "
+		roofs_ok = roofs_ok and roof.number == str(k + 1) and roof.visible \
+			and roof.get_children().any(func(m: Node) -> bool: return m.mesh != null)
 	check("keys 1-%d each select their bay's vehicle" % kinds.size(), keys_ok)
-	check("every vehicle has the key of its bay on its roof, 0 for the tenth", roofs_ok and roofs == "1234567890", roofs)
+	check("every vehicle has the number of its bay on its roof", roofs_ok and roofs == "1 2 3 4 5 6 7 8 9 10 ", roofs)
 	var moved: Node3D = game.station_mgr.bay_vehicle(0)
 	moved.bay = 3
-	check("... it follows a change of bay", moved.roof_number.key == "4")
+	check("... it follows a change of bay", moved.roof_number.number == "4")
 	moved.bay = -1
-	check("... and is gone without a bay", moved.roof_number.key == "" and not moved.roof_number.visible)
+	check("... and is gone without a bay", moved.roof_number.number == "" and not moved.roof_number.visible)
 	moved.bay = 0
 	_test_map_incidents()
 	# Nothing of it reaches the save.

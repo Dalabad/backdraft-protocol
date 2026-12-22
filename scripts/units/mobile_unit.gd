@@ -81,7 +81,7 @@ var yielding := false
 var _give_way_left := 0.0
 
 var model: Node3D  # Blender kit model (crews: rigged, see UnitKit.make_rigged)
-var roof_number: Node3D = null  # the player's vehicles: the key of their bay on the roof (roof_number.gd)
+var roof_number: Node3D = null  # the player's vehicles: the number of their bay on the roof (roof_number.gd)
 var ring: MeshInstance3D
 var label: Label3D
 var world_icon: Sprite3D = null  # picture above the unit (agent or crew role), for players who can't read
@@ -127,10 +127,10 @@ func setup(g: Node, c: Vector2i) -> void:
 	_setup_extra()
 
 
-## The roof shows the key that selects this vehicle; nothing without a bay of its own.
+## The roof shows the number of this vehicle's bay; nothing without a bay of its own.
 func _sync_roof_number() -> void:
 	if roof_number:
-		roof_number.show_key(D.bay_key(bay))
+		roof_number.show_number(str(bay + 1) if bay >= 0 else "")
 
 
 const ICON_SIZE := 0.576  # metres: a picture above a unit

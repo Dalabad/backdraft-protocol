@@ -1,29 +1,36 @@
 extends Node3D
-## The number of a vehicle's bay on its roof: the key that selects it, readable from the game's high
-## camera. White on red, in heavy slanted digits like those on the roofs of real emergency vehicles: painted
+## The number of a vehicle's bay on its roof (1-9 also select it on the keyboard), readable from the game's high
+## camera. White on red, in the seven segments of a digital display: painted
 ## straight onto a clear red roof, else on a thin red plate. A child of the vehicle's body, so it drives,
 ## turns and leans with it and takes light and shadow like the paint. Solid meshes rather than a Decal
 ## or a see-through label: they work in every renderer, keep their edges smooth (MSAA) and need no sorting.
 
 const D = preload("res://scripts/core/game_data.gd")
 const UnitKit = preload("res://scripts/world/unit_kit.gd")
-const FONT := preload("res://assets/fonts/InterBlackItalic-Digits.ttf")  # Inter Black Italic, digits only
 
 const INK := Color(0.1, 0.06, 0.12)   # posts
 const THICK := 0.015       # plate, u
 const LAYER := 0.008       # digit over the plate or the roof: far enough not to flicker at any zoom
 const CORNER := 0.08       # radius of the plate's corners, u
 const PLATE := Vector2(0.54, 0.74)  # across, along: what the horse carriage has room for
-const HEIGHT := 0.58       # of every digit, u: the same on every vehicle
-const STRETCH := 1.35      # the digits are drawn this much taller than the font has them
+const DIGIT := Vector2(0.38, 0.6)  # across, along: the same on every vehicle
+const STROKE := 0.1        # width of a segment, u: heavy, to read from far away
+const GAP := 0.018         # between the tips of two segments, u
+const SPACE := 0.09        # between two digits, u
+## A digit's segments from corner to corner: x 0 left, 1 right; y 0 top, 1 middle, 2 bottom.
+const SEGMENTS := {
+	"a": [Vector2(0, 0), Vector2(1, 0)], "b": [Vector2(1, 0), Vector2(1, 1)], "c": [Vector2(1, 1), Vector2(1, 2)],
+	"d": [Vector2(0, 2), Vector2(1, 2)], "e": [Vector2(0, 1), Vector2(0, 2)], "f": [Vector2(0, 0), Vector2(0, 1)],
+	"g": [Vector2(0, 1), Vector2(1, 1)],
+}
+const LIT := {"0": "abcdef", "1": "bc", "2": "abged", "3": "abgcd", "4": "fgbc", "5": "afgcd", "6": "afgedc",
+	"7": "abc", "8": "abcdefg", "9": "abcdfg"}
 const TURNABLE := ["6", "9"]  # read as each other from the front of the vehicle: underlined
 
 ## Where the numbers lie, by vehicle size id (D.VEHICLE_SIZE): [centre in model space, painted on the red
-## roof (no plate)]. As far to the front behind the beacons as there is room, clear of the swing of the
-## deck gun.
+## roof (no plate)]. As far to the front behind the beacons as there is room.
 const SPOTS := {
-	# White cab, the barrel of the deck gun over its middle: one on each side, so that it never hides both.
-	"engine": [[Vector3(-0.44, 1.55, 0.08), false], [Vector3(0.44, 1.55, 0.08), false]],
+	"engine": [[Vector3(0, 1.55, 0.08), false]],          # white cab, under the barrel of the deck gun
 	"engine_gtlf": [[Vector3(0, 1.76, 0.15), true]],
 	"engine_lf8": [[Vector3(0, 1.69, -0.15), true]],
 	"engine_lf16": [[Vector3(0, 1.695, 0.75), false]],   # on the rails of the roof ladder
@@ -32,7 +39,8 @@ const SPOTS := {
 	"carrier_4x4": [[Vector3(0, 1.635, 0.55), false]],   # on the roof boxes
 	"carrier_mzf": [[Vector3(0, 1.32, 1.2), false]],
 	"carrier_mtf": [[Vector3(0, 1.475, 0.12), false]],
-	# The ladder lies along the middle of the roof: one beside it on each side, so that it never hides both.
+	# The ladder lies along the middle of the roof: a two-digit number stands on both sides of it, "1 | 0",
+	# a single digit on the right.
 	"ladder": [[Vector3(-0.48, 1.56, 0.62), true], [Vector3(0.48, 1.56, 0.62), true]],
 }
 ## Posts under a board that has no roof to lie on: from this height up to the board. The horse carriage's
@@ -40,14 +48,14 @@ const SPOTS := {
 const POSTS := {"engine_horse": 0.74}
 const POST := 0.03
 
-static var _meshes := {}  # "<key>|<painted>" -> ArrayMesh
+static var _meshes := {}  # "<number>|<painted>" -> ArrayMesh
 static var _ink: StandardMaterial3D
 
-var key := ""  # the digit shown, "" for none
+var number := ""  # shown on the roof, "" for none
 var _spots: Array = []
 
 
-## Lie on the roof of a vehicle of size `id`; blank until show_key.
+## Lie on the roof of a vehicle of size `id`; blank until show_number.
 func setup(id: String) -> void:
 	name = "RoofNumber"
 	_spots = SPOTS.get(id, [])
@@ -62,15 +70,19 @@ func setup(id: String) -> void:
 	visible = false
 
 
-## Show the key character `k` (D.bay_key); "" hides it.
-func show_key(k: String) -> void:
-	if k == key:
+## Show bay number `n`; "" hides it.
+func show_number(n: String) -> void:
+	if n == number:
 		return
-	key = k
-	visible = k != ""
-	if visible:
-		for i in _spots.size():
-			(get_child(i) as MeshInstance3D).mesh = _number_mesh(k, _spots[i][1])
+	number = n
+	visible = n != ""
+	if not visible:
+		return
+	var parts := [n]
+	if _spots.size() == 2:
+		parts = [n.left(-1), n.right(1)]
+	for i in _spots.size():
+		(get_child(i) as MeshInstance3D).mesh = _number_mesh(parts[i], _spots[i][1]) if parts[i] != "" else null
 
 
 func _add_posts(plate: Node3D, height: float) -> void:
@@ -94,48 +106,51 @@ static func _make_mats() -> void:
 	_ink.roughness = 0.6
 
 
-## The digit, lying in the XZ plane with its top to the front (-Z), on its plate unless `painted` on the
-## roof. One mesh per digit and kind, shared by every vehicle that needs it.
+## Number `k`, lying in the XZ plane with its top to the front (-Z), on its plate unless `painted` on the
+## roof. One mesh per number and kind, shared by every vehicle that needs it.
 static func _number_mesh(k: String, painted: bool) -> ArrayMesh:
 	var id := "%s|%s" % [k, painted]
 	if _meshes.has(id):
 		return _meshes[id]
+	var wide := -SPACE
+	for ch in k:
+		wide += (STROKE if ch == "1" else DIGIT.x) + SPACE  # the 1 is a single stroke
+	var line := DIGIT.y * 0.07 if k in TURNABLE else 0.0
+	var top := -(DIGIT.y + line * 1.9) * 0.5
 	var mesh := ArrayMesh.new()
 	var y := LAYER
-	if not painted:
-		_plate(PLATE).commit(mesh)
+	if not painted:  # a longer number gets a wider plate
+		_plate(Vector2(maxf(PLATE.x, wide + PLATE.x - DIGIT.x), PLATE.y)).commit(mesh)
 		y += THICK
-	# One scale for all digits, each centred on its spot by its own box (with its underline, if any).
-	var text := TextMesh.new()
-	text.font = FONT
-	text.font_size = 64
-	text.depth = 0.0  # the front face only
-	text.text = "0"
-	var tall := HEIGHT / text.get_aabb().size.y
-	var wide := tall / STRETCH
-	text.text = k
-	var box := text.get_aabb()
-	var line := HEIGHT * 0.07 if k in TURNABLE else 0.0
-	var gap := line * 0.9
-	var high := box.size.y * tall
-	var top := -(high + gap + line) * 0.5
-	var c := box.get_center()
 	var digit := SurfaceTool.new()
 	digit.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var faces := text.get_mesh_arrays()
-	var pts: PackedVector3Array = faces[Mesh.ARRAY_VERTEX]
-	for i: int in faces[Mesh.ARRAY_INDEX]:
-		digit.set_normal(Vector3.UP)
-		var p := pts[i] - c  # the font's up is the vehicle's front
-		digit.add_vertex(Vector3(p.x * wide, y, top + high * 0.5 - p.y * tall))
+	var left := -wide * 0.5
+	var step := Vector2(DIGIT.x - STROKE, (DIGIT.y - STROKE) * 0.5)  # between the corners, along the segments' middles
+	for ch in k:
+		var shift := step.x if ch == "1" else 0.0  # its stroke is the right-hand one
+		var corner := Vector2(left - shift, top) + Vector2.ONE * STROKE * 0.5
+		for seg: String in LIT[ch]:
+			var ends: Array = SEGMENTS[seg]
+			_fill(digit, _segment(corner + ends[0] * step, corner + ends[1] * step), y)
+		left += DIGIT.x - shift + SPACE
 	if line > 0.0:
-		var half := box.size.x * wide * 0.5
-		var z := top + high + gap
-		_fill(digit, PackedVector2Array([Vector2(-half, z), Vector2(half, z), Vector2(half, z + line), Vector2(-half, z + line)]), y)
+		var z := top + DIGIT.y + line * 0.9
+		_fill(digit, PackedVector2Array([Vector2(-wide * 0.5, z), Vector2(wide * 0.5, z),
+			Vector2(wide * 0.5, z + line), Vector2(-wide * 0.5, z + line)]), y)
 	digit.set_material(UnitKit.vehicle_paint("white"))
 	digit.commit(mesh)
 	_meshes[id] = mesh
 	return mesh
+
+
+## One segment from corner a to corner b: a bar with pointed ends.
+static func _segment(a: Vector2, b: Vector2) -> PackedVector2Array:
+	var d := (b - a).normalized()
+	var n := Vector2(d.y, -d.x) * STROKE * 0.5
+	a += d * GAP * 0.5
+	b -= d * GAP * 0.5
+	var tip := d * STROKE * 0.5
+	return PackedVector2Array([a, a + tip + n, b - tip + n, b, b - tip - n, a + tip - n])
 
 
 ## The red plate: a flat box with rounded corners.
