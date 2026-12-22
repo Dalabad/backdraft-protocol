@@ -133,6 +133,11 @@ func _tutorial_tests() -> void:
 	game.toggle_fast_forward()
 	tut.tick(0.1)
 	check("fast forward: done", _at("6.1") and not game.fast_forward)
+	tut.put_out(tut.state.fire)
+	tut.index -= 1  # the scene that brings the next fire, once more
+	game.fast_forward = true
+	tut._next()
+	check("a new incident of the tutorial ends fast forward", _at("6.1") and not game.fast_forward)
 	tut.skip()
 	check("mouse-only call: a house burns", tut.task == "mouse_only" and not tut.state.fire.is_empty())
 	var key := InputEventKey.new()

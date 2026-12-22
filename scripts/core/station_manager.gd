@@ -352,6 +352,22 @@ func select_bay(k: int) -> void:
 	game._set_selected(v)
 
 
+## Tab / Shift+Tab: select the next (dir 1) or previous (-1) vehicle, in bay order. A crew on
+## foot counts as its vehicle; with nothing selected it starts at the first (last) bay.
+func select_next(dir := 1) -> void:
+	var n := bays_built()
+	if n == 0:
+		return
+	var s = game.selected
+	var k: int = s.bay if s != null and is_instance_valid(s) and s.bay >= 0 else (-1 if dir > 0 else n)
+	for i in n:
+		k = posmod(k + dir, n)
+		var v := bay_vehicle(k)
+		if v != null:
+			game._set_selected(v)
+			return
+
+
 ## C: next agent for the selected engine (or its attack crew), or the selected carrier's
 ## crew when it is on attack.
 func cycle_agent() -> void:
@@ -399,8 +415,9 @@ func selection_actions() -> Dictionary:
 	var crew := _carrier_crew(s)
 	if crew != null:
 		out.kind = "carrier"
-		out.role = carrier_role(crew.van)
-		out.agent = crew.agent if crew is HoseCrewScript else -1
+		out.role = wanted_role(crew.van)
+		if out.role == "attack":
+			out.agent = crew.agent if crew is HoseCrewScript else crew.van.wanted_agent
 		return out
 	out.kind = "crew"
 	return out
@@ -427,12 +444,12 @@ func set_selected_agent(a: int) -> void:
 	var crew := _carrier_crew(s)
 	if crew == null:
 		return
-	if crew is HoseCrewScript:
+	if crew is HoseCrewScript and wanted_role(crew.van) == "attack":
 		if crew.agent != a:
 			crew.set_agent(a)
 			game.callout(tr("radio.carrier.switched_agent") % tr(D.AGENT_NAMES[a]))
 	else:
-		set_carrier_role(crew.van, "attack", a)
+		request_role(crew.van, "attack", a)
 
 
 ## Action bar: "rescue" or "attack" for the selected carrier's crew.
@@ -444,7 +461,7 @@ func set_selected_role(role: String) -> void:
 		return
 	var crew := _carrier_crew(game.selected)
 	if crew != null:
-		set_carrier_role(crew.van, role)
+		request_role(crew.van, role)
 
 
 ## The crew of a troop carrier, from the carrier or the crew itself (null otherwise).
@@ -468,7 +485,7 @@ func toggle_role() -> void:
 	var crew := _carrier_crew(game.selected)
 	if crew == null:
 		return
-	set_carrier_role(crew.van, "rescue" if crew is HoseCrewScript else "attack")
+	request_role(crew.van, "rescue" if wanted_role(crew.van) == "attack" else "attack")
 
 
 ## "rescue" or "attack" for a carrier's crew.
@@ -479,18 +496,60 @@ func carrier_role(van: Node3D) -> String:
 	return "rescue"
 
 
+## The role the player picked for a carrier's crew: the one they have, or the one they
+## switch to as soon as they are free.
+func wanted_role(van: Node3D) -> String:
+	return van.wanted_role if van.wanted_role != "" else carrier_role(van)
+
+
+## The player picks `role` for carrier `van`'s crew. A crew that can't change now (carrying a
+## victim, inside a building, getting in) keeps the order and switches once it can.
+func request_role(van: Node3D, role: String, a := D.Agent.WATER) -> void:
+	van.wanted_role = ""
+	if carrier_role(van) == role:
+		return
+	if _role_wait(van.dropped) != "":
+		van.wanted_role = role
+		van.wanted_agent = a
+		game.callout(tr("radio.carrier.role_soon"))
+		return
+	set_carrier_role(van, role, a)
+
+
+## Why crew c can't change its kit right now (a callout key), "" if it can.
+func _role_wait(c: Node3D) -> String:
+	if c == null or not is_instance_valid(c):
+		return ""
+	if c.get("carrying") != null:
+		return "radio.carrier.victim_first"
+	if c.boarding != null or (c.riding == null and not c.at_home and game.grid.bld[game.grid.idx(c.cell)] >= 0):
+		return "radio.carrier.wait_still"
+	return ""
+
+
+## Carrier crews that were busy when the player picked another role switch once they are free.
+func _switch_waiting_roles() -> void:
+	for van in game.transports.duplicate():
+		if not is_instance_valid(van) or van.wanted_role == "":
+			continue
+		var c = van.dropped
+		if c == null or not is_instance_valid(c) or not c.alive:
+			van.wanted_role = ""
+		elif _role_wait(c) == "":
+			request_role(van, van.wanted_role, van.wanted_agent)
+
+
 ## Switch carrier `van`'s crew to `role` ("rescue" or "attack" with agent a). They change
-## kit on board, in the bay, or where they stand (not while carrying a victim).
+## kit on board, in the bay, or where they are on foot (not while _role_wait says so).
 func set_carrier_role(van: Node3D, role: String, a := D.Agent.WATER) -> bool:
 	var old: Node3D = van.dropped
 	if old == null or not is_instance_valid(old) or not old.alive or carrier_role(van) == role:
 		return false
-	if old.get("carrying") != null:
-		game.callout(tr("radio.carrier.victim_first"))
+	var wait := _role_wait(old)
+	if wait != "":
+		game.callout(tr(wait))
 		return false
-	if old.boarding != null or (old.riding == null and not old.path.is_empty()):
-		game.callout(tr("radio.carrier.wait_still"))
-		return false
+	van.wanted_role = ""
 	var aboard: bool = old.riding == van
 	var home_wait: bool = old.at_home
 	var c: Vector2i = old.cell
@@ -540,6 +599,8 @@ func tick(dt: float) -> void:
 		_on_bay_built(k)
 	if game.practice_yard:
 		game.practice_yard.advance(dt)
+	_switch_waiting_roles()
+
 
 ## Legs button / key G: the selected ladder truck puts its legs down (Normal and harder), or packs up.
 func ladder_legs() -> void:

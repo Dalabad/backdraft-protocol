@@ -280,7 +280,7 @@ func _park_ok(n: Vector2i) -> bool:
 
 
 func order_move(c: Vector2i) -> bool:
-	if not game.grid.in_bounds(c) or game.grid.station_set.has(c) or backing > 0:
+	if not game.grid.in_bounds(c) or game.grid.station_set.has(c):
 		return super(c)
 	var spot := _pick_park(c)
 	if spot.x < 0:

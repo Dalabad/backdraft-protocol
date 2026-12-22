@@ -187,6 +187,8 @@ func handle(event: InputEvent) -> void:
 	for k in D.BAY_KEYS:  # a bay with no vehicle (or no bay at all) ignores its key
 		if event.is_action_pressed("bay_%d" % (k + 1)):
 			game.station_mgr.select_bay(k)
+	if event.is_action_pressed("next_vehicle"):
+		game.station_mgr.select_next(-1 if (event as InputEventWithModifiers).shift_pressed else 1)
 	if event.is_action_pressed("log"):
 		game.hud.toggle_log()
 	if event.is_action_pressed("mute"):
@@ -219,8 +221,49 @@ func handle(event: InputEvent) -> void:
 		zoom(CAM_ZOOM_STEP)
 
 
+## The vehicle of ours out on the map whose body is drawn at screen point (null if none, or
+## if a roof covers it there).
+func vehicle_under(screen: Vector2) -> Node3D:
+	var o: Vector3 = game.camera.project_ray_origin(screen)
+	var n: Vector3 = game.camera.project_ray_normal(screen)
+	var best: Node3D = null
+	var best_d := _roof_distance(o, n)
+	for v in game.units + game.transports:
+		if not is_instance_valid(v) or v.is_queued_for_deletion() or not v.alive or not v.drives() \
+				or v.at_home or not v.visible or v.model == null:
+			continue
+		var plan: Rect2 = v.walk_box()
+		var body := AABB(Vector3(plan.position.x, 0.0, plan.position.y),
+			Vector3(plan.size.x, D.vehicle_size(v.size_id())[2], plan.size.y))
+		var to_body: Transform3D = v.model.global_transform.affine_inverse()
+		var hit = body.intersects_ray(to_body * o, to_body.basis * n)
+		if hit == null:
+			continue
+		var d: float = (v.model.global_transform * (hit as Vector3)).distance_to(o)
+		if d < best_d:
+			best_d = d
+			best = v
+	return best
+
+
+## How far along the ray from o in direction n the first roof is (INF: none).
+func _roof_distance(o: Vector3, n: Vector3) -> float:
+	var grid: FireGrid = game.grid
+	for hgt in game.pick_heights:  # highest first: the first one hit is the nearest
+		var hit = Plane(Vector3.UP, hgt).intersects_ray(o, n)
+		if hit == null:
+			continue
+		var c: Vector2i = game.world_to_cell(hit)
+		if grid.in_bounds(c) and grid.bld[grid.idx(c)] >= 0 and absf(game._tile_top(grid.idx(c)) - hgt) < 0.01:
+			return o.distance_to(hit)
+	return INF
+
+
 ## A vehicle or crew of ours at screen point (null if none).
 func unit_under(screen: Vector2) -> Node3D:
+	var v := vehicle_under(screen)
+	if v != null:
+		return v
 	var c := pick_cell(screen)
 	var gp := ground_point(screen)
 	var pick: Node3D = game.unit_near(gp)
@@ -247,19 +290,22 @@ func bay_vehicle_under(screen: Vector2) -> Node3D:
 ## Touch: one tap does what a left- or right-click does. Nothing selected: select what
 ## is under the finger. Something selected: tapping another unit selects it (a crew
 ## tapping a parked van gets in), tapping the selected unit again deselects it, and
-## tapping anything else (a tile, a victim, a fire, the station) gives the order a
-## right-click would give.
+## tapping anything else (a tile, a victim, a fire, its own bay) gives the order a
+## right-click would give. A tap on a vehicle always means that vehicle, whatever incident
+## is behind it, and another vehicle waiting in its bay is selected too.
 func tap(screen: Vector2) -> void:
 	var grid: FireGrid = game.grid
 	if grid == null:
 		return
 	game.hover = pick_cell(screen)  # no hover on touch: the tapped tile fills the info panel
 	var sel: Node3D = game.selected if game.selected != null and is_instance_valid(game.selected) else null
-	if send_to_wreck(sel, screen) or send_to_cat(sel, screen) or send_to_bin(sel, screen) \
-			or send_to_fallen(sel, screen) or send_to_grass(sel, screen) or send_to_gas(sel, screen) \
-			or send_to_flood(sel, screen):
-		return
-	var pick := unit_under(screen)
+	var pick := vehicle_under(screen)
+	if pick == null:
+		if send_to_wreck(sel, screen) or send_to_cat(sel, screen) or send_to_bin(sel, screen) \
+				or send_to_fallen(sel, screen) or send_to_grass(sel, screen) or send_to_gas(sel, screen) \
+				or send_to_flood(sel, screen):
+			return
+		pick = unit_under(screen)
 	if sel == null:
 		game._set_selected(pick if pick != null else bay_vehicle_under(screen))
 		return
@@ -269,11 +315,15 @@ func tap(screen: Vector2) -> void:
 	if pick != null:
 		var crew_on_foot: bool = sel is HoseCrewScript or sel.kind == MobileUnitScript.Kind.CREW
 		if crew_on_foot and pick.kind == MobileUnitScript.Kind.TRANSPORT and pick.st == CrewTransportScript.St.PARKED:
-			right_click(screen)  # get in
+			_order_board(sel, pick)
 		elif sel.get("ladder") != null and sel.job.in_reach(pick):
 			sel.job.pick_source(pick)  # ladder truck, then an engine in reach: it feeds the gun
 		else:
 			game._set_selected(pick)
+		return
+	var parked := bay_vehicle_under(screen)
+	if parked != null and parked.at_home and parked.bay != sel.bay:
+		game._set_selected(parked)
 		return
 	right_click(screen)
 
@@ -320,6 +370,14 @@ func touch_input(event: InputEvent) -> void:
 	touches[d.index] = d.position
 
 
+## Crew `sel` on foot is sent into the parked van v.
+func _order_board(sel: Node3D, v: Node3D) -> void:
+	if sel.order_board(v):
+		game.callout(tr("radio.crew.walking_to_van") % sel.display_name())
+	else:
+		game.callout(tr("radio.van.cannot_take"))
+
+
 func right_click(screen: Vector2) -> void:
 	var grid: FireGrid = game.grid
 	if game.selected == null or not is_instance_valid(game.selected):
@@ -346,10 +404,7 @@ func right_click(screen: Vector2) -> void:
 				if t.cell == c:
 					v = t
 		if v and v.st == CrewTransportScript.St.PARKED:
-			if game.selected.order_board(v):
-				game.callout(tr("radio.crew.walking_to_van") % game.selected.display_name())
-			else:
-				game.callout(tr("radio.van.cannot_take"))
+			_order_board(game.selected, v)
 			return
 	if grid.hospital_set.has(c):
 		game.callout(tr("radio.hospital_lot"))

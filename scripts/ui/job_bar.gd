@@ -24,6 +24,9 @@ const SLATE := Color(0.81, 0.84, 0.89)
 const SLATE_EDGE := Color(0.42, 0.47, 0.59)
 const GREEN := Color(0.18, 0.48, 0.17)
 const RED := Color(0.77, 0.12, 0.09)
+const SELECTED := Color(0.3, 1.0, 0.4)       # the selected vehicle: the green of its ring on the map
+const SELECTED_FILL := Color(0.78, 1.0, 0.76)
+const JOB_EDGE := Color(1, 1, 1, 0.0)        # job groups have no frame: only the selected tile has one that stands out
 const ORANGE := Color(1.0, 0.54, 0.12)
 ## Phones and tablets: the bar's contents sit in the middle, this far (UI px)
 ## clear of each side on top of the safe area, so rounded corners and camera holes never
@@ -365,7 +368,7 @@ func _rebuild(groups: Dictionary) -> void:
 	for c in row.get_children():
 		c.queue_free()
 	# At the station.
-	var home := _job_card("home", tr("job.at_station"), "", Color(0, 0, 0, 0))
+	var home := _job_card("home", tr("job.at_station"), "", JOB_EDGE, 0.0)
 	if groups.home.is_empty():
 		var l: Label = hud.hud_label(home, 16, Color(0.67, 0.7, 0.8))
 		l.text = tr("job.all_out")
@@ -377,17 +380,17 @@ func _rebuild(groups: Dictionary) -> void:
 	# One card per job, the player's trucks first, then the city's.
 	for key in groups.jobs:
 		var job = _job(key)
-		var box := _job_card(job.icon, job.name, key, hud.HUD_GOLD)
+		var box := _job_card(job.icon, job.name, key, JOB_EDGE)
 		for e in groups.jobs[key].mine:
 			_mine_card(box, e[0], e[1], job)
 		for e in groups.jobs[key].city:
 			_city_card(box, e[0])
 	if not groups.road.is_empty():
-		var box := _job_card("mission", tr("job.on_the_road"), "", Color(0.67, 0.7, 0.8))
+		var box := _job_card("mission", tr("job.on_the_road"), "", JOB_EDGE)
 		for e in groups.road:
 			_mine_card(box, e[0], e[1], null)
 	if not groups.back.is_empty():
-		var box := _job_card("home", tr("job.coming_back"), "", Color(0.56, 0.84, 1.0))
+		var box := _job_card("home", tr("job.coming_back"), "", JOB_EDGE)
 		for e in groups.back:
 			_mine_card(box, e[0], e[1], null)
 
@@ -401,12 +404,12 @@ func _line() -> void:
 	row.add_child(line)
 
 
-## A group for one job (gold edge): a small picture and a thin progress bar on top, the
+## A group for one job (a lighter panel, no frame): a small picture and a thin progress bar on top, the
 ## vehicles below. The name is in the tooltip; the picture says what it is.
-## edge transparent: the station's group, no frame.
-func _job_card(icon: String, title: String, key: String, edge: Color) -> HBoxContainer:
+## fill: how much lighter than the bar the panel is (0: the station's group, no panel).
+func _job_card(icon: String, title: String, key: String, edge: Color, fill_a := 0.12) -> HBoxContainer:
 	var p := PanelContainer.new()
-	var sb: StyleBoxFlat = hud.menu_box(Color(1, 1, 1, 0.07 if edge.a > 0.0 else 0.0), 16, edge, 3, Color(0, 0, 0, 0), 0)
+	var sb: StyleBoxFlat = hud.menu_box(Color(1, 1, 1, fill_a), 16, edge, 3, Color(0, 0, 0, 0), 0)
 	sb.content_margin_left = 12
 	sb.content_margin_right = 12
 	sb.content_margin_top = 3
@@ -458,9 +461,12 @@ func _mine_card(parent: Control, k: int, v: Node3D, job) -> void:
 	b.tooltip_text = tr("job.vehicle_key") % [tr(D.VEHICLE_INFO[kind].name), k + 1]
 	var sel: bool = v == game.selected
 	for st in ["normal", "hover", "pressed"]:
-		var c := CREAM.darkened(0.05) if st == "hover" else CREAM
-		b.add_theme_stylebox_override(st, hud.menu_box(c, 14, hud.HUD_GOLD if sel else hud.HUD_INK,
-			4 if sel else 3, hud.HUD_DEEP, 1 if st == "pressed" else 3))
+		var c := SELECTED_FILL if sel else CREAM
+		var tile: StyleBoxFlat = hud.menu_box(c.darkened(0.05) if st == "hover" else c, 14, SELECTED if sel else hud.HUD_INK,
+			6 if sel else 3, hud.HUD_DEEP, 1 if st == "pressed" else 3)
+		if sel:
+			tile.set_expand_margin_all(4)  # the thick frame lies outside the picture
+		b.add_theme_stylebox_override(st, tile)
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	b.pressed.connect(Callable(game.station_mgr, "select_bay").bind(k))
 	parent.add_child(b)

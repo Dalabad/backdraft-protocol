@@ -126,6 +126,28 @@ func _touch_tests() -> void:
 	click.position = _screen_of(game.cell_to_world(dest + Vector2i(0, 2)))
 	game._unhandled_input(click)
 	check("a left-click on a tile sends the selected vehicle", run_until(func(): return not car2.at_home, 15.0))
+	# A click on another vehicle selects it, wherever on its body; a click on one in its bay too.
+	run_until(func(): return car2.path.is_empty() and car2.st == car2.St.PARKED, 60.0)
+	game._set_selected(eng)
+	game.focus_camera(car2.position)
+	var tail: Vector3 = car2.model.global_transform * Vector3(0, 1.0, car2.walk_box().end.y - 0.5)
+	_touch(_screen_of(tail))
+	check("with a unit selected, a click on another vehicle's tail selects it", game.selected == car2, "selected %s" % game.selected)
+	eng.order_return()
+	run_until(func(): return eng.at_home, 90.0)
+	game.focus_camera(eng.position)
+	_touch(_screen_of(eng.position))
+	check("... and so does a click on one in its bay", game.selected == eng and car2.st == car2.St.PARKED)
+	var tab := InputEventKey.new()
+	tab.physical_keycode = KEY_TAB
+	tab.pressed = true
+	game._unhandled_input(tab)
+	check("Tab selects the next vehicle", game.selected == car2)
+	game._unhandled_input(tab)
+	check("... and goes round", game.selected == eng)
+	tab.shift_pressed = true
+	game._unhandled_input(tab)
+	check("Shift+Tab goes back", game.selected == car2)
 	# Mouse: holding the right button and dragging pans and gives no order; a right-click
 	# without dragging still orders, on release.
 	game.return_selected()  # the carrier sent above drives home first

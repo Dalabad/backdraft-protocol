@@ -26,7 +26,7 @@ const GROUP_ORDER := ["cam", "veh", "crew", "time", "scr"]
 ## Each job: its group and its picture (Icons name).
 const ACTS := {
 	"pan": ["cam", "hand"], "zoom": ["cam", "map"], "wheel": ["cam", "map"],
-	"esc": ["veh", "let_go"], "ret": ["veh", "home"], "click": ["veh", "hand"], "right": ["veh", "hand"],
+	"esc": ["veh", "let_go"], "ret": ["veh", "home"], "next": ["veh", "next"], "click": ["veh", "hand"], "right": ["veh", "hand"],
 	"bay1": ["veh", "bay"], "bay2": ["veh", "bay"], "bay3": ["veh", "bay"], "bay4": ["veh", "bay"], "bay5": ["veh", "bay"],
 	"bay6": ["veh", "bay"], "bay7": ["veh", "bay"], "bay8": ["veh", "bay"], "bay9": ["veh", "bay"], "bay10": ["veh", "bay"],
 	"agent": ["crew", "water"], "role": ["crew", "mode_rescue"], "legs": ["crew", "ladder_legs"], "board": ["crew", "ladder_board"],
@@ -132,7 +132,7 @@ func _build() -> void:
 		jobs["+"] = "zoom"
 		jobs["-"] = "zoom"
 	var y := top + 1
-	k.call("⇥", 0, y, 1.5)
+	k.call("⇥", 0, y, 1.5, 1, "next")
 	var row2: Array = ["Q", "W", "E", "R", "T", "Z", "U", "I", "O", "P", "Ü", "+"] if german \
 		else ["Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", "[", "]"]
 	for i in row2.size():

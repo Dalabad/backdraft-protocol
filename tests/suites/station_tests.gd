@@ -94,6 +94,14 @@ func _station_tests() -> void:
 		g.bay_turn(0).x >= 0 and start[1] == g.bay_turn(0) and start[2] > 0.99, "started at %s (turn %s), facing %.2f" % [start[1], g.bay_turn(0), start[2]])
 	check("no parking across the road from a bay", game.traffic.no_stop.has(g.bay_turn(0)))
 	check("door rolls down once it is parked", run_until(func(): return game.station.door_amount(0) == 0.0, 10.0))
+	eng.order_move(dest)
+	run_until(func(): return eng.cell == dest and eng.path.is_empty(), 60.0)
+	eng.order_return()
+	run_until(func(): return eng.backing == 2 and g.station_set.has(eng.cell), 90.0)
+	check("an order while it backs in: it drives straight out again", eng.backing == 2 and eng.order_move(dest)
+		and eng.backing == 0 and run_until(func(): return eng.cell == dest and eng.path.is_empty(), 60.0), "at %s" % eng.cell)
+	eng.order_return()
+	run_until(func(): return eng.at_home, 90.0)
 	check("engine leaves again forwards", eng.order_move(dest) and run_until(func(): return eng.cell != g.station_bays[0], 10.0)
 		and _facing(eng).dot(Vector3(1, 0, 0)) > 0.9)
 	eng.order_return()
@@ -562,6 +570,20 @@ func _crew_tests() -> void:
 		game._set_selected(car)
 		game.station_mgr.toggle_role()
 		return game.station_mgr.carrier_role(car) == "rescue" and car.dropped.kind == MobileUnitScript.Kind.CREW and car.dropped.visible).call())
+	# Picked while the crew has its hands full: it switches once it is free.
+	var busy: Node3D = car.dropped
+	busy.boarding = car
+	game.station_mgr.toggle_role()
+	game.station_mgr.tick(DT)
+	check("T with a busy crew: the order is kept", game.station_mgr.carrier_role(car) == "rescue"
+		and game.station_mgr.selection_actions().role == "attack")
+	game.station_mgr.toggle_role()
+	check("... T again takes it back", car.wanted_role == "")
+	game.station_mgr.toggle_role()
+	busy.boarding = null
+	game.station_mgr.tick(DT)
+	check("... and it switches once free", game.station_mgr.carrier_role(car) == "attack" and car.wanted_role == "")
+	game.station_mgr.toggle_role()
 	check("R: crew gets in, carrier backs into its bay", car.order_return()
 		and run_until(func(): return car.at_home and car.loaded, 150.0))
 	g.spread_mult = spread0
@@ -1218,6 +1240,8 @@ func _save_tests() -> void:
 	game.camera.global_position += Vector3(500, 0, 500)
 	game.hud.fire_indicators._process(0.1)
 	var arrows_on: int = game.hud.fire_indicators.sites.size()
+	check("radio messages stay off the screen unless switched on", not bool(st.DEFAULTS.radio_log))
+	st.set_value("radio_log", true)
 	game.hud.add_callout("radio check")
 	var popped: bool = game.hud.log_panel.visible
 	st.set_value("radio_log", false)

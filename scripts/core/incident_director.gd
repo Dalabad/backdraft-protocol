@@ -83,6 +83,13 @@ func refresh_fire_cap() -> void:
 	grid.max_burning = mini(tiles, top) if top > 0 else tiles
 
 
+## A new incident ends fast forward (the tutorial calls this for the ones it brings itself).
+func normal_speed() -> void:
+	if game.fast_forward:
+		game.fast_forward = false
+		game.callout(tr("radio.normal_speed"))
+
+
 ## Runs due alarms, but never more fire sites at once than the difficulty allows:
 ## a due alarm waits until a site is put out. Keeps the fire load affordable.
 ## Each call that ends gives the player D.CALL_PAUSE_MIN..MAX seconds before the next alarm.
@@ -101,9 +108,7 @@ func run_schedule() -> void:
 		game.alarm_waiting = true
 		return
 	var ev: Dictionary = game.schedule.pop_front()
-	if game.fast_forward:
-		game.fast_forward = false
-		game.callout(tr("radio.normal_speed"))
+	normal_speed()
 	game.alarms_run += 1
 	game.audio.play_ui("alarm", -2.0)
 	dispatch(ev)

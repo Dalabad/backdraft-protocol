@@ -604,6 +604,9 @@ msgstr "Troop carrier turning round for the new job."
 msgid "radio.carrier.victim_first"
 msgstr "Carrier crew: get the victim out first."
 
+msgid "radio.carrier.role_soon"
+msgstr "Carrier crew: we switch as soon as we are done here."
+
 msgid "radio.carrier.wait_still"
 msgstr "Carrier crew: wait until they stand still."
 
@@ -2274,6 +2277,12 @@ msgstr "Back to the station"
 
 msgid "keys.ret.text"
 msgstr "Sends the picked vehicle home. It backs into its bay, ready for the next alarm."
+
+msgid "keys.next.title"
+msgstr "Next vehicle"
+
+msgid "keys.next.text"
+msgstr "Selects your vehicles one after the other. With Shift: the one before."
 
 msgid "keys.click.title"
 msgstr "Left click"

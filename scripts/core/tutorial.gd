@@ -21,6 +21,8 @@ const Steps = preload("res://scripts/core/tutorial_steps.gd")
 const FireGrid = preload("res://scripts/core/fire_grid.gd")
 const VictimScript = preload("res://scripts/units/victim.gd")
 
+## Tasks that bring an incident with them (it ends fast forward, like an alarm).
+const INCIDENT_TASKS := ["camera_tour", "edge_arrow", "foam", "mouse_only", "rescue", "crash", "bin"]
 const PAUSE_SCALE := 0.001     # time scale for "paused" while a scene plays (0 would stop its video too)
 ## Incidents the tutorial brings whether or not the player has unlocked them (main.incident_on).
 const INCIDENTS := ["fuel_leak", "bin"]
@@ -191,6 +193,7 @@ func _next() -> void:
 			_clear_incidents()
 		chapter = ch
 		if step.get("setup", "") == "house_fire":
+			game.incident_dir.normal_speed()
 			game.tutorial_fire = _light_house(_house_out_of_view(), D.Fire.NORMAL)
 		var after: Dictionary = Steps.STEPS[index + 1] if index + 1 < Steps.STEPS.size() else {}
 		if after.has("task"):
@@ -232,6 +235,8 @@ func carrier() -> Node3D:
 
 
 func _setup_task(step: Dictionary) -> void:
+	if task in INCIDENT_TASKS:
+		game.incident_dir.normal_speed()
 	match task:
 		"camera_tour":
 			state.scenes = step.get("scenes", [])
@@ -329,9 +334,9 @@ func _check_task() -> void:
 				_done()
 		"role":
 			var c := carrier()
-			if c != null and game.station_mgr.carrier_role(c) == "attack":
+			if c != null and game.station_mgr.wanted_role(c) == "attack":  # (a busy crew switches once it is free)
 				# The crash that follows needs the rescue crew again: switch back on board.
-				game.station_mgr.set_carrier_role(c, "rescue")
+				game.station_mgr.request_role(c, "rescue")
 				_done()
 		"crash":
 			var w = state.get("wreck")

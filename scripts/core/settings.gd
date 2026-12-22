@@ -11,8 +11,8 @@ extends RefCounted
 ##   ui_size                      0 small, 1 normal, 2 big (scales every 2D control)
 ##   arrows                       arrows at the screen edge to fires out of view
 ##   labels                       names over buildings, vehicles and people
-##   radio_log                    new radio messages pop up on screen (off: only when the
-##                                player opens the log)
+##   radio_log                    new radio messages pop up on screen (off, the default: only
+##                                when the player opens the log)
 ##   read_aloud                   radio messages spoken by the system voice
 ##   language                     locale code from LANGUAGES (German on a fresh install);
 ##                                the text itself lives in locale/<code>.po
@@ -35,7 +35,7 @@ const LANGUAGES := [
 	{"code": "en", "icon": "flag_en", "name": "EN"},
 ]
 const DEFAULTS := {"vol_all": 1.0, "vol_fx": 1.0, "vol_music": 0.8, "fullscreen": false, "quality": 2, "ui_size": 1,
-	"arrows": true, "labels": true, "radio_log": true, "read_aloud": false, "language": "de"}
+	"arrows": true, "labels": true, "radio_log": false, "read_aloud": false, "language": "de"}
 
 var game: Node
 var values := DEFAULTS.duplicate()

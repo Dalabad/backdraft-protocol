@@ -255,6 +255,7 @@ func _setup_input() -> void:
 		"bay_6": [KEY_6, KEY_KP_6], "bay_7": [KEY_7, KEY_KP_7], "bay_8": [KEY_8, KEY_KP_8], "bay_9": [KEY_9, KEY_KP_9], "bay_10": [KEY_0, KEY_KP_0],
 		"slowmo": [KEY_SPACE], "fast_forward": [KEY_F], "pause": [KEY_P], "cancel": [KEY_ESCAPE],
 		"help": [KEY_F1], "info": [KEY_I], "agent": [KEY_C], "role": [KEY_T], "log": [KEY_L], "return_unit": [KEY_R],
+		"next_vehicle": [KEY_TAB],  # with Shift: the one before
 		"mute": [KEY_M], "debug": [KEY_F12],
 		# Ladder truck on Normal and harder: legs down / pack up, crew into the basket.
 		"ladder_legs": [KEY_G], "ladder_board": [KEY_B],

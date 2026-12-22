@@ -800,6 +800,10 @@ msgstr "Mannschaftswagen wendet für den neuen Einsatz."
 msgid "radio.carrier.victim_first"
 msgstr "Mannschaftswagen-Trupp: Erst das Opfer hinausbringen."
 
+#. en: Carrier crew: we switch as soon as we are done here.
+msgid "radio.carrier.role_soon"
+msgstr "Mannschaftswagen-Trupp: Wir wechseln, sobald wir hier fertig sind."
+
 #. en: Carrier crew: wait until they stand still.
 msgid "radio.carrier.wait_still"
 msgstr "Mannschaftswagen-Trupp: Warte, bis sie stillstehen."
@@ -3018,6 +3022,14 @@ msgstr "Zurück zur Wache"
 #. en: Sends the picked vehicle home. It backs into its bay, ready for the next alarm.
 msgid "keys.ret.text"
 msgstr "Schickt das ausgewählte Fahrzeug heim. Es setzt in seine Garage zurück, bereit für den nächsten Alarm."
+
+#. en: Next vehicle
+msgid "keys.next.title"
+msgstr "Nächstes Fahrzeug"
+
+#. en: Selects your vehicles one after the other. With Shift: the one before.
+msgid "keys.next.text"
+msgstr "Wählt deine Fahrzeuge der Reihe nach aus. Mit Umschalt: das vorherige."
 
 #. en: Left click
 msgid "keys.click.title"

@@ -501,8 +501,6 @@ func can_stand(c: Vector2i) -> bool:
 func order_move(c: Vector2i) -> bool:
 	if game.grid.station_set.has(c):
 		return order_return()  # back into its bay
-	if backing > 0:
-		return false  # finish parking first
 	var b: int = game.grid.bld[game.grid.idx(c)]
 	if b >= 0:
 		# A tap on a building: park where the hose reaches it (the autopilot's pick).

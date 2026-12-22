@@ -40,6 +40,8 @@ var ladder: Node3D = null    # a ladder truck's moving parts (ladder_truck.gd), 
 var job: Node3D = null       # ... and its work: water, gun, rescues (ladder_job.gd)
 var supply = null            # a ladder truck's water source (hydrant or engine): counted as a used outlet
 var home_after_board := false  # the crew boarding now is going back to the station
+var wanted_role := ""        # crew role picked while the crew was busy ("" none): station_manager.request_role
+var wanted_agent := 0        # ... and the agent for an attack crew
 var pending_dest := Vector2i(-1, -1)  # player move waiting for the crew to get back in
 var pending_victim: Node3D = null      # ... and the victim that move is for (the crew goes for them)
 
@@ -214,7 +216,7 @@ func _crew_ok(c) -> bool:  # untyped: may be a freed node
 
 ## The crew changed its order while on board: head for the new spot.
 func retarget(dest: Vector2i) -> void:
-	if st == St.RETURNING and backing <= 1:
+	if st == St.RETURNING:
 		# On its way home: turn round for the crew's new job (keeping the victim they go for).
 		var v = crew.get("target_victim") if loaded and _crew_ok(crew) else null
 		order_move(dest, v)
@@ -433,9 +435,8 @@ func is_parked() -> bool:
 func _drive_to(c: Vector2i, victim: Node3D = null) -> bool:
 	if game.grid.station_set.has(c):
 		return order_return()  # back into its bay
-	# On its way home it takes a new job (also still turning on the apron); not once it
-	# is reversing into the bay.
-	if st == St.UNLOADING or backing > 1:
+	# On its way home it takes a new job, also while it backs into its bay (it drives straight out again).
+	if st == St.UNLOADING:
 		return false
 	if _drop_tile(c).x < 0:
 		game.callout(tr("radio.transport.no_kerb"))

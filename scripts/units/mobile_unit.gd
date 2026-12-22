@@ -567,7 +567,8 @@ func _start_back_in() -> void:
 	path.clear()
 
 
-## Leaving the bay for a job.
+## Leaving the bay for a job, or taking one while still backing in: it faces out already and
+## drives straight off from where it is.
 func _leave_home() -> void:
 	at_home = false
 	backing = 0
