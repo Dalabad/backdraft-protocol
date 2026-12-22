@@ -98,6 +98,7 @@ rigidly on one bone): "<name>.root", and per figure k "<name>.f<k>.body" / ".leg
   construction_site  fenced plot for a bay still to be built (bricks, sand, mixer, scaffold)
   hospital        three-storey hospital, 6 x 8 u footprint (3 x 4 tiles), four ambulance bays side by side open to
                   Godot +X under an emergency canopy, red crosses, helipad and lift house on the roof
+  heli            the EMS helicopter without heli_rotor and heli_fan, which are drawn around their own pivots
 """
 import math
 import os
@@ -364,7 +365,7 @@ class Builder:
         wheel_faces, body = {}, []
         for piece in self._pieces():
             hub = self._wheel_of(piece)
-            faces = {f for v in piece for f in v.link_faces}
+            faces = list(dict.fromkeys(f for v in piece for f in v.link_faces))  # ordered: every build alike
             if hub is None:
                 body.append(faces)
             else:
@@ -526,6 +527,73 @@ class Builder:
                @ Matrix.Diagonal((r, r, r * sy, 1.0)))
         res = bmesh.ops.create_uvsphere(self.bm, u_segments=segs, v_segments=rings, radius=1.0, matrix=mat)
         self._tag(res["verts"], part)
+
+    def prism_x(self, part, pts, x0, x1):
+        """Prism along Godot X: the polygon pts (z, y pairs) extruded from x0 to x1, stretched like box()."""
+        ring0 = [self.bm.verts.new(bl(self._xf(self._s((x0, y, z))))) for z, y in pts]
+        ring1 = [self.bm.verts.new(bl(self._xf(self._s((x1, y, z))))) for z, y in pts]
+        n = len(pts)
+        faces = [self.bm.faces.new(ring0), self.bm.faces.new(ring1[::-1])]
+        for i in range(n):
+            faces.append(self.bm.faces.new((ring0[i], ring0[(i + 1) % n], ring1[(i + 1) % n], ring1[i])))
+        bmesh.ops.recalc_face_normals(self.bm, faces=faces)
+        self._tag(ring0 + ring1, part)
+
+    def tube(self, part, p, q, r, segs=8):
+        """Round bar from point p to point q (Godot)."""
+        a, c = bl(self._xf(self._s(p))), bl(self._xf(self._s(q)))
+        d = c - a
+        r *= 1.0 if self.stretch is None else min(self.stretch[:3])
+        mat = Matrix.Translation((a + c) / 2) @ d.to_track_quat("Z", "Y").to_matrix().to_4x4()
+        res = bmesh.ops.create_cone(self.bm, cap_ends=True, segments=segs, radius1=r, radius2=r,
+                                    depth=d.length, matrix=mat)
+        self._tag(res["verts"], part)
+
+    def loft_z(self, rings, part_at, cuts=(), segs=24):
+        """Smooth-shaded hull along Godot Z. rings: (z, half width, bottom y, top y, e), e the exponent of
+        the superellipse section (2 = ellipse, more = boxier). The hull is split along `cuts`, lines seen
+        from the side as ((z, y), (z, y)) or planes x = c given as a number, and part_at(x, y, z) names the
+        part of each face from its centre, so livery edges are straight whatever the ring spacing."""
+        old = set(self.bm.verts)
+        loops = []
+        for z, w, y0, y1, e in rings:
+            loop = []
+            for k in range(segs):
+                t = 2 * math.pi * k / segs
+                c, s = math.cos(t), math.sin(t)
+                x = w * math.copysign(abs(c) ** (2 / e), c)
+                y = (y0 + y1) / 2 + (y1 - y0) / 2 * math.copysign(abs(s) ** (2 / e), s)
+                loop.append(self.bm.verts.new(bl(self._xf(self._s((x, y, z))))))
+            loops.append(loop)
+        faces = [self.bm.faces.new(loops[0]), self.bm.faces.new(loops[-1][::-1])]
+        for a, b in zip(loops, loops[1:]):
+            for k in range(segs):
+                j = (k + 1) % segs
+                faces.append(self.bm.faces.new((a[k], a[j], b[j], b[k])))
+        bmesh.ops.recalc_face_normals(self.bm, faces=faces)
+
+        def new_faces():
+            return [f for f in self.bm.faces if f.verts[0] not in old]
+        for cut in cuts:
+            if isinstance(cut, (int, float)):
+                at, normal = (cut, 0.0, 0.0), (1.0, 0.0, 0.0)
+            else:
+                (za, ya), (zb, yb) = cut
+                at, normal = (0.0, ya, za), (0.0, zb - za, ya - yb)
+            fs = new_faces()
+            geom = fs + list({e for f in fs for e in f.edges}) + list({v for f in fs for v in f.verts})
+            bmesh.ops.bisect_plane(self.bm, geom=geom, dist=1e-5, plane_co=bl(self._xf(self._s(at))),
+                                   plane_no=bl(normal))
+        sx, sy, sz, dz = self.stretch or (1.0, 1.0, 1.0, 0.0)
+        for f in new_faces():
+            m = f.calc_center_median()
+            part = part_at(m.x / sx, m.z / sy, (-m.y - dz) / sz)
+            if part not in self.slots:
+                self.slots.append(part)
+            f.material_index = self.slots.index(part)
+            f.smooth = True
+            for e in f.edges:
+                e.smooth = len(e.link_faces) == 2 and e.calc_face_angle(0.0) < math.radians(40)
 
     def mark(self):
         """Remember the current verts; transform_since() then moves only what was added after."""
@@ -4240,6 +4308,166 @@ def ladder_parts(coll):
     return out
 
 
+# ---------------------------------------------------------------- EMS helicopter
+#
+# Drawn in metres after the H145 (mast at x = z = 0, skids on the ground, nose at -Z) and scaled by
+# HE_U, smaller than the vehicles' 0.6 so that it fits the hospital's pad: the tail reaches 2.9 u behind the mast
+# (scripts/world/helicopter.gd HELI_R).
+
+HE_U = 0.392
+HE_ROTOR = (0.0, 3.72, 0.0)     # pivot of the main rotor
+HE_FAN = (0.0, 2.2, 6.35)       # pivot of the fan in the tail fin
+HE_DUCT = (0.64, 0.95)          # radii of the fan's duct and of the ring round it
+HE_BLADE = 5.4                  # rotor radius
+
+
+def _heli_builder(name):
+    b = Builder(name)
+    b.stretch = (HE_U, HE_U, HE_U, 0.0)
+    return b
+
+
+def _heli_pivot(b, coll, piv):
+    """Finish a part drawn around its own pivot and place it there (unit_kit.gd origin())."""
+    ob = b.finish(coll)
+    ob.location = bl([c * HE_U for c in piv])
+    return ob
+
+
+# Livery and window edges in side view, (z, y) pairs.
+HE_SILL = ((-3.5, 1.72), (1.0, 1.72))           # lower edge of the windows
+HE_HEAD = ((-2.05, 2.6), (0.35, 2.44))          # upper edge of the door windows
+HE_WIN_END = ((0.06, 1.72), (0.34, 2.44))       # rear edge of the last window
+HE_SCREEN = ((-2.72, 1.72), (-2.0, 2.9))        # rear edge of the windscreen ...
+HE_POST = ((-2.62, 1.72), (-1.9, 2.9))          # ... and of the post behind it
+HE_DOOR = -0.78                                 # post and gap between cockpit and sliding door
+HE_SWEEP = ((-1.45, 1.72), (-1.85, 0.95))       # front edge of the white flank ...
+HE_CHIN = ((-1.85, 0.95), (-3.0, 0.72))         # ... running on under the nose
+HE_WAIST = ((0.0, 2.16), (2.1, 2.0))            # top of the white behind the windows
+HE_WHITE_END = ((2.02, 2.1), (2.2, 1.6))        # the red tail starts here
+HE_VENT = (((1.02, 1.5), (1.4, 1.36)), ((1.16, 1.86), (1.66, 1.78)),
+           ((1.02, 1.5), (1.16, 1.86)), ((1.4, 1.36), (1.66, 1.78)))   # rear flank window: bottom, top, front, rear
+
+
+def _z_on(line, y):
+    (za, ya), (zb, yb) = line
+    return za + (zb - za) * (y - ya) / (yb - ya)
+
+
+def _y_on(line, z):
+    (za, ya), (zb, yb) = line
+    return ya + (yb - ya) * (z - za) / (zb - za)
+
+
+def _heli_part(x, y, z):
+    """Part of the hull at a point: red over a white flank, dark glass round the cockpit and cabin."""
+    if y > 1.72:
+        if z < _z_on(HE_SCREEN, y):
+            return "red" if abs(x) < 0.035 else "glass"
+        if _z_on(HE_POST, y) < z < _z_on(HE_WIN_END, y) and y < _y_on(HE_HEAD, z) and abs(z - HE_DOOR) > 0.05:
+            return "glass"
+    bottom, top, front, rear = HE_VENT
+    if _y_on(bottom, z) < y < _y_on(top, z) and _z_on(front, y) < z < _z_on(rear, y):
+        return "glass"
+    if y < 1.72 and y > 0.72 and abs(z - HE_DOOR) < 0.012:
+        return "dark"
+    if z < _z_on(HE_WHITE_END, y):
+        if y < 1.72 and (z > _z_on(HE_SWEEP, y) or y < _y_on(HE_CHIN, z)):
+            return "white"
+        if y > 1.72 and z > _z_on(HE_WIN_END, y) and y < _y_on(HE_WAIST, z):
+            return "white"
+    return "red"
+
+
+def helicopter(coll):
+    """The EMS helicopter without its rotors, in a red and white air rescue livery (no lettering): red
+    roof, nose, tail boom and fan ring, white flanks and fin tips, dark glass right round the cabin."""
+    b = _heli_builder("heli")
+    door = [((HE_DOOR + d, 0.0), (HE_DOOR + d, 1.0)) for d in (-0.05, -0.012, 0.012, 0.05)]
+    b.loft_z([(-3.44, 0.12, 1.5, 1.84, 2.0), (-3.34, 0.36, 1.26, 2.02, 2.0), (-3.12, 0.6, 1.02, 2.22, 2.1),
+              (-2.8, 0.78, 0.84, 2.45, 2.2), (-2.4, 0.9, 0.7, 2.68, 2.4), (-1.95, 0.97, 0.6, 2.84, 2.6),
+              (-1.4, 1.0, 0.55, 2.92, 2.8), (-0.6, 1.0, 0.54, 2.95, 2.9), (0.4, 1.0, 0.55, 2.95, 2.9),
+              (0.85, 0.98, 0.64, 2.94, 2.8), (1.25, 0.91, 0.88, 2.9, 2.6), (1.65, 0.78, 1.22, 2.83, 2.4),
+              (2.05, 0.6, 1.56, 2.74, 2.2), (2.5, 0.42, 1.8, 2.64, 2.0), (3.0, 0.32, 1.9, 2.56, 2.0),
+              (4.2, 0.25, 1.94, 2.46, 2.0), (5.68, 0.19, 1.98, 2.4, 2.0)],
+             _heli_part, [HE_SILL, HE_HEAD, HE_WIN_END, HE_SCREEN, HE_POST, HE_SWEEP, HE_CHIN, HE_WAIST,
+                          HE_WHITE_END, *HE_VENT, *door, -0.035, 0.035])
+    # Engine cowling on the roof: intakes at the front corners, exhaust pipes at the rear.
+    b.loft_z([(-1.75, 0.22, 2.7, 2.92, 2.2), (-1.35, 0.5, 2.7, 3.12, 2.4), (-0.7, 0.66, 2.7, 3.3, 2.6),
+              (0.5, 0.68, 2.7, 3.32, 2.6), (1.3, 0.58, 2.6, 3.2, 2.4), (2.0, 0.4, 2.5, 2.98, 2.2),
+              (2.7, 0.18, 2.4, 2.68, 2.0)], lambda x, y, z: "red", segs=20)
+    for sx in (-1, 1):
+        b.box("dark", sx * 0.56, sx * 0.69, 2.98, 3.2, -0.62, -0.2)                         # intake
+        b.box("dark", sx * 0.6, sx * 0.7, 2.98, 3.18, 0.2, 0.7)                             # cooling louvres
+        for k in range(3):
+            b.box("metal", sx * 0.6, sx * 0.708, 3.02 + 0.055 * k, 3.035 + 0.055 * k, 0.2, 0.7)
+        b.tube("chrome", (sx * 0.3, 3.0, 1.15), (sx * 0.52, 3.24, 1.75), 0.15, 12)           # exhaust ...
+        b.tube("dark", (sx * 0.517, 3.236, 1.74), (sx * 0.523, 3.243, 1.757), 0.12, 12)     # ... and its mouth
+    b.cyl("dark", (0.0, 3.48, 0.0), 0.2, 0.46, "y", 12, r2=0.13)                             # mast
+    # Fan ring round the open duct, white fin above and below it, stabilizer in front.
+    _, hy, hz = HE_FAN
+    n = 28
+    for k in range(n):
+        t0, t1 = 2 * math.pi * k / n, 2 * math.pi * (k + 1) / n
+        r0, r1 = HE_DUCT
+        ring = [(r0, t0), (r1, t0), (r1, t1), (r0, t1)]
+        b.prism_x("red", [(hz + r * math.cos(t), hy + r * math.sin(t)) for r, t in ring], -0.17, 0.17)
+    b.prism_x("white", [(5.9, 2.98), (6.82, 2.98), (7.38, 3.98), (7.3, 4.06), (6.42, 4.06), (6.28, 3.96)], -0.08, 0.08)
+    b.prism_x("white", [(5.95, 1.42), (6.75, 1.42), (6.98, 0.98), (6.9, 0.92), (6.32, 0.92)], -0.08, 0.08)
+    b.box("red", -1.25, 1.25, 2.14, 2.22, 5.02, 5.5)
+    for t in (0.5, 2.6, 4.7):                                                               # struts of the fan hub
+        b.tube("dark", (0.13, hy, hz), (0.13, hy + 0.68 * math.sin(t), hz + 0.68 * math.cos(t)), 0.03, 6)
+    # Landing gear: skids turned up at the front, two bowed cross tubes, a step on each side.
+    for sx in (-1, 1):
+        b.tube("dark", (sx * 1.12, 0.06, -1.75), (sx * 1.12, 0.06, 1.45), 0.06)
+        b.tube("dark", (sx * 1.12, 0.06, -1.75), (sx * 1.12, 0.16, -2.08), 0.055)
+        b.tube("dark", (sx * 1.12, 0.16, -2.08), (sx * 1.12, 0.36, -2.3), 0.05)
+        for z in (-1.15, 0.8):
+            b.tube("dark", (sx * 1.12, 0.06, z), (sx * 0.98, 0.42, z), 0.05)
+            b.tube("dark", (sx * 0.98, 0.42, z), (sx * 0.5, 0.66, z), 0.05)
+        b.box("dark", sx * 1.0, sx * 1.24, 0.32, 0.36, -1.25, 0.9)
+    # Door rail and handles, search light and camera under the nose, wire cutters, wipers, aerials.
+    for sx in (-1, 1):
+        b.box("dark", sx * 0.985, sx * 1.02, 1.64, 1.68, -0.7, 0.95)
+        b.box("chrome", sx * 0.99, sx * 1.02, 1.5, 1.55, -0.68, -0.5)
+        b.box("chrome", sx * 0.99, sx * 1.02, 1.5, 1.55, -1.02, -0.84)
+        b.tube("dark", (sx * 0.12, 1.86, -3.35), (sx * 0.3, 2.42, -2.86), 0.018, 6)
+    b.cyl("dark", (0.42, 0.46, -1.5), 0.15, 0.24, "z", 12)
+    b.cyl("lamp", (0.42, 0.46, -1.63), 0.12, 0.02, "z", 12)
+    b.cyl("dark", (-0.42, 0.52, -1.5), 0.07, 0.14, "y", 8)
+    b.sphere("dark", (-0.42, 0.4, -1.5), 0.15)
+    b.prism_x("dark", [(-1.95, 2.78), (-1.62, 2.8), (-1.95, 3.2)], -0.02, 0.02)
+    b.prism_x("dark", [(-2.3, 0.72), (-2.0, 0.66), (-2.35, 0.36)], -0.02, 0.02)
+    b.prism_x("dark", [(3.1, 2.5), (3.4, 2.48), (3.45, 2.78), (3.3, 2.78)], -0.015, 0.015)
+    b.tube("dark", (0.0, 1.96, 3.9), (0.0, 1.35, 4.1), 0.018, 6)
+    return b.finish(coll)
+
+
+def heli_rotor(coll):
+    """Main rotor, turning about the origin's Y axis: five dark blades with orange tips on a red-capped hub."""
+    b = _heli_builder("heli_rotor")
+    b.cyl("dark", (0.0, 0.0, 0.0), 0.3, 0.14, "y", 15)
+    b.cyl("red", (0.0, 0.12, 0.0), 0.26, 0.12, "y", 15, r2=0.14)
+    for k in range(5):
+        b.spin = 2 * math.pi * k / 5
+        b.box("metal", 0.2, 0.85, -0.06, 0.06, -0.09, 0.09)
+        for part, r0, r1 in (("dark", 0.8, 4.2), ("board", 4.2, 4.6), ("dark", 4.6, 5.0), ("board", 5.0, HE_BLADE)):
+            b.box(part, r0, r1, -0.025, 0.025, -0.17, 0.17)
+    b.spin = 0.0
+    return _heli_pivot(b, coll, HE_ROTOR)
+
+
+def heli_fan(coll):
+    """Fan in the tail ring, turning about the origin's X axis."""
+    b = _heli_builder("heli_fan")
+    b.cyl("metal", (0.0, 0.0, 0.0), 0.17, 0.2, "x", 14)
+    for k in range(10):
+        t = 2 * math.pi * k / 10
+        b.box("dark", -0.03, 0.03, 0.38 * math.cos(t) - 0.23, 0.38 * math.cos(t) + 0.23,
+              0.38 * math.sin(t) - 0.06, 0.38 * math.sin(t) + 0.06, rx=math.degrees(t))
+    return _heli_pivot(b, coll, HE_FAN)
+
+
 # ---------------------------------------------------------------- preview
 
 def render_preview(objs, path):
@@ -4319,6 +4547,7 @@ def main():
             gas_valve(coll), gas_valve_handle(coll), water_valve(coll), water_pump(coll), wrench(coll), civilian(coll, False),
             civilian(coll, True), hose_nozzle(coll), victim_down(coll), rescue_carry(coll),
             station_bay(coll), street_lamp(coll), hospital(coll),
+            helicopter(coll), heli_rotor(coll), heli_fan(coll),
             roller_door(coll), station_office(coll), station_tower(coll), construction_site(coll),
             civ_rig(coll, "civ_a"), civ_rig(coll, "civ_b"), civ_rig(coll, "civ_c"),
             station_bay_old(coll), barn_wing(coll), *bay_walls(coll), station_bay_village(coll), station_office_village(coll),

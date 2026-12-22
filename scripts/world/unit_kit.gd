@@ -48,7 +48,7 @@ const VEHICLE_SHADER := preload("res://shaders/vehicle.gdshader")
 const WHEEL_SHADER := preload("res://shaders/vehicle_wheels.gdshader")   # parts wheels are made of
 const LIGHTS_SHADER := preload("res://shaders/vehicle_lights.gdshader")  # part "light"
 const WHEEL_PARTS := ["tire", "dark", "chrome", "metal", "spoke"]  # as in make_units_kit.py mark_motion()
-const VEHICLE_MODELS := ["engine", "ladder", "carrier", "crew_van", "ambulance", "tow_truck", "car_"]
+const VEHICLE_MODELS := ["engine", "ladder", "carrier", "crew_van", "ambulance", "tow_truck", "car_", "heli"]
 ## Part -> [kind (see vehicle.gdshader), roughness, road grime, fluorescent glow].
 const VEHICLE_LOOK := {
 	"red": [0, 0.35, 0.5, 0.0], "white": [0, 0.35, 0.5, 0.0], "medic": [0, 0.35, 0.3, 0.0],
