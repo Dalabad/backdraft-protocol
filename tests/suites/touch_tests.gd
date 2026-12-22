@@ -226,10 +226,43 @@ func _touch_tests() -> void:
 		if (b as Button).custom_minimum_size.y < 48.0:
 			small.append((b as Button).text.replace("\n", " "))
 	check("every HUD button is at least 48 px tall", small.is_empty(), ", ".join(small))
+	_pressed_text_tests()
 	_mobile_bar_tests()
 	_fail_card_tests()
 	_escape_tests()
 	await _picker_symbol_tests()
+
+
+## A button's words stay readable while it is held or picked: their colour stands out from
+## the button's own box in those states.
+func _pressed_text_tests() -> void:
+	var hud = game.hud
+	hud._refresh_menu()  # fills in the save panel's text
+	hud.saves_card.pick_mode(game.endless)  # gives the mode tiles their look
+	hud.confirm_key = "del1"
+	hud.confirm_ms = Time.get_ticks_msec()
+	var sure: Button = hud.saves_card._delete_button(1)  # "Sure?", as after a first tap
+	hud.saves_card.row.add_child(sure)
+	var bad: Array[String] = []
+	var seen := 0
+	for b: Button in hud.root.find_children("*", "Button", true, false):
+		if b.text.strip_edges() == "" or b.is_queued_for_deletion():
+			continue
+		for st in ["pressed", "hover_pressed"]:
+			if st == "hover_pressed" and not b.toggle_mode:
+				continue
+			var sb := b.get_theme_stylebox(st) as StyleBoxFlat
+			if sb == null or sb.bg_color.a < 0.5:
+				continue  # see-through: drawn on its dark panel
+			seen += 1
+			var a := b.get_theme_color("font_%s_color" % st).get_luminance()
+			var c := sb.bg_color.get_luminance()
+			if absf(a - c) < 0.25:
+				bad.append("%s (%s)" % [b.text.replace("\n", " "), st])
+	check("the words on a held or picked button stay readable (%d looks)" % seen, seen > 20 and bad.is_empty(), ", ".join(bad))
+	sure.free()
+	hud.confirm_key = ""
+	hud.close_cards()
 
 
 ## Escape closes the topmost overlay, one per press, like its close or back button.

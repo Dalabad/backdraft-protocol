@@ -141,8 +141,7 @@ func _tile_look(b: Button) -> void:
 	b.add_theme_stylebox_override("pressed", on)
 	b.add_theme_stylebox_override("hover_pressed", on)
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-	for c in ["font_pressed_color", "font_hover_pressed_color"]:
-		b.add_theme_color_override(c, hud.MENU_INK)
+	hud.dark_pressed_text(b)
 
 
 ## Language picker in the card's header, before the close button: one tile per language

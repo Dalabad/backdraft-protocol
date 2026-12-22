@@ -2,8 +2,8 @@ extends RefCounted
 ## The main menu's Saves card for hud.gd: one card per save slot, side by side (number
 ## badge, vehicles, money, stars earned, when last played); Play and Delete (tap twice) on
 ## a used slot, New on an empty one (opens the New game card for that slot). Play asks
-## first which shift to run (mode card: time of day, then Mission or Endless), every time
-## a save is loaded;
+## first which shift to run (mode card: time of day, Mission or Endless, then its own Play
+## button), every time a save is loaded;
 ## the main menu's Play opens the same card for the active slot.
 ## Holds hud as `hud` (its panel, menu colours, widget helpers and tap-twice confirm) and
 ## main as `game`.
@@ -16,7 +16,9 @@ var game: Node
 var row: HBoxContainer     # the slot cards
 var sig_seen := ""         # slots as last drawn: rebuild only when they change
 var mode_panel: PanelContainer  # Play on a slot: time of day, Mission or Endless
-var mode_buttons: Array[Button] = []  # [Mission, Endless]
+var mode_buttons: Array[Button] = []  # [Mission, Endless], one pressed
+var mode_ticks: Array[Panel] = []  # the green tick on the picked one
+var mode_play: Button      # starts the shift with the picks
 var time_buttons: Array[Button] = []  # one per D.TIME_OF_DAY entry
 
 
@@ -38,21 +40,24 @@ func build() -> void:
 
 
 ## The mode card: a row of time of day picks (as on the New card), then two big picture
-## tiles, Mission and Endless; a tile tap starts the shift.
+## tiles, Mission and Endless, and Play. Taps on the picks only select; Play saves them
+## for the slot and starts the shift.
 func _build_mode() -> void:
-	var made: Array = hud.menu_card(tr("saves.mode_title"), "play", 720, 520)
+	var made: Array = hud.menu_card(tr("saves.mode_title"), "play", 720, 620)
 	mode_panel = made[0]
 	var tr_row := HBoxContainer.new()
 	tr_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	(made[1] as VBoxContainer).add_child(tr_row)
 	time_buttons = hud.icon_group(tr_row, tr("setup.shift.when"), hud.time_of_day_items(), game.time_of_day,
-		func(k: int): game.set_time_of_day(k))
+		func(k: int): game.set_time_of_day(k, false))
 	var r := HBoxContainer.new()
 	r.alignment = BoxContainer.ALIGNMENT_CENTER
 	r.add_theme_constant_override("separation", 24)
 	r.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	(made[1] as VBoxContainer).add_child(r)
 	mode_buttons.clear()
+	mode_ticks.clear()
+	var group := ButtonGroup.new()
 	for m in [["mission", "setup.shift.mission"], ["endless", "setup.shift.endless"]]:
 		var b := Button.new()
 		b.text = tr(m[1])
@@ -60,13 +65,31 @@ func _build_mode() -> void:
 		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		b.custom_minimum_size = Vector2(300, 250)
+		b.custom_minimum_size = Vector2(310, 230)
 		b.focus_mode = Control.FOCUS_NONE
 		b.add_theme_font_size_override("font_size", 22)
 		var endless: bool = m[0] == "endless"
+		b.toggle_mode = true
+		b.button_group = group
+		hud.dark_pressed_text(b)
 		b.pressed.connect(func(): pick_mode(endless))
 		r.add_child(b)
 		mode_buttons.append(b)
+		mode_ticks.append(_tick(b))
+	mode_play = hud.pill_button(made[1], "play", tr("menu.play"), hud.MENU_RED, hud.MENU_RED_DARK, 340, start)
+	mode_play.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+
+
+## A green tick in a tile's top right corner.
+func _tick(b: Button) -> Panel:
+	var dot := Panel.new()
+	dot.add_theme_stylebox_override("panel", hud.menu_box(Color(0.18, 0.6, 0.23), 99, Color.WHITE, 3, Color(0, 0, 0, 0), 0))
+	dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(dot)
+	hud.place(dot, 1, 0, 1, 0, -58, 12, -12, 58)
+	var pic: TextureRect = hud.icon_rect(dot, "check", 30)
+	hud.place(pic, 0, 0, 1, 1, 0, 0, 0, 0)
+	return dot
 
 
 ## Play on slot k (or the main menu's Play, the active slot): load it, then ask the time of
@@ -76,19 +99,34 @@ func ask_mode(k: int) -> void:
 	hud.close_cards()
 	for i in time_buttons.size():
 		time_buttons[i].set_pressed_no_signal(i == game.time_of_day)
-	for i in mode_buttons.size():
-		var picked: bool = (i == 1) == game.endless
-		var col: Color = hud.MENU_RED if picked else hud.MENU_LINE
-		for st in ["normal", "hover", "pressed"]:
-			var fill: Color = Color(1.0, 0.97, 0.92) if st == "hover" else Color.WHITE
-			mode_buttons[i].add_theme_stylebox_override(st, hud.menu_box(fill, 20, col, 5 if picked else 2, hud.MENU_SHADE, 2 if st == "pressed" else 5))
+	pick_mode(game.endless)
 	mode_panel.visible = true
 	hud.card_shown(true)
 
 
-## Mission or Endless picked: kept for the slot, and the shift starts.
+## Select Mission or Endless (saved only by start).
 func pick_mode(endless: bool) -> void:
-	game.set_endless(endless)
+	game.set_endless(endless, false)
+	for i in mode_buttons.size():
+		var picked: bool = (i == 1) == endless
+		mode_buttons[i].set_pressed_no_signal(picked)
+		# The picked tile looks picked in every state: a toggle button that is held down
+		# is drawn as if it were already switched over.
+		for st in ["normal", "hover", "pressed", "hover_pressed"]:
+			var fill: Color = Color(1.0, 0.97, 0.92) if st == "hover" else Color.WHITE
+			if picked:
+				fill = hud.MENU_RED.lerp(Color.WHITE, 0.88)
+			var sb: StyleBoxFlat = hud.menu_box(fill, 20, hud.MENU_RED if picked else hud.MENU_LINE, 5 if picked else 2,
+				hud.MENU_SHADE, 5 if st in ["normal", "hover"] and not picked else 2)
+			sb.set_content_margin_all(16)
+			mode_buttons[i].add_theme_stylebox_override(st, sb)
+		mode_ticks[i].visible = picked
+
+
+## Play: keep the picks for the slot and start the shift.
+func start() -> void:
+	game.set_time_of_day(game.time_of_day)
+	game.set_endless(game.endless)
 	hud.close_cards()
 	hud.play_quick()
 
@@ -267,6 +305,7 @@ func _delete_button(k: int) -> Button:
 		var sb: StyleBoxFlat = hud.menu_box(fill.darkened(0.04) if st == "hover" else fill, 16, Color(0.9, 0.84, 0.75), 2, hud.MENU_SHADE, 2 if st == "pressed" else 5)
 		sb.set_content_margin_all(12)
 		del.add_theme_stylebox_override(st, sb)
+	hud.dark_pressed_text(del)
 	del.pressed.connect(func():
 		if hud.confirm_pending(key):
 			hud.confirm_key = ""

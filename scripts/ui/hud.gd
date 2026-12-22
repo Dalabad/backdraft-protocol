@@ -281,8 +281,8 @@ func _exit_tree() -> void:
 
 # ---------------------------------------------------------------- main menu
 
-## Main menu for players who may not read yet: a fire badge on top, four big round
-## picture buttons (New, Play, Station, Looks, Skill trees) at the bottom, help and quit in the
+## Main menu for players who may not read yet: a fire badge on top, big round
+## picture buttons (Tutorial, New, Play, Station, Looks, Skill trees) at the bottom, help and quit in the
 ## corners (no sound button: the menu is silent). The city keeps running behind it (main.start_demo).
 func _build_menu() -> void:
 	menu_panel = Control.new()
@@ -388,6 +388,7 @@ func _build_menu() -> void:
 	menu_pill.add_theme_stylebox_override("disabled", menu_box(MENU_OFF.lightened(0.5), 999, MENU_OFF, 2, Color(0, 0, 0, 0), 0))
 	menu_pill.add_theme_color_override("icon_disabled_color", MENU_OFF_ICON)
 	menu_pill.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	dark_pressed_text(menu_pill)
 	menu_pill.pressed.connect(saves_card.open)
 	save_v.add_child(menu_pill)
 	var save_row := HBoxContainer.new()
@@ -466,6 +467,13 @@ func menu_box(bg: Color, radius: int, border: Color, border_w: int, shade: Color
 	sb.shadow_offset = Vector2(0, drop)
 	sb.anti_aliasing = true
 	return sb
+
+
+## Keep a button's words dark while it is held or picked. menu_theme() turns them white for
+## its red pressed look, so every button with a light pressed box of its own needs this.
+func dark_pressed_text(b: Button) -> void:
+	for c in ["font_pressed_color", "font_hover_pressed_color"]:
+		b.add_theme_color_override(c, MENU_INK)
 
 
 ## Big round picture button with its word underneath.
@@ -646,6 +654,8 @@ func close_cards() -> void:
 	if saves_panel:
 		saves_panel.visible = false
 	if saves_card.mode_panel:
+		if saves_card.mode_panel.visible:
+			game.restore_picks()  # closed without Play, the same
 		saves_card.mode_panel.visible = false
 	if settings_panel:
 		settings_panel.visible = false

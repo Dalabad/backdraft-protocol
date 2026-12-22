@@ -237,6 +237,7 @@ func _button(icon: String, key: String, cb: Callable) -> Button:
 		var c: Color = Color(1.0, 0.93, 0.8) if st == "hover" else Color.WHITE
 		b.add_theme_stylebox_override(st, hud.menu_box(c, 999, hud.MENU_RED, 3, hud.MENU_SHADE, 2 if st == "pressed" else 4))
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	hud.dark_pressed_text(b)
 	b.pressed.connect(cb)
 	add_child(b)
 	return b
