@@ -582,6 +582,42 @@ msgstr "Du hast $%s."
 msgid "picker.in_bay"
 msgstr "In der Garage"
 
+#. en: Puts out fires with water, foam or CO2.
+msgid "picker.job.attack"
+msgstr "Löscht Feuer mit Wasser, Schaum oder CO2."
+
+#. en: Puts out fires, but only with water.
+msgid "picker.job.attack_water"
+msgstr "Löscht Feuer, aber nur mit Wasser."
+
+#. en: Gets cats down from trees.
+msgid "picker.job.cat"
+msgstr "Holt Katzen vom Baum."
+
+#. en: Cuts people free after a car crash.
+msgid "picker.job.cut"
+msgstr "Schneidet Menschen nach einem Autounfall frei."
+
+#. en: Puts out fires from high up in the basket.
+msgid "picker.job.high_attack"
+msgstr "Löscht Feuer von oben aus dem Korb."
+
+#. en: Rescues people from high windows.
+msgid "picker.job.high_rescue"
+msgstr "Rettet Menschen aus hohen Fenstern."
+
+#. en: Pumps the water away after a flood.
+msgid "picker.job.pump"
+msgstr "Pumpt bei einer Überschwemmung das Wasser weg."
+
+#. en: Rescues people from burning buildings.
+msgid "picker.job.rescue"
+msgstr "Rettet Menschen aus brennenden Häusern."
+
+#. en: Saws up fallen trees and clears the road.
+msgid "picker.job.saw"
+msgstr "Zersägt umgestürzte Bäume und macht die Straße frei."
+
 #. en: Troop carriers
 msgid "picker.row.carriers"
 msgstr "Mannschaftswagen"
@@ -593,6 +629,46 @@ msgstr "Löschfahrzeuge"
 #. en: Ladder trucks
 msgid "picker.row.ladders"
 msgstr "Drehleitern"
+
+#. en: Extra big water tank and a stronger water cannon.
+msgid "picker.stat.big_tank"
+msgstr "Extra großer Wassertank und ein stärkerer Wasserwerfer."
+
+#. en: Water cannon on the roof: sprays a long way.
+msgid "picker.stat.deck_gun"
+msgstr "Wasserwerfer auf dem Dach: Spritzt besonders weit."
+
+#. en: Drives faster than the others.
+msgid "picker.stat.fast"
+msgstr "Fährt schneller als die anderen."
+
+#. en: Hand pump: help with the pumping and it sprays harder.
+msgid "picker.stat.hand_pump"
+msgstr "Handpumpe: Hilf beim Pumpen, dann spritzt sie stärker."
+
+#. en: No water cannon: the crew uses the hose.
+msgid "picker.stat.no_deck_gun"
+msgstr "Kein Wasserwerfer: Der Trupp löscht mit dem Schlauch."
+
+#. en: No water tank: needs a hydrant, a pond or another fire engine nearby.
+msgid "picker.stat.no_tank"
+msgstr "Kein Wassertank: Braucht einen Hydranten, einen Teich oder ein anderes Löschfahrzeug in der Nähe."
+
+#. en: The ladder reaches five storeys up.
+msgid "picker.stat.reach"
+msgstr "Die Leiter reicht fünf Stockwerke hoch."
+
+#. en: Drives slower than the others.
+msgid "picker.stat.slow"
+msgstr "Fährt langsamer als die anderen."
+
+#. en: Water tank: the more blue boxes, the longer it lasts.
+msgid "picker.stat.tank"
+msgstr "Wassertank: Je mehr blaue Kästchen, desto länger reicht er."
+
+#. en: Two crews: they spray with two hoses at once.
+msgid "picker.stat.two_crews"
+msgstr "Zwei Trupps: Sie löschen mit zwei Schläuchen gleichzeitig."
 
 #. en: Swap $%s
 msgid "picker.swap_cost"
