@@ -1862,4 +1862,17 @@ func _marker_tests() -> void:
 		shown += int(should)
 		ok = ok and _marks_of("grass") == int(should)
 	check("a grass fire wears one just when it is hidden", ok, "hidden in %d of 12 views" % shown)
+
+	print("  --- the wrong agent sign")
+	var u: Node3D = game.station_mgr.spawn_vehicle("engine")
+	var size := func(): return u.world_icon.pixel_size * u.world_icon.texture.get_width()
+	var foot := func(): return u.world_icon.position.y - size.call() * 0.5
+	u.set_world_icon("attack", "water")
+	var s0: float = size.call()
+	var foot0: float = foot.call()
+	u.set_world_icon("cross", "water")
+	check("it is at least twice as large as the other status pictures", size.call() >= s0 * 2.0, "%.2f m, others %.2f m" % [size.call(), s0])
+	check("... growing upward, off the text below", absf(foot.call() - foot0) < 0.01)
+	u.set_world_icon("clock", "water")
+	check("... and the next picture is the usual size again", absf(size.call() - s0) < 0.001)
 	game.career.nodes = nodes0
