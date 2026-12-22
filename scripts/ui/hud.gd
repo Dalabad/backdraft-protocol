@@ -151,7 +151,6 @@ func setup(g: Node) -> void:
 	place(root, 0, 0, 1, 1, 0, 0, 0, 0)
 	add_child(root)
 
-	# Below every panel, so the HUD stays clickable over an arrow.
 	fire_indicators = FireIndicatorsScript.new()
 	root.add_child(fire_indicators)
 	fire_indicators.setup(game)
@@ -269,6 +268,8 @@ func setup(g: Node) -> void:
 	root.add_child(tutorial_view)
 	tutorial_view.setup(self, game, game.tutorial)
 	game.tutorial.view = tutorial_view
+	# Above every panel; the arrows keep clear of blocking_rects and hide under full_card_open.
+	root.move_child(fire_indicators, -1)
 	show_menu()
 
 
@@ -896,13 +897,27 @@ func pill_button(parent: Control, icon: String, text: String, col: Color, shade:
 
 
 ## Screen rects the HUD covers during play (top bar, bay bar, menu, log, action
-## panel): a fire behind one of these counts as out of view and gets an arrow.
+## panel, the tutorial's video and task card ...): a fire behind one of these counts as
+## out of view and gets an arrow, and the arrows keep clear of them.
 func blocking_rects() -> Array[Rect2]:
 	var out: Array[Rect2] = []
-	for p: Control in [top_bar, toolbar, shop_panel, menu_button, hud_menu, log_panel, action_panel]:
+	for p: Control in [top_bar, toolbar, shop_panel, menu_button, hud_menu, log_panel, action_panel,
+			info_panel, pump_game, guide_panel, ladder_demo, debug_button]:
 		if p != null and p.is_visible_in_tree():
 			out.append(p.get_global_rect())
+	if tutorial_view != null:
+		out.append_array(tutorial_view.rects())
 	return out
+
+
+## A card or page over the whole game is open (menu, end cards, help, skill trees, a
+## full-screen tutorial scene ...).
+func full_card_open() -> bool:
+	for p: Control in [menu_panel, end_panel, fail_panel, help_panel, skill_trees, looks, picker, unlock_card,
+			debug_modal, tutorial_view.full if tutorial_view != null else null]:
+		if p != null and p.is_visible_in_tree():
+			return true
+	return false
 
 
 ## Practice guide: a cream banner under the top bar (four step dots and what to do)

@@ -2854,6 +2854,10 @@ msgstr "Überspringen"
 msgid "tutorial.next"
 msgstr "Weiter"
 
+#. en: Watch again
+msgid "tutorial.replay"
+msgstr "Nochmal ansehen"
+
 #. en: Only the mouse this time!
 msgid "tutorial.mouse_only_hint"
 msgstr "Diesmal nur die Maus!"

@@ -2151,6 +2151,9 @@ msgstr "Skip"
 msgid "tutorial.next"
 msgstr "Next"
 
+msgid "tutorial.replay"
+msgstr "Watch again"
+
 msgid "tutorial.mouse_only_hint"
 msgstr "Only the mouse this time!"
 

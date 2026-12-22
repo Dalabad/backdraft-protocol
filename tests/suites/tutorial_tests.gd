@@ -50,6 +50,10 @@ func _tutorial_tests() -> void:
 	var vp: Vector2 = game.get_viewport().get_visible_rect().size
 	check("the PiP sits top right", v.pip.position.y < vp.y * 0.4 and v.pip.position.x + v.pip.size.x > vp.x - 40.0,
 		str(v.pip.get_rect()))
+	var big: Vector2 = v.pip.size
+	check("... 22.5 % of the screen wide, in the corner", absf(big.x - vp.x * 0.225) < 2.0 and big.y < vp.y * 0.35
+		and v.pip.position.y < 120.0, str(v.pip.get_rect()))
+	check("... the info panel makes room below it", game.hud.info_panel.offset_top >= v.pip.get_rect().end.y)
 	check("while the tour is explained only the house fire is there, no crash and nobody to save",
 		tut.task == "camera_tour" and tut.state.stop.kind == "fire" and not tut.fire_out(tut.state.stop.tiles)
 		and game.accidents.is_empty())
@@ -60,6 +64,8 @@ func _tutorial_tests() -> void:
 	tut.tick(30.0)
 	check("a PiP scene moves on by itself: the camera tour", tut.task == "camera_tour"
 		and v.task_card.visible and tut.holding())
+	_replay_tests(v, big)
+	_arrow_place_tests(v)
 	var stops: Array = []
 	for k in 3:
 		stops.append(tut.state.stop)
@@ -202,3 +208,90 @@ func _tutorial_tests() -> void:
 	v.skip_button.pressed.emit()
 	check("the end: back in the menu, the player's own station returns", not tut.active and not game.practice
 		and not v.visible)
+
+
+## During a task the video is a thumbnail; its replay button plays the last scene again
+## without touching the task or the running order.
+func _replay_tests(v: Control, big: Vector2) -> void:
+	var tut = game.tutorial
+	v._layout()
+	check("the scene over, the video shrinks to a thumbnail", v.pip.visible and v.pip.size.x < big.x * 0.6
+		and v.pip.size.y < big.y * 0.6 and not v.skip_button.visible, str(v.pip.size))
+	var rb: Button = v.replay_button
+	var min_size: Vector2 = rb.get_combined_minimum_size()
+	check("... with a replay button: a picture, big enough to tap", rb.is_visible_in_tree() and rb.icon != null
+		and minf(min_size.x, min_size.y) >= 48.0, str(min_size))
+	var index: int = tut.index
+	var stop: Dictionary = tut.state.stop
+	var target: Vector3 = game.cam_target
+	game.focus_camera(stop.pos + Vector3(60.0, 0.0, 0.0))  # the stop is not reached yet
+	rb.pressed.emit()
+	check("replay: the same scene, full size, can be skipped", v.replaying and v._last.scene == "1.1"
+		and is_equal_approx(v.pip.size.x, big.x) and v.skip_button.visible and not rb.visible)
+	tut.tick(0.1)
+	check("... the tutorial stays in its task", tut.index == index and tut.task == "camera_tour"
+		and tut.scene.is_empty() and is_same(tut.state.stop, stop) and tut.tour_target() != null)
+	v._replay_end = 0
+	v._process(0.0)
+	check("... over: a thumbnail again, the same task", not v.replaying and rb.visible
+		and tut.index == index and tut.task == "camera_tour")
+	rb.pressed.emit()
+	var esc := InputEventKey.new()
+	esc.pressed = true
+	esc.physical_keycode = KEY_ESCAPE
+	check("Esc ends a replay, not the task", tut.note_input(esc) and not v.replaying and tut.index == index)
+	v.use_videos = true
+	rb.pressed.emit()
+	check("replay plays the take", v.replaying and v._video and v.playing_video())
+	v._on_video_finished()
+	check("... its end leaves the task alone", not v.replaying and tut.index == index and tut.task == "camera_tour")
+	rb.pressed.emit()
+	v.skip_button.pressed.emit()
+	check("a skipped take falls silent", not v.replaying and v.player.paused and tut.index == index)
+	v.use_videos = false
+	game.focus_camera(target)
+
+
+## Edge arrows lie above every panel but keep clear of them, and hide under full-screen cards.
+func _arrow_place_tests(v: Control) -> void:
+	var hud = game.hud
+	var ind = hud.fire_indicators
+	check("arrows are drawn above the panels and the tutorial", ind.get_index() == hud.root.get_child_count() - 1)
+	v._layout()
+	var pip: Rect2 = v.pip.get_global_rect()
+	var stop: Vector3 = game.tutorial.state.stop.pos
+	var cam: Camera3D = game.camera
+	var target: Vector3 = game.cam_target
+	# Move the view until the burning house lies behind the video.
+	for k in 12:
+		var miss: Vector2 = pip.get_center() - cam.unproject_position(stop + Vector3(0, 1, 0))
+		var at: Vector2 = cam.get_viewport().get_visible_rect().size * 0.5
+		var plane := Plane(Vector3.UP, 0.0)
+		var a = plane.intersects_ray(cam.project_ray_origin(at), cam.project_ray_normal(at))
+		var b = plane.intersects_ray(cam.project_ray_origin(at - miss), cam.project_ray_normal(at - miss))
+		if a == null or b == null or miss.length() < 4.0:
+			break
+		game.cam_target += b - a
+		game.view.update_camera()
+	ind._process(0.0)
+	var blocked: Array = hud.blocking_rects()
+	check("the video counts as a panel", blocked.has(pip))
+	check("a fire behind the video gets an arrow", ind.sites.size() == 1, "%s, fire at %s" % [pip, cam.unproject_position(stop)])
+	var clear := true
+	for s in ind.sites:
+		for r: Rect2 in blocked:
+			clear = clear and not r.grow(ind.HIT_RADIUS).has_point(s.screen)
+	check("... clear of every panel, so it can be tapped and covers no button", clear and ind.visible
+		and ind.sites.size() == 1 and ind._has_point(ind.sites[0].screen), str(ind.sites.map(func(s): return s.screen)))
+	hud.skill_trees.visible = true
+	ind._process(0.0)
+	check("no arrows over the skill trees", not ind.visible)
+	hud.skill_trees.visible = false
+	hud.help_panel.visible = true
+	ind._process(0.0)
+	check("... nor over the help card", not ind.visible)
+	hud.help_panel.visible = false
+	ind._process(0.0)
+	check("... back once it is closed", ind.visible)
+	game.cam_target = target
+	game.view.update_camera()

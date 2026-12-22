@@ -103,9 +103,14 @@ func holding() -> bool:
 	return task in ["camera_tour", "zoom", "turn", "edge_arrow"]
 
 
-## A scene is on screen (main.gd: a pause then keeps its video going).
+## A scene (or its replay) is on screen (main.gd: a pause then keeps its video going).
 func playing_scene() -> bool:
-	return active and not scene.is_empty()
+	return active and (not scene.is_empty() or replaying())
+
+
+## The player watches the last scene again during a task (tutorial_view.gd replay).
+func replaying() -> bool:
+	return view != null and view.replaying
 
 
 ## Every frame, in real seconds (main.gd _process).
@@ -158,6 +163,9 @@ func note_input(event: InputEvent) -> bool:
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.physical_keycode == KEY_ESCAPE and not scene.is_empty():
 			skip()
+			return true
+		if event.physical_keycode == KEY_ESCAPE and replaying():
+			view.end_replay()
 			return true
 		if task != "":
 			keys_used = true

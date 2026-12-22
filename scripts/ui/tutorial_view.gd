@@ -1,9 +1,11 @@
 extends Control
 ## What the onboarding tutorial (tutorial.gd) shows: its interview scenes, full screen (no
-## task: intro and outro) or picture-in-picture in the bottom-right corner over the game,
+## task: intro and outro) or picture-in-picture in the top-right corner over the game,
 ## and during a task a card under the top bar saying what to do (a picture, the keys and
 ## the mouse, for players who may not read). Every scene can be skipped (Esc or the skip
-## button); a full-screen scene waits for Weiter at its end.
+## button); a full-screen scene waits for Weiter at its end. During a task the picture-in-
+## picture shrinks to a thumbnail with a replay button: it plays the last scene again, for
+## the player only (the tutorial stays in its task and goes on once that is done).
 ##
 ## A scene plays res://assets/tutorial/<take>.ogv once it exists (tutorial_steps.gd
 ## video_path); until then a placeholder card shows the speaker and the line for the
@@ -14,13 +16,20 @@ extends Control
 ## (or a ring on the spot) shows where the next stop is.
 
 const AudioScript = preload("res://scripts/audio/audio.gd")
+const FireIndicators = preload("res://scripts/ui/fire_indicators.gd")
 const Icons = preload("res://scripts/ui/icons.gd")
 const Steps = preload("res://scripts/core/tutorial_steps.gd")
 const TutorialScript = preload("res://scripts/core/tutorial.gd")
 
-const PIP_WIDTH := 0.3          # PiP width as a share of the screen's
+const PIP_WIDTH := 0.225        # PiP width as a share of the screen's
+const PIP_SMALL := 0.1          # ... of the thumbnail during a task
+const PIP_SMALL_MIN := 150.0    # thumbnail width: at least this (px)
+const PIP_PAD := 8.0            # frame around the picture
 const PIP_MARGIN := 16.0
-const PIP_TOP := 96.0           # PiP top edge when the top bar is hidden
+const TREES_TOP := 112.0        # PiP top edge over the skill trees: clear of their stars
+const TASK_TOP := 96.0          # task card's top edge when the top bar is hidden
+const INFO_RIGHT := -8.0        # the info panel's right edge (hud.gd)
+const REPLAY_SIZE := 56.0
 const TASK_LEFT := 100.0        # task card stays right of the menu button
 const NAMES := {"jana": "Jana", "michael": "Michael", "lukas": "Lukas", "group": "Jana, Michael, Lukas"}
 const COLOURS := {"jana": Color(0.77, 0.12, 0.09), "michael": Color(0.11, 0.16, 0.33),
@@ -57,6 +66,8 @@ var full: Control             # full-screen scene: dark backdrop and the picture
 var full_pic: Control
 var pip: PanelContainer       # picture-in-picture frame
 var pip_pic: Control
+var pip_row: HBoxContainer   # the speaker's name under the picture
+var replay_button: Button     # on the thumbnail: the last scene again
 var pip_name: Label
 var pip_icon: TextureRect
 var skip_button: Button
@@ -74,6 +85,10 @@ var card: PanelContainer      # placeholder: speaker, line, time left
 var card_name: Label
 var card_line: Label
 var card_bar: ProgressBar
+var replaying := false        # the last scene plays again during a task
+var _replay_end := 0          # ms: when a replayed placeholder is over
+var _last: Dictionary = {}    # last scene played
+var _info_top := 0.0          # the info panel's own place, top right (it moves below the PiP)
 var _speaker := ""            # last scene's speaker (the PiP keeps them during the task)
 var _video := false
 var use_videos := true       # false: always the placeholder card, timed by the scene's secs (tests)
@@ -95,8 +110,9 @@ func setup(h: Node, g: Node, t: RefCounted) -> void:
 	_build_pip()
 	_build_player()
 	_build_task_card()
-	skip_button = _button("next", "tutorial.skip", func(): tut.skip())
+	skip_button = _button("next", "tutorial.skip", skip)
 	next_button = _button("check", "tutorial.next", func(): tut.end_scene())
+	_info_top = hud.info_panel.offset_top
 	visible = false
 
 
@@ -116,7 +132,7 @@ func _build_pip() -> void:
 	pip = PanelContainer.new()
 	pip.mouse_filter = Control.MOUSE_FILTER_STOP
 	var sb: StyleBoxFlat = hud.menu_box(hud.MENU_CREAM, 18, hud.MENU_RED, 4, hud.MENU_RED_DARK, 6)
-	sb.set_content_margin_all(8)
+	sb.set_content_margin_all(PIP_PAD)
 	pip.add_theme_stylebox_override("panel", sb)
 	add_child(pip)
 	var v := VBoxContainer.new()
@@ -128,13 +144,26 @@ func _build_pip() -> void:
 	pip_pic.clip_contents = true
 	pip_pic.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(pip_pic)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	v.add_child(row)
-	pip_icon = hud.icon_rect(row, "person", 28)
-	pip_name = hud.label(row, 20)
+	pip_row = HBoxContainer.new()
+	pip_row.add_theme_constant_override("separation", 8)
+	pip_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(pip_row)
+	pip_icon = hud.icon_rect(pip_row, "person", 28)
+	pip_name = hud.label(pip_row, 20)
 	pip_name.add_theme_color_override("font_color", hud.MENU_INK)
+	replay_button = Button.new()
+	replay_button.icon = Icons.tex("retry", 34)
+	replay_button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	replay_button.tooltip_text = tr("tutorial.replay")
+	replay_button.focus_mode = Control.FOCUS_NONE
+	replay_button.custom_minimum_size = Vector2(REPLAY_SIZE, REPLAY_SIZE)
+	replay_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	replay_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	for st in ["normal", "hover", "pressed"]:
+		var c: Color = hud.MENU_RED.lightened(0.12) if st == "hover" else hud.MENU_RED
+		replay_button.add_theme_stylebox_override(st, hud.menu_box(c, 999, Color.WHITE, 3, hud.MENU_RED_DARK, 1 if st == "pressed" else 3))
+	replay_button.pressed.connect(replay)
+	pip.add_child(replay_button)
 
 
 func _build_player() -> void:
@@ -216,13 +245,18 @@ func _button(icon: String, key: String, cb: Callable) -> Button:
 # ---------------------------------------------------------------- scenes
 
 ## Start scene `step`: its video if the file exists, else the placeholder card.
-func play(step: Dictionary) -> void:
+## `again`: a replay during a task (see replay).
+func play(step: Dictionary, again := false) -> void:
+	_last = step
+	replaying = again
+	_replay_end = Time.get_ticks_msec() + int(float(step.secs) * 1000.0)
 	_speaker = step.who
 	var holder: Control = full_pic if step.get("mode", Steps.PIP) == Steps.FULL else pip_pic
 	_put_in(holder)
 	var path := Steps.video_path(step)
 	_video = use_videos and ResourceLoader.exists(path)
 	player.visible = _video
+	player.paused = false
 	card.visible = not _video
 	if _video:
 		player.stream = load(path)
@@ -240,12 +274,35 @@ func play(step: Dictionary) -> void:
 	refresh()
 
 
+## The replay button: the last scene once more. The tutorial knows nothing of it, so the
+## task goes on meanwhile; the next scene replaces the replay.
+func replay() -> void:
+	if tut.scene.is_empty() and not _last.is_empty():
+		play(_last, true)
+
+
+func end_replay() -> void:
+	replaying = false
+	refresh()
+
+
+## The skip button and Esc: ends the replay, or the tutorial's scene.
+func skip() -> void:
+	if replaying:
+		end_replay()
+	else:
+		tut.skip()
+
+
 func playing_video() -> bool:
 	return _video and player.is_playing()
 
 
 func _on_video_finished() -> void:
 	_video = false
+	if replaying:
+		end_replay()
+		return
 	tut.scene_left = 0.0
 	if tut.scene.get("mode", Steps.PIP) != Steps.FULL:
 		tut.end_scene()
@@ -264,15 +321,22 @@ func refresh() -> void:
 	visible = tut.active
 	if not visible:
 		player.stop()
+		replaying = false
+		_place_info(_info_top)
 		return
 	var sc: Dictionary = tut.scene
 	var is_full: bool = not sc.is_empty() and sc.get("mode", Steps.PIP) == Steps.FULL
 	full.visible = is_full
-	# The PiP stays up through the task with the last speaker (listening) until the next scene.
+	# The PiP stays up through the task as a thumbnail of the last scene, until the next one.
+	var on: bool = not sc.is_empty() or replaying
+	if not on and _video:
+		player.paused = true  # skipped: its picture stays, its voice stops
+		_video = false
 	pip.visible = not is_full and _speaker != ""
 	pip_name.text = NAMES.get(_speaker, "")
-	pip.modulate.a = 1.0 if not sc.is_empty() else 0.75
-	skip_button.visible = not sc.is_empty()
+	pip_row.visible = on
+	replay_button.visible = not on
+	skip_button.visible = on
 	next_button.visible = false
 	var spec: Dictionary = TASKS.get(tut.task, {})
 	# The card shows from the scene that explains the task on (the task counts from then).
@@ -302,17 +366,27 @@ func _key_cap(text: String) -> void:
 	l.add_theme_color_override("font_color", hud.MENU_INK)
 
 
-## PiP top right under the top bar, 16:9, clear of the action bar at the bottom; the skip
-## button under the picture; the task card centred in the space left of the PiP.
+## The PiP in the top-right corner, 16:9 (under the top bar where that reaches into the
+## corner), the skip button under it, the info panel below both; the task card under the
+## top bar, left of the PiP's full size, so it stays put when the PiP shrinks.
 func _layout() -> void:
 	var vp := get_viewport_rect().size
-	var w := vp.x * PIP_WIDTH
-	var h := w * 9.0 / 16.0 + 44.0
-	var top := PIP_TOP
+	var right := vp.x - PIP_MARGIN
+	var full_w := vp.x * PIP_WIDTH
+	var w := full_w if pip_row.visible else maxf(vp.x * PIP_SMALL, PIP_SMALL_MIN)
+	var h := (w - PIP_PAD * 2.0) * 9.0 / 16.0 + PIP_PAD * 2.0
+	if pip_row.visible:
+		h += pip_row.get_combined_minimum_size().y + 6.0
+	var top := PIP_MARGIN
+	var card_top := TASK_TOP
 	if hud.top_bar != null and hud.top_bar.visible:
-		top = maxf(top, hud.top_bar.get_global_rect().end.y + PIP_MARGIN)
-	var left := vp.x - PIP_MARGIN - w
-	pip.position = Vector2(left, top)
+		var bar: Rect2 = hud.top_bar.get_global_rect()
+		card_top = maxf(card_top, bar.end.y + PIP_MARGIN)
+		if bar.end.x + PIP_MARGIN > right - full_w:
+			top = bar.end.y + PIP_MARGIN
+	if hud.skill_trees.visible:
+		top = maxf(top, TREES_TOP)
+	pip.position = Vector2(right - w, top)
 	pip.size = Vector2(w, h)
 	for b: Button in [skip_button, next_button]:
 		b.reset_size()
@@ -320,10 +394,36 @@ func _layout() -> void:
 		skip_button.position = vp - skip_button.size - Vector2(24, 24)
 		next_button.position = vp - next_button.size - Vector2(24, 24)
 	else:
-		skip_button.position = Vector2(left + w - skip_button.size.x, top + h + 8)
+		skip_button.position = Vector2(right - skip_button.size.x, top + h + 8)
 	task_card.reset_size()
-	var free_w := (left if pip.visible else vp.x) - TASK_LEFT
-	task_card.position = Vector2(TASK_LEFT + maxf((free_w - task_card.size.x) * 0.5, 0.0), top)
+	var last_x := right - full_w - PIP_MARGIN - task_card.size.x
+	task_card.position = Vector2(maxf(minf((vp.x - task_card.size.x) * 0.5, last_x), TASK_LEFT), card_top)
+	if not pip.visible:
+		_place_info(_info_top)
+		return
+	var below := (skip_button.position.y + skip_button.size.y if skip_button.visible else top + h) + 12.0
+	var acts: Control = hud.action_panel
+	if acts.visible and below + hud.info_panel.size.y > acts.get_global_rect().position.y:
+		_place_info(card_top + task_card.size.y + 12.0, -full_w - PIP_MARGIN * 2.0)  # too tall to fit between: beside the PiP
+	else:
+		_place_info(below)
+
+
+## Moves the info panel: its top edge, and its right edge from the screen's.
+func _place_info(y: float, right := INFO_RIGHT) -> void:
+	hud.info_panel.offset_top = y
+	hud.info_panel.offset_bottom = y
+	hud.info_panel.offset_left = right
+	hud.info_panel.offset_right = right
+
+
+## Screen rects the tutorial covers while the game shows behind it (hud.gd blocking_rects).
+func rects() -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	for c: Control in [pip, skip_button, task_card]:
+		if c.is_visible_in_tree():
+			out.append(c.get_global_rect())
+	return out
 
 
 func _process(_d: float) -> void:
@@ -332,7 +432,12 @@ func _process(_d: float) -> void:
 	if _video and Engine.time_scale > 0.0:
 		player.speed_scale = 1.0 / Engine.time_scale  # real time in slow motion, fast forward and pause
 	var sc: Dictionary = tut.scene
-	if not sc.is_empty() and not _video:
+	if replaying and not _video:
+		var left := (_replay_end - Time.get_ticks_msec()) / 1000.0
+		card_bar.value = float(_last.secs) - left
+		if left <= 0.0:
+			end_replay()
+	elif not sc.is_empty() and not _video:
 		card_bar.value = float(sc.secs) - tut.scene_left
 	var waiting: bool = full.visible and not sc.is_empty() and tut.scene_left <= 0.0 and not _video
 	if waiting != next_button.visible:
@@ -350,7 +455,7 @@ func _process(_d: float) -> void:
 
 func _draw_marks() -> void:
 	var target = tut.tour_target()
-	if target == null or game.camera == null:
+	if target == null or game.camera == null or hud.full_card_open():
 		return
 	var vp := get_viewport_rect().size
 	var mid := vp * 0.5
@@ -358,12 +463,15 @@ func _draw_marks() -> void:
 	marks.draw_arc(mid, r, 0.0, TAU, 64, Color(1, 1, 1, 0.5), 4.0, true)
 	var p: Vector2 = game.camera.unproject_position(target)
 	var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 1000.0 * 5.0)
-	var inside := Rect2(Vector2(60, 140), vp - Vector2(120, 140 + hud.BAR_H + 40)).has_point(p)
+	var blocked: Array[Rect2] = hud.blocking_rects()
+	var inside := Rect2(Vector2(60, 140), vp - Vector2(120, 140 + hud.BAR_H + 40)).has_point(p) \
+		and not FireIndicators.covered(p, blocked, 0.0)
 	if inside:
 		marks.draw_arc(p, 40.0 + 12.0 * pulse, 0.0, TAU, 48, hud.HUD_GOLD, 6.0, true)
 		return
 	var dir := (p - mid).normalized()
 	var edge := mid + dir * minf((vp.x * 0.5 - 70.0) / maxf(absf(dir.x), 0.001), (vp.y * 0.5 - 110.0) / maxf(absf(dir.y), 0.001))
+	edge = FireIndicators.uncover(edge, mid, blocked)
 	var side := Vector2(-dir.y, dir.x)
 	var tip := edge + dir * (8.0 * pulse)
 	marks.draw_colored_polygon(PackedVector2Array([tip + dir * 30.0, tip - dir * 14.0 + side * 24.0, tip - dir * 14.0 - side * 24.0]), hud.HUD_GOLD)

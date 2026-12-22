@@ -5,6 +5,9 @@ extends Control
 ## pointer toward it in the fire's colour, the building name and distance, a red "!"
 ## with the number of trapped victims, and a ring burst for a few seconds when the
 ## incident is new. Overlapping arrows are pushed apart. Tap one to centre the camera there.
+##
+## Drawn above the in-game panels and the tutorial, but placed clear of them, so an arrow
+## neither hides behind a panel nor covers a button. Hidden under full-screen cards.
 
 const D = preload("res://scripts/core/game_data.gd")
 const Icons = preload("res://scripts/ui/icons.gd")
@@ -36,6 +39,7 @@ func setup(g: Node) -> void:
 
 func _process(_delta: float) -> void:
 	sites.clear()
+	visible = game == null or game.get("hud") == null or not game.hud.full_card_open()
 	if game == null or game.grid == null or not game.in_mission() or game.camera == null \
 			or not bool(game.settings.get_value("arrows")):
 		queue_redraw()
@@ -89,7 +93,7 @@ func _process(_delta: float) -> void:
 		if inner.has_point(sp) and not cam.is_position_behind(pos):
 			if not covered(sp, blocked, 0.0):
 				continue  # in plain view: the flames speak for themselves
-			at = _uncover(sp, centre, blocked)  # behind a panel: point at it from just outside
+			at = uncover(sp, centre, blocked)  # behind a panel: point at it from just outside
 			dir = sp - at
 			if dir.length() < 1.0:
 				dir = sp - centre
@@ -100,7 +104,7 @@ func _process(_delta: float) -> void:
 			# Where the line from the centre towards the fire leaves the inner rect.
 			var half := inner.size * 0.5
 			var t := minf(half.x / maxf(absf(dir.x), 0.001), half.y / maxf(absf(dir.y), 0.001))
-			at = _uncover(centre + dir * t, centre, blocked)
+			at = uncover(centre + dir * t, centre, blocked)
 		var name := ""
 		if gr.get("crash", false):
 			name = tr("job.crash")
@@ -128,7 +132,16 @@ func _process(_delta: float) -> void:
 	for k in _seen.keys():
 		if not present.has(k):
 			_seen.erase(k)  # out: if it lights again later, it is news again
-	spread(sites, inner, ARROW_SIZE * MIN_GAP)
+	# Pushed apart, an arrow may land on a panel: move it off again, and make room there.
+	for k in 4:
+		spread(sites, inner, ARROW_SIZE * MIN_GAP)
+		var moved := false
+		for s in sites:
+			if covered(s.screen, blocked, ARROW_SIZE * 0.9):
+				s.screen = uncover(s.screen, centre, blocked)
+				moved = true
+		if not moved:
+			break
 	queue_redraw()
 
 
@@ -191,7 +204,7 @@ static func covered(p: Vector2, rects: Array[Rect2], margin: float) -> bool:
 
 
 ## Step from p toward `centre` until a whole arrow there clears the HUD panels.
-func _uncover(p: Vector2, centre: Vector2, blocked: Array[Rect2]) -> Vector2:
+static func uncover(p: Vector2, centre: Vector2, blocked: Array[Rect2]) -> Vector2:
 	var step := (centre - p).normalized() * 8.0
 	for i in 120:
 		if not covered(p, blocked, ARROW_SIZE * 0.9):
