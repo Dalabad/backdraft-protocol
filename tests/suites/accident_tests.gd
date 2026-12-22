@@ -5,6 +5,8 @@ extends "res://tests/test_base.gd"
 
 const AttackCrewScript = preload("res://scripts/units/attack_crew.gd")
 const FloodScript = preload("res://scripts/world/flood.gd")
+const UnitHelp = preload("res://scripts/core/unit_help.gd")
+const HelpSignal = preload("res://scripts/ui/help_signal.gd")
 
 
 # ------------------------------------------------------------------ accidents
@@ -1489,3 +1491,184 @@ func _flood_tests() -> void:
 	check("the storm can flood a street or a cellar", game.incident_dir.storm_flood() and game.floods.size() == n0 + 1
 		and game.floods.back().storm_fed())
 	game.career.nodes = nodes0
+
+
+# ------------------------------------------------------------------ who can help where
+
+## Tap world point p with unit u selected, like the player; the signal's answer ({} for none).
+func _tap_with(u: Node3D, p: Vector3) -> Dictionary:
+	game.focus_camera(p)
+	game._set_selected(u)
+	game.view.right_click(game.camera.unproject_position(p))
+	return game.hud.help_signal.answer
+
+
+## "carrier+rescue, ladder+mode_rescue": who answer a says can help ("" when the unit helps).
+func _who(a: Dictionary) -> String:
+	return ", ".join(a.get("helpers", []).map(func(h): return h.type + ("+" + h.badge if h.badge != "" else "")))
+
+
+## The middle of tile c at roof height, where a tap on a building lands on it.
+func _top_of(c: Vector2i) -> Vector3:
+	return game.cell_to_world(c) + Vector3(0.0, game._tile_top(game.grid.idx(c)), 0.0)
+
+
+func _help_tests() -> void:
+	game.station_mgr.reset_station()
+	_open_all_marks()
+	var mgr = game.station_mgr
+	var sig: Control = game.hud.help_signal
+
+	print("  --- cat, fallen tree, bin, grass")
+	_quiet_start()
+	var k := _new_cat()
+	var eng: Node3D = mgr.bay_vehicle(0)
+	var van: Node3D = mgr.bay_vehicle(1)
+	var lad: Node3D = mgr.spawn_vehicle("ladder")
+	var a := _tap_with(eng, k.trunk)
+	check("an engine sent to a cat: the carrier in the station can help", _who(a) == "carrier+rescue" and a.sent.type == "engine"
+		and not a.role and sig.showing(), str(a))
+	check("... and it stays in its bay", eng.at_home)
+	game.station_vehicles.append("ladder")
+	check("... with a ladder truck in the station, that too", _who(_tap_with(eng, k.trunk)) == "carrier+rescue, ladder+mode_rescue")
+	game.station_vehicles.erase("ladder")
+	mgr.set_carrier_role(van, "attack")
+	a = _tap_with(van, k.trunk)
+	check("a carrier on attack changes its role for a cat by itself: no signal, and the engine's is gone",
+		a.is_empty() and mgr.carrier_role(van) == "rescue", str(a))
+	check("a ladder truck sent to a cat: no signal", _tap_with(lad, k.trunk).is_empty())
+	_quiet_start()
+	eng = mgr.bay_vehicle(0)
+	van = mgr.bay_vehicle(1)
+	lad = mgr.spawn_vehicle("ladder")
+	var tree := _new_fallen()
+	check("an engine sent to a fallen tree: the carrier", _who(_tap_with(eng, tree.centre())) == "carrier+rescue")
+	check("a carrier or a ladder truck: no signal", _tap_with(van, tree.centre()).is_empty()
+		and _tap_with(lad, tree.centre()).is_empty())
+	_quiet_start()
+	var bin := _new_bin()
+	eng = mgr.bay_vehicle(0)
+	van = mgr.bay_vehicle(1)
+	check("a burning bin: engine and carrier both help", _tap_with(eng, bin.centre()).is_empty()
+		and _tap_with(van, bin.centre()).is_empty())
+	_quiet_start()
+	var lawn := _new_grass()
+	eng = mgr.bay_vehicle(0)
+	van = mgr.bay_vehicle(1)
+	check("a grass fire: engine and carrier both help", _tap_with(eng, lawn.centre()).is_empty()
+		and _tap_with(van, lawn.centre()).is_empty())
+
+	print("  --- a crash")
+	_quiet_start()
+	var g: FireGrid = game.grid
+	game.incident_dir.accident(2, true)
+	var w: Node3D = game.accidents[0]
+	eng = mgr.bay_vehicle(0)
+	van = mgr.bay_vehicle(1)
+	var horse: Node3D = mgr.spawn_vehicle("engine_horse")
+	var car_at: Vector3 = game.cell_to_world(w.tiles[0]) + Vector3(0, 0.6, 0)
+	check("people trapped and fuel leaking: engine and carrier both help", _tap_with(eng, car_at).is_empty()
+		and _tap_with(van, car_at).is_empty())
+	a = _tap_with(horse, car_at)
+	check("... the horse carriage has no foam and can't cut", _who(a).begins_with("carrier+rescue") and a.sent.type == "engine_horse", str(a))
+	for c in w.spills:
+		g.spill_set.erase(c)
+	check("fuel covered, people still trapped: an engine can't help", _who(_tap_with(eng, car_at)) == "carrier+rescue")
+	mgr.set_carrier_role(van, "attack")
+	a = _tap_with(van, car_at)
+	check("... a carrier on attack needs the rescue role", a.role and _who(a) == "carrier+rescue" and a.sent.badge == "attack", str(a))
+	for v in w.victims:
+		v.st = v.St.SAVED
+	check("nothing left to do but tow: no signal", _tap_with(eng, car_at).is_empty())
+
+	print("  --- a house")
+	_quiet_start()
+	g = game.grid
+	eng = mgr.bay_vehicle(0)
+	van = mgr.bay_vehicle(1)
+	lad = mgr.spawn_vehicle("ladder")
+	horse = mgr.spawn_vehicle("engine_horse")
+	var tiles: Array = g.building_tiles[_building_with(g, D.Fire.NORMAL)]
+	var fire: Vector2i = tiles[0]
+	var home := _top_of(fire)
+	check("a house where nothing is wrong: no signal", _tap_with(van, home).is_empty())
+	g.ignite(fire, D.Fire.NORMAL, 0.5, true, true, true)
+	check("a house on fire: engines help", _tap_with(eng, home).is_empty() and _tap_with(horse, home).is_empty())
+	a = _tap_with(van, home)
+	check("... a carrier on rescue needs the attack role", a.role and _who(a) == "carrier+attack" and a.sent.badge == "rescue", str(a))
+	var foot: Node3D = van.dropped
+	a = UnitHelp.check(game, foot, UnitHelp.site_at(game, game.view, game.camera.unproject_position(home)))
+	check("... and so does its crew on foot", a.role and _who(a) == "carrier+attack", str(a))
+	lad.ladder.mode = lad.ladder.Mode.RESCUE
+	a = _tap_with(lad, home)
+	check("... a ladder truck in rescue mode the attack mode", a.role and _who(a) == "ladder+mode_attack", str(a))
+	var inside: Node3D = game.spawn_victim(VictimScript.Kind.TRAPPED, tiles[tiles.size() - 1])
+	check("... with someone trapped in it the carrier on rescue helps", _tap_with(van, home).is_empty())
+	g.ftype[g.idx(fire)] = D.Fire.OIL
+	a = _tap_with(horse, home)
+	check("an oil fire: water makes it worse, people first, then foam", _who(a) == "carrier+rescue, engine+foam", str(a))
+	g.intensity[g.idx(fire)] = 0.0
+	check("fire out, someone inside: an engine can't help", _who(_tap_with(eng, home)) == "carrier+rescue")
+
+	print("  --- someone too high up")
+	inside.set_high(D.LADDER_STOREYS, Vector3(0, 0, 1))
+	check("a carrier can't reach them: the ladder truck", _who(_tap_with(van, home)) == "ladder+mode_rescue")
+	run_until(func(): return van.st == van.St.PARKED and foot.riding == null, 90.0)
+	game.step(20.0)
+	check("... its crew gets out and leaves them where they are", foot.riding == null and foot.target_victim == null
+		and inside.st == inside.St.ALIVE, "st %d" % inside.st)
+	check("... the ladder truck helps", _tap_with(lad, home).is_empty())
+	var low: Node3D = game.spawn_victim(VictimScript.Kind.TRAPPED, tiles[1])
+	check("... with someone else on the ground floor the crew goes for them", _tap_with(foot, _top_of(inside.cell)).is_empty()
+		and foot.target_victim == low)
+
+	print("  --- gas and floods")
+	_quiet_start()
+	var gas := _new_gas()
+	eng = mgr.bay_vehicle(0)
+	van = mgr.bay_vehicle(1)
+	lad = mgr.spawn_vehicle("ladder")
+	var gas_at := _top_of(gas.house[0])
+	check("a gas leak: engine and carrier help", _tap_with(eng, gas_at).is_empty() and _tap_with(van, gas_at).is_empty())
+	check("... a ladder truck can't", _who(_tap_with(lad, gas_at)) == "carrier+rescue, engine")
+	for kind in [FloodScript.Kind.HYDRANT, FloodScript.Kind.DIP]:
+		_quiet_start()
+		game.grid.rain = 1.0 if kind == FloodScript.Kind.DIP else 0.0
+		var f := _new_flood(kind)
+		eng = mgr.bay_vehicle(0)
+		van = mgr.bay_vehicle(1)
+		lad = mgr.spawn_vehicle("ladder")
+		var wet := Vector3.INF  # a tile of it that no roof hides on screen
+		for c in f.order.filter(f.covers):
+			game.focus_camera(game.cell_to_world(c))
+			if wet == Vector3.INF and game.view.pick_cell(_tap_at(c)) == c:
+				wet = game.cell_to_world(c)
+		check("%s: some of the water is in view" % FloodScript.KIND_NAMES[kind], wet != Vector3.INF)
+		if wet == Vector3.INF:
+			continue
+		check("... an engine helps", _tap_with(eng, wet).is_empty())
+		a = _tap_with(van, wet)
+		if kind == FloodScript.Kind.HYDRANT:
+			check("... a carrier can shut the water off", a.is_empty(), str(a))
+			check("... a ladder truck can't help", _who(_tap_with(lad, wet)) == "engine, carrier+rescue")
+		else:
+			check("... only pumps help: not a carrier", _who(a) == "engine" and van.at_home, str(a))
+
+	print("  --- the card")
+	sig._process(0.0)
+	check("it shows until its time is up", sig.showing())
+	sig._since = Time.get_ticks_msec() - HelpSignal.SHOW_MS
+	sig._process(0.0)
+	check("... and goes after its time", not sig.showing())
+	check("no signal for an ordinary drive", _tap_with(eng, game.cell_to_world(Vector2i(30, 21))).is_empty())
+	var bounds := Rect2(0, 0, 1600, 900)
+	var box := Vector2(330, 104)
+	var none: Array[Rect2] = []
+	var r := HelpSignal.place(Vector2(800, 500), box, bounds, none)
+	check("the card stands over the incident", r.end.y < 500.0 and absf(r.get_center().x - 800.0) < 1.0)
+	var panels: Array[Rect2] = [Rect2(0, 0, 1600, 80), Rect2(500, 200, 500, 280)]
+	r = HelpSignal.place(Vector2(800, 500), box, bounds, panels)
+	check("... clear of panels", not panels.any(func(p): return p.intersects(r)) and bounds.encloses(r), str(r))
+	r = HelpSignal.place(Vector2(-300, 2000), box, bounds, panels)
+	check("... and inside the window for one out of view", bounds.encloses(r), str(r))
+	_quiet_start()

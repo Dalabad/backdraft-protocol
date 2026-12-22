@@ -276,7 +276,8 @@ func _route_goals() -> Dictionary:
 ## Out of the transport: carry on to the victim, or the tile they were sent to.
 func _on_dismount() -> void:
 	if target_victim and is_instance_valid(target_victim) and target_victim.is_active():
-		order_rescue(target_victim)
+		if not order_rescue(target_victim) and target_victim.needs_ladder():
+			target_victim = null  # too high up: they stand by
 	elif beating != null and is_instance_valid(beating) and beating.burning():
 		ride_dest = Vector2i(-1, -1)  # dropped off at a grass fire: the edge of the flames has moved on
 		var s: Vector2i = beating.stand_tile(cell)
