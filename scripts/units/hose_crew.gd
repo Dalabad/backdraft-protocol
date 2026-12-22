@@ -27,6 +27,7 @@ var st: int = St.DEPLOYED
 var timer := 0.0
 var retarget := 0.0
 var target := Vector2i(-1, -1)
+var fire_first := Vector2i(-1, -1)  # the burning tile the player picked: sprayed before any other
 var idle_time := 0.0
 var holding := false  # fire in range, but only types this agent makes worse
 ## Water supply.
@@ -98,7 +99,9 @@ func _on_dismount() -> void:
 ## A spot within D.CREW_JOB_NEAR tiles to spray from becomes their destination; false if there is none.
 func find_job() -> bool:
 	_drop_line()
-	var spot := _fire_spot(D.CREW_JOB_NEAR)
+	var spot := _spot_for(fire_first)
+	if spot.x < 0:
+		spot = _fire_spot(D.CREW_JOB_NEAR)
 	if spot.x >= 0:
 		dest = spot
 	return spot.x >= 0
@@ -139,6 +142,30 @@ func _fire_spot(limit: int) -> Vector2i:
 			return c
 	for c in spots:
 		if not game.find_supply(c, self).is_empty():
+			return c
+	return Vector2i(-1, -1)
+
+
+## The nearest spot the crew can walk to, with water in reach, from which their line hits the burning tile
+## `fire`; (-1, -1) if there is none.
+func _spot_for(fire: Vector2i) -> Vector2i:
+	var g = game.grid
+	if not g.in_bounds(fire) or not g.is_burning(fire):
+		return Vector2i(-1, -1)
+	var spots: Array[Vector2i] = []
+	var r := int(D.HANDLINE_RANGE)
+	for y in range(fire.y - r, fire.y + r + 1):
+		for x in range(fire.x - r, fire.x + r + 1):
+			var c := Vector2i(x, y)
+			if Vector2(c - fire).length() <= D.HANDLINE_RANGE - 0.5 and game.can_deploy_crew(c, self) \
+					and not game.fire_close(c) and not game.vehicle_on(c) and not game.crew_on(c, self) \
+					and not g.lake_set.has(c):
+				spots.append(c)
+	spots.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+		return (a - cell).length_squared() < (b - cell).length_squared())
+	for c in spots.slice(0, 12):  # (a hose route takes a while to find)
+		if (_can_drag_to(c) or not game.find_supply(c, self).is_empty()) \
+				and not g.bfs_path(cell, {c: true}, passable).is_empty():
 			return c
 	return Vector2i(-1, -1)
 
@@ -302,10 +329,21 @@ func passable(c: Vector2i) -> bool:
 	return game.outside_scene(c) and game.grid.intensity[i] < D.ENGINE_MAX_HEAT and not _vehicle_in_way(c)
 
 
-## Relocate to tile c. Free, but the crew is out of action meanwhile.
+## Relocate to tile c. Free, but the crew is out of action meanwhile. Sent to a burning tile, they set up
+## in range of it and take that fire first.
 func order_move(c: Vector2i) -> bool:
 	if game.grid.station_set.has(c):
 		return order_return()  # into the fire station
+	fire_first = c if game.grid.is_burning(c) else Vector2i(-1, -1)
+	if fire_first.x >= 0:
+		target = Vector2i(-1, -1)
+		retarget = 0.0
+		if riding == null and boarding == null and not returning and st == St.DEPLOYED and wet \
+				and Vector2(c - cell).length() <= D.HANDLINE_RANGE and not game.fire_close(cell):
+			return true  # in range already
+		var spot := _spot_for(c)
+		if spot.x >= 0:
+			c = spot
 	returning = false
 	board_pending = false
 	if riding != null:
@@ -446,6 +484,7 @@ func _pack_and_go(v: Node3D) -> void:
 ## In a van the player drives to c: set up there (if they can) once out.
 func ride_to(c: Vector2i, _victim: Node3D = null) -> void:
 	returning = false
+	fire_first = c if game.grid.is_burning(c) else Vector2i(-1, -1)  # find_job sets up in range of it
 	dest = c if game.can_deploy_crew(c, self) else Vector2i(-1, -1)
 
 
@@ -496,6 +535,8 @@ func crew_status() -> Array:
 func on_sim_tick() -> void:
 	if riding != null or boarding != null or at_home:
 		return
+	if fire_first.x >= 0 and not game.grid.is_burning(fire_first):
+		fire_first = Vector2i(-1, -1)  # it is out: on with the hottest fire in range
 	if is_deployed():
 		# Upstream line gone (engine drove off, relay crew moved or was lost): drop it.
 		if not hose_path.is_empty() and not game.supply_alive(supply):
@@ -693,7 +734,7 @@ func _fire(delta: float) -> void:
 			_idle(delta)
 			return
 		retarget = D.RETARGET_TIME
-		target = game.grid.find_target(cell, D.HANDLINE_RANGE, agent)
+		target = game.grid.find_target(cell, D.HANDLINE_RANGE, agent, fire_first)
 		if target.x < 0:
 			_set_holding(game.grid.find_target(cell, D.HANDLINE_RANGE).x >= 0)
 			_idle(delta)

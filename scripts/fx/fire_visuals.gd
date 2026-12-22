@@ -170,17 +170,51 @@ func _set_light(i: int, heat: float, base_pos: Vector3, type: int) -> void:
 ## Small fires stay on the roof; walls light up once the tile is well alight.
 func _refresh_side(i: int, heat: float, top: float, on_roof: bool) -> void:
 	var grid: FireGrid = game.grid
-	var c := grid.cell_of(i)
 	for k in 4:
 		var key := ""
 		var pos := Vector3.ZERO
-		if on_roof and heat >= D.SIDE_FIRE_MIN_HEAT and not game.simple_fire:
-			var d: Vector2i = FireGrid.DIRS[k]
-			var n := c + d
-			if not grid.in_bounds(n) or grid.bld[grid.idx(n)] != grid.bld[i]:
-				key = "side|%d" % grid.ftype[i]
-				pos = game.cell_to_world(c) + Vector3(d.x, 0, d.y) * (TILE * 0.5 + 0.2) + Vector3(0, _window_y(i, top), 0)
+		if on_roof and _burns_out(i, k, heat):
+			key = "side|%d" % grid.ftype[i]
+			pos = _side_pos(i, k, top)
 		_set_fx_slot(game.side_fx, game.side_fx_keys, i * 4 + k, key, pos, heat)
+
+
+## Do flames come out of wall k (FireGrid.DIRS) of burning building tile i at this heat?
+func _burns_out(i: int, k: int, heat: float) -> bool:
+	if heat < D.SIDE_FIRE_MIN_HEAT or game.simple_fire:
+		return false
+	var grid: FireGrid = game.grid
+	var n: Vector2i = grid.cell_of(i) + FireGrid.DIRS[k]
+	return not grid.in_bounds(n) or grid.bld[grid.idx(n)] != grid.bld[i]
+
+
+func _side_pos(i: int, k: int, top: float) -> Vector3:
+	var d: Vector2i = FireGrid.DIRS[k]
+	return game.cell_to_world(game.grid.cell_of(i)) + Vector3(d.x, 0, d.y) * (TILE * 0.5 + 0.2) + Vector3(0, _window_y(i, top), 0)
+
+
+## Where burning tile i shows flames to someone looking along `to_camera` (from the fire to the camera), as
+## [foot (world), height, half width] each: on the roof or the ground, and out of the walls facing the viewer.
+func flames_of(i: int, to_camera: Vector3) -> Array:
+	var grid: FireGrid = game.grid
+	var heat := grid.intensity[i]
+	var c := grid.cell_of(i)
+	var top: float = game._tile_top(i)
+	var variant := variant_of(i)
+	var shape: Dictionary = FireFxScript.SHAPE[variant]
+	var size := float(shape.size) * lerpf(0.55, 1.25, heat)  # as fire_fx.gd sizes them
+	var foot: Vector3 = game.cell_to_world(c) + Vector3(0, top + float(shape.get("lift", 0.0)), 0) \
+		+ grid.bin_spot.get(c, Vector3.ZERO)
+	var out := [[foot, size, float(shape.spread) * 0.5 + size * 0.4]]
+	if variant != "roof":
+		return out
+	shape = FireFxScript.SHAPE["side"]
+	size = float(shape.size) * lerpf(0.55, 1.25, heat)
+	for k in 4:
+		var d: Vector2i = FireGrid.DIRS[k]
+		if Vector3(d.x, 0, d.y).dot(to_camera) > 0.05 and _burns_out(i, k, heat):
+			out.append([_side_pos(i, k, top), size, float(shape.spread) + size * 0.4])
+	return out
 
 
 ## Height of the flames bursting from tile i's walls: the middle of the top storey's

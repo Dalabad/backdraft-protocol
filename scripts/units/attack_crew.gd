@@ -14,6 +14,7 @@ enum St { ABOARD, OUT, TO_ENGINE }
 var engine: Node3D = null
 var st: int = St.ABOARD
 var target := Vector2i(-1, -1)
+var fire_first := Vector2i(-1, -1)  # the burning tile the player picked: sprayed before any other
 var retarget := 0.0
 var holding := false
 var spray_fx: Node3D
@@ -173,10 +174,12 @@ func _fire_spot(reach: Dictionary, limit := INF) -> Vector2i:
 		if c == engine.cell or taken.has(c) or Vector2(c - cell).length() > limit \
 				or game.fire_close(c) or game.vehicle_on(c) or game.crew_on(c, self):
 			continue
-		var t: Vector2i = g.find_target(c, D.HANDLINE_RANGE - 0.5, _agent())
+		var t: Vector2i = g.find_target(c, D.HANDLINE_RANGE - 0.5, _agent(), fire_first)
 		if t.x < 0:
 			continue
 		var score := Vector2(t - c).length() * 2.0 + float(reach[c]) * 0.5
+		if t == fire_first:
+			score -= 100.0  # any spot that reaches the picked fire beats those that don't
 		if score < best_score:
 			best_score = score
 			best = c
@@ -219,13 +222,47 @@ func _get_out() -> void:
 	_update_label()
 
 
-## Player move: anywhere within hose reach of the engine.
+## The fire the player sent them or their engine to ((-1, -1): none). Out with the line and not in range of
+## it, they walk to a spot that is, if their hose allows.
+func fight_first(fire: Vector2i) -> bool:
+	fire_first = fire
+	if fire.x < 0:
+		return false
+	target = Vector2i(-1, -1)
+	retarget = 0.0
+	if st != St.OUT or not _engine_ok():
+		return false
+	if path.is_empty() and Vector2(fire - cell).length() <= _range() and not game.grid.is_burning(cell):
+		return true
+	var spot := _fire_spot(_reach())
+	if spot.x < 0 or game.grid.find_target(spot, D.HANDLINE_RANGE - 0.5, _agent(), fire) != fire:
+		return false
+	_placed = false
+	return spot == cell or _path_to({spot: true}, true)
+
+
+## Player move: anywhere within hose reach of the engine; sent to a burning tile, they take that fire on.
 func order_move(c: Vector2i) -> bool:
 	if not _engine_ok():
 		return _path_to({c: true})
 	if engine.is_packing() or engine.path.size() > 0:
 		game.callout(tr("radio.attack_crew.engine_moving"))
 		return false
+	if game.grid.is_burning(c):
+		if st == St.ABOARD:
+			fire_first = c
+			engine.attack_held = false
+			deploy()
+			return st == St.OUT
+		var was := st
+		st = St.OUT
+		if fight_first(c):
+			engine.attack_held = false
+			return true
+		st = was
+		game.callout(tr("radio.attack_crew.hose_reach") % _hose_tiles())
+		return false
+	fire_first = Vector2i(-1, -1)
 	var reach := _reach()
 	if not reach.has(c):
 		game.callout(tr("radio.attack_crew.hose_reach") % _hose_tiles())
@@ -302,6 +339,8 @@ func on_sim_tick() -> void:
 		return
 	if not _engine_ok():
 		return
+	if fire_first.x >= 0 and not game.grid.is_burning(fire_first):
+		fire_first = Vector2i(-1, -1)  # it is out: on with the hottest fire in range
 	_check_route_ahead()
 	_seek()
 	_update_label()
@@ -369,7 +408,7 @@ func _fire(delta: float) -> void:
 		if retarget > 0.0:
 			return
 		retarget = D.RETARGET_TIME
-		target = game.grid.find_target(cell, _range(), a)
+		target = game.grid.find_target(cell, _range(), a, fire_first)
 		if target.x < 0:
 			_set_holding(game.grid.find_target(cell, D.HANDLINE_RANGE).x >= 0)
 			return

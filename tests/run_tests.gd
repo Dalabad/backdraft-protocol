@@ -73,6 +73,8 @@ func _run_all() -> void:
 		await _suite("tutorial", TutorialTests.new(self)._tutorial_tests)
 	if "touch" in suites:
 		await _suite("touch and on-screen buttons", TouchTests.new(self)._touch_tests)
+	if "touch" in suites or "fire_tap" in suites:  # fire_tap: only the taps on flames
+		await _suite("tap on a fire", TouchTests.new(self)._fire_tap_tests)
 	if "city" in suites:
 		await _suite("city life", CityTests.new(self)._city_tests)
 	if "traffic" in suites:  # only the traffic flow and parking lot checks (also part of "city")

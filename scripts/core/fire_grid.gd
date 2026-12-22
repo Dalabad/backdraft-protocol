@@ -1251,7 +1251,11 @@ func is_target(c: Vector2i) -> bool:
 
 ## Hottest burning tile within radius (tie-break: closest).
 ## With agent >= 0, only fires that agent knocks down (never ones it makes worse).
-func find_target(center: Vector2i, radius: float, agent := -1) -> Vector2i:
+## `first`: the fire the player picked; it goes before any other while it burns within radius.
+func find_target(center: Vector2i, radius: float, agent := -1, first := Vector2i(-1, -1)) -> Vector2i:
+	if in_bounds(first) and is_burning(first) and Vector2(first - center).length() <= radius \
+			and (agent < 0 or agent_helps(first, agent)):
+		return first
 	var best := Vector2i(-1, -1)
 	var best_score := -1.0
 	var r := int(ceil(radius))
