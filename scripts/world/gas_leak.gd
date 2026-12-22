@@ -19,7 +19,6 @@ extends Node3D
 
 const D = preload("res://scripts/core/game_data.gd")
 const UnitKit = preload("res://scripts/world/unit_kit.gd")
-const Icons = preload("res://scripts/ui/icons.gd")
 const SiteTasks = preload("res://scripts/world/site_tasks.gd")
 
 enum St { LEAKING, BURNING, CLEARED, DONE }
@@ -187,13 +186,7 @@ func setup(g: Node, bb: int, where: Dictionary, people: Array) -> void:
 	_make_valve()
 	_make_cones()
 	_make_cloud()
-	badge = Sprite3D.new()
-	badge.layers = D.LABEL_LAYER
-	badge.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	badge.no_depth_test = true
-	badge.render_priority = 10
-	badge.pixel_size = 0.009
-	badge.texture = Icons.tex("t_gas", 64)
+	badge = SiteTasks.call_badge("t_gas")
 	add_child(badge)
 	tasks.make_icons(self, centre() + Vector3(0.0, _top + 0.75, 0.0))
 	_place_badge()
@@ -621,6 +614,6 @@ func _place_badge() -> void:
 	badge.visible = st == St.LEAKING
 	if badge.visible:
 		var pulse := 1.0 + (0.1 + 0.15 * level) * sin(Time.get_ticks_msec() / 1000.0 * (4.0 + 6.0 * level))
-		badge.global_position = centre() + Vector3(0.0, _top + 1.45, 0.0)
+		badge.global_position = tasks.badge_at(residents)
 		badge.scale = Vector3.ONE * pulse
 		badge.modulate = Color(1.0, 1.0 - level * 0.6, 1.0 - level * 0.6)

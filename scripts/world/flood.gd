@@ -18,7 +18,6 @@ extends Node3D
 
 const D = preload("res://scripts/core/game_data.gd")
 const UnitKit = preload("res://scripts/world/unit_kit.gd")
-const Icons = preload("res://scripts/ui/icons.gd")
 const SiteTasks = preload("res://scripts/world/site_tasks.gd")
 const HoseLine = preload("res://scripts/fx/hose_line.gd")
 const NoiseTex = preload("res://scripts/fx/noise_tex.gd")
@@ -64,7 +63,7 @@ var spout: CPUParticles3D
 var valve: MeshInstance3D
 var pumps := {}                   # task id -> {model, hose, out (outflow particles), drain (world end)}
 var badge: Sprite3D
-var _top := 1.0                   # the badge's height
+var _top := 1.0                   # height the task icons and the badge stand over
 
 
 ## Where a flood from `src` goes: the first `n` tiles the water reaches (nearest first, roads sooner), or
@@ -191,13 +190,7 @@ func setup(g: Node, k: int, src: Vector2i, tiles: Array[Vector2i], house := -1, 
 		_make_valve(valve_at)
 	_shut_work()
 	_make_pumps()
-	badge = Sprite3D.new()
-	badge.layers = D.LABEL_LAYER
-	badge.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	badge.no_depth_test = true
-	badge.render_priority = 10
-	badge.pixel_size = 0.009
-	badge.texture = Icons.tex("t_flood", 64)
+	badge = SiteTasks.call_badge("t_flood")
 	add_child(badge)
 	tasks.make_icons(self, centre() + Vector3(0.0, _top + 0.75, 0.0))
 	_apply_depth()
@@ -684,4 +677,4 @@ func _place_badge() -> void:
 		return
 	badge.visible = st == St.FLOODING
 	var bob := 0.08 * sin(Time.get_ticks_msec() / 1000.0 * 2.0)
-	badge.global_position = centre() + Vector3(0.0, _top + 1.35 + bob, 0.0)
+	badge.global_position = tasks.badge_at() + Vector3(0.0, bob, 0.0)

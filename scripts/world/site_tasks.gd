@@ -19,12 +19,16 @@ const RescueCrewScript = preload("res://scripts/units/rescue_crew.gd")
 const AttackCrewScript = preload("res://scripts/units/attack_crew.gd")
 const UnitKit = preload("res://scripts/world/unit_kit.gd")
 const ConeLamp = preload("res://scripts/fx/cone_lamp.gd")
+const VictimScript = preload("res://scripts/units/victim.gd")
 
 const BUSY_META := "site_busy"  # set on a crew another job holds (a fallen tree's sawing crew): no tasks for it
 const STUCK_TIME := 1.5   # seconds a worker may stand still off its task's tile before it gives the task back
 const RETRY_TIME := 4.0   # seconds before a worker that could not walk to a task tries that task again
 const ICON_GAP := 0.62    # units between the task icons over the site
 const ICON_PIXEL := 0.0075
+const BADGE_ICON := 68    # px of the call's icon on its 128 px badge disc: inside the red ring
+const BADGE_LIFT := 1.4   # metres from the task icons up to the middle of the call's badge: clear of them at full pulse
+const BADGE_CLEAR := 1.4  # screen-plane metres from a victim's badge up to the middle of the call's badge
 const CONE_EDGE := 0.42             # a cone row stands this far out from the middle of its end tiles, in tiles
 const CONE_ACROSS := [-0.28, 0.28]  # two cones across each tile, at these offsets, in tiles
 const LAMP_STEP := 0.14  # share of a flash cycle between one cone's warning lamp and the next one's
@@ -410,6 +414,48 @@ func _sprite(icon: String, px: float) -> Sprite3D:
 	s.pixel_size = px
 	s.texture = Icons.tex(icon, 64)
 	return s
+
+
+static var _badges := {}  # icon -> Texture2D, the call badges drawn so far
+
+
+## The picture that marks a call on the map: `icon` on the victims' badge disc, at the same size, so every
+## call is found as easily as a person waving for help. `art`: SVG shapes drawn on the disc in place of the
+## icon, for an icon too flat to be made out at that size.
+static func call_badge(icon: String, art := "") -> Sprite3D:
+	if not _badges.has(icon):
+		var img := Image.new()
+		img.load_svg_from_string(VictimScript.BADGE_FRAME + art + "</svg>", 1.0)
+		img.convert(Image.FORMAT_RGBA8)
+		if art == "":
+			var pic := Icons.image(icon, BADGE_ICON)
+			img.blend_rect(pic, Rect2i(Vector2i.ZERO, pic.get_size()), (img.get_size() - pic.get_size()) / 2)
+		img.generate_mipmaps()
+		_badges[icon] = ImageTexture.create_from_image(img)
+	var s := Sprite3D.new()
+	s.layers = D.LABEL_LAYER
+	s.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	s.no_depth_test = true
+	s.shaded = false
+	s.render_priority = 10
+	s.texture = _badges[icon]
+	s.pixel_size = VictimScript.BADGE_SIZE / float(s.texture.get_width())
+	return s
+
+
+## Where the call's badge goes (world): over the row of task icons and, on screen, over the badges of those
+## `people` who still show theirs.
+func badge_at(people: Array = []) -> Vector3:
+	var at := _icon_at + Vector3(0.0, BADGE_LIFT, 0.0)
+	if game.camera == null:
+		return at
+	var up: Vector3 = game.camera.global_transform.basis.y
+	for v in people:
+		if is_instance_valid(v) and v.badge != null and v.badge.visible:
+			var short: float = up.dot(v.badge.global_position - at) + BADGE_CLEAR
+			if short > 0.0:
+				at.y += short / up.y
+	return at
 
 
 ## Show or hide the pictures over the site. Hidden, the call is over: a crew still shown at a task's work

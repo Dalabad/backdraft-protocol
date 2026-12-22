@@ -138,11 +138,14 @@ void fragment() {
 	ALPHA = col.a * pulse * f * f;
 }
 """
-## The badge: a waving person in rescue red on a cream disc with an ink outline (canvas Round 27, F).
-const BADGE_SVG := """<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+## The frame every on-map badge shares (cream disc, ink outline, rescue-red ring): an open SVG, the
+## picture and the closing tag follow.
+const BADGE_FRAME := """<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
 <circle cx="64" cy="64" r="58" fill="#fff8ec" stroke="#1a1020" stroke-width="8"/>
 <circle cx="64" cy="64" r="46" fill="none" stroke="#e8251a" stroke-width="6"/>
-<g transform="translate(30 30) scale(2.9)" stroke="#1a1020" stroke-linecap="round" stroke-linejoin="round">
+"""
+## The badge: a waving person in rescue red on that disc (canvas Round 27, F).
+const BADGE_SVG := BADGE_FRAME + """<g transform="translate(30 30) scale(2.9)" stroke="#1a1020" stroke-linecap="round" stroke-linejoin="round">
 <path d="M14.6 12.4 L19.4 4.6 M7.4 12.8 L4.6 18" stroke-width="4.2" fill="none"/>
 <path d="M14.6 12.4 L19.4 4.6 M7.4 12.8 L4.6 18" stroke="#e8251a" stroke-width="2" fill="none"/>
 <path d="M6 22 L7.2 12.6 Q11 10.4 14.8 12.6 L16 22 Z" fill="#e8251a" stroke-width="1.6"/>
