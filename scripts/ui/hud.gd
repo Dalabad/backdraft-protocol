@@ -67,8 +67,9 @@ var saves_card := SavesCardScript.new(self)  # saves_card.gd: fills and runs the
 var settings_card := SettingsCardScript.new(self)  # settings_card.gd: builds the Settings card
 var menu_tutorial: Button         # starts the interview tutorial (tutorial.gd)
 var menu_play: Button             # opens the Mission / Endless card for the active slot
-var menu_save_buttons: Array[Button] = []  # the save panel's slot, Station and Looks
-var menu_nav: Control             # New, Play and the save panel (slot, Station, Looks)
+var menu_save_buttons: Array[Button] = []  # the save panel's slot, Station, Looks and Skill trees
+var nav_trees_button: Button      # Skill trees in the save panel
+var menu_nav: Control             # New, Play and the save panel (slot, Station, Looks, Skill trees)
 ## Pictures of the active save slot in the Station card and Looks page headers; refresh_slot_badges keeps them on the active slot.
 var slot_badges: Array[TextureRect] = []
 var setup_panel: PanelContainer   # New: time of day, mode, difficulty
@@ -96,14 +97,13 @@ const HUD_CREAM := Color(1.0, 0.97, 0.93)
 var end_panel: Control
 ## "NEW!" card when the big bar passes a mark (unlock_card.gd).
 var unlock_card: Control
-## Skill tree page (skill_trees.gd), from the end card, the Station card and the menu sheet.
+## Skill tree page (skill_trees.gd), from the main menu, the end card and the menu sheet.
 var skill_trees: Control
 ## Looks page (looks.gd): uniform and station pickers, from the main menu and the skill tree page.
 var looks: Control
 ## Vehicle picker (vehicle_picker.gd): buy for an empty bay, swap between shifts.
 var picker: Control
 var ladder_demo: Control  # test map: plays the selected ladder truck's animations (ladder_demo.gd)
-var station_trees_button: Button
 ## Mission failed card: dim screen, helmet badge, the two limits (fail_card.gd fills it).
 var fail_panel: Control
 var fail_card := FailCardScript.new(self)
@@ -281,8 +281,8 @@ func _exit_tree() -> void:
 
 # ---------------------------------------------------------------- main menu
 
-## Main menu for players who may not read yet: a fire badge on top, four big round
-## picture buttons (New, Play, Station, Looks) at the bottom, help and quit in the
+## Main menu for players who may not read yet: a fire badge on top, big round
+## picture buttons (Tutorial, New, Play, Station, Looks, Skill trees) at the bottom, help and quit in the
 ## corners (no sound button: the menu is silent). The city keeps running behind it (main.start_demo).
 func _build_menu() -> void:
 	menu_panel = Control.new()
@@ -366,7 +366,7 @@ func _build_menu() -> void:
 	_round_button(nav, "new", tr("menu.new"), 112, Color(1.0, 0.54, 0.12), Color(0.72, 0.35, 0.03), setup_card.open_setup)
 	menu_play = _round_button(nav, "play", tr("menu.play"), 150, MENU_RED, MENU_RED_DARK, func(): saves_card.ask_mode(game.saves.active))
 	# The active save in one white panel: its slot (tap for the Saves card) on top, and
-	# under it Station and Looks, which change that save only.
+	# under it Station, Looks and Skill trees, which change that save only.
 	var save_box := PanelContainer.new()
 	var box_sb := menu_box(Color(1, 1, 1, 0.88), 28, Color.WHITE, 0, MENU_SHADE, 6)
 	box_sb.set_content_margin_all(12)
@@ -388,6 +388,7 @@ func _build_menu() -> void:
 	menu_pill.add_theme_stylebox_override("disabled", menu_box(MENU_OFF.lightened(0.5), 999, MENU_OFF, 2, Color(0, 0, 0, 0), 0))
 	menu_pill.add_theme_color_override("icon_disabled_color", MENU_OFF_ICON)
 	menu_pill.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	dark_pressed_text(menu_pill)
 	menu_pill.pressed.connect(saves_card.open)
 	save_v.add_child(menu_pill)
 	var save_row := HBoxContainer.new()
@@ -396,8 +397,9 @@ func _build_menu() -> void:
 	save_v.add_child(save_row)
 	var station_button := _round_button(save_row, "station", tr("menu.station"), 104, Color(0.18, 0.49, 0.88), Color(0.1, 0.31, 0.58), _open_station)
 	var looks_button := _round_button(save_row, "looks", tr("looks.title"), 104, Color(0.49, 0.25, 0.77), Color(0.27, 0.1, 0.47), _open_looks)
-	star_badge(station_button, Vector2(20, 10))  # the skill trees open from the Station card
-	menu_save_buttons = [menu_pill, station_button, looks_button]
+	nav_trees_button = _round_button(save_row, "tree", tr("shift_done.skill_trees"), 104, Color(0.97, 0.72, 0.14), Color(0.66, 0.42, 0.02), func(): skill_trees.open())
+	star_badge(nav_trees_button, Vector2(14, 12))
+	menu_save_buttons = [menu_pill, station_button, looks_button, nav_trees_button]
 
 	# Top left: settings.
 	var gear := square_button(menu_panel, "gear", settings_card.open)
@@ -465,6 +467,13 @@ func menu_box(bg: Color, radius: int, border: Color, border_w: int, shade: Color
 	sb.shadow_offset = Vector2(0, drop)
 	sb.anti_aliasing = true
 	return sb
+
+
+## Keep a button's words dark while it is held or picked. menu_theme() turns them white for
+## its red pressed look, so every button with a light pressed box of its own needs this.
+func dark_pressed_text(b: Button) -> void:
+	for c in ["font_pressed_color", "font_hover_pressed_color"]:
+		b.add_theme_color_override(c, MENU_INK)
 
 
 ## Big round picture button with its word underneath.
@@ -645,6 +654,8 @@ func close_cards() -> void:
 	if saves_panel:
 		saves_panel.visible = false
 	if saves_card.mode_panel:
+		if saves_card.mode_panel.visible:
+			game.restore_picks()  # closed without Play, the same
 		saves_card.mode_panel.visible = false
 	if settings_panel:
 		settings_panel.visible = false
@@ -1283,10 +1294,6 @@ func _build_debug() -> void:
 
 
 func refresh_debug_bits() -> void:
-	if station_trees_button and station_panel.visible:
-		var st_txt := tr("menu.skill_trees_wallet") % D.num(game.career.wallet())
-		if station_trees_button.text != st_txt:
-			station_trees_button.text = st_txt
 	debug_tag.visible = game.career.debug_used
 	debug_button.visible = game.debug_available() and bool(game.saves.get_global("debug", "on", false))
 	if debug_modal.visible:

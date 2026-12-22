@@ -549,10 +549,6 @@ msgstr "Tutorial"
 msgid "menu.play"
 msgstr "Spielen"
 
-#. en: Skill trees   %s ★
-msgid "menu.skill_trees_wallet"
-msgstr "Freischalten   %s ★"
-
 #. en: Station
 msgid "menu.station"
 msgstr "Wache"

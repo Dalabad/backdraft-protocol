@@ -415,9 +415,6 @@ msgstr "Tutorial"
 msgid "menu.play"
 msgstr "Play"
 
-msgid "menu.skill_trees_wallet"
-msgstr "Skill trees   %s ★"
-
 msgid "menu.station"
 msgstr "Station"
 

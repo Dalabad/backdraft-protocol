@@ -201,5 +201,6 @@ func _tap(kind: String, id: String) -> void:
 		refresh()
 		return
 	close()
-	hud.skill_trees.open()
+	if not hud.skill_trees.visible:  # open already: this page was opened from there
+		hud.skill_trees.open(true)
 	hud.skill_trees.select(NODE_OF[kind])

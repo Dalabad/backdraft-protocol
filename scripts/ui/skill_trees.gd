@@ -9,8 +9,8 @@ extends Control
 ## glow; later = grey with a padlock; not in the game yet = "Soon!". Its price in stars
 ## sits on a pill at the bottom of the node, its name under it.
 ## Tapping a node shows its card at the bottom: picture, name, what it does, Unlock.
-## Opened from the end card, from the Station card in the menu and from the menu sheet
-## during a shift (the game pauses while it is open; decorations bought then go up on the
+## Opened from the end card, from the main menu, from a locked tile on the Looks page (Back
+## returns there) and from the menu sheet during a shift (the game pauses while it is open; decorations bought then go up on the
 ## station at once). "Pick" on the owned Uniforms / Station styles card opens the Looks
 ## page (looks.gd).
 
@@ -61,6 +61,7 @@ var unlock_button: Button
 const PICK_NODES := ["uniforms", "paint"]
 var _sig := ""
 var _was_paused := false
+var _back_to_looks := false  # opened from the Looks page: closing goes back to it
 
 
 func setup(h: Node, g: Node) -> void:
@@ -278,7 +279,8 @@ static func page_icons() -> Array:
 	return out
 
 
-func open() -> void:
+func open(from_looks := false) -> void:
+	_back_to_looks = from_looks
 	if not visible and game.in_mission():
 		_was_paused = game.paused
 		game.paused = true
@@ -295,6 +297,9 @@ func close() -> void:
 	visible = false
 	if hud.end_panel != null and hud.end_panel.visible:
 		hud.end_panel.refresh_wallet()  # stars spent here leave the end card's count
+	if _back_to_looks:
+		_back_to_looks = false
+		hud.looks.open()
 
 
 ## The first node that isn't owned (the one to look at first).

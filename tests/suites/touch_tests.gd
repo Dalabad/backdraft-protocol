@@ -226,10 +226,43 @@ func _touch_tests() -> void:
 		if (b as Button).custom_minimum_size.y < 48.0:
 			small.append((b as Button).text.replace("\n", " "))
 	check("every HUD button is at least 48 px tall", small.is_empty(), ", ".join(small))
+	_pressed_text_tests()
 	_mobile_bar_tests()
 	_fail_card_tests()
 	_escape_tests()
 	await _picker_symbol_tests()
+
+
+## A button's words stay readable while it is held or picked: their colour stands out from
+## the button's own box in those states.
+func _pressed_text_tests() -> void:
+	var hud = game.hud
+	hud._refresh_menu()  # fills in the save panel's text
+	hud.saves_card.pick_mode(game.endless)  # gives the mode tiles their look
+	hud.confirm_key = "del1"
+	hud.confirm_ms = Time.get_ticks_msec()
+	var sure: Button = hud.saves_card._delete_button(1)  # "Sure?", as after a first tap
+	hud.saves_card.row.add_child(sure)
+	var bad: Array[String] = []
+	var seen := 0
+	for b: Button in hud.root.find_children("*", "Button", true, false):
+		if b.text.strip_edges() == "" or b.is_queued_for_deletion():
+			continue
+		for st in ["pressed", "hover_pressed"]:
+			if st == "hover_pressed" and not b.toggle_mode:
+				continue
+			var sb := b.get_theme_stylebox(st) as StyleBoxFlat
+			if sb == null or sb.bg_color.a < 0.5:
+				continue  # see-through: drawn on its dark panel
+			seen += 1
+			var a := b.get_theme_color("font_%s_color" % st).get_luminance()
+			var c := sb.bg_color.get_luminance()
+			if absf(a - c) < 0.25:
+				bad.append("%s (%s)" % [b.text.replace("\n", " "), st])
+	check("the words on a held or picked button stay readable (%d looks)" % seen, seen > 20 and bad.is_empty(), ", ".join(bad))
+	sure.free()
+	hud.confirm_key = ""
+	hud.close_cards()
 
 
 ## Escape closes the topmost overlay, one per press, like its close or back button.
@@ -238,13 +271,22 @@ func _escape_tests() -> void:
 	var esc := InputEventKey.new()
 	esc.physical_keycode = KEY_ESCAPE
 	esc.pressed = true
-	hud._open_station()
-	hud.skill_trees.open()
+	hud.nav_trees_button.disabled = false
+	hud.nav_trees_button.pressed.emit()
+	check("the main menu's Skill trees button opens the skill trees", hud.skill_trees.visible)
 	hud.looks.open()
 	game._unhandled_input(esc)
 	check("Esc closes the looks card first", not hud.looks.visible and hud.skill_trees.visible)
 	game._unhandled_input(esc)
-	check("Esc then closes the skill trees", not hud.skill_trees.visible and hud.station_panel.visible)
+	check("Esc then closes the skill trees", not hud.skill_trees.visible and hud.menu_nav.is_visible_in_tree())
+	hud.looks.open()
+	hud.looks._tap("uniform", "")  # nothing by that id: treated as locked
+	check("a locked look shows its skill tree node", hud.skill_trees.visible and not hud.looks.visible)
+	game._unhandled_input(esc)
+	check("Esc there goes back to the looks page", not hud.skill_trees.visible and hud.looks.visible)
+	game._unhandled_input(esc)
+	check("... and then to the main menu", not hud.looks.visible and not hud.skill_trees.visible)
+	hud._open_station()
 	game._unhandled_input(esc)
 	check("Esc then closes the station card", not hud.station_panel.visible and hud.menu_panel.visible)
 	hud.toggle_help()

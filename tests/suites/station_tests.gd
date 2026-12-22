@@ -1209,16 +1209,32 @@ func _save_tests() -> void:
 			func(b: Button): return b.icon != null and b.custom_minimum_size.y >= game.hud.TOUCH_MIN))
 	var other_tod: int = (was_tod + 1) % n_tod
 	mc.time_buttons[other_tod].pressed.emit()
-	check("... a time tap is kept for the slot and the card stays open", game.time_of_day == other_tod
-		and game.load_time_of_day() == other_tod and mc.mode_panel.visible and not game.is_playing())
+	check("... a time tap only selects: nothing is saved yet and the card stays open", game.time_of_day == other_tod
+		and game.load_time_of_day() == was_tod and mc.mode_panel.visible and not game.is_playing())
+	var mode_shown := func(k: int) -> bool:
+		return mc.mode_buttons[k].button_pressed and mc.mode_ticks[k].visible \
+			and not mc.mode_buttons[1 - k].button_pressed and not mc.mode_ticks[1 - k].visible
+	var ok_modes := true
+	for k in [1, 0, 1]:
+		mc.mode_buttons[k].pressed.emit()
+		ok_modes = ok_modes and mode_shown.call(k) and game.endless == (k == 1)
+	check("... a mode tap only selects it: no shift, nothing saved", ok_modes and mc.mode_panel.visible
+		and not game.is_playing() and game.load_endless() == was_endless)
+	game.hud.close_cards()
+	check("... closed without Play the slot's own picks are back", game.time_of_day == was_tod and game.endless == was_endless)
+	mc.ask_mode(1)
+	check("... and shown the next time", mc.time_buttons[was_tod].button_pressed and mode_shown.call(int(was_endless)))
+	mc.time_buttons[other_tod].pressed.emit()
 	mc.mode_buttons[1].pressed.emit()
-	check("... Endless picked: an endless shift starts and the pick is kept", game.is_playing() and game.endless
+	mc.mode_play.pressed.emit()
+	check("... Endless and Play: an endless shift starts and the pick is kept", game.is_playing() and game.endless
 		and game.load_endless() and not mc.mode_panel.visible)
 	game.set_menu_state()
 	game.hud.saves_card.ask_mode(1)
 	mc.mode_buttons[0].pressed.emit()
+	mc.mode_play.pressed.emit()
 	check("... next time it asks again; Mission starts a mission", game.is_playing() and not game.endless and not game.load_endless())
-	check("... the shift runs at the time picked", game.time_of_day == other_tod)
+	check("... the shift runs at the time picked", game.time_of_day == other_tod and game.load_time_of_day() == other_tod)
 	game.set_time_of_day(was_tod)
 	game.set_menu_state()
 	var nav_play: Button = game.hud.menu_nav.find_children("*", "Button", true, false)[2]  # Tutorial, New, Play
@@ -1231,8 +1247,8 @@ func _save_tests() -> void:
 	hd._refresh_menu()
 	var nav_btns: Array = hd.menu_nav.find_children("*", "Button", true, false)
 	var save_box: Control = hd.menu_pill.get_parent().get_parent()
-	check("one panel holds the save slot, Station and Looks", save_box.get_parent() == hd.menu_nav
-		and nav_btns.size() == 6 and nav_btns.slice(3).all(func(b: Button): return save_box.is_ancestor_of(b))
+	check("one panel holds the save slot, Station, Looks and Skill trees", save_box.get_parent() == hd.menu_nav
+		and nav_btns.size() == 7 and nav_btns.slice(3).all(func(b: Button): return save_box.is_ancestor_of(b))
 		and hd.menu_pill.icon == load("res://scripts/ui/icons.gd").tex("slot_%d" % game.saves.active, 44))
 	var on_slot := func(t: TextureRect) -> bool:
 		return t.texture == load("res://scripts/ui/icons.gd").tex("slot_%d" % game.saves.active, int(t.get_meta("size")))
@@ -1341,8 +1357,8 @@ func _save_tests() -> void:
 	check("deleting the active slot starts it over", not sv.slot_used(1) and game.bank == D.START_BANK)
 	hd = game.hud
 	hd._refresh_menu()
-	check("no save in the slot: Play, the slot, Station and Looks are greyed out", hd.menu_play.disabled
-		and hd.menu_save_buttons.size() == 3 and hd.menu_save_buttons.all(func(b): return b.disabled))
+	check("no save in the slot: Play, the slot, Station, Looks and Skill trees are greyed out", hd.menu_play.disabled
+		and hd.menu_save_buttons.size() == 4 and hd.menu_save_buttons.all(func(b): return b.disabled))
 	sv.set_value("station", "bank", D.START_BANK)
 	hd._refresh_menu()
 	check("with a save they work again", not hd.menu_play.disabled and not hd.menu_save_buttons.any(func(b): return b.disabled))
@@ -1470,7 +1486,7 @@ func _real_time_star_tests(c) -> void:
 func _star_badge_tests(c) -> void:
 	var was := [c.lifetime, c.spent, c.nodes.duplicate()]
 	var hd = game.hud
-	var badges: Array = [hd.menu_button, hd.menu_trees_button, hd.station_trees_button].map(
+	var badges: Array = [hd.menu_button, hd.menu_trees_button, hd.nav_trees_button].map(
 		func(b): return b.get_children().filter(func(n): return n.get_script() == hd.StarBadgeScript)[0])
 	var all_show := func(want: bool) -> bool:
 		for b in badges:
@@ -1481,7 +1497,7 @@ func _star_badge_tests(c) -> void:
 	c.spent = 0
 	check("no stars: no badge", all_show.call(false))
 	c.lifetime = 3
-	check("stars to spend: a badge on the menu button, its skill trees row and the Station card", all_show.call(true)
+	check("stars to spend: a badge on the menu button, its skill trees row and the main menu's Skill trees", all_show.call(true)
 		and badges[0].count.text == "3")
 	var parts := badges.duplicate()
 	for b in badges:
