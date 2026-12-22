@@ -291,6 +291,12 @@ static func vehicle_size(id: String) -> Array:
 	return VEHICLE_SIZE.get(id, [0.0, 0.0, 0.0])
 
 
+## The number key that selects the vehicle in bay `k` (0-based), as it stands on the bay's card and on
+## the vehicle's roof: "1" to "9", "0" for the tenth; "" for no bay and for bays without a key.
+static func bay_key(k: int) -> String:
+	return str((k + 1) % 10) if k >= 0 and k < BAY_KEYS else ""
+
+
 ## Age of vehicle type `id` (VEHICLE_ERA): "modern", "1990s" or "oldtimer".
 static func vehicle_era(id: String) -> String:
 	return VEHICLE_ERA.get(id, "modern")

@@ -11,6 +11,7 @@ const D = preload("res://scripts/core/game_data.gd")
 const UnitKit = preload("res://scripts/world/unit_kit.gd")
 const Icons = preload("res://scripts/ui/icons.gd")
 const VehicleMotion = preload("res://scripts/fx/vehicle_motion.gd")
+const RoofNumberScript = preload("res://scripts/units/roof_number.gd")
 
 enum Kind { ENGINE, CREW, HOSE_CREW, AMBULANCE, TRANSPORT, ATTACK, CAR }
 
@@ -38,7 +39,10 @@ var boarding: Node3D = null
 ## Heading back to the fire station (R).
 var returning := false
 ## Home bay (index into grid.station_bays), -1 for none (removed when it gets back).
-var bay := -1
+var bay := -1:
+	set(v):
+		bay = v
+		_sync_roof_number()
 ## Parked in its bay, waiting for a job.
 var at_home := false
 ## Backing into the bay: 1 swinging round on the apron, 2 reversing in.
@@ -75,6 +79,7 @@ var yielding := false
 var _give_way_left := 0.0
 
 var model: Node3D  # Blender kit model (crews: rigged, see UnitKit.make_rigged)
+var roof_number: Node3D = null  # the player's vehicles: the key of their bay on the roof (roof_number.gd)
 var ring: MeshInstance3D
 var label: Label3D
 var world_icon: Sprite3D = null  # picture above the unit (agent or crew role), for players who can't read
@@ -112,7 +117,18 @@ func setup(g: Node, c: Vector2i) -> void:
 	label.outline_size = 12
 	label.position.y = 2.2
 	add_child(label)
+	if drives() and RoofNumberScript.SPOTS.has(size_id()):
+		roof_number = RoofNumberScript.new()
+		roof_number.setup(size_id())
+		model.add_child(roof_number)  # on the body: turns and leans with it
+		_sync_roof_number()
 	_setup_extra()
+
+
+## The roof shows the key that selects this vehicle; nothing without a bay of its own.
+func _sync_roof_number() -> void:
+	if roof_number:
+		roof_number.show_key(D.bay_key(bay))
 
 
 ## Show icon `name` (scripts/ui/icons.gd) above the unit, above its label; "" hides it. With `small`
