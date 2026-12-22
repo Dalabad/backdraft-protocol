@@ -229,6 +229,7 @@ func _touch_tests() -> void:
 	_mobile_bar_tests()
 	_fail_card_tests()
 	_escape_tests()
+	await _picker_symbol_tests()
 
 
 ## Escape closes the topmost overlay, one per press, like its close or back button.
@@ -251,6 +252,36 @@ func _escape_tests() -> void:
 	check("Esc closes the help card", not hud.help_panel.visible)
 	game._unhandled_input(esc)
 	check("Esc with nothing open leaves the menu", hud.menu_panel.visible)
+
+
+## Vehicle picker: a tap on a symbol opens its explanation and leaves the card alone.
+func _picker_symbol_tests() -> void:
+	var pk = game.hud.picker
+	pk.open_swap(0)
+	await game.get_tree().process_frame
+	await game.get_tree().process_frame
+	var card: Button = pk.cards["engine_lf8"]
+	var sym: Control = card.find_children("*", "CenterContainer", true, false)[0]
+	_click(sym.get_global_rect().get_center())
+	check("a tap on a card's symbol explains it", pk.bubble.visible and pk.bubble_of == sym and pk.bubble_text.text != "")
+	await game.get_tree().process_frame  # its text wraps, then it finds its place
+	check("... inside the screen", pk.get_global_rect().encloses(pk.bubble.get_global_rect()),
+		"%s in %s" % [pk.bubble.get_global_rect(), pk.get_global_rect()])
+	check("... and does not pick the card", pk.armed == "" and pk.visible)
+	_click(card.get_global_rect().position + Vector2(card.size.x * 0.4, 30.0))
+	check("a tap on the card itself picks it and closes the explanation", pk.armed == "engine_lf8" and not pk.bubble.visible)
+	pk.close()
+
+
+## Left click at screen point p, through the viewport like real input.
+func _click(p: Vector2) -> void:
+	for down in [true, false]:
+		var ev := InputEventMouseButton.new()
+		ev.button_index = MOUSE_BUTTON_LEFT
+		ev.pressed = down
+		ev.position = p
+		ev.global_position = p
+		game.get_viewport().push_input(ev, true)
 
 
 ## Mission failed card: limits as picture tiles, big Again / Menu.

@@ -272,6 +272,11 @@ func setup(g: Node) -> void:
 	# Above every panel; the arrows keep clear of blocking_rects and hide under full_card_open.
 	root.move_child(fire_indicators, -1)
 	show_menu()
+	Icons.prepare(LooksScript.page_icons() + SkillTreesScript.page_icons() + VehiclePickerScript.page_icons())
+
+
+func _exit_tree() -> void:
+	Icons.finish_prepare(true)
 
 
 # ---------------------------------------------------------------- main menu

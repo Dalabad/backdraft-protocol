@@ -146,7 +146,7 @@ const VEHICLE_INFO := {
 	# hand line; its two men lay the hose, hold the nozzle and pump by hand (no second crew).
 	"engine_horse": {"name": "vehicle.engine_horse.name", "short": "vehicle.short.horse", "tag": "1898", "kind": "engine", "model": "engine_horse", "cost": 150,
 		"lock": "horse", "tank": 0.0, "deck_gun": false, "gun_flow": 1.0, "gun_range": 0.0, "speed": 0.84, "crews": 1, "hose": 0, "hand_hose": 8,
-		"special": "hand_pump"},
+		"special": "hand_pump", "jobs": ["attack_water"]},
 	"carrier": {"name": "vehicle.carrier.name", "short": "common.todays", "tag": "MTW", "kind": "carrier", "model": "crew_van", "cost": 250,
 		"speed": 1.0},
 	"carrier_4x4": {"name": "vehicle.carrier_4x4.name", "short": "vehicle.short.off_road", "tag": "MTW 4x4", "kind": "carrier", "model": "carrier_4x4", "cost": 350,
@@ -159,6 +159,17 @@ const VEHICLE_INFO := {
 	# carrier's). reach: storeys its basket gets to (the five rising bars on its card).
 	"ladder": {"name": "vehicle.ladder.name", "short": "vehicle.short.ladder", "tag": "DLK", "kind": "ladder", "model": "ladder", "cost": 900,
 		"lock": "ladder", "speed": 0.85, "tank": 0.0, "deck_gun": false, "reach": 5},
+}
+
+## What the vehicles of each kind can do at an incident, for the shop card (a type's own "jobs" in
+## VEHICLE_INFO replaces its kind's). attack: fights fire with any agent; attack_water: with water only;
+## pump: its crew pumps floods away (not the horse carriage: its crew only gets off to take the nozzle);
+## rescue: gets people out of buildings; cat: fetches cats from trees; cut: frees people from crashed
+## cars; saw: clears fallen trees; high_rescue / high_attack: from the ladder's basket.
+const KIND_JOBS := {
+	"engine": ["attack", "pump"],
+	"carrier": ["rescue", "attack", "cat", "cut", "saw"],
+	"ladder": ["high_rescue", "high_attack", "cat"],
 }
 
 ## Lights and sirens by vehicle age: today's vehicles carry the LED light bar (red/blue double flash)
@@ -326,6 +337,11 @@ static func fits_bay(id: String) -> bool:
 ## "engine", "carrier" or "ladder" for vehicle type t ("" for none or unknown).
 static func vehicle_kind(t: String) -> String:
 	return str(VEHICLE_INFO[t].kind) if VEHICLE_INFO.has(t) else ""
+
+
+## What vehicle type t can do (KIND_JOBS ids).
+static func vehicle_jobs(t: String) -> Array:
+	return VEHICLE_INFO[t].get("jobs", KIND_JOBS[vehicle_kind(t)]) if VEHICLE_INFO.has(t) else []
 
 
 ## Stat `key` of vehicle type t (fallback: today's engine's, then def).

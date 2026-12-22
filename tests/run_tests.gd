@@ -118,7 +118,7 @@ func _run_all() -> void:
 func _suite(name: String, fn: Callable) -> void:
 	var t := Time.get_ticks_msec()
 	print("=== %s ===" % name)
-	fn.call()
+	await fn.call()
 	print("    (%.2fs)" % ((Time.get_ticks_msec() - t) / 1000.0))
 	# The suites run inside one frame, and the worlds of finished missions (start_mission queue_frees
 	# the old one) are only freed when a frame ends: let one pass, or their meshes pile up past the

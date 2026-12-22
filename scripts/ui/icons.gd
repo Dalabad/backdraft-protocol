@@ -5,6 +5,8 @@ extends RefCounted
 ## anti-aliasing and a dark outline into an ImageTexture once per size, then cached.
 ##   Icons.tex("water", 40)        -> Texture2D
 ##   Icons.badge("engine", "foam")  -> vehicle icon with a small agent / role badge
+##   Icons.prepare([["water", 40]]) -> draws icons ahead on a worker thread, so a page full of
+##                                     large ones opens at once
 
 const D = preload("res://scripts/core/game_data.gd")
 
@@ -46,6 +48,10 @@ const OUTLINE := Color(0.06, 0.06, 0.08)
 const OUTLINE_W := 0.035  # outline width, icon units
 
 static var _cache := {}  # "name@size" -> Texture2D
+static var _drawn := {}  # "name@size" -> Image drawn ahead by prepare(), not a texture yet
+static var _lock := Mutex.new()  # guards _drawn
+static var _task := -1  # prepare()'s worker task (-1: none)
+static var _stop := false  # tells that task to end early
 
 
 static func agent(a: int) -> String:
@@ -61,12 +67,51 @@ static func tex(name: String, size := 64) -> Texture2D:
 	var key := "%s@%d" % [name, size]
 	if _cache.has(key):
 		return _cache[key]
-	var shapes := _shapes(name)
-	if shapes.is_empty():
-		return null
-	var t := ImageTexture.create_from_image(_render(shapes, size))
+	_lock.lock()
+	var img: Image = _drawn.get(key)
+	_drawn.erase(key)
+	_lock.unlock()
+	if img == null:
+		var shapes := _shapes(name)
+		if shapes.is_empty():
+			return null
+		img = _render(shapes, size)
+	var t := ImageTexture.create_from_image(img)
 	_cache[key] = t
 	return t
+
+
+## Draw the icons `wanted` ([name, size] pairs) in the background, in order. tex() draws one
+## itself if it is asked for before its turn.
+static func prepare(wanted: Array) -> void:
+	finish_prepare(true)
+	var todo := wanted.filter(func(w: Array) -> bool: return not _cache.has("%s@%d" % w))
+	if not todo.is_empty():
+		_stop = false
+		_task = WorkerThreadPool.add_task(_draw_ahead.bind(todo), false, "icons")
+
+
+## Wait for prepare()'s task; `cancel`: drop the icons it has not drawn yet.
+static func finish_prepare(cancel := false) -> void:
+	if _task < 0:
+		return
+	_stop = cancel
+	WorkerThreadPool.wait_for_task_completion(_task)
+	_task = -1
+
+
+## Worker thread: images only, the textures are made in tex().
+static func _draw_ahead(todo: Array) -> void:
+	for w: Array in todo:
+		if _stop:
+			return
+		var shapes := _shapes(w[0])
+		if shapes.is_empty():
+			continue
+		var img := _render(shapes, w[1])
+		_lock.lock()
+		_drawn["%s@%d" % w] = img
+		_lock.unlock()
 
 
 ## Vehicle icon with a small round badge (agent or role) in the bottom-right corner.
@@ -88,35 +133,69 @@ static func badge(base: String, small: String, size := 48) -> Texture2D:
 
 # ---------------------------------------------------------------- raster
 
+## The shapes, drawn over each other in order on one dark outline round them all. Each
+## shape only visits the pixels it can reach (its box plus the outline), topmost first, so
+## a pixel is finished as soon as something opaque covers it.
 static func _render(shapes: Array, size: int) -> Image:
-	var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
 	var px := 1.0 / size
-	for y in size:
-		for x in size:
-			var p := Vector2((x + 0.5) * px, (y + 0.5) * px)
-			var rgb := Vector3.ZERO  # premultiplied
-			var a := 0.0
-			var ds: Array[float] = []
-			var md := 9.0
-			for s in shapes:
-				var d := _sdf(s, p)
-				ds.append(d)
-				md = minf(md, d)
-			var oc := clampf(0.5 - (md - OUTLINE_W) / px, 0.0, 1.0)
-			if oc <= 0.0:
-				continue
-			rgb = Vector3(OUTLINE.r, OUTLINE.g, OUTLINE.b) * oc
-			a = oc
-			for k in shapes.size():
-				var cov := clampf(0.5 - ds[k] / px, 0.0, 1.0)
-				if cov <= 0.0:
+	var rgb := PackedVector3Array()  # premultiplied
+	rgb.resize(size * size)
+	var left := PackedFloat32Array()  # how much of the pixel is still uncovered
+	left.resize(size * size)
+	left.fill(1.0)
+	var near := PackedFloat32Array()  # distance to the nearest shape
+	near.resize(size * size)
+	near.fill(9.0)
+	for k in range(shapes.size() - 1, -1, -1):
+		var s: Array = shapes[k]
+		var c: Color = s[s.size() - 1]
+		var ink := Vector3(c.r, c.g, c.b)
+		var box := _bounds(s).grow(OUTLINE_W + px)
+		var x0 := maxi(0, floori(box.position.x * size))
+		var x1 := mini(size, ceili(box.end.x * size))
+		for y in range(maxi(0, floori(box.position.y * size)), mini(size, ceili(box.end.y * size))):
+			for i in range(y * size + x0, y * size + x1):
+				if left[i] <= 0.0:
 					continue
-				var c: Color = shapes[k][shapes[k].size() - 1]
-				var la := cov * c.a
-				rgb = Vector3(c.r, c.g, c.b) * la + rgb * (1.0 - la)
-				a = la + a * (1.0 - la)
-			img.set_pixel(x, y, Color(rgb.x / a, rgb.y / a, rgb.z / a, a))
+				var d := _sdf(s, Vector2((i - y * size + 0.5) * px, (y + 0.5) * px))
+				if d < near[i]:
+					near[i] = d
+				var la := clampf(0.5 - d / px, 0.0, 1.0) * c.a
+				if la > 0.0:
+					rgb[i] += ink * (la * left[i])
+					left[i] *= 1.0 - la
+	var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
+	var line := Vector3(OUTLINE.r, OUTLINE.g, OUTLINE.b)
+	for i in size * size:
+		var oc := 0.0 if left[i] <= 0.0 else clampf(0.5 - (near[i] - OUTLINE_W) / px, 0.0, 1.0)
+		var a := 1.0 - left[i] * (1.0 - oc)
+		if a > 0.0:
+			var v := (rgb[i] + line * (oc * left[i])) / a
+			img.set_pixel(i % size, i / size, Color(v.x, v.y, v.z, a))
 	return img
+
+
+## The box (icon space) that holds all of shape s, without its outline.
+static func _bounds(s: Array) -> Rect2:
+	var r := 0.0
+	var box := Rect2(0, 0, 1, 1)
+	match s[0]:
+		"circle":
+			box = Rect2(s[1], Vector2.ZERO)
+			r = s[2]
+		"ring":
+			box = Rect2(s[1], Vector2.ZERO)
+			r = s[2] + s[3]
+		"box":
+			box = Rect2(s[1] - s[2], s[2] * 2.0)
+		"seg":
+			box = Rect2(s[1], Vector2.ZERO).expand(s[2])
+			r = s[3]
+		"poly":
+			box = Rect2(s[1][0], Vector2.ZERO)
+			for p: Vector2 in s[1]:
+				box = box.expand(p)
+	return box.grow(r)
 
 
 static func _sdf(s: Array, p: Vector2) -> float:

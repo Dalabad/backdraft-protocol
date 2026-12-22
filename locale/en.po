@@ -440,6 +440,33 @@ msgstr "You have $%s."
 msgid "picker.in_bay"
 msgstr "In bay"
 
+msgid "picker.job.attack"
+msgstr "Puts out fires with water, foam or CO2."
+
+msgid "picker.job.attack_water"
+msgstr "Puts out fires, but only with water."
+
+msgid "picker.job.cat"
+msgstr "Gets cats down from trees."
+
+msgid "picker.job.cut"
+msgstr "Cuts people free after a car crash."
+
+msgid "picker.job.high_attack"
+msgstr "Puts out fires from high up in the basket."
+
+msgid "picker.job.high_rescue"
+msgstr "Rescues people from high windows."
+
+msgid "picker.job.pump"
+msgstr "Pumps the water away after a flood."
+
+msgid "picker.job.rescue"
+msgstr "Rescues people from burning buildings."
+
+msgid "picker.job.saw"
+msgstr "Saws up fallen trees and clears the road."
+
 msgid "picker.row.carriers"
 msgstr "Troop carriers"
 
@@ -448,6 +475,36 @@ msgstr "Fire engines"
 
 msgid "picker.row.ladders"
 msgstr "Ladder trucks"
+
+msgid "picker.stat.big_tank"
+msgstr "Extra big water tank and a stronger water cannon."
+
+msgid "picker.stat.deck_gun"
+msgstr "Water cannon on the roof: sprays a long way."
+
+msgid "picker.stat.fast"
+msgstr "Drives faster than the others."
+
+msgid "picker.stat.hand_pump"
+msgstr "Hand pump: help with the pumping and it sprays harder."
+
+msgid "picker.stat.no_deck_gun"
+msgstr "No water cannon: the crew uses the hose."
+
+msgid "picker.stat.no_tank"
+msgstr "No water tank: needs a hydrant, a pond or another fire engine nearby."
+
+msgid "picker.stat.reach"
+msgstr "The ladder reaches five storeys up."
+
+msgid "picker.stat.slow"
+msgstr "Drives slower than the others."
+
+msgid "picker.stat.tank"
+msgstr "Water tank: the more blue boxes, the longer it lasts."
+
+msgid "picker.stat.two_crews"
+msgstr "Two crews: they spray with two hoses at once."
 
 msgid "picker.swap_cost"
 msgstr "Swap $%s"

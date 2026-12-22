@@ -662,7 +662,30 @@ func _engine_type_tests() -> void:
 	pk._tap("engine_gtlf")
 	pk._tap("engine_gtlf")
 	check("a locked card never swaps", game.station_vehicles[0] == "engine_lf8" and pk.cards["engine_gtlf"].get_meta("state") == "locked")
+	# What each type can do, shown on its card with a text for every symbol.
+	check("jobs: every engine fights fire, only the ones with pumps clear floods", D.vehicle_jobs("engine_lf16") == ["attack", "pump"]
+		and D.vehicle_jobs("engine_horse") == ["attack_water"])
+	check("jobs: carriers rescue, the ladder truck rescues from high windows", "rescue" in D.vehicle_jobs("carrier_mtf")
+		and "high_rescue" in D.vehicle_jobs("ladder") and not "rescue" in D.vehicle_jobs("engine"))
+	game.career.lifetime = stars
+	pk.open_swap(0)
+	var jobs_ok := true
+	var texts_ok := true
+	for t in pk.cards:
+		var symbols: Array = pk.cards[t].find_children("*", "CenterContainer", true, false)
+		jobs_ok = jobs_ok and symbols.filter(func(s): return s.has_meta("job")).map(func(s): return s.get_meta("job")) == D.vehicle_jobs(t)
+		for s in symbols:
+			var key := str(s.get_meta("explains"))
+			texts_ok = texts_ok and tr(key) != key and s.mouse_filter == Control.MOUSE_FILTER_STOP
+	check("picker: each card shows its type's jobs", jobs_ok)
+	check("picker: every symbol explains itself and keeps taps from the card", texts_ok)
 	pk.close()
+	# Pages with large pictures: all of them are drawn ahead.
+	var Icons = load("res://scripts/ui/icons.gd")
+	Icons.finish_prepare()
+	var ahead: Array = Icons._cache.keys() + Icons._drawn.keys()
+	check("the pictures of the looks page, skill trees and picker are drawn ahead",
+		(game.hud.looks.page_icons() + game.hud.skill_trees.page_icons() + pk.page_icons()).all(func(w): return "%s@%d" % w in ahead))
 	sm.reset_station()
 	game.career.lifetime = stars
 

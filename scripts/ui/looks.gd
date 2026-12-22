@@ -11,6 +11,7 @@ const D = preload("res://scripts/core/game_data.gd")
 const Icons = preload("res://scripts/ui/icons.gd")
 
 const TILE := Vector2(300, 250)
+const PIC := 170  # picture size on a tile
 const PICKED_BG := Color(1.0, 0.92, 0.6)
 const OPEN_BG := Color(0.97, 0.91, 0.82)
 const LOCKED_BG := Color(0.23, 0.27, 0.4)
@@ -98,6 +99,16 @@ func _panel(parent: Control, kind: String, icon: String, title: String) -> VBoxC
 	return pv
 
 
+## The pictures of this page as [name, size] pairs, to draw ahead (Icons.prepare).
+static func page_icons() -> Array:
+	var out := []
+	for id in D.UNIFORMS:
+		out.append(["u_" + str(id), PIC])
+	for id in D.STATION_STYLES:
+		out.append(["s_" + str(id), PIC])
+	return out
+
+
 func open() -> void:
 	_sig = ""
 	visible = true
@@ -155,7 +166,7 @@ func _tile(grid: GridContainer, kind: String, id: String, name: String) -> void:
 	b.add_child(tv)
 	tv.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var pic := TextureRect.new()
-	pic.texture = Icons.tex(("u_" if kind == "uniform" else "s_") + id, 170)
+	pic.texture = Icons.tex(("u_" if kind == "uniform" else "s_") + id, PIC)
 	pic.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
 	pic.custom_minimum_size = Vector2(0, 176)
 	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE

@@ -19,6 +19,9 @@ const Icons = preload("res://scripts/ui/icons.gd")
 const BigBarScript = preload("res://scripts/ui/big_bar.gd")
 
 const NODE := 72.0     # node button size
+const NODE_PIC := 46   # picture sizes: on a node, on the tapped node's card, on the Next up card
+const DETAIL_PIC := 92
+const NEXT_PIC := 84
 const CELL := 96.0     # node column width
 const ROW := 128.0     # step between a tree's two rows of nodes
 const LANE_TOP := 10.0  # room above the first row for the corner badges
@@ -259,6 +262,22 @@ func _chip(parent: Control) -> PanelContainer:
 	return chip
 
 
+## The larger pictures of this page as [name, size] pairs, to draw ahead (Icons.prepare):
+## the nodes first, then those shown when a node or mark has its turn.
+static func page_icons() -> Array:
+	var out := []
+	for t in D.TREES:
+		out.append([str(t.icon), 40])
+		for nd in t.nodes:
+			out.append([str(nd.icon), NODE_PIC])
+	for m in D.BAR_MARKS:
+		out.append([str(m.icon), NEXT_PIC])
+	for t in D.TREES:
+		for nd in t.nodes:
+			out.append([str(nd.icon), DETAIL_PIC])
+	return out
+
+
 func open() -> void:
 	if not visible and game.in_mission():
 		_was_paused = game.paused
@@ -333,7 +352,7 @@ func _fill_next() -> void:
 			if int(b.stars) < int(m.stars):
 				_next_from = int(b.stars)
 		_next_to = int(m.stars)
-		next_pic.texture = Icons.tex(str(m.icon), 84)
+		next_pic.texture = Icons.tex(str(m.icon), NEXT_PIC)
 		next_name.text = tr(str(m.name))
 		next_to_go.text = tr("trees.to_go") % (_next_to - c.lifetime)
 		next_star.visible = true
@@ -470,7 +489,7 @@ func _node(lane: Control, nd: Dictionary, k: int) -> void:
 	var y := ctr.y - NODE * 0.5
 	var b := Button.new()
 	b.focus_mode = Control.FOCUS_NONE
-	b.icon = Icons.tex(str(nd.icon), 46)
+	b.icon = Icons.tex(str(nd.icon), NODE_PIC)
 	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	b.tooltip_text = tr(nd.name)
 	b.set_meta("node", id)
@@ -557,7 +576,7 @@ func _fill_detail() -> void:
 	if info.is_empty():
 		return
 	var nd: Dictionary = info.node
-	detail_pic.texture = Icons.tex(str(nd.icon), 92)
+	detail_pic.texture = Icons.tex(str(nd.icon), DETAIL_PIC)
 	detail_name.text = tr(nd.name)
 	var block: String = game.career.unlock_block(selected)
 	var why := {"owned": tr("trees.why.owned"), "soon": tr("trees.why.soon"), "before": tr("trees.why.before"),
