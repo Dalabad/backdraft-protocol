@@ -7,6 +7,8 @@ extends RefCounted
 ## A save from before slots (station and best scores in save.cfg) moves into slot 1.
 ## Test runs (game.manual_step) never write unless they point `dir` somewhere else.
 
+const D = preload("res://scripts/core/game_data.gd")
+
 const SLOTS := 3
 const DEFAULT_DIR := "user://"
 ## Per-slot sections that used to live in save.cfg.
@@ -134,7 +136,7 @@ func slot_used(k: int) -> bool:
 ## What the Saves screen shows for slot k: {used, bank, bays (Array of kinds),
 ## stars (lifetime stars earned, as career.load_slot reads them: a slot from before stars
 ## counts one per shift played), last_played (unix, 0 = never), shifts,
-## play_time (real seconds)}.
+## play_time (real seconds), difficulty (index into D.DIFFICULTY, Normal in a save without one)}.
 func slot_info(k: int) -> Dictionary:
 	var cfg := _load(slot_path(k))
 	var shifts := int(cfg.get_value("meta", "shifts", 0))
@@ -146,7 +148,13 @@ func slot_info(k: int) -> Dictionary:
 		"last_played": int(cfg.get_value("meta", "last_played", 0)),
 		"shifts": shifts,
 		"play_time": _play_time(cfg),
+		"difficulty": difficulty_of(cfg.get_value("settings", "difficulty", 1)),
 	}
+
+
+## A stored difficulty as an index that exists in D.DIFFICULTY.
+static func difficulty_of(stored: Variant) -> int:
+	return clampi(int(stored), 0, D.DIFFICULTY.size() - 1)
 
 
 func set_active(k: int) -> void:

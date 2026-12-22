@@ -91,6 +91,7 @@ func _language_tests() -> void:
 		var full := ConfigFile.new()
 		full.set_value("station", "bank", 1234567)
 		full.set_value("station", "bays", ["engine", "carrier", "engine_gtlf", "ambulance", "carrier_4x4"])
+		full.set_value("settings", "difficulty", k - 1)
 		full.set_value("meta", "last_played", 1000000000)
 		full.set_value("meta", "play_time", 1234 * 3600 + 59 * 60)
 		full.save(sv.slot_path(k))
@@ -111,6 +112,15 @@ func _language_tests() -> void:
 		for i in 2:  # the vehicles wrap into a second row once the containers are laid out
 			await runner.process_frame
 		_fits(lang.name + ": Saves card", hud.saves_panel)
+		var wide: Array = []  # a wider word would push the slots apart without failing the frame
+		var named := 0
+		for card: Control in hud.saves_card.row.get_children():
+			if not card.is_queued_for_deletion():
+				wide.append(card.get_combined_minimum_size().x)
+				for l: Label in card.find_children("*", "Label", true, false):
+					named += int(l.text == String(tables[lang.code].get_message(D.DIFFICULTY[wide.size() - 1].name)))
+		check(lang.name + ": every slot names its difficulty and stays 290 wide", named == 3 and wide == [290.0, 290.0, 290.0],
+			"%d %s" % [named, wide])
 		hud.saves_card.ask_mode(game.saves.active)
 		_fits(lang.name + ": Mission or Endless card", hud.saves_card.mode_panel)
 		hud.settings_card.open()

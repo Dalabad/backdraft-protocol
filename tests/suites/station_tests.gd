@@ -1140,6 +1140,61 @@ func _bay_fit_tests() -> void:
 
 # ------------------------------------------------------------------ saves
 
+## Saves card: every used slot shows its difficulty in the header band, an empty one none.
+func _slot_difficulty_tests() -> void:
+	var sv = game.saves
+	var tdir := "user://_test_menu209"
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(tdir))
+	for f in DirAccess.get_files_at(tdir):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(tdir.path_join(f)))
+	var was_dir: String = sv.dir
+	var was_active: int = sv.active
+	var was_difficulty: int = game.difficulty
+	sv.dir = tdir
+	sv.active = 1
+	var Icons = load("res://scripts/ui/icons.gd")
+	var card = game.hud.saves_card
+	# [picture, name] of each slot card's difficulty, [] on a card without one.
+	var shown := func() -> Array:
+		var out := []
+		for c: Control in card.row.get_children():
+			if c.is_queued_for_deletion():
+				continue
+			var found := []
+			for pic: TextureRect in c.find_children("*", "TextureRect", true, false):
+				for n in ["diff_1", "diff_2", "diff_3"]:
+					if pic.texture == Icons.tex(n, 56):
+						found += [n, (pic.get_parent().get_child(pic.get_index() + 1) as Label).text]
+			out.append(found)
+		return out
+	# Slot 1 as saved before the difficulty was kept, slot 2 Hard, slot 3 empty.
+	var cfg := ConfigFile.new()
+	cfg.set_value("station", "bank", 100)
+	cfg.save(sv.slot_path(1))
+	cfg.set_value("settings", "difficulty", 2)
+	cfg.save(sv.slot_path(2))
+	card.open()
+	var got: Array = shown.call()
+	check("Saves card: an old save shows Normal, a Hard one Hard, an empty slot no difficulty",
+		got == [["diff_2", "Normal"], ["diff_3", "Hard"], []], str(got))
+	game.set_difficulty(0)
+	card.refresh()
+	got = shown.call()
+	check("... a changed difficulty shows at once", got[0] == ["diff_1", "Easy"] and got[1] == ["diff_3", "Hard"], str(got))
+	cfg.set_value("settings", "difficulty", 99)
+	cfg.save(sv.slot_path(2))
+	card.refresh()
+	got = shown.call()
+	check("... a value this build doesn't know shows the nearest one", got[1] == ["diff_3", "Hard"], str(got))
+	game.hud.close_cards()
+	for f in DirAccess.get_files_at(tdir):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(tdir.path_join(f)))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(tdir))
+	sv.dir = was_dir
+	sv.active = was_active
+	game.difficulty = was_difficulty
+
+
 ## Save slots, in a scratch folder (the player's own saves are never touched).
 func _save_tests() -> void:
 	var sv = game.saves
