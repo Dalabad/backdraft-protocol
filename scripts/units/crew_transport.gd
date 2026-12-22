@@ -42,7 +42,7 @@ var supply = null            # a ladder truck's water source (hydrant or engine)
 var home_after_board := false  # the crew boarding now is going back to the station
 var wanted_role := ""        # crew role picked while the crew was busy ("" none): station_manager.request_role
 var wanted_agent := 0        # ... and the agent for an attack crew
-var pending_dest := Vector2i(-1, -1)  # player move waiting for the crew to get back in
+var pending_dest := Vector2i(-1, -1)  # player move waiting for the crew to get back in (or to set someone down first)
 var pending_victim: Node3D = null      # ... and the victim that move is for (the crew goes for them)
 
 
@@ -147,6 +147,9 @@ func _frame() -> void:
 	var c = dropped
 	var aboard: bool = c != null and is_instance_valid(c) and c.alive and c.riding == self
 	sync_helmets()
+	if pending_dest.x >= 0 and _crew_carrying():
+		set_world_icon("do_carry")
+		return
 	set_world_icon("" if not aboard else (Icons.agent(c.agent) if game.station_mgr.carrier_role(self) == "attack" else "rescue"))
 
 
@@ -357,6 +360,8 @@ func _cancel_pickup() -> void:
 	var c := waiting
 	waiting = null
 	home_after_board = false
+	pending_dest = Vector2i(-1, -1)
+	pending_victim = null
 	if _crew_ok(c):
 		st = St.PARKED
 		park_pos = position
@@ -412,6 +417,8 @@ func _go_home(with_crew := false) -> void:
 	if not with_crew:
 		crew = null
 		loaded = false
+	pending_dest = Vector2i(-1, -1)
+	pending_victim = null
 	st = St.RETURNING
 	returning = true
 	light_bar.active = false
@@ -475,6 +482,9 @@ func _drive_to(c: Vector2i, victim: Node3D = null) -> bool:
 			pending_victim = victim
 			game.callout(tr("radio.carrier.crew_getting_in"))
 			return true
+		if _crew_carrying():
+			_after_carrying(c, victim)
+			return true
 		game.callout(tr("radio.carrier.crew_cannot_get_in"))
 		return false
 	if waiting != null:
@@ -490,6 +500,20 @@ func _drive_to(c: Vector2i, victim: Node3D = null) -> bool:
 	light_bar.active = true
 	_plan()
 	return true
+
+
+## Parked, with its crew out carrying someone on the stretcher: they can't get in before they have set
+## them down.
+func _crew_carrying() -> bool:
+	return st == St.PARKED and bay >= 0 and not loaded and _crew_ok(dropped) and dropped.get("carrying") != null
+
+
+## An order given meanwhile (tile c, its bay: home) is carried out as soon as the stretcher is down
+## (on_sim_tick). Until then the carrier shows the stretcher above it.
+func _after_carrying(c: Vector2i, victim: Node3D = null) -> void:
+	pending_dest = c
+	pending_victim = victim
+	game.callout(tr("radio.carrier.crew_carrying"))
 
 
 ## Player order (R): drive back to the station, with the crew if they are on board.
@@ -522,6 +546,9 @@ func _return_now() -> bool:
 		return true
 	# A carrier never leaves its own crew behind: they walk over and get in first.
 	if bay >= 0 and not loaded and _crew_ok(dropped) and waiting == null:
+		if _crew_carrying():
+			_after_carrying(home)
+			return true
 		if st == St.PARKED and dropped.order_return():
 			return true
 		game.callout(tr("radio.carrier.crew_first"))
@@ -557,6 +584,12 @@ func on_sim_tick() -> void:
 				_go_home()
 		elif not _crew_ok(dropped):
 			_go_home()
+		elif pending_dest.x >= 0 and not _crew_carrying():
+			var c := pending_dest
+			var v: Node3D = pending_victim if is_instance_valid(pending_victim) else null
+			pending_dest = Vector2i(-1, -1)
+			pending_victim = null
+			order_move(c, v)
 		return
 	if st == St.PICKUP:
 		if not _crew_ok(waiting):
@@ -566,6 +599,8 @@ func on_sim_tick() -> void:
 			_plan()
 		if st == St.PICKUP:
 			_try_board()
+		if st == St.PICKUP and waiting.path.is_empty() and waiting.cell != pick:
+			waiting._path_to({pick: true}, true)  # there was no way to it when they were called
 		return
 	if (loaded and not _crew_ok(crew)) or (not loaded and not _crew_ok(dropped)):
 		_go_home()  # crew dismissed or lost

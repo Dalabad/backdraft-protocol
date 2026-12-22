@@ -589,6 +589,9 @@ msgstr "Car fire out. +$%s. A tow truck comes for the car."
 msgid "radio.carrier.crew_cannot_get_in"
 msgstr "Troop carrier: the crew can't get back in now."
 
+msgid "radio.carrier.crew_carrying"
+msgstr "Troop carrier: the crew sets the person down first, then it moves."
+
 msgid "radio.carrier.crew_first"
 msgstr "Troop carrier: the crew has to get back in first."
 

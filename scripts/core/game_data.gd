@@ -104,6 +104,7 @@ const CRASH_MAX_PER_CAR := 2
 const DROP_CLEAR_RADIUS := 1
 const DROP_BUILDING_RADIUS := 2
 const AMBULANCE_SPEED := 3.0      # tiles per second
+const AMBULANCE_REACH := 3  # tiles from the patient it still loads from when vehicles stand closer by
 const AMBULANCE_LOAD_TIME := 2.0  # seconds to load the patient
 ## Crew transport: hose and rescue crews ride out of the station in a van, which
 ## drops them at the kerb nearest their job and parks there.

@@ -494,9 +494,14 @@ func plan_exit(car: Node3D) -> void:
 
 
 func _route_service(car: Node3D, goals: Dictionary, how: String) -> bool:
+	# Round the fire service vehicles standing in the road, if there is a way (see plan_trip).
+	var held: Dictionary = game.standing_tiles(car)
 	var ok := func(c: Vector2i) -> bool: return (grid.is_street(c) or grid.park_set.has(c)) and not fire_near(c) \
-		and not grid.blocked_set.has(c) and not grid.flood_set.has(c)
+		and not grid.blocked_set.has(c) and not grid.flood_set.has(c) and not held.has(c)
 	var p: Array[Vector2i] = car_path(car.cell, goals, ok)
+	if p.is_empty() and not held.is_empty():
+		held.clear()
+		p = car_path(car.cell, goals, ok)
 	if p.is_empty():
 		return false
 	p.remove_at(0)
