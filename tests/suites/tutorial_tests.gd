@@ -50,19 +50,21 @@ func _tutorial_tests() -> void:
 	var vp: Vector2 = game.get_viewport().get_visible_rect().size
 	check("the PiP sits top right", v.pip.position.y < vp.y * 0.4 and v.pip.position.x + v.pip.size.x > vp.x - 40.0,
 		str(v.pip.get_rect()))
-	check("the tour's incidents are out already while it is explained, the house burns",
-		tut.task == "camera_tour" and tut.state.stops.size() == 3 and not tut.fire_out(tut.state.stops[0].tiles))
+	check("while the tour is explained only the house fire is there, no crash and nobody to save",
+		tut.task == "camera_tour" and tut.state.stop.kind == "fire" and not tut.fire_out(tut.state.stop.tiles)
+		and game.accidents.is_empty())
 	var mt: float = game.mission_time
 	for i in 100:
 		game.step(DT)
-	check("while the scene plays the fire waits", not tut.fire_out(tut.state.stops[0].tiles) and game.mission_time > mt)
+	check("while the scene plays the fire waits", not tut.fire_out(tut.state.stop.tiles) and game.mission_time > mt)
 	tut.tick(30.0)
-	check("a PiP scene moves on by itself: the camera tour", tut.task == "camera_tour" and tut.state.stops.size() == 3
+	check("a PiP scene moves on by itself: the camera tour", tut.task == "camera_tour"
 		and v.task_card.visible and tut.holding())
-	var stops: Array = tut.state.stops.duplicate()
-	for k in stops.size():
-		if stops[k].kind == "fire":
-			check("the house still burns when the camera gets there", not tut.fire_out(stops[k].tiles))
+	var stops: Array = []
+	for k in 3:
+		stops.append(tut.state.stop)
+		check("tour stop %d is the %s, alone on the map" % [k + 1, tut.TOUR[k]], stops[k].kind == tut.TOUR[k]
+			and game.accidents.size() == (1 if k == 2 else 0) and (k == 0) == (game.grid.burning_count() > 0))
 		game.focus_camera(stops[k].pos)
 		tut.tick(0.1)
 		check("tour stop %d reached: its scene plays" % (k + 1), _at(["1.1a", "1.1b", "1.1c"][k]))
@@ -92,6 +94,10 @@ func _tutorial_tests() -> void:
 		"%s old %s out %s new %s" % [tut.scene.get("scene", tut.task), arrow_fire, tut.fire_out(arrow_fire), game.tutorial_fire])
 	tut.skip()
 	check("select the engine", tut.task == "select_engine" and tut.target() != null)
+	for i in 600:
+		game.step(DT)
+	check("left alone for a minute the fire neither spreads nor burns out", game.grid.burning_count() == 1
+		and not tut.fire_out(game.tutorial_fire), "%d tiles" % game.grid.burning_count())
 	var eng: Node3D = tut.engine()
 	game._set_selected(eng)
 	tut.tick(0.1)

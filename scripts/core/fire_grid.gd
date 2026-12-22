@@ -175,6 +175,9 @@ var flood_set := {}
 ## at most, and it grows back every tick, so the effect of an agent can be watched.
 var pinned := {}  # Vector2i -> true
 const PIN_FLOOR := 0.05
+## Tutorial (tutorial.gd): fires stay on the tiles they were lit on. They neither spread nor
+## burn down, so each one waits for the player, and agents put them out as usual.
+var contained := false
 
 ## Lanes per tile (see _setup_lanes): lane_x[i] the travel direction along X on tile i
 ## (+1 east, -1 west, 0 none), lane_y[i] along Z (+1 south, -1 north). Read them with
@@ -1125,6 +1128,8 @@ func tick() -> Dictionary:
 			intensity[i] = minf(1.0, intensity[i] + D.GROWTH * D.TYPE_GROWTH[t] * (D.GRASS_GROWTH if lawn else 1.0) * wet_growth)
 		if pinned.has(c):
 			continue  # never burns down and never spreads
+		if contained:
+			continue
 		fuel[i] -= D.BURN_RATE * intensity[i] * (D.GRASS_BURN if lawn else 1.0)
 		if fuel[i] <= 0.0:
 			fuel[i] = 0.0
@@ -1198,7 +1203,7 @@ func apply_agent(c: Vector2i, agent: int, amount: float) -> Dictionary:
 		intensity[i] = maxf(intensity[i], PIN_FLOOR)  # knocked back, never out
 	if eff > 0.0:
 		res.worse = true
-		if not pinned.has(c) and agent == D.Agent.WATER and t == D.Fire.OIL and rng.randf() < D.WATER_OIL_SPLASH_PER_POWER * amount:
+		if not pinned.has(c) and not contained and agent == D.Agent.WATER and t == D.Fire.OIL and rng.randf() < D.WATER_OIL_SPLASH_PER_POWER * amount:
 			var dirs := DIRS.duplicate()
 			dirs.shuffle()
 			for d in dirs:

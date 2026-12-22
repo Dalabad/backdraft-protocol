@@ -641,9 +641,10 @@ func _move_speed() -> float:
 	return speed
 
 
-## The point on tile c to walk or drive to (the tile's centre).
+## The point on tile c to walk or drive to: the tile's centre, on foot beside a vehicle standing there.
 func _step_point(c: Vector2i) -> Vector3:
-	return game.cell_to_world(c)
+	var p: Vector3 = game.cell_to_world(c)
+	return p if drives() else _beside_vehicles(p)
 
 
 ## Just stepped onto `cell`.
@@ -664,6 +665,209 @@ func _idle(_delta: float) -> void:
 ## Every rendered frame (not in tests).
 func _frame() -> void:
 	pass
+
+
+# ---------------------------------------------------------------- people on foot round vehicles
+
+const WALK_MARGIN := 0.25      # u kept clear of a standing vehicle's body
+const WALK_ROUND_NEAR := 12.0  # u: vehicles further off are not checked
+const WALK_ROUND_MAX := 12.0   # seconds of detour per tile, then straight on (boxed in between vehicles)
+const WALK_SIDE_PULL := 0.5    # u toward where they are heading, to pick the side of a vehicle to stand on
+var _detour_for := 0.0
+
+
+## The body as seen from above, in the model's x and z, plus WALK_MARGIN: people walk round it.
+func walk_box() -> Rect2:
+	var s: Array = D.vehicle_size(size_id())
+	return Rect2(-s[1] * 0.5, -D.VEHICLE_NOSE, s[1], s[0]).grow(WALK_MARGIN)
+
+
+## Point p, moved beside this vehicle if it lies under it.
+func keep_out(p: Vector3) -> Vector3:
+	var q := _on_plan(p)
+	return p if not walk_box().has_point(q) else _on_ground(Vector3(_to_edge(q).x, 0.0, _to_edge(q).y))
+
+
+## The corners to walk by so that the way from a to b does not lead through this vehicle (one corner of
+## walk_box or two neighbouring ones, whichever is shorter); empty: go straight.
+func way_round(a: Vector3, b: Vector3) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	var p := _on_plan(a)
+	var q := _on_plan(b)
+	if walk_box().grow(-0.02).has_point(p):
+		p = _to_edge(p)
+		out.append(_on_ground(Vector3(p.x, 0.0, p.y)))
+	if walk_box().grow(-0.02).has_point(q):
+		q = _to_edge(q)
+	if not _crosses(p, q):
+		return out
+	var e := walk_box().end
+	var o := walk_box().position
+	var corners: Array[Vector2] = [o, Vector2(e.x, o.y), e, Vector2(o.x, e.y)]
+	var best: Array[Vector2] = []
+	var best_len := INF
+	for k in 4:
+		for next in [[], [corners[(k + 1) % 4]], [corners[(k + 3) % 4]]]:
+			var way: Array[Vector2] = [corners[k]]
+			way.append_array(next)
+			var at := p
+			var sum := 0.0
+			for w in way + [q]:
+				sum += INF if _crosses(at, w) else at.distance_to(w)
+				at = w
+			if sum < best_len:
+				best_len = sum
+				best = way
+	for w in best:
+		if w.distance_to(p) > 0.02:  # not the corner they stand on
+			out.append(_on_ground(Vector3(w.x, 0.0, w.y)))
+	return out
+
+
+## World point to the vehicle's plan (x, z) and back to the ground.
+func _on_plan(p: Vector3) -> Vector2:
+	var q: Vector3 = model.global_transform.affine_inverse() * p
+	return Vector2(q.x, q.z)
+
+
+func _on_ground(p: Vector3) -> Vector3:
+	var w: Vector3 = model.global_transform * p
+	return Vector3(w.x, 0.0, w.z)
+
+
+## The nearest point on the edge of walk_box to p inside it.
+func _to_edge(p: Vector2) -> Vector2:
+	var e := walk_box().end
+	var o := walk_box().position
+	var gaps := [p.x - o.x, e.x - p.x, p.y - o.y, e.y - p.y]
+	match gaps.find(gaps.min()):
+		0: return Vector2(o.x, p.y)
+		1: return Vector2(e.x, p.y)
+		2: return Vector2(p.x, o.y)
+	return Vector2(p.x, e.y)
+
+
+## Whether the straight line from a to b leads through walk_box (touching its edge does not count).
+func _crosses(a: Vector2, b: Vector2) -> bool:
+	var box := walk_box().grow(-0.02)
+	var t0 := 0.0
+	var t1 := 1.0
+	for k in 2:
+		var d := b[k] - a[k]
+		if absf(d) < 0.00001:
+			if a[k] <= box.position[k] or a[k] >= box.end[k]:
+				return false
+			continue
+		var u := (box.position[k] - a[k]) / d
+		var v := (box.end[k] - a[k]) / d
+		t0 = maxf(t0, minf(u, v))
+		t1 = minf(t1, maxf(u, v))
+	return t0 < t1
+
+
+## Ground point p lies under this vehicle (or within WALK_MARGIN of it).
+func stands_over(p: Vector3) -> bool:
+	return walk_box().grow(-0.02).has_point(_on_plan(p))
+
+
+## The straight way from a to b leads through this vehicle.
+func in_way(a: Vector3, b: Vector3) -> bool:
+	return _crosses(_on_plan(a), _on_plan(b))
+
+
+## The corners of walk_box on the ground.
+func walk_corners() -> Array[Vector3]:
+	var o := walk_box().position
+	var e := walk_box().end
+	var out: Array[Vector3] = []
+	for c: Vector2 in [o, Vector2(e.x, o.y), e, Vector2(o.x, e.y)]:
+		out.append(_on_ground(Vector3(c.x, 0.0, c.y)))
+	return out
+
+
+## The vehicles standing out on the map near this unit, nearest first (not those in a bay).
+func _standing_vehicles() -> Array:
+	var out: Array = []
+	for v in game.units + game.transports + game.ambulances:
+		if is_instance_valid(v) and not v.is_queued_for_deletion() and v.alive and v.drives() and v.model != null \
+				and not v.at_home and v.backing == 0 and v.path.is_empty() \
+				and position.distance_to(v.position) < WALK_ROUND_NEAR:
+			out.append(v)
+	out.sort_custom(func(a, b): return position.distance_squared_to(a.position) < position.distance_squared_to(b.position))
+	return out
+
+
+## Point p on foot: beside any vehicle standing on it, on the side they walk on to next, or (at the end
+## of the way) the side they come from.
+func _beside_vehicles(p: Vector3) -> Vector3:
+	var toward: Vector3 = game.cell_to_world(path[1]) if path.size() > 1 else position
+	for v in _standing_vehicles():
+		if v.keep_out(p) != p:
+			p = v.keep_out(p.move_toward(toward, WALK_SIDE_PULL))
+	return p
+
+
+## On foot: walk round the vehicles standing between here and `to`. True while on such a detour.
+func _walk_round_vehicles(to: Vector3, delta: float) -> bool:
+	if _detour_for > WALK_ROUND_MAX:
+		return false
+	var next := _detour_point(to)
+	if next == Vector3.INF:
+		return false
+	_detour_for += delta
+	_walk_to(next, delta)
+	return true
+
+
+## Where to head now to get to `to` past every vehicle standing near: the first corner of the shortest way
+## round them, or the way out from under one; Vector3.INF: straight on (nothing in the way, or no way round).
+func _detour_point(to: Vector3) -> Vector3:
+	var from := Vector3(position.x, 0.0, position.z)
+	var around: Array = []
+	for v in _standing_vehicles():
+		if v.stands_over(from):
+			var out: Vector3 = v.keep_out(from)
+			if not _standing_vehicles().any(func(o): return o != v and o.stands_over(out)):
+				return out
+		elif not v.stands_over(to):  # (one parked over the start or the end can't be walked round)
+			around.append(v)
+	var free := func(a: Vector3, b: Vector3) -> bool:
+		return not around.any(func(v): return v.in_way(a, b))
+	if free.call(from, to):
+		return Vector3.INF
+	var pts: Array[Vector3] = [from, to]
+	for v in around:
+		for c: Vector3 in v.walk_corners():
+			if not around.any(func(o): return o.stands_over(c)):
+				pts.append(c)
+	# Dijkstra over the corners, from the end back to the start.
+	var dist: Array[float] = []
+	var next: Array[int] = []
+	var left: Array[int] = []
+	for i in pts.size():
+		dist.append(INF)
+		next.append(-1)
+		left.append(i)
+	dist[1] = 0.0
+	while not left.is_empty():
+		var i: int = left[0]
+		for k in left:
+			if dist[k] < dist[i]:
+				i = k
+		if i == 0 or dist[i] == INF:
+			break
+		left.erase(i)
+		for k in left:
+			var d := dist[i] + pts[i].distance_to(pts[k])
+			if d < dist[k] and pts[i].distance_to(pts[k]) > 0.02 and free.call(pts[k], pts[i]):
+				dist[k] = d
+				next[k] = i
+	return pts[next[0]] if next[0] >= 0 else Vector3.INF
+
+
+func _walk_to(p: Vector3, delta: float) -> void:
+	_face(p)
+	position = position.move_toward(p, _move_speed() * game.tile_size * delta)
 
 
 # ---------------------------------------------------------------- shared
@@ -1145,6 +1349,8 @@ func _move_along(delta: float) -> bool:
 	if not game.traffic_gate(self, next, delta):
 		return false
 	var target: Vector3 = _step_point(next)
+	if not drives() and _walk_round_vehicles(target, delta):
+		return false
 	if backing == 2:
 		_face(position - (target - position))  # reversing: nose stays pointing out
 	else:
@@ -1153,6 +1359,7 @@ func _move_along(delta: float) -> bool:
 	if position.distance_to(target) < 0.05:
 		var from := cell
 		cell = next
+		_detour_for = 0.0
 		_shift_trail(from)
 		path.remove_at(0)
 		if backing == 0 and not path.is_empty() and Vector2(next - from).dot(Vector2(path[0] - next)) == 0.0:

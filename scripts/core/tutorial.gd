@@ -12,7 +12,9 @@ extends RefCounted
 ## While a scene plays, fires, people and wrecks wait (main.gd stops the fire simulation;
 ## vehicles and the city move on, flames still flicker), except in "live" scenes; through
 ## the camera chapter they wait during the tasks too, so the tour's incidents stay as they
-## are. No alarms come: the tutorial brings every incident itself.
+## are. No alarms come: the tutorial brings every incident itself, one at a time (the camera
+## tour's next stop appears once the last one is explained). Its fires never spread
+## (fire_grid.gd contained).
 
 const D = preload("res://scripts/core/game_data.gd")
 const Steps = preload("res://scripts/core/tutorial_steps.gd")
@@ -24,6 +26,7 @@ const PAUSE_SCALE := 0.001     # time scale for "paused" while a scene plays (0 
 const INCIDENTS := ["fuel_leak", "bin"]
 const REACH_FRACTION := 0.16   # camera tour: a stop counts as reached within this share of the screen of the centre
 const FIRE_NEAR := Vector2(6.0, 12.0)   # tiles from the station gate for the tutorial's house fires
+const TOUR := ["fire", "victim", "crash"]   # the camera tour's stops, in order
 const ZOOM_DONE := 4.0         # cam_zoom change that completes the zoom task
 const TURN_DONE := 0.35        # camera turn (radians) that completes the turn task
 
@@ -57,6 +60,7 @@ func start() -> void:
 	game.endless = false
 	game.start_mission(0, -1)
 	game.schedule.clear()
+	game.grid.contained = true  # a fire waits for the player: it never spreads or burns a house down
 	game.endless = true  # nothing scheduled must not count as "all clear": the shift only ends with the tutorial
 	active = true
 	index = -1
@@ -230,9 +234,9 @@ func carrier() -> Node3D:
 func _setup_task(step: Dictionary) -> void:
 	match task:
 		"camera_tour":
-			state.stops = _tour_stops()
 			state.scenes = step.get("scenes", [])
-			state.k = 0
+			state.k = -1
+			_next_stop()
 		"zoom":
 			state.base = game.cam_zoom
 		"turn":
@@ -315,7 +319,7 @@ func _check_task() -> void:
 				_done()
 		"mouse_only":
 			var e := engine()
-			if e != null and not e.at_home:
+			if e != null and not e.at_home and not _going_home(e):  # (still on its way home from the last fire: not yet)
 				state.left = true
 			if state.left and fire_out(state.fire) and _going_home(e):
 				_done()
@@ -391,41 +395,51 @@ func target() -> Variant:
 func tour_target() -> Variant:
 	if task != "camera_tour" or not scene.is_empty():
 		return null
-	var stops: Array = state.get("stops", [])
-	var k: int = state.get("k", 0)
-	return stops[k].pos if k < stops.size() else null
+	var stop: Dictionary = state.get("stop", {})
+	return stop.get("pos")
 
 
 # ---------------------------------------------------------------- camera tour
 
-## Three stops, nearest first: a house fire, a person at a window, a crash.
-func _tour_stops() -> Array:
-	var out: Array = []
+## The next stop of the tour appears (state.k: its place in TOUR); one that finds no place
+## on the map is left out. state.stop is empty once the tour is over.
+func _next_stop() -> void:
+	state.stop = {}
+	while state.stop.is_empty() and state.k + 1 < TOUR.size():
+		state.k += 1
+		state.stop = _make_stop(TOUR[state.k])
+
+
+## Sets up a stop: a house fire, a person at a window or a crash. {} if there is no place for it.
+func _make_stop(kind: String) -> Dictionary:
 	var gate: Vector2i = game.station_gate()
-	var fb := _house_near(gate, 5.0, 9.0)
-	if fb >= 0:
-		var tiles := _light_house(fb, D.Fire.NORMAL)
-		out.append({"kind": "fire", "tiles": tiles, "pos": _fire_point(tiles)})
-	var vb := _house_near(gate, 9.0, 14.0, [fb])
-	if vb >= 0:
-		var v: Node3D = game.spawn_victim(VictimScript.Kind.TRAPPED, game.grid.building_tiles[vb][0])
-		out.append({"kind": "victim", "node": v, "pos": v.global_position})
-	if game.incident_dir.accident(1, false):
-		var w: Node3D = game.accidents.back()
-		out.append({"kind": "crash", "node": w, "pos": w.centre()})
-	return out
+	match kind:
+		"fire":
+			var tiles := _light_house(_house_near(gate, 5.0, 9.0), D.Fire.NORMAL)
+			if not tiles.is_empty():
+				return {"kind": kind, "tiles": tiles, "pos": _fire_point(tiles)}
+		"victim":
+			var b := _house_near(gate, 9.0, 14.0, [last_house])
+			if b >= 0:
+				var v: Node3D = game.spawn_victim(VictimScript.Kind.TRAPPED, game.grid.building_tiles[b][0])
+				return {"kind": kind, "node": v, "pos": v.global_position}
+		"crash":
+			if game.incident_dir.accident(1, false):
+				var w: Node3D = game.accidents.back()
+				return {"kind": kind, "node": w, "pos": w.centre()}
+	return {}
 
 
 func _check_tour() -> void:
-	var stops: Array = state.stops
-	var k: int = state.k
-	if k >= stops.size():
+	var stop: Dictionary = state.stop
+	if stop.is_empty():
 		_done()
 		return
-	var p: Vector2 = game.camera.unproject_position(stops[k].pos)
+	var p: Vector2 = game.camera.unproject_position(stop.pos)
 	var vp: Vector2 = game.get_viewport().get_visible_rect().size
 	if p.distance_to(vp * 0.5) <= REACH_FRACTION * minf(vp.x, vp.y) * 2.0:
 		var scenes: Array = state.scenes
+		var k: int = state.k
 		if k < scenes.size() and Steps.SUB_SCENES.has(scenes[k]):
 			state.sub = true
 			_play(Steps.SUB_SCENES[scenes[k]])
@@ -435,14 +449,12 @@ func _check_tour() -> void:
 			_tour_stop_done()
 
 
-## The stop's scene is over: the incident goes, the next stop lights up.
+## The stop's scene is over: its incident goes, and only now the next one appears.
 func _tour_stop_done() -> void:
-	var stops: Array = state.stops
-	var k: int = state.k
-	if k < stops.size():
-		_remove_stop(stops[k])
-	state.k = k + 1
-	if state.k >= stops.size():
+	if not state.stop.is_empty():
+		_remove_stop(state.stop)
+	_next_stop()
+	if state.stop.is_empty():
 		_done()
 
 

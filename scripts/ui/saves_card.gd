@@ -197,6 +197,18 @@ func _slot_card(k: int, info: Dictionary, on: bool) -> void:
 	bh.add_child(_delete_button(k))
 
 
+## The used slot played last, 0 if every slot is empty.
+func _last_played() -> int:
+	var best := 0
+	var best_at := -1
+	for k in range(1, game.saves.SLOTS + 1):
+		var info: Dictionary = game.saves.slot_info(k)
+		if info.used and int(info.last_played) > best_at:
+			best_at = int(info.last_played)
+			best = k
+	return best
+
+
 ## One stats row: picture and value; returns the value label.
 func _stat(parent: Control, icon: String, text: String, size: int) -> Label:
 	var r := HBoxContainer.new()
@@ -260,6 +272,9 @@ func _delete_button(k: int) -> Button:
 			hud.confirm_key = ""
 			game.delete_slot(k)
 			if k == game.saves.active:
+				var other := _last_played()
+				if other > 0:
+					game.use_slot(other)  # Play stays on a save as long as there is one
 				hud.restart_menu_city()
 		else:
 			hud.confirm_key = key

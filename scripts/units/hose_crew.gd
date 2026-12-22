@@ -180,7 +180,7 @@ func _walk_to_dest() -> void:
 ## (game.hose_spot); the last tile of the walk, their spot, in its centre.
 func _step_point(c: Vector2i) -> Vector3:
 	if (st == St.LAYING or st == St.TO_SOURCE) and path.size() > 1:
-		return game.hose_spot(c)
+		return _beside_vehicles(game.hose_spot(c))
 	return super(c)
 
 

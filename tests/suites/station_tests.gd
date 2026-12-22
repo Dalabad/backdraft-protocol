@@ -424,9 +424,65 @@ func _crew_tests() -> void:
 		break
 	check("a crew on foot walks round a parked engine, not through it", crossed == "round", crossed)
 	walker.queue_free()
-	check("hose crew lays the supply line from the hydrant", run_until(func(): return eng.run == FireEngineScript.Run.CREW_LAYING, 5.0)
-		or eng.wet)
-	check("hooked up: water flows", run_until(func(): return eng.wet, 60.0))
+	var under := [0]  # samples with a crew inside the engine's body
+	var watch := func() -> void:
+		var body: Rect2 = eng.walk_box().grow(-eng.WALK_MARGIN - 0.05)
+		if eng.attack.visible and body.has_point(eng._on_plan(eng.attack.position)):
+			under[0] += 1
+		if eng.layer != null and eng.layer.visible and body.has_point(eng._on_plan(eng.layer.global_position)):
+			under[0] += 1
+	check("hose crew lays the supply line from the hydrant", run_until(func():
+		watch.call()
+		return eng.run == FireEngineScript.Run.CREW_LAYING, 5.0) or eng.wet)
+	check("hooked up: water flows", run_until(func():
+		watch.call()
+		return eng.wet, 60.0))
+	check("the crews walk round their engine, never through it", under[0] == 0, "%d samples inside" % under[0])
+	# On foot from one side of the engine to the other, straight across its tile.
+	var across: Node3D = HoseCrewScript.new()
+	game.world.add_child(across)
+	across.setup(game, eng.cell)
+	across.position = eng._on_ground(Vector3(-2.0, 0.0, 1.0))
+	var goal_at: Vector3 = eng._on_ground(Vector3(2.0, 0.0, 1.0))
+	var through := 0
+	for i in 300:
+		if not across._walk_round_vehicles(goal_at, DT):
+			across._walk_to(goal_at, DT)
+		if eng.walk_box().grow(-0.05).has_point(eng._on_plan(across.position)):
+			through += 1
+	check("another crew goes round the engine's nose or tail and gets there", through == 0
+		and across.position.distance_to(goal_at) < 0.1, "%d inside, at %s" % [through, across.position])
+	# A second vehicle right behind the first: round both of them, no going back and forth between the two.
+	var tail: Node3D = game.station_mgr.spawn_vehicle("carrier")
+	tail.path.clear()
+	tail.at_home = false
+	tail.global_transform = eng.global_transform
+	tail.position = eng._on_ground(Vector3(0.0, 0.0, 5.0))
+	tail.snap_model()
+	tail._place_body(0.0, 0.0)
+	across._detour_for = 0.0
+	across.position = eng._on_ground(Vector3(-2.0, 0.0, 3.5))
+	goal_at = eng._on_ground(Vector3(2.0, 0.0, 3.5))
+	through = 0
+	for i in 300:
+		if not across._walk_round_vehicles(goal_at, DT):
+			across._walk_to(goal_at, DT)
+		for v in [eng, tail]:
+			if v.walk_box().grow(-0.05).has_point(v._on_plan(across.position)):
+				through += 1
+	check("two vehicles nose to tail: it goes round both", through == 0 and across.position.distance_to(goal_at) < 0.1
+		and across._detour_for < across.WALK_ROUND_MAX, "%d inside, at %s after %.1f s" % [through, across.position, across._detour_for])
+	game.units.erase(tail.dropped)
+	tail.dropped.queue_free()
+	game.transports.erase(tail)
+	tail.queue_free()
+	across.queue_free()
+	# Rounding must not leave the crew a hair short of the end of the line (they would never finish packing).
+	var line0: Array = eng.hose_path.duplicate()
+	if line0.size() > 1:
+		var last := float(line0.size() - 1)
+		check("a crew a rounding error away from the end of the line is there", eng._lay_move(last - 1e-9, last, 0.1) == last
+			and eng._lay_move(1e-9, 0.0, 0.1) == 0.0)
 	game.station_mgr.select_bay(0)
 	var a: Node3D = eng.attack
 	check("attack crew can be moved within hose reach of the engine", a.order_move(spot + Vector2i(0, -1)) or a.cell == spot + Vector2i(0, -1))
@@ -1121,6 +1177,14 @@ func _save_tests() -> void:
 	check("deleting a slot empties it", not sv.slot_used(2) and sv.slot_used(1))
 	game.delete_slot(1)
 	check("deleting the active slot starts it over", not sv.slot_used(1) and game.bank == D.START_BANK)
+	hd = game.hud
+	hd._refresh_menu()
+	check("no save in the slot: Play, the slot, Station and Looks are greyed out", hd.menu_play.disabled
+		and hd.menu_save_buttons.size() == 3 and hd.menu_save_buttons.all(func(b): return b.disabled))
+	sv.set_value("station", "bank", D.START_BANK)
+	hd._refresh_menu()
+	check("with a save they work again", not hd.menu_play.disabled and not hd.menu_save_buttons.any(func(b): return b.disabled))
+	sv.delete_slot(1)
 	# Settings: shared by every slot, applied at once, kept for next time.
 	var st = game.settings
 	game.hud.close_cards()
@@ -2457,12 +2521,17 @@ func _ladder_job_tests() -> void:
 	check("ladder job: an engine in reach feeds it (its own gun held)", fed and job.source == eng and eng.feeding == van
 		and not eng._fire(0.1), "reach %s" % (job.in_reach(eng) if eng else false))
 	if fed and fire.x >= 0:
-		eng.wet = false
+		g.ignite(fire, D.Fire.NORMAL, 0.6, false, true, true)
+		run_until(func(): return eng.attack.is_out() and eng.attack.path.is_empty(), 20.0)  # its crew is in place
+		eng._unhook()  # on its tank alone, until its crew has laid a new line
 		eng.tank = eng.tank_max()
 		g.ignite(fire, D.Fire.NORMAL, 0.6, false, true, true)
 		var t0: float = eng.tank
-		run_until(func(): return eng.tank < t0 - 0.5, 20.0)
-		check("ladder job: the engine's tank drains while the gun sprays", eng.tank < t0)
+		var used := [false]
+		run_until(func():
+			used[0] = used[0] or (not eng.wet and eng.tank < t0)
+			return used[0], 20.0)
+		check("ladder job: with no line to a hydrant the feeding engine's tank drains at the fire", used[0])
 		var sent: bool = eng.order_return()
 		ok = run_until(func(): return job.source != eng, 60.0)
 		check("ladder job: the engine drives off, the hose rolls back (the hydrant hooks up again)", ok and eng.feeding == null

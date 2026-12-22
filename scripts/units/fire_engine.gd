@@ -296,19 +296,14 @@ func own_text(id: String) -> String:
 	return id
 
 
-## Where its crews get off and on (world); Vector3.INF: at the engine's own point.
+## Where its crews get off and on (world): beside the cab, on the kerb side; off the road, on the
+## side without a building.
 func crew_door() -> Vector3:
-	return Vector3.INF
-
-
-## Point p, moved beside the vehicle if it lies under it.
-func keep_out(p: Vector3) -> Vector3:
-	return p
-
-
-## The corners to walk by so that the way from a to b does not lead through the vehicle; empty: go straight.
-func way_round(_a: Vector3, _b: Vector3) -> PackedVector3Array:
-	return PackedVector3Array()
+	var side := _kerb_sign(true)
+	if side == 0.0:
+		var c: Vector2i = game.world_to_cell(global_position + global_transform.basis.x * game.tile_size)
+		side = -1.0 if game.grid.in_bounds(c) and game.grid.mat[game.grid.idx(c)] == D.Mat.BUILDING else 1.0
+	return _on_ground(Vector3(walk_box().end.x * side, 0.0, 0.0))
 
 
 func say_laying(tiles: int) -> void:
@@ -517,8 +512,13 @@ func order_move(c: Vector2i) -> bool:
 			return false
 		c = spot
 	if game.grid.blocked_set.has(c) and not game.ladder_closed(c):  # beside a set-up ladder truck: parks next to it
-		game.callout(tr("radio.engine.not_on_wreck"))
-		return false
+		# A tap on a crashed car: park beside it, in deck-gun reach of the wreck and its fuel.
+		var w: Node3D = game.wreck_at(c)
+		var beside: Vector2i = game.Autopilot._engine_spot(game, w.tiles + w.spills) if w != null else Vector2i(-1, -1)
+		if beside.x < 0:
+			game.callout(tr("radio.engine.not_on_wreck"))
+			return false
+		c = beside
 	if not game.lot_ok(c, self):
 		# A tap in a parking lot: the nearest free spot (keeps the aisle and the road free).
 		var sp: Vector2i = game.free_spot_near(c, self)
@@ -817,14 +817,17 @@ func _lay_move(t: float, end: float, tiles: float) -> float:
 		else:
 			t += (left / seg) * (1.0 if fwd else -1.0)
 			left = 0.0
-	return t
+	return end if is_equal_approx(t, end) else t  # exactly there: callers compare with >= and <=
 
 
-## Hose tiles in between lie on the sidewalk (game.hose_spot); the ends are the engine and the source.
+## Where the crew laying the line walks: from the engine's door (crew_door) along the sidewalk
+## (game.hose_spot) to the source, never under the engine.
 func _lay_spot(k: int) -> Vector3:
-	if k == 0 or k == hose_path.size() - 1:
-		return game.cell_to_world(hose_path[k])
-	return game.hose_spot(hose_path[k])
+	if k == 0:
+		return crew_door()
+	if k == hose_path.size() - 1:
+		return keep_out(game.cell_to_world(hose_path[k]))
+	return keep_out(game.hose_spot(hose_path[k]))
 
 
 ## Walk out to the source paying out the line from the engine, couple, walk back, climb aboard.
@@ -932,9 +935,11 @@ func _fire(delta: float) -> bool:
 		target = game.grid.find_target(cell, gun_range(), agent)
 		if target.x < 0:
 			var any: Vector2i = game.grid.find_target(cell, gun_range())
+			if any.x < 0:
+				any = game.grid.find_target(cell, gun_range(), D.Agent.FOAM)  # spilt fuel: only foam covers it
 			if any.x >= 0 and game.mission_time - _hold_said > 15.0:
 				_hold_said = game.mission_time
-				var ft: int = game.grid.ftype[game.grid.idx(any)]
+				var ft: int = game.grid.ftype[game.grid.idx(any)] if game.grid.is_burning(any) else D.Fire.OIL
 				game.callout(tr("radio.engine.holding") % [
 					tr(D.AGENT_NAMES[agent]), tr(D.FIRE_NAMES[ft]), tr(D.AGENT_NAMES[ft])])
 			return false

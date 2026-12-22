@@ -57,7 +57,13 @@ func _accident_tests() -> void:
 				on_wreck[0] += 1
 		return false, 15.0)
 	check("traffic never drives into the wreck", on_wreck[0] == 0, "%d" % on_wreck[0])
-	check("an engine can't park on the wreck", not game.station_mgr.bay_vehicle(0).order_move(w.tiles[0]))
+	var e_wreck: Node3D = game.station_mgr.bay_vehicle(0)
+	check("an engine in its bay sent to the wreck leaves for a spot beside it", e_wreck.at_home and e_wreck.order_move(w.tiles[0])
+		and not e_wreck.at_home and not g.blocked_set.has(e_wreck.park) and not g.spill_set.has(e_wreck.park)
+		and g.spill_set.keys().any(func(c): return Vector2(c - e_wreck.park).length() <= e_wreck.gun_range()), "park %s" % e_wreck.park)
+	game.focus_camera(w.centre())
+	check("a tap on the crashed car counts as one on the wreck", game.view.wreck_under(
+		game.camera.unproject_position(game.cell_to_world(w.tiles[0]) + Vector3(0, 0.6, 0)), false) == w)
 	# Only rescue crews go onto a crash or into a building; extinguishing crews stay outside.
 	var hand: Node3D = game.station_mgr.bay_vehicle(0).attack
 	var wt: Vector2i = w.tiles[0]
@@ -1350,7 +1356,9 @@ func _flood_tests() -> void:
 			tap = _tap_at(c)
 			break
 	check("a tap on the water finds the call", game.view.flood_under(tap) == f)
-	check("... so does a tap on the flooded house", game.view.flood_under(_tap_at(g.building_tiles[f.b][0])) == f)
+	var seen: Array = g.building_tiles[f.b].filter(func(c): return game.view.pick_cell(_tap_at(c)) == c)
+	check("... so does a tap on the flooded house (on any tile no other roof hides)",
+		seen.all(func(c): return game.view.flood_under(_tap_at(c)) == f), "%d tiles seen" % seen.size())
 	check("a carrier sent to it takes its crew to the stopcock", game.view.send_to_flood(van, tap)
 		and van.dropped != null and van.dropped.ride_dest == f.tasks.get_task("shut").cell)
 	var crew: Node3D = van.dropped
@@ -1377,6 +1385,9 @@ func _flood_tests() -> void:
 	game.step(10.0)
 	check("shut off, the water stays without pumps", is_equal_approx(f.vol, v1))
 	var eng: Node3D = game.station_mgr.bay_vehicle(0)
+	check("no vehicle parks where a pump goes", ["pump_a", "pump_b"].all(func(id):
+		var at: Vector2i = f.tasks.get_task(id).cell
+		return not game.park_clear(at, eng) and game.park_spot(at, eng._park_ok, eng) != at))
 	check("an engine sent to it parks near the water", game.view.send_to_flood(eng, tap) and eng.goal.x >= 0
 		and f.dist_to_water(eng.goal) <= D.FLOOD_PARK_MAX, "goal %s" % [eng.goal])
 	ok = run_until(func(): return f.pumps_running() == D.FLOOD_PUMPS, 300.0)

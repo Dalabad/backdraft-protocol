@@ -884,6 +884,14 @@ func incident_near(c: Vector2i) -> bool:
 	return false
 
 
+## The crash whose wreck stands on tile c, or null.
+func wreck_at(c: Vector2i) -> Node3D:
+	for w in accidents:
+		if is_instance_valid(w) and w.tiles.has(c) and grid.blocked_set.has(c):
+			return w
+	return null
+
+
 ## Where the incidents within r tiles of c lie, seen from c: the mean offset of their tiles
 ## (burning tiles, crashes, cats, fallen trees, gas leaks, bin and car fires); ZERO if none.
 func incident_offset(c: Vector2i, r: int) -> Vector2:
@@ -1756,6 +1764,9 @@ func park_clear(c: Vector2i, who: Node = null) -> bool:
 		for t in w.tiles:
 			if maxi(absi(t.x - c.x), absi(t.y - c.y)) < r:
 				return false
+	for f in floods:
+		if f.task_at(c) != null:
+			return false  # a crew has to stand there (a pump, the stopcock)
 	# Not on another engine's supply line: its crew walks that line out and back.
 	for u in units:
 		if is_instance_valid(u) and u.kind == MobileUnitScript.Kind.ENGINE and u.supply != null \

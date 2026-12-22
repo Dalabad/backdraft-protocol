@@ -65,6 +65,8 @@ var settings_panel: PanelContainer  # Settings: sound and picture
 var saves_card := SavesCardScript.new(self)  # saves_card.gd: fills and runs the Saves card
 var settings_card := SettingsCardScript.new(self)  # settings_card.gd: builds the Settings card
 var menu_tutorial: Button         # starts the interview tutorial (tutorial.gd)
+var menu_play: Button             # opens the Mission / Endless card for the active slot
+var menu_save_buttons: Array[Button] = []  # the save panel's slot, Station and Looks
 var menu_nav: Control             # New, Play and the save panel (slot, Station, Looks)
 ## Pictures of the active save slot in the Station card and Looks page headers; refresh_slot_badges keeps them on the active slot.
 var slot_badges: Array[TextureRect] = []
@@ -355,7 +357,7 @@ func _build_menu() -> void:
 	menu_nav = nav
 	menu_tutorial = _round_button(nav, "person", tr("menu.tutorial"), 112, Color(0.2, 0.66, 0.32), Color(0.1, 0.42, 0.18), game.tutorial.start)
 	_round_button(nav, "new", tr("menu.new"), 112, Color(1.0, 0.54, 0.12), Color(0.72, 0.35, 0.03), setup_card.open_setup)
-	_round_button(nav, "play", tr("menu.play"), 150, MENU_RED, MENU_RED_DARK, func(): saves_card.ask_mode(game.saves.active))
+	menu_play = _round_button(nav, "play", tr("menu.play"), 150, MENU_RED, MENU_RED_DARK, func(): saves_card.ask_mode(game.saves.active))
 	# The active save in one white panel: its slot (tap for the Saves card) on top, and
 	# under it Station and Looks, which change that save only.
 	var save_box := PanelContainer.new()
@@ -376,6 +378,8 @@ func _build_menu() -> void:
 		pb.content_margin_left = 8
 		pb.content_margin_right = 18
 		menu_pill.add_theme_stylebox_override(st, pb)
+	menu_pill.add_theme_stylebox_override("disabled", menu_box(MENU_OFF.lightened(0.5), 999, MENU_OFF, 2, Color(0, 0, 0, 0), 0))
+	menu_pill.add_theme_color_override("icon_disabled_color", MENU_OFF_ICON)
 	menu_pill.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	menu_pill.pressed.connect(saves_card.open)
 	save_v.add_child(menu_pill)
@@ -383,8 +387,9 @@ func _build_menu() -> void:
 	save_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	save_row.add_theme_constant_override("separation", 20)
 	save_v.add_child(save_row)
-	_round_button(save_row, "station", tr("menu.station"), 104, Color(0.18, 0.49, 0.88), Color(0.1, 0.31, 0.58), _open_station)
-	_round_button(save_row, "looks", tr("looks.title"), 104, Color(0.49, 0.25, 0.77), Color(0.27, 0.1, 0.47), _open_looks)
+	var station_button := _round_button(save_row, "station", tr("menu.station"), 104, Color(0.18, 0.49, 0.88), Color(0.1, 0.31, 0.58), _open_station)
+	var looks_button := _round_button(save_row, "looks", tr("looks.title"), 104, Color(0.49, 0.25, 0.77), Color(0.27, 0.1, 0.47), _open_looks)
+	menu_save_buttons = [menu_pill, station_button, looks_button]
 
 	# Top left: settings.
 	var gear := square_button(menu_panel, "gear", settings_card.open)
@@ -427,6 +432,16 @@ func menu_theme() -> Theme:
 	th.set_color("font_hover_pressed_color", "Button", Color.WHITE)
 	th.set_color("font_disabled_color", "Button", Color(0.6, 0.56, 0.52))
 	th.set_font_size("font_size", "Button", 18)
+	# Tooltips: dark text on a solid cream box (the engine's default box is dark and see-through).
+	var tip := menu_box(MENU_CREAM, 10, MENU_INK, 2, Color(0, 0, 0, 0), 0)
+	tip.content_margin_left = 12
+	tip.content_margin_right = 12
+	tip.content_margin_top = 6
+	tip.content_margin_bottom = 6
+	th.set_stylebox("panel", "TooltipPanel", tip)
+	th.set_color("font_color", "TooltipLabel", MENU_INK)
+	th.set_color("font_shadow_color", "TooltipLabel", Color(0, 0, 0, 0))
+	th.set_font_size("font_size", "TooltipLabel", 18)
 	return th
 
 
@@ -459,6 +474,8 @@ func _round_button(parent: Control, icon: String, text: String, d: int, col: Col
 	for st in ["normal", "hover", "pressed"]:
 		var c: Color = col.lightened(0.12) if st == "hover" else (col.darkened(0.1) if st == "pressed" else col)
 		b.add_theme_stylebox_override(st, menu_box(c, d / 2, Color.WHITE, 6 if d > 130 else 5, shade, 3 if st == "pressed" else 8))
+	b.add_theme_stylebox_override("disabled", menu_box(MENU_OFF, d / 2, Color.WHITE, 6 if d > 130 else 5, MENU_SHADE, 3))
+	b.add_theme_color_override("icon_disabled_color", MENU_OFF_ICON)
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	b.pressed.connect(cb)
 	v.add_child(b)
@@ -555,6 +572,9 @@ func menu_card(title: String, icon: String, w: float, h: float) -> Array:
 ## New game card: setup_card.gd. Saves card: saves_card.gd. Settings card: settings_card.gd.
 const MENU_MUTED := Color(0.42, 0.35, 0.28)
 const MENU_LINE := Color(0.9, 0.85, 0.78)
+## Buttons with nothing to act on (no save yet): their fill, and the tint of their picture.
+const MENU_OFF := Color(0.68, 0.68, 0.7)
+const MENU_OFF_ICON := Color(1, 1, 1, 0.45)
 
 
 ## A big toggle tile with its own content row; picked: tinted and a thick border in `col`.
@@ -669,6 +689,11 @@ func _refresh_menu() -> void:
 	menu_pill.text = tr("menu.station_pill") % [D.num(game.bank), game.station_mgr.bays_built()]
 	refresh_slot_badges()
 	saves_card.refresh()
+	# No save in the active slot: nothing to play, build or dress up yet.
+	var has_save: bool = game.saves.slot_used(game.saves.active)
+	menu_play.disabled = not has_save
+	for b in menu_save_buttons:
+		b.disabled = not has_save
 
 
 ## Bottom offset for panels that sit on top of the job bar (higher when the bar grew by

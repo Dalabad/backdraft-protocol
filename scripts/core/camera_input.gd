@@ -375,12 +375,19 @@ func right_click(screen: Vector2) -> void:
 		game.selected.order_move(c)
 
 
+## An engine and a tap on a crashed car: it parks beside the wreck (fire_engine.order_move).
 ## A rescue crew (or a carrier bringing one) and a tap on a crashed car with someone
 ## still trapped: go for them. Checked before anything else, as the car stands up off
 ## the road (a tap on it can land a tile off) and other crews often stand next to it.
 func send_to_wreck(sel: Node3D, screen: Vector2) -> bool:
 	if sel == null:
 		return false
+	if sel.kind == MobileUnitScript.Kind.ENGINE:
+		var ew := wreck_under(screen, false)
+		if ew == null or unit_under(screen) != null:  # a unit at the wreck: the tap picks that one
+			return false
+		sel.order_move(ew.tiles[0])
+		return true
 	var crew_sel: bool = sel.kind == MobileUnitScript.Kind.CREW
 	var van_sel: bool = sel.kind == MobileUnitScript.Kind.TRANSPORT and van_rescue_crew(sel) != null and sel.get("ladder") == null
 	if not crew_sel and not van_sel:
@@ -694,9 +701,9 @@ func send_to_flood(sel: Node3D, screen: Vector2) -> bool:
 		return false
 	if sel.kind == MobileUnitScript.Kind.ENGINE:
 		var spot := Vector2i(-1, -1)
-		for n in range(1, 6):  # the best spot no other vehicle stands on or heads for
+		for n in range(1, 13):  # the best spot no other vehicle stands on or heads for
 			spot = f.park_spot(n)
-			if spot.x < 0 or not _vehicle_bound_for(spot, sel):
+			if spot.x < 0 or game.park_clear(spot, sel):
 				break
 		if spot.x >= 0 and sel.order_move(spot):
 			game.callout(tr("radio.engine.to_flood"))
@@ -741,14 +748,6 @@ func send_to_flood(sel: Node3D, screen: Vector2) -> bool:
 	return false
 
 
-## A station vehicle other than `me` stands on tile c or is heading there.
-func _vehicle_bound_for(c: Vector2i, me: Node3D) -> bool:
-	for u in game.units:
-		if u != me and is_instance_valid(u) and u.drives() and (u.cell == c or u.goal == c):
-			return true
-	return false
-
-
 ## The flood still open under screen point `screen` (its water, the source, a task's tile), or null.
 func flood_under(screen: Vector2) -> Node3D:
 	var c := pick_cell(screen)
@@ -776,16 +775,18 @@ func van_rescue_crew(van: Node3D) -> Node3D:
 	return null
 
 
-## The crash with someone still trapped under screen point `screen`, or null. Each wreck
-## tile counts at the road and at the car's height, about a tile across on screen.
-func wreck_under(screen: Vector2) -> Node3D:
+## The crash (with `trapped`: only one with someone still trapped) under screen point `screen`,
+## or null. Each wreck tile counts at the road and at the car's height, about a tile across on screen.
+func wreck_under(screen: Vector2, trapped := true) -> Node3D:
 	var best: Node3D = null
 	var best_d := INF
 	var side: Vector3 = game.camera.global_transform.basis.x
 	for w in game.accidents:
-		if not is_instance_valid(w) or w.trapped_left() == 0:
+		if not is_instance_valid(w) or (trapped and w.trapped_left() == 0):
 			continue
 		for t in w.tiles:
+			if not game.grid.blocked_set.has(t):
+				continue  # this car is towed away
 			for h in [0.0, 0.6]:
 				var p: Vector3 = game.cell_to_world(t) + Vector3(0, h, 0)
 				if game.camera.is_position_behind(p):

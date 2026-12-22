@@ -198,7 +198,7 @@ func _get_out() -> void:
 	riding = null
 	visible = true
 	cell = engine.cell
-	position = engine.crew_door() if engine.crew_door() != Vector3.INF else engine.position
+	position = engine.crew_door()
 	stepping_to = Vector2i(-1, -1)
 	st = St.OUT
 	_update_label()
@@ -252,11 +252,9 @@ func _next_to_engine() -> bool:
 	return absi(d.x) + absi(d.y) <= 1
 
 
-## Beside the engine: climb in, or first walk round it to where they get on (_idle).
+## Beside the engine: walk round it to its door, where they get on (_idle).
 func _reach_engine() -> void:
 	path.clear()
-	if engine.crew_door() == Vector3.INF:
-		_board_engine()
 
 
 func _board_engine() -> void:
@@ -296,30 +294,11 @@ func _after_step() -> void:
 	_draw_line()
 
 
-func _step_point(c: Vector2i) -> Vector3:
-	return engine.keep_out(super(c)) if _engine_ok() else super(c)
-
-
-## Never through their own engine (fire_engine.way_round).
-func _move_along(delta: float) -> bool:
-	if not path.is_empty() and _engine_ok():
-		var way: PackedVector3Array = engine.way_round(position, _step_point(path[0]))
-		if not way.is_empty():
-			_walk_to(way[0], delta)
-			return false
-	return super(delta)
-
-
-func _walk_to(p: Vector3, delta: float) -> void:
-	_face(p)
-	position = position.move_toward(p, _move_speed() * game.tile_size * delta)
-
-
 func _idle(delta: float) -> void:
-	if st == St.TO_ENGINE and _engine_ok() and engine.crew_door() != Vector3.INF:
+	if st == St.TO_ENGINE and _engine_ok():
 		var door: Vector3 = engine.crew_door()
-		var way: PackedVector3Array = engine.way_round(position, door)
-		_walk_to(door if way.is_empty() else way[0], delta)
+		if not _walk_round_vehicles(door, delta):
+			_walk_to(door, delta)
 		_draw_line()
 		if position.distance_to(door) < 0.05:
 			_board_engine()

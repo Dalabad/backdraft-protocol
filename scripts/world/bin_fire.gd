@@ -115,7 +115,7 @@ func on_sim_tick(dt: float) -> void:
 				game.incident_dir.on_bin_fire_out(self)
 				return
 			burn_time += dt
-			if not spread and burn_time >= D.BIN_SPREAD_TIME:
+			if not spread and not grid.contained and burn_time >= D.BIN_SPREAD_TIME:
 				spread = true
 				game.incident_dir.on_bin_fire_spread(self)
 		St.OUT:
