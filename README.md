@@ -38,7 +38,13 @@ Nothing else to download: all assets are in the repository. Vehicles, buildings 
 1. Clone the repo.
 2. Open `project.godot` in Godot and press **F5**.
 
-Export presets for Android and iOS are included.
+Export presets for Windows, Android and iOS are included. For a Windows release, install the Godot 4.8 export templates and run:
+
+```bash
+godot --headless --path . --export-release "Windows Desktop"
+```
+
+This writes `backdraft-protocol.exe` and `win_locale_fix.dll` to `build/windows/`. Ship both files together: the DLL prevents a crash on the first start (see `addons/win_locale_fix/win_locale_fix.c`).
 
 ## Tests
 
@@ -63,6 +69,7 @@ Suites: grid, station, touch, city, accident, mission, language, tutorial, balan
 | `scripts/fx/`, `shaders/` | Fire, smoke, spray, hoses, beacons, headlights, water, materials |
 | `locale/` | German and English texts |
 | `assets/` | Building, vehicle, vegetation and decoration kits (`.glb`), fonts, icons, tutorial scenes |
+| `addons/win_locale_fix/` | Small Windows library that works around a Godot crash on the first start |
 | `tools/blender/` | Blender scripts that generate the kits |
 | `tools/*_shot.gd` | Screenshot tools; `promo_shot.gd` makes the pictures on this page |
 | `tests/` | Headless test runner and suites |

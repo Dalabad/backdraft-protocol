@@ -1,0 +1,8 @@
+[configuration]
+
+entry_symbol = "win_locale_fix_init"
+compatibility_minimum = "4.8"
+
+[libraries]
+
+windows.x86_64 = "win_locale_fix.dll"
