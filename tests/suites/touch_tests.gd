@@ -107,6 +107,9 @@ func _touch_tests() -> void:
 	hud.refresh()
 	check("picking a unit closes the shop", not hud.shop_panel.visible)
 	check("action panel shows for the selection", hud.action_panel.visible)
+	var ends: Control = hud.end_panel
+	check("end card: the arrows between pages of blocks are finger-sized pictures", [ends.prev_button, ends.more_button].all(func(b):
+		return b.icon != null and b.custom_minimum_size.x >= hud.TOUCH_MIN and b.custom_minimum_size.y >= hud.TOUCH_MIN))
 	_icon_tests(eng)
 	var dest := Vector2i(30, 21)  # a street near the station (as in the station tests)
 	game.focus_camera(game.cell_to_world(dest))

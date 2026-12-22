@@ -235,6 +235,7 @@ func build_station() -> void:
 		func(): hud.skill_trees.open())
 	hud.station_trees_button.add_theme_font_size_override("font_size", 30)
 	hud.station_trees_button.custom_minimum_size.y = 72
+	hud.star_badge(hud.station_trees_button, Vector2(30, 10), false)
 	(made[1] as VBoxContainer).move_child(hud.station_trees_button, 1)
 	station_box = VBoxContainer.new()
 	station_box.add_theme_constant_override("separation", 8)

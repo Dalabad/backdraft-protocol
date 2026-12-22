@@ -1336,6 +1336,9 @@ msgid "sheet.sound"
 msgstr "Sound"
 
 # ---- shift_done
+msgid "shift_done.earlier"
+msgstr "Earlier minutes"
+
 msgid "shift_done.goal.fast"
 msgstr "Fast"
 
@@ -1347,6 +1350,9 @@ msgstr "Nobody lost"
 
 msgid "shift_done.goal.shift_done"
 msgstr "Shift done"
+
+msgid "shift_done.later"
+msgstr "Later minutes"
 
 msgid "shift_done.legend.minutes"
 msgstr "every 5 minutes on shift"
@@ -2029,12 +2035,6 @@ msgstr "Three more fire engines to buy: a big city engine, a 1990s one and an ol
 
 msgid "unlock.engine_models.name"
 msgstr "New fire engines"
-
-msgid "unlock.golden_engine.desc"
-msgstr "A shiny gold paint for your fire engine."
-
-msgid "unlock.golden_engine.name"
-msgstr "Golden engine"
 
 msgid "unlock.great"
 msgstr "Great!"

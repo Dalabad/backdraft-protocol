@@ -28,7 +28,7 @@ const MENU := ["badge", "play", "new", "station", "help", "sound", "muted", "qui
 	"quality_0", "quality_1", "quality_2", "quality_3", "size_1", "size_2", "size_3", "picture", "knob", "hand", "hydrant", "person", "keys", "slot_1", "slot_2", "slot_3",
 	"pause", "slow", "fast", "coin", "radio", "info", "menu", "hospital", "wrench", "bay",
 	"retry", "lost", "saved", "house", "burnt", "fires_out", "star", "star_empty", "bug",
-	"heart", "clock", "next", "tree", "map", "ladder", "mode_rescue", "mode_attack", "pipe", "pipe_dry", "ladder_legs", "ladder_board", "engine_gold", "check", "cross", "lock",
+	"heart", "clock", "next", "tree", "map", "ladder", "mode_rescue", "mode_attack", "pipe", "pipe_dry", "ladder_legs", "ladder_board", "check", "cross", "lock",
 	"t_cat", "t_bin", "t_fallen", "t_grass", "t_gas", "cone", "valve", "t_flood", "w_valve", "pump", "t_storm", "cloud", "t_hose", "t_pump", "t_flag", "t_paint", "t_flower", "t_dog", "t_uniform", "t_bbq", "t_hydrant", "t_statue", "t_lights", "t_fireworks", "back", "tree_incidents", "tree_crew", "tree_decoration",
 	"flag_de", "flag_en", "looks", "u_black", "u_beige", "u_red", "u_navy", "s_today", "s_old_brick", "s_village", "s_modern"]
 const MENU_ORANGE := Color(1.0, 0.54, 0.12)
@@ -810,13 +810,6 @@ static func _shapes(name: String) -> Array:
 				["box", _v(0.5, 0.4), _v(0.32, 0.03), 0.0, Color(0.78, 0.8, 0.84)],
 				["seg", _v(0.14, 0.14), _v(0.86, 0.86), 0.05, Color(0.85, 0.15, 0.1)],
 			]
-		"engine_gold":  # big bar: the golden engine (red parts turned gold)
-			var gold_eng := _vehicle("engine")
-			for sh in gold_eng:
-				var c: Color = sh[sh.size() - 1]
-				if c.r > 0.6 and c.g < 0.5 and c.b < 0.4:
-					sh[sh.size() - 1] = Color(1.0, 0.78, 0.15).darkened(0.15 if c.r < 0.85 else 0.0)
-			return gold_eng
 		"st_ready", "st_nocrew", "st_drive", "st_back", "st_spray", "st_rescue":
 			var disc: Color = {"st_ready": Color(0.22, 0.7, 0.29), "st_nocrew": Color(0.5, 0.53, 0.6),
 				"st_drive": Color(0.88, 0.48, 0.07), "st_back": Color(0.18, 0.49, 0.88),

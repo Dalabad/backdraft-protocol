@@ -55,6 +55,9 @@ var grid: FireGrid
 var difficulty := 1
 var money := 0.0
 var mission_time := 0.0
+## Real seconds played this shift: the same at any game speed, and still while paused. Endless
+## stars and the minutes on the end card count in it. step() has no real time: there dt counts.
+var play_time := 0.0
 var sim_accum := 0.0
 var manual_slow := false
 var fast_forward := false  # speeds up the quiet time between alarms; drops back on a new alarm
@@ -482,6 +485,7 @@ func start_mission(diff: int, seed_value := -1, demo_run := false) -> void:
 	grid.max_burning = int(cfg.max_tiles)  # raised by built bays in incident_director.gd refresh_fire_cap()
 	money = bank
 	mission_time = 0.0
+	play_time = 0.0
 	helicopter = null
 	heli_left = randf_range(D.HELI_GAP_MIN * 0.25, D.HELI_GAP_MIN)
 	sim_accum = 0.0
@@ -1979,6 +1983,7 @@ func deselect() -> void:
 func step(dt: float) -> void:
 	if state != State.PLAYING:
 		return
+	play_time += dt
 	_tick_mission(dt)
 	station_mgr.tick(dt)
 	for n in crews + units + victims + ambulances + transports + cat_calls + fallen_trees + gas_leaks + floods:
@@ -2013,6 +2018,8 @@ func _process(delta: float) -> void:
 			Engine.time_scale = Tutorial.PAUSE_SCALE  # paused under a tutorial scene: its video plays on
 	tutorial.tick(real_dt)
 	if state == State.PLAYING:
+		if not paused:
+			play_time += real_dt
 		_tick_mission(delta)
 		station_mgr.tick(delta)
 	view.update_hover()
@@ -2033,8 +2040,8 @@ func _tick_mission(delta: float) -> void:
 	town.tick_power(delta)
 	daylight.update(light_time())
 	money += D.MONEY_TRICKLE * delta
-	if endless and not demo and not practice:
-		var got := career.endless_tick(mission_time, victims_lost, buildings_lost)
+	if earns_endless_stars():
+		var got := career.endless_tick(play_time, victims_lost, buildings_lost)
 		if not got.is_empty():
 			hud.star_toast(int(got[0]), bool(got[1]))
 	incident_dir.run_schedule()
@@ -2081,6 +2088,11 @@ func _tick_mission(delta: float) -> void:
 		update_water()
 		visuals_dirty = true
 	_check_end()
+
+
+## This shift earns its stars block by block (career.endless_tick).
+func earns_endless_stars() -> bool:
+	return endless and not demo and not practice
 
 
 func _check_end() -> void:

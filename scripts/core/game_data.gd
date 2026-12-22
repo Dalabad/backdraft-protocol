@@ -628,8 +628,6 @@ const BAR_MARKS := [
 		"for": "unlock.random.desc", "where": "district"},
 	{"stars": 70, "id": "horse", "icon": "engine_horse", "name": "unlock.horse.name", "use": "hand_pump",
 		"for": "unlock.horse.desc", "where": "vehicles"},
-	{"stars": 85, "id": "golden_engine", "icon": "engine_gold", "name": "unlock.golden_engine.name", "use": "picture",
-		"for": "unlock.golden_engine.desc", "soon": true},
 ]
 ## Skill trees: spend stars, left to right, each node needs the one
 ## before it. "ready": false = not in the game yet (its step is still to come): shown with

@@ -150,6 +150,18 @@ func unlock_block(id: String) -> String:
 	return ""
 
 
+## A node of the skill trees can be bought right now.
+func can_unlock_any() -> bool:
+	if wallet() <= 0:
+		return false
+	for t in D.TREES:
+		for k in t.nodes.size():
+			# (only nodes next in line are worth the full check)
+			if (k == 0 or has(str(t.nodes[k - 1].id))) and unlock_block(str(t.nodes[k].id)) == "":
+				return true
+	return false
+
+
 ## Buy node id with stars. False if it can't be bought (see unlock_block).
 func unlock(id: String) -> bool:
 	if unlock_block(id) != "":
@@ -219,7 +231,12 @@ func start_shift() -> void:
 	_block_lost = Vector2i.ZERO
 
 
-## Endless: once per finished block, its stars go onto the career at once (kept if the
+## Endless: how far the running block is, 0 to 1 (`time` as in endless_tick).
+func block_progress(time: float) -> float:
+	return clampf(time / D.ENDLESS_STAR_BLOCK - blocks_done, 0.0, 1.0)
+
+
+## Endless: `time` is real playing time (main.play_time). Once per finished block, its stars go onto the career at once (kept if the
 ## shift is lost). Returns [stars, clean] for that block, or [] (no block finished yet,
 ## or the shift's cap is reached).
 func endless_tick(time: float, victims_lost: int, buildings_lost: int) -> Array:

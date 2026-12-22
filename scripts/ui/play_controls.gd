@@ -18,6 +18,9 @@ var clock_icon: TextureRect
 var saved_label: Label
 var fires_label: Label
 var alarm_label: Label            # red tag under the top bar
+var star_chip: PanelContainer     # endless, beside it: stars earned this shift ...
+var star_label: Label
+var star_bar: ProgressBar         # ... and how far the next one is
 var pause_button: Button
 var slow_button: Button
 var ff_button: Button
@@ -82,10 +85,55 @@ func build_top_bar() -> void:
 	tsb.content_margin_left = 18
 	tsb.content_margin_right = 18
 	tag.add_theme_stylebox_override("panel", tsb)
-	tag.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	v.add_child(tag)
+	var under := HBoxContainer.new()
+	under.add_theme_constant_override("separation", 10)
+	under.alignment = BoxContainer.ALIGNMENT_CENTER
+	under.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(under)
+	under.add_child(tag)
 	alarm_label = hud.hud_label(tag, 19, hud.HUD_GOLD)
+	_build_star_chip(under)
+
+
+## Endless: a small navy pill with the stars earned this shift out of the most a shift can
+## earn, and a bar that fills over the five minutes to the next one.
+func _build_star_chip(parent: Control) -> void:
+	star_chip = PanelContainer.new()
+	var sb: StyleBoxFlat = hud.menu_box(hud.HUD_NAVY, 999, hud.HUD_GOLD, 3, hud.HUD_DEEP, 4)
+	sb.content_margin_left = 10
+	sb.content_margin_right = 14
+	star_chip.add_theme_stylebox_override("panel", sb)
+	star_chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(star_chip)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 6)
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	star_chip.add_child(h)
+	hud.icon_rect(h, "star", 24)
+	star_label = hud.hud_label(h, 19, Color.WHITE)
+	star_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	star_bar = ProgressBar.new()
+	star_bar.max_value = 1.0
+	star_bar.step = 0.0
+	star_bar.show_percentage = false
+	star_bar.custom_minimum_size = Vector2(70, 12)
+	star_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	star_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	star_bar.add_theme_stylebox_override("background", hud.menu_box(hud.HUD_DEEP, 6, hud.HUD_INK, 2, Color(0, 0, 0, 0), 0))
+	star_bar.add_theme_stylebox_override("fill", hud.menu_box(hud.HUD_GOLD, 6, hud.HUD_INK, 2, Color(0, 0, 0, 0), 0))
+	h.add_child(star_bar)
+	star_chip.visible = false
+
+
+func _refresh_star_chip() -> void:
+	star_chip.visible = game.earns_endless_stars()
+	if not star_chip.visible:
+		return
+	var c = game.career
+	star_label.text = "%d / %d" % [c.shift_stars, D.ENDLESS_STAR_CAP]
+	star_bar.visible = c.shift_stars < D.ENDLESS_STAR_CAP
+	star_bar.value = c.block_progress(game.play_time)
 
 
 ## One chip of the top bar: a picture and a number, a thin gold line after it.
@@ -160,6 +208,7 @@ func refresh_top() -> void:
 	if game.alarm_waiting:
 		alarms += tr("top.put_fire_out_first")
 	alarm_label.text = alarms
+	_refresh_star_chip()
 	var paused: bool = game.paused
 	if not pause_button.has_meta("paused") or pause_button.get_meta("paused") != paused:
 		pause_button.set_meta("paused", paused)
@@ -179,6 +228,7 @@ func build_menu_sheet() -> void:
 	hud.place(hud.controls, 0, 0, 0, 0, 0, 0, 0, 0)
 	hud.menu_button = round_button(hud.controls, "menu", 66, hud.HUD_GOLD, _toggle_sheet, tr("controls.menu"))
 	hud.menu_button.position = Vector2(18, 14)
+	hud.star_badge(hud.menu_button, Vector2(4, 8))
 	hud.hud_menu = PanelContainer.new()
 	var sb: StyleBoxFlat = hud.menu_box(hud.HUD_NAVY, 22, hud.HUD_GOLD, 3, hud.HUD_DEEP, 6)
 	sb.set_content_margin_all(12)
@@ -193,6 +243,7 @@ func build_menu_sheet() -> void:
 	_sheet_row(v, "info", tr("sheet.info"), hud.toggle_info)
 	_sheet_row(v, "help", tr("sheet.help"), hud.toggle_help)
 	hud.menu_trees_button = _sheet_row(v, "tree", tr("shift_done.skill_trees"), func(): hud.skill_trees.open())
+	hud.star_badge(hud.menu_trees_button, Vector2(38, 26))
 	hud.mute_button = _sheet_row(v, "sound", tr("sheet.sound"), Callable(game, "toggle_mute"))
 	var line := ColorRect.new()
 	line.color = Color(hud.HUD_GOLD.r, hud.HUD_GOLD.g, hud.HUD_GOLD.b, 0.4)

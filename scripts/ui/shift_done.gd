@@ -2,7 +2,8 @@ extends Control
 ## Shift done card, shown when a shift is won or an
 ## endless shift is ended. Normal shift: four goal tiles whose stars pop in one by one
 ## (missed ones stay grey). Endless: one tile per 5-minute block with its stars, plus the
-## unfinished block ("2 min short"). Then "+N", the lifetime total, and the big bar
+## unfinished block ("2 min short"); a long shift gets small tiles in two rows, and pages
+## with arrow buttons when those are full. Then "+N", the lifetime total, and the big bar
 ## filling from where it was before the shift. Buttons: Next shift, Skill trees
 ## (with the wallet), Menu. A lost shift has its own card (fail_card.gd).
 
@@ -20,11 +21,23 @@ const POP_START := 0.35  # s before the first star pops in
 const POP_GAP := 0.35    # s between stars
 const TILE_W := 176.0
 const TILE_H := 200.0
+## Endless: up to BIG_TILES blocks on full tiles; more on small ones, PAGE_COLS x PAGE_ROWS a
+## page (the two rows are as high as one full tile, so the card keeps its height).
+const BIG_TILES := 4
+const SMALL_W := 152.0
+const SMALL_H := 94.0
+const PAGE_COLS := 5
+const PAGE_ROWS := 2
+const PAGE_GAP := 12
 
 var hud: Node
 var game: Node
 var title: Label
-var tiles: HBoxContainer
+var tiles: GridContainer
+var prev_button: Button  # endless: the page of blocks before ...
+var more_button: Button  # ... and after the one shown
+var page := 0
+var _small := false      # tiles are built small (many blocks)
 var plus_label: Label
 var total_label: Label
 var cap_label: Label   # endless: "at most 8 a shift" once the cap is reached
@@ -77,10 +90,12 @@ func setup(h: Node, g: Node) -> void:
 		ll.text = part[1] + ("     " if part[0] == "clock" else "")
 		ll.add_theme_color_override("font_color", Color(0.87, 0.9, 1.0))
 		ll.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	tiles = HBoxContainer.new()
-	tiles.alignment = BoxContainer.ALIGNMENT_CENTER
-	tiles.add_theme_constant_override("separation", 20)
-	v.add_child(tiles)
+	var pager := _hrow(v, 14)
+	prev_button = hud.play_controls.round_button(pager, "back", 64, hud.HUD_NAVY_LIGHT, func(): show_page(page - 1), tr("shift_done.earlier"))
+	tiles = GridContainer.new()
+	tiles.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pager.add_child(tiles)
+	more_button = hud.play_controls.round_button(pager, "next", 64, hud.HUD_NAVY_LIGHT, func(): show_page(page + 1), tr("shift_done.later"))
 	# "+3 ★ this shift    Total: 17 ★    🏆 26.804  Best 29.692"
 	var sum := HBoxContainer.new()
 	sum.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -127,6 +142,7 @@ func setup(h: Node, g: Node) -> void:
 		func(): game.start_mission(game.difficulty, -1))
 	trees_button = hud.pill_button(bh, "trophy", tr("shift_done.skill_trees"), Color(0.93, 0.6, 0.12), Color(0.55, 0.32, 0.0), 330,
 		func(): hud.skill_trees.open())
+	hud.star_badge(trees_button, Vector2(30, 6), false)
 	menu_button = hud.pill_button(bh, "home", tr("controls.menu"), hud.HUD_NAVY_LIGHT, hud.HUD_DEEP, 220, hud.show_menu)
 	# Helmet badge on the top edge, half over the rim (as on the fail card).
 	var badge := Panel.new()
@@ -155,8 +171,9 @@ func show_for(score: int, best: int) -> void:
 	var c = game.career
 	var stars: Array[TextureRect] = []
 	var earned := 0
+	_small = false
 	if game.endless:
-		title.text = tr("shift_done.title.endless") % int(game.mission_time / 60.0)
+		title.text = tr("shift_done.title.endless") % int(game.play_time / 60.0)
 		earned = c.shift_stars
 		stars = _endless_tiles(c)
 		plus_label.text = "+%s" % D.num(earned)
@@ -168,6 +185,7 @@ func show_for(score: int, best: int) -> void:
 			if s:
 				stars.append(s)
 		plus_label.text = "+%s" % D.num(earned)
+	_lay_out_tiles()
 	legend.visible = game.endless
 	cap_label.visible = game.endless and earned >= D.ENDLESS_STAR_CAP
 	cap_label.text = tr("shift_done.star_cap") % D.ENDLESS_STAR_CAP
@@ -194,6 +212,34 @@ func show_for(score: int, best: int) -> void:
 	if not marks.is_empty():
 		fill.tween_interval(0.4)
 		fill.tween_callback(hud.unlock_card.show_marks.bind(marks))
+
+
+## Columns and spacing for the tiles just built, and the first page of them (it holds every
+## star: the cap is reached within its blocks).
+func _lay_out_tiles() -> void:
+	var gap := PAGE_GAP if _small else 20
+	tiles.columns = PAGE_COLS if _small else maxi(1, tiles.get_child_count())
+	tiles.add_theme_constant_override("h_separation", gap)
+	tiles.add_theme_constant_override("v_separation", gap)
+	# With several pages the last, shorter one keeps the size, so the arrows stay put.
+	var paged := pages() > 1
+	tiles.custom_minimum_size = Vector2(PAGE_COLS * (SMALL_W + gap) - gap, PAGE_ROWS * (SMALL_H + gap) - gap) if paged else Vector2.ZERO
+	show_page(0)
+
+
+func pages() -> int:
+	return ceili(tiles.get_child_count() / float(PAGE_COLS * PAGE_ROWS)) if _small else 1
+
+
+## Show page k of the tiles; the arrows stay in place, dimmed at the first and last page.
+func show_page(k: int) -> void:
+	page = clampi(k, 0, pages() - 1)
+	var size_of := PAGE_COLS * PAGE_ROWS
+	for i in tiles.get_child_count():
+		(tiles.get_child(i) as Control).visible = not _small or i / size_of == page
+	for b: Button in [prev_button, more_button]:
+		b.visible = pages() > 1
+		b.modulate.a = 0.3 if page == (0 if b == prev_button else pages() - 1) else 1.0
 
 
 ## Jump every animation to its end (tests, or a tap to skip).
@@ -251,7 +297,7 @@ static func clock_text(secs: float) -> String:
 	return "%d:%02d" % [t / 60, t % 60]
 
 
-## Endless: the last finished blocks (at most 4) and the unfinished one. Each block has
+## Endless: every finished block and the unfinished one. Each block has
 ## two star places, each with its reason under it: clock (the 5 minutes) and heart
 ## (nobody lost); a missed heart star shows what was lost instead (red person or burnt
 ## house). The unfinished block fills a small bar: "2 / 5 min". Returns the gold stars
@@ -259,8 +305,12 @@ static func clock_text(secs: float) -> String:
 func _endless_tiles(c) -> Array[TextureRect]:
 	var out: Array[TextureRect] = []
 	var block_min := int(D.ENDLESS_STAR_BLOCK / 60.0)
-	var first := maxi(0, c.blocks.size() - 4)
-	for k in range(first, c.blocks.size()):
+	var t: float = game.play_time
+	var done_t: float = c.blocks.size() * D.ENDLESS_STAR_BLOCK
+	var unfinished: bool = t > done_t + 1.0 and c.shift_stars < D.ENDLESS_STAR_CAP
+	_small = c.blocks.size() + (1 if unfinished else 0) > BIG_TILES
+	var star_px := 38 if _small else 60
+	for k in c.blocks.size():
 		var b: Array = c.blocks[k]
 		var n: int = b[0]
 		var clean: bool = b[1]
@@ -272,29 +322,29 @@ func _endless_tiles(c) -> Array[TextureRect]:
 		var row := _hrow(v, 6)
 		var why2 := "heart" if clean else ("lost" if int(b[2]) > 0 else "burnt")
 		for j in 2:
-			var slot := VBoxContainer.new()
+			var slot := BoxContainer.new()
+			slot.vertical = not _small  # small tile: the reason beside its star
 			slot.add_theme_constant_override("separation", 2)
 			slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			row.add_child(slot)
-			var s := _star(slot, j < n, 60)
+			var s := _star(slot, j < n, star_px)
 			if j < n:
 				out.append(s)
-			var ic: TextureRect = hud.icon_rect(slot, "clock" if j == 0 else why2, 28)
+			var ic: TextureRect = hud.icon_rect(slot, "clock" if j == 0 else why2, 22 if _small else 28)
 			ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 			if j >= n and j == 0:
 				ic.modulate.a = 0.4  # (only when the cap was reached)
 	# The unfinished block: how far it got towards its stars.
-	var t: float = game.mission_time
-	var done_t: float = c.blocks.size() * D.ENDLESS_STAR_BLOCK
-	if t > done_t + 1.0 and c.shift_stars < D.ENDLESS_STAR_CAP:
+	if unfinished:
 		var tile := _tile(false)
 		tile.get_parent().set_meta("block", -1)
 		var v: VBoxContainer = tile.get_child(0)
 		var mins := int((t - done_t) / 60.0)
 		_tile_title(v, "%d-%d min" % [c.blocks.size() * block_min, int(t / 60.0)], false)
-		var row := _hrow(v, 6)
-		for j in 2:
-			_star(row, false, 60)
+		if not _small:
+			var row := _hrow(v, 6)
+			for j in 2:
+				_star(row, false, star_px)
 		var pb := ProgressBar.new()
 		pb.min_value = 0.0
 		pb.max_value = D.ENDLESS_STAR_BLOCK
@@ -309,7 +359,7 @@ func _endless_tiles(c) -> Array[TextureRect]:
 		pb.add_theme_stylebox_override("fill", fg)
 		v.add_child(pb)
 		var why := _hrow(v, 6)
-		hud.icon_rect(why, "clock", 26)
+		hud.icon_rect(why, "clock", 22 if _small else 26)
 		var l: Label = hud.label(why, 18)
 		l.text = "%d / %d min" % [mins, block_min]
 		l.add_theme_color_override("font_color", Color(0.75, 0.8, 0.95))
@@ -323,27 +373,27 @@ func _endless_tiles(c) -> Array[TextureRect]:
 ## A tile in a plain holder (so a badge can sit over its corner); returns the tile.
 func _tile(lit: bool) -> PanelContainer:
 	var holder := Control.new()
-	holder.custom_minimum_size = Vector2(TILE_W, TILE_H)
+	holder.custom_minimum_size = Vector2(SMALL_W, SMALL_H) if _small else Vector2(TILE_W, TILE_H)
 	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tiles.add_child(holder)
 	var tile := PanelContainer.new()
 	var sb: StyleBoxFlat = hud.menu_box(Color(1.0, 0.81, 0.23, 0.16) if lit else Color(1, 1, 1, 0.06), 24,
 		hud.HUD_INK, 3, Color(0, 0, 0, 0), 0)
-	sb.set_content_margin_all(10)
+	sb.set_content_margin_all(5 if _small else 10)
 	tile.add_theme_stylebox_override("panel", sb)
 	tile.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	holder.add_child(tile)
 	hud.place(tile, 0, 0, 1, 1, 0, 0, 0, 0)
 	var v := VBoxContainer.new()
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
-	v.add_theme_constant_override("separation", 8)
+	v.add_theme_constant_override("separation", 3 if _small else 8)
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tile.add_child(v)
 	return tile
 
 
 func _tile_title(v: Control, text: String, lit: bool) -> void:
-	var l: Label = hud.hud_label(v, 26, hud.HUD_CREAM if lit else Color(0.6, 0.65, 0.78))
+	var l: Label = hud.hud_label(v, 20 if _small else 26, hud.HUD_CREAM if lit else Color(0.6, 0.65, 0.78))
 	l.text = text
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 

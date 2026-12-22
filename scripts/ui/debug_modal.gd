@@ -288,11 +288,13 @@ func _set_weather(cover: float) -> void:
 		game.clouds.set_cover(cover)
 
 
-## Jump the shift clock to the end of the current 5-minute block (endless earns its
-## stars on the next tick).
+## Jump the shift to the end of the current 5-minute block of playing time (endless earns
+## its stars on the next tick).
 func _skip_block() -> void:
 	var block := D.ENDLESS_STAR_BLOCK
-	game.mission_time = (floorf(game.mission_time / block) + 1.0) * block
+	var to: float = (floorf(game.play_time / block) + 1.0) * block
+	game.mission_time += to - game.play_time
+	game.play_time = to
 
 
 ## Lifetime stars to mark m, then its unlock card (the modal closes to show it).
