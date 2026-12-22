@@ -781,7 +781,7 @@ func _engine_type_tests() -> void:
 	check("a locked card never swaps", game.station_vehicles[0] == "engine_lf8" and pk.cards["engine_gtlf"].get_meta("state") == "locked")
 	# What each type can do, shown on its card with a text for every symbol.
 	check("jobs: every engine fights fire, only the ones with pumps clear floods", D.vehicle_jobs("engine_lf16") == ["attack", "pump"]
-		and D.vehicle_jobs("engine_horse") == ["attack_water"])
+		and D.vehicle_jobs("engine_horse") == ["attack_water", "pump"])
 	check("jobs: carriers rescue, the ladder truck rescues from high windows", "rescue" in D.vehicle_jobs("carrier_mtf")
 		and "high_rescue" in D.vehicle_jobs("ladder") and not "rescue" in D.vehicle_jobs("engine"))
 	game.career.lifetime = stars
