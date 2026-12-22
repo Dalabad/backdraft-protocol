@@ -36,7 +36,7 @@ const MAX_HELPERS := 2
 ## role, sent and helpers: who was sent and who can help, as {type: vehicle type, badge: icon name or ""}}.
 static func check(game: Node, sel: Node3D, site: Dictionary) -> Dictionary:
 	var fine := {"ok": true, "role": false, "sent": {}, "helpers": []}
-	var who := _describe(game, sel)
+	var who := describe(game, sel)
 	if who.is_empty() or site.is_empty() or (site.needs as Array).is_empty():
 		return fine
 	if (site.needs as Array).any(func(n): return _can(who, n, site)):
@@ -55,16 +55,18 @@ static func check(game: Node, sel: Node3D, site: Dictionary) -> Dictionary:
 	return out
 
 
-## The unit as a helper: {kind, type, role ("" for engines), water_only, switches: sent by the player it
-## takes up the rescue role by itself where that is needed, manual}. {} for one that does no jobs.
-static func _describe(game: Node, sel: Node3D) -> Dictionary:
+## The unit as a helper: {vehicle: the vehicle it belongs to (a crew on foot counts as its vehicle), kind,
+## type, role ("" for engines), water_only, switches: sent by the player it takes up the rescue role by
+## itself where that is needed, manual}. {} for one that does no jobs.
+static func describe(game: Node, sel: Node3D) -> Dictionary:
 	if sel == null or not is_instance_valid(sel):
 		return {}
-	var out := {"kind": "engine", "type": "engine", "role": "", "water_only": false, "switches": false, "manual": false}
+	var out := {"vehicle": sel, "kind": "engine", "type": "engine", "role": "", "water_only": false, "switches": false, "manual": false}
 	if sel.kind == MobileUnitScript.Kind.ENGINE or sel.kind == MobileUnitScript.Kind.ATTACK:
 		var e = sel if sel.kind == MobileUnitScript.Kind.ENGINE else sel.engine
 		if e == null or not is_instance_valid(e):
 			return {}
+		out.vehicle = e
 		out.type = e.vtype
 		out.water_only = not e.carries(D.Agent.FOAM)
 		return out
@@ -81,6 +83,7 @@ static func _describe(game: Node, sel: Node3D) -> Dictionary:
 	if van != null and is_instance_valid(van):
 		if van.dropped == null or not is_instance_valid(van.dropped) or not van.dropped.alive:
 			return {}  # its crew is lost: no picture of a vehicle explains that
+		out.vehicle = van
 		out.type = van.vtype
 		out.role = game.station_mgr.wanted_role(van)
 		out.switches = van == sel

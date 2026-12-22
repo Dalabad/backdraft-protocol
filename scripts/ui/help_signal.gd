@@ -5,9 +5,11 @@ extends Control
 ## role, only the role is struck out on the left and the right shows the vehicle with the role it needs.
 ##
 ## Shown for SHOW_MS of real time, whatever the game speed (paused too), and replaced by the next order's
-## answer. It keeps clear of the HUD panels and the incident arrows and lets every tap through.
+## answer. It goes early once its vehicle is no longer selected or has changed to the role it was missing.
+## It keeps clear of the HUD panels and the incident arrows and lets every tap through.
 
 const Icons = preload("res://scripts/ui/icons.gd")
+const UnitHelp = preload("res://scripts/core/unit_help.gd")
 const FireIndicators = preload("res://scripts/ui/fire_indicators.gd")
 
 const SHOW_MS := 5000
@@ -31,6 +33,7 @@ var answer := {}          # unit_help.check's answer on show ({}: none)
 var at := Vector3.ZERO    # the incident (world)
 var card := Rect2()       # where the card was drawn last
 var _since := 0
+var _sent := {}           # the selected unit as the order left it (unit_help.describe)
 
 
 func setup(g: Node) -> void:
@@ -46,22 +49,36 @@ func answer_at(a: Dictionary, p: Vector3) -> void:
 		return
 	answer = a
 	at = p
+	_sent = UnitHelp.describe(game, game.selected)
 	_since = Time.get_ticks_msec()
 	game.audio.play_ui("pump_miss")
 
 
 func clear() -> void:
 	answer = {}
+	queue_redraw()  # _process stops asking for one now, and the last drawing would stay on screen
 
 
 func showing() -> bool:
 	return not answer.is_empty()
 
 
+## Is the advice still open? Not once its vehicle is no longer selected, or has taken up the role the card
+## asks for. Compared by vehicle, not by unit: a crew that boards or changes kit passes the selection on
+## to its vehicle or its successor without the player doing anything.
+func _still_wanted() -> bool:
+	if not is_instance_valid(game.selected):
+		return false
+	var now := UnitHelp.describe(game, game.selected)
+	if now.is_empty() or now.vehicle != _sent.get("vehicle"):
+		return false
+	return not answer.role or now.role == _sent.role
+
+
 func _process(_delta: float) -> void:
 	if answer.is_empty():
 		return
-	if Time.get_ticks_msec() - _since >= SHOW_MS or not game.in_mission():
+	if Time.get_ticks_msec() - _since >= SHOW_MS or not game.in_mission() or not _still_wanted():
 		clear()
 	visible = not game.hud.full_card_open()
 	queue_redraw()
