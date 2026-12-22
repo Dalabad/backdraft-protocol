@@ -10,6 +10,12 @@ extends RefCounted
 const D = preload("res://scripts/core/game_data.gd")
 const Icons = preload("res://scripts/ui/icons.gd")
 
+## The top bar's numbers keep the room of these, so it does not change its width while they count.
+const MONEY_ROOM := "$999.999"
+const CLOCK_ROOM := "00:00"
+const COUNT_ROOM := "99"
+const CHIP_FONT := 28
+
 var hud: CanvasLayer
 var game: Node
 var money_label: Label            # top bar chips
@@ -78,6 +84,10 @@ func build_top_bar() -> void:
 	clock_label = clk[1]
 	saved_label = _chip(ch, "person", Color(0.62, 0.94, 0.6), false)[1]
 	fires_label = _chip(ch, "fire_normal", Color(1.0, 0.7, 0.35), true)[1]
+	_set_number(money_label, "", MONEY_ROOM)
+	_set_number(clock_label, "", CLOCK_ROOM)
+	_set_number(saved_label, "", COUNT_ROOM)
+	_set_number(fires_label, "", COUNT_ROOM)
 	slow_button = round_button(row, "slow", 52, hud.HUD_NAVY_LIGHT, Callable(game, "toggle_slowmo"), tr("controls.slow"))
 	ff_button = round_button(row, "fast", 52, hud.HUD_NAVY_LIGHT, Callable(game, "toggle_fast_forward"), tr("controls.fast"))
 	var tag := PanelContainer.new()
@@ -149,8 +159,7 @@ func _chip(parent: Control, icon: String, col: Color, last: bool) -> Array:
 	m.add_child(h)
 	var ic: TextureRect = hud.icon_rect(h, icon, 30)
 	ic.custom_minimum_size = Vector2(30, 46)
-	var l: Label = hud.hud_label(h, 28, col)
-	l.custom_minimum_size.x = 24
+	var l: Label = hud.hud_label(h, CHIP_FONT, col)
 	if not last:
 		var line := ColorRect.new()
 		line.color = Color(hud.HUD_GOLD.r, hud.HUD_GOLD.g, hud.HUD_GOLD.b, 0.3)
@@ -158,6 +167,29 @@ func _chip(parent: Control, icon: String, col: Color, last: bool) -> Array:
 		line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		parent.add_child(line)
 	return [ic, l]
+
+
+## Show `text` in a top bar chip that keeps at least the room of `room`. The font's digits differ in width,
+## so the room is measured with its widest digit in every place. A longer number widens the chip once.
+func _set_number(l: Label, text: String, room := "") -> void:
+	l.text = text
+	if maxi(text.length(), room.length()) <= int(l.get_meta("room", 0)):
+		return
+	var longest := text if text.length() > room.length() else room
+	l.set_meta("room", longest.length())
+	l.custom_minimum_size.x = maxf(l.custom_minimum_size.x, _widest(longest))
+
+
+## Width of `text` in the chips' font with every digit as wide as the widest one.
+func _widest(text: String) -> float:
+	var font: Font = hud.LOGO_FONT
+	var best := 0.0
+	for d in 10:
+		var s := ""
+		for ch in text:
+			s += str(d) if ch.is_valid_int() else ch
+		best = maxf(best, font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, CHIP_FONT).x)
+	return ceilf(best)
 
 
 ## Round in-game button: a picture on a coloured disc with a dark rim and a drop shadow.
@@ -195,15 +227,15 @@ func ring(b: Button, on: bool) -> void:
 
 
 func refresh_top() -> void:
-	money_label.text = "$%s" % D.num(int(game.money))
-	clock_label.text = game.clock_text()
+	_set_number(money_label, "$%s" % D.num(int(game.money)))
+	_set_number(clock_label, game.clock_text())
 	var hr: float = fmod(game.clock_hour(), 24.0)
 	var sky := "moon" if hr < 6.5 or hr >= 20.5 else ("sunset" if hr >= 18.0 else "sun")
 	if clock_icon.get_meta("sky", "") != sky:
 		clock_icon.set_meta("sky", sky)
 		clock_icon.texture = Icons.tex(sky, 30)
-	saved_label.text = str(game.victims_saved)
-	fires_label.text = str(game.grid.burning_count())
+	_set_number(saved_label, str(game.victims_saved))
+	_set_number(fires_label, str(game.grid.burning_count()))
 	var alarms := (tr("top.alarms_endless") % game.alarms_run) if game.endless else (tr("top.alarms_left") % game.incident_dir.alarms_left())
 	if game.alarm_waiting:
 		alarms += tr("top.put_fire_out_first")
