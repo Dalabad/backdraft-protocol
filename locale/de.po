@@ -59,7 +59,7 @@ msgstr "Normal"
 
 #. en: Today's
 msgid "common.todays"
-msgstr "Heute"
+msgstr "Modern"
 
 # ---- controls
 #. en: Crew into the basket [B]
@@ -1987,7 +1987,7 @@ msgstr "Kaufen"
 
 #. en: Every vehicle lives in its own bay. Earn money on missions (put out fires, rescue victims) to grow the station. During a mission, bays take %ds to build.
 msgid "station.hint"
-msgstr "Jedes Fahrzeug hat seine eigene Garage. Verdiene Geld bei Einsätzen (Feuer löschen, Opfer retten), damit die Wache wächst. Während eines Einsatzes dauert der Bau einer Garage %d s."
+msgstr "Jedes Fahrzeug hat seine eigene Garage. Verdiene Geld bei Einsätzen (Feuer löschen, Opfer retten), damit die Wache wächst. Während eines Einsatzes dauert der Bau einer Garage %d Sekunden."
 
 #. en: Sell +$%s
 msgid "station.sell"
