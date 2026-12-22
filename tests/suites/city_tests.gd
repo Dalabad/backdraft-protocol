@@ -1519,10 +1519,10 @@ func _vehicle_length_tests() -> void:
 		"%s" % hbb)
 	hosp.free()
 	var tails := {}
-	for id in ["engine", "engine_gtlf", "engine_lf8", "engine_lf16", "carrier", "carrier_4x4", "carrier_mzf", "carrier_mtf", "ambulance", "car_sedan", "car_hatch"]:
+	for id in ["engine", "engine_gtlf", "ladder", "engine_lf8", "engine_lf16", "carrier", "carrier_4x4", "carrier_mzf", "carrier_mtf", "ambulance", "car_sedan", "car_hatch"]:
 		tails[id] = D.trail_tiles(D.vehicle_size(id)[0])
-	check("tail tiles follow the length: engines 2 (oldtimer 1), carrier, ambulance and cars 1",
-		tails == {"engine": 2, "engine_gtlf": 2, "engine_lf8": 2, "engine_lf16": 1, "carrier": 1, "carrier_4x4": 1, "carrier_mzf": 1, "carrier_mtf": 1, "ambulance": 1,
+	check("tail tiles follow the length: GTLF and ladder truck 3, engines 2 (oldtimer 1), carrier, ambulance and cars 1",
+		tails == {"engine": 2, "engine_gtlf": 3, "ladder": 3, "engine_lf8": 2, "engine_lf16": 1, "carrier": 1, "carrier_4x4": 1, "carrier_mzf": 1, "carrier_mtf": 1, "ambulance": 1,
 			"car_sedan": 1, "car_hatch": 1}, str(tails))
 	check("a person on foot holds no tail", D.trail_tiles(0.0) == 0)
 	game.district = "elm"

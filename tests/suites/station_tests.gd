@@ -59,7 +59,7 @@ func _station_tests() -> void:
 		"%d of %d bad, e.g. %s" % [bad.size(), checked, bad.slice(0, 3)])
 
 	# Out of the bay: the door rolls up first, then the engine drives out.
-	var dest := Vector2i(30, 21)
+	var dest: Vector2i = game.park_spot(Vector2i(30, 21), eng._park_ok, eng)  # (it keeps the junction there free)
 	check("engine accepts a job from its bay", eng.order_move(dest) and not eng.at_home)
 	var waited := [false]
 	run_until(func():
@@ -529,7 +529,7 @@ func _crew_tests() -> void:
 		return eng.light_bar.active and a.is_out(), 20.0))
 
 	# Leaving the scene: both crews pack up first.
-	var dest := Vector2i(30, 21)
+	var dest: Vector2i = game.park_spot(Vector2i(30, 21), eng._park_ok, eng)  # (it keeps the junction there free)
 	var start: Vector2i = eng.cell
 	check("moving the engine packs up first", eng.order_move(dest) and eng.run == FireEngineScript.Run.PACKING)
 	var left_early := [false]
@@ -2279,7 +2279,7 @@ func _drill_tests() -> void:
 	check("a full gold star over the drilling team says so", py.star != null and py.star.visible and py._star_fill.visible and py._star_fill.scale.x >= 0.99)
 	# Called out mid-drill: door up at once, the engine waits for its team.
 	var e = game.station_mgr.bay_vehicle(0)
-	var road: Vector2i = game.station_gate() + Vector2i(1, 0)
+	var road: Vector2i = game.park_spot(game.station_gate() + Vector2i(1, 0), e._park_ok, e)
 	e.order_move(road)
 	for i in 4:
 		game.step(DT)

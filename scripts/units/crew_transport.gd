@@ -191,9 +191,11 @@ func park_shift() -> float:
 	return 0.0 if is_ladder() else D.FIRE_PARK_SHIFT
 
 
-## Driving units take part in traffic; once it has pulled over it is out of the way.
+## Driving units take part in traffic; once it has pulled over it is out of the way. A parked ladder
+## truck is not, it stands in its lane (park_shift), nor a carrier that had to park on a junction.
 func in_traffic() -> bool:
-	return (st == St.TO_DROP or st == St.RETURNING or st == St.UNLOADING or st == St.PICKUP) \
+	return (st == St.TO_DROP or st == St.RETURNING or st == St.UNLOADING or st == St.PICKUP \
+			or (st == St.PARKED and (is_ladder() or _on_crossing))) \
 		and (backing == 0 or _body_on_road()) and not yielding
 
 
@@ -227,7 +229,8 @@ func retarget(dest: Vector2i) -> void:
 
 
 ## Kerbside road tile nearest (on foot) to `dest`: not the station or hospital, a hydrant or a
-## junction, nothing burning there. (-1, -1) if there is none.
+## junction, nothing burning there. One that keeps its whole body off the junction is taken over a
+## nearer one if it is close by (main.junction_leeway). (-1, -1) if there is none.
 func _drop_tile(dest: Vector2i) -> Vector2i:
 	var g = game.grid
 	var goals := {}
@@ -239,10 +242,15 @@ func _drop_tile(dest: Vector2i) -> Vector2i:
 			continue
 		if _kerb_of(c) != Vector2i.ZERO:
 			goals[c] = true
+	var free := {}
+	for c in goals:
+		if not game.blocks_junction(c, self):
+			free[c] = true
 	if ladder != null:  # a ladder truck sent to a high window parks in front of that wall
-		var front: Vector2i = job.rescue_park(goals, dest)
-		if front.x >= 0:
-			return front
+		for from in [free, goals]:
+			var front: Vector2i = job.rescue_park(from, dest)
+			if front.x >= 0:
+				return front
 	var dest_b: int = g.bld[g.idx(dest)]
 	var walk := func(c: Vector2i) -> bool:
 		var j: int = g.idx(c)
@@ -250,7 +258,14 @@ func _drop_tile(dest: Vector2i) -> Vector2i:
 			return false
 		return g.intensity[j] < D.CREW_MAX_HEAT
 	var p: Array[Vector2i] = g.bfs_path(dest, goals, walk)
-	return p[p.size() - 1] if not p.is_empty() else Vector2i(-1, -1)
+	if p.is_empty():
+		return Vector2i(-1, -1)
+	var best: Vector2i = p.back()
+	if not free.has(best):
+		p = g.bfs_path(dest, free, walk)
+		if not p.is_empty() and maxi(absi(p.back().x - best.x), absi(p.back().y - best.y)) <= game.junction_leeway(dest):
+			return p.back()
+	return best
 
 
 ## Direction from road tile c to the verge beside it (yard or building), or ZERO.

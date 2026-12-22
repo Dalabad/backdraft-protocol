@@ -702,7 +702,9 @@ func tile_taken(c: Vector2i, who: Node) -> bool:
 	if traffic:
 		others += traffic.cars
 	for n in others:
-		if n == who or not is_instance_valid(n) or n.is_queued_for_deletion() or not n.in_traffic():
+		if n == who or not is_instance_valid(n) or n.is_queued_for_deletion():
+			continue
+		if not n.in_traffic() and not (n.yielding and who != null and _waits_behind_yielding(who)):
 			continue
 		# People on foot only meet a vehicle's own tile (they pass its tail on the sidewalk).
 		var here: bool = n.covers(c) if who == null or who.drives() else n.cell == c
@@ -711,8 +713,15 @@ func tile_taken(c: Vector2i, who: Node) -> bool:
 	return false
 
 
-## May `who` step into `next` this frame? Blocked units wait, re-route around the
-## unit in the way after BLOCK_REPLAN_TIME, and squeeze past after BLOCK_SQUEEZE_TIME.
+## A vehicle pulled over for beacons leaves room only for the one it lets by: others driving without
+## beacons stay behind it. (Those pulled over too don't count, or two of them could wait for each other.)
+func _waits_behind_yielding(who: Node) -> bool:
+	return who.drives() and not who.yielding and not is_lit(who)
+
+
+## May `who` step into `next` this frame? A vehicle goes round one standing on its route ahead of time.
+## Blocked units wait, re-route around the unit in the way after BLOCK_REPLAN_TIME, and as the last
+## resort squeeze past (after _patience).
 func traffic_gate(who: Node, next: Vector2i, delta: float) -> bool:
 	if who.stepping_to == next:
 		return true
@@ -720,22 +729,26 @@ func traffic_gate(who: Node, next: Vector2i, delta: float) -> bool:
 	# and after a while the vehicle looks for another spot.
 	if who.drives() and who.path.size() == 1 and not grid.lot_set.has(next) and who.get("returning") != true \
 			and vehicle_parked_at(next, who, true):
+		var waited: float = who.blocked_for
 		who.blocked_for += delta
-		if who.blocked_for >= D.BLOCK_REPLAN_TIME and who.has_method("repick_stop"):
-			who.blocked_for = 0.0
+		if who.has_method("repick_stop") and int(waited / D.BLOCK_REPLAN_TIME) != int(who.blocked_for / D.BLOCK_REPLAN_TIME):
 			who.repick_stop()
+			if who.path.size() != 1 or who.path[0] != next:
+				who.blocked_for = 0.0
+				return false
+		if who.blocked_for < D.BLOCK_QUEUE_TIME:
+			return false  # (longer than that: nobody is going to make room, it stops there after all)
+	if _moves_stop(who, next) or _goes_round(who):
 		return false
-	if _moves_stop(who, next):
-		return false
-	# Beacons on: the empty road is theirs. Whoever else is in the way gets LIT_PASS_TIME to clear
-	# it, then is passed; whoever has no beacons does not step into a tile a vehicle with beacons
-	# is about to enter. Two vehicles with beacons (from different sides) keep to the usual rules.
-	var lit := is_lit(who)
-	var clears := lit and not grid.blocked_set.has(next) and _only_dark_service_holds(next, who)
-	var squeeze_after: float = D.LIT_PASS_TIME if clears else D.BLOCK_SQUEEZE_TIME
-	var claimed := not lit and _lit_claims(next, who)
+	# Beacons on: the empty road is theirs. Whoever has no beacons does not step into a tile a vehicle
+	# with beacons is about to enter. Two vehicles with beacons (from different sides) keep to the
+	# usual rules.
+	var claimed: bool = not is_lit(who) and who.blocked_for < D.LIT_QUEUE_TIME and _lit_claims(next, who)
 	if (not tile_taken(next, who) and not _tail_blocked(who, next) and not claimed) \
-			or (who.blocked_for >= squeeze_after and not claimed and may_squeeze(who, next)):
+			or (not claimed and who.blocked_for >= _patience(who, next) and may_squeeze(who, next)):
+		if who.blocked_for > 0.0 and who.drives():
+			for n in _in_way(who, next):
+				n.blocked_for = 0.0  # one at a time: whoever waits for `who` lets it get by first
 		who.stepping_to = next
 		if who.path.size() == 1:
 			who.stop_repicks = 0
@@ -744,12 +757,170 @@ func traffic_gate(who: Node, next: Vector2i, delta: float) -> bool:
 		return true
 	var before: float = who.blocked_for
 	who.blocked_for += delta
-	# (A vehicle on its way home keeps its route: it ends across the road from its bay to back in, which a
-	# plain detour would lose; it waits and squeezes past instead.)
-	var homing: bool = who.get("returning") == true and who.get("bay") != null and who.bay >= 0
-	if not clears and not homing and before < D.BLOCK_REPLAN_TIME and who.blocked_for >= D.BLOCK_REPLAN_TIME:
-		_route_around(who)
+	if before < D.BLOCK_REPLAN_TIME and who.blocked_for >= D.BLOCK_REPLAN_TIME:
+		# (A vehicle on its way home ends across the road from its bay to back in, which a plain detour
+		# would lose: it plans its way home anew, and only if waiting would not help.)
+		if who.drives() and who.backing == 0 and who.trail.has(next) and _take_way_round(who, standing_tiles(who)):
+			pass  # no room to turn round on the spot: on ahead and round the block instead
+		elif not who.homing():
+			_route_around(who)
+		elif who.backing == 0:
+			_home_another_way(who, next)
 	return false
+
+
+## Seconds `who` waits for whatever holds `next` before it squeezes past. A vehicle that stands there
+## is not going to move, nor one that waits for `who` itself; behind one that is driving on `who` queues
+## (unless they stand on the same tile already: the sooner they part the better).
+func _patience(who: Node, next: Vector2i) -> float:
+	if not who.drives():
+		return D.BLOCK_SQUEEZE_TIME
+	if who.blocked_for < D.LIT_PASS_TIME:
+		return INF  # too early in any case
+	var lit := is_lit(who)
+	var all_dark := lit
+	var mutual := false
+	# Free ahead, held up only by someone where its tail will lie: if they wait for each other, `who` is
+	# the one that can go without touching the other (its tail follows it round, see _steer_model).
+	var free_ahead: bool = not who.trail.has(next)
+	for n in _in_way(who, next):
+		if _waits_for(n, who):
+			mutual = true
+		elif n.kind != MobileUnitScript.Kind.CAR and not n.path.is_empty() \
+				and not who.body_tiles().any(func(t: Vector2i) -> bool: return n.covers(t)):
+			return D.LIT_QUEUE_TIME if lit else D.BLOCK_QUEUE_TIME
+		if n.kind == MobileUnitScript.Kind.CAR or is_lit(n):
+			all_dark = false
+		if n.covers(next) or n.stepping_to == next:
+			free_ahead = false
+	return D.LIT_PASS_TIME if mutual and (all_dark or free_ahead) else D.BLOCK_SQUEEZE_TIME
+
+
+## The vehicles that keep `who` from driving onto `next`: on that tile (see tile_taken) or where its
+## tail comes to lie (see _tail_blocked).
+func _in_way(who: Node, next: Vector2i) -> Array:
+	var tail := _tail_tiles(who, next)
+	var behind_yielding := _waits_behind_yielding(who)
+	return (units + ambulances + transports + (traffic.cars if traffic else [])).filter(func(n) -> bool:
+		if n == who or not is_instance_valid(n) or n.is_queued_for_deletion() or not n.alive or not n.drives():
+			return false
+		if (n.in_traffic() or (n.yielding and behind_yielding)) and not grid.lot_set.has(next) \
+				and (n.covers(next) or (n.stepping_to == next and not n.path.is_empty())):
+			return true
+		return _on_tail(n, tail))
+
+
+## Vehicle `n` is held up, directly or through others, by `who`: neither would ever move by waiting.
+func _waits_for(n: Node, who: Node) -> bool:
+	var seen := {n: true}
+	var todo: Array = [n]
+	while not todo.is_empty():
+		var m: Node = todo.pop_back()
+		if m.path.is_empty() or m.blocked_for <= 0.0:
+			continue
+		if not is_lit(m) and is_lit(who) and _claims(who, m.path[0], m):
+			return true
+		for b in _in_way(m, m.path[0]):
+			if b == who:
+				return true
+			if not seen.has(b):
+				seen[b] = true
+				todo.append(b)
+	return false
+
+
+var _standing := {}  # tile -> fire service vehicles and ambulances standing on it (see standing_on)
+var _standing_frame := -1  # the step it was filled in
+var _standing_time := -1.0
+
+
+## The fire service vehicles and ambulances other than `who` that stand still on road tile c, looked up
+## once per step. With `holding`, only those that take up the lane: a carrier parked at the kerb
+## leaves room to drive past it.
+func standing_on(c: Vector2i, who: Node, holding := false) -> Array:
+	if _standing_frame != Engine.get_process_frames() or _standing_time != mission_time:
+		_standing_frame = Engine.get_process_frames()
+		_standing_time = mission_time
+		_standing.clear()
+		for n in units + ambulances + transports:
+			if not is_instance_valid(n) or n.is_queued_for_deletion() or not n.alive or not n.drives() \
+					or not n.path.is_empty() or n.backing > 0 or n.at_home:
+				continue
+			for t in n.body_tiles():
+				if not grid.lot_set.has(t):
+					if not _standing.has(t):
+						_standing[t] = []
+					_standing[t].append(n)
+	if not _standing.has(c):
+		return []
+	return _standing[c].filter(func(n) -> bool:
+		return n != who and is_instance_valid(n) and n.path.is_empty() and (n.in_traffic() or not holding))
+
+
+## A vehicle standing on one of the next D.ROUND_LOOK tiles of `who`'s route is not going to clear it:
+## `who` takes another way round it, by the oncoming lane or by other streets. Tried once per tile found
+## taken. True once it has a new route.
+func _goes_round(who: Node) -> bool:
+	if not who.drives() or not who.can_squeeze() or who.backing > 0:
+		return false
+	var hit := Vector2i(-1, -1)
+	for k in mini(D.ROUND_LOOK, who.path.size() - 1):
+		if not standing_on(who.path[k], who, true).is_empty():
+			hit = who.path[k]
+			break
+	if hit == who.round_tried:
+		return false
+	who.round_tried = hit
+	if hit.x < 0:
+		return false
+	var off := standing_tiles(who)
+	# First with a tile to spare at both ends of whoever stands there: room to pull out and back in.
+	var wide := off.duplicate()
+	for t: Vector2i in off:
+		for s in [1, -1]:
+			wide[t + grid.lane_dir(t) * s] = true
+	wide.erase(who.path.back())
+	return _take_way_round(who, wide) or _take_way_round(who, off)
+
+
+## Every road tile (as keys) a vehicle standing still holds, except the end of `who`'s own route.
+func standing_tiles(who: Node) -> Dictionary:
+	var off := {}
+	standing_on(who.cell, who)  # brings _standing up to date
+	for t: Vector2i in _standing:
+		if not standing_on(t, who, true).is_empty():
+			off[t] = true
+	if not who.path.is_empty():
+		off.erase(who.path.back())
+	return off
+
+
+## `who` drives on by a route that keeps off the tiles in `off`, if there is one that is not much longer.
+## Never back over the road under its own body: turning round on the spot it would sweep both lanes.
+func _take_way_round(who: Node, off: Dictionary) -> bool:
+	off.erase(who.cell)
+	for t in who.trail:
+		off[t] = true
+	off.erase(who.path.back())
+	var p: Array[Vector2i] = who.route_round(off)
+	if p.is_empty() or p.size() > who.path.size() + D.ROUND_DETOUR_MAX:
+		return false
+	who.path = p
+	who.goal = p.back()
+	return true
+
+
+## On its way home and blocked by a vehicle that waits for `who` in turn: another way home, if any.
+func _home_another_way(who: Node, next: Vector2i) -> void:
+	var off := {}
+	for n in _in_way(who, next):
+		if _waits_for(n, who):
+			for t in n.body_tiles():
+				off[t] = true
+	if off.is_empty():
+		return
+	off.merge(standing_tiles(who))
+	_take_way_round(who, off)
 
 
 ## `who` is about to take the last step of its route and would come to stand with its body over a
@@ -774,47 +945,56 @@ func is_lit(n: Node) -> bool:
 	return lb != null and lb.active
 
 
-## Road tile c is held (stood on, stepped into, or under a tail) by at least one fire service
-## vehicle without beacons and by nothing else: no car, no vehicle with beacons.
-func _only_dark_service_holds(c: Vector2i, who: Node) -> bool:
-	var any := false
-	for n in units + ambulances + transports:
-		if n != who and is_instance_valid(n) and n.alive and n.drives() and n.in_traffic() \
-				and (n.covers(c) or (n.stepping_to == c and not n.path.is_empty())):
-			if is_lit(n):
-				return false
-			any = true
-	if traffic:
-		for n in traffic.cars:
-			if n != who and is_instance_valid(n) and n.in_traffic() and (n.covers(c) or n.stepping_to == c):
-				return false
-	return any
-
-
 ## A vehicle with beacons on, other than `who`, drives onto road tile c within its next
-## D.LIT_CLAIM_STEPS steps (or already stands on it).
+## D.LIT_CLAIM_STEPS steps.
 func _lit_claims(c: Vector2i, who: Node) -> bool:
 	for n in units + ambulances + transports + (traffic.cars if traffic else []):
 		if n == who or not is_instance_valid(n) or not n.alive or not n.drives() or not n.in_traffic() or not is_lit(n):
 			continue
-		if n.cell == c:
+		if _claims(n, c, who):
 			return true
-		for k in mini(D.LIT_CLAIM_STEPS, n.path.size()):
-			if n.path[k] == c:
-				return true
 	return false
+
+
+## Vehicle `n` with beacons on keeps `who` off road tile c (see _lit_claims). Not while `who` stands in
+## its way itself: driving on is how it clears the road. Nor while `n` is held up: it is not coming yet,
+## and those it waits for may need that tile. (One that stands on c holds it: tile_taken.)
+func _claims(n: Node, c: Vector2i, who: Node) -> bool:
+	if n.blocked_for > D.BLOCK_REPLAN_TIME:
+		return false
+	var ahead: Array[Vector2i] = n.path.slice(0, D.LIT_CLAIM_STEPS)
+	return ahead.has(c) and not ahead.any(func(t: Vector2i) -> bool: return who.covers(t))
 
 
 ## Turning or pulling out into `next`, `who` ends up pointing down the new way with its
 ## body straight behind it (reversing: its tail leads, past `next`): it waits while a
 ## vehicle (driving or queueing, not parked) has its head or tail on a tile that body would cover.
 func _tail_blocked(who: Node, next: Vector2i) -> bool:
-	if not who.drives():
+	var tail := _tail_tiles(who, next)
+	if tail.is_empty():
 		return false
+	for n in units + ambulances + transports + (traffic.cars if traffic else []):
+		if n != who and is_instance_valid(n) and n.alive and n.drives() and _on_tail(n, tail):
+			return true
+	return false
+
+
+## Vehicle `n` (a city car: unless parked) has its head or tail on one of the tiles `tail`.
+func _on_tail(n: Node, tail: Array[Vector2i]) -> bool:
+	if n.kind == MobileUnitScript.Kind.CAR and (n.done or n.st == n.St.PARKED):
+		return false
+	return tail.any(func(t: Vector2i) -> bool: return n.cell == t or n.stepping_to == t or n.trail.has(t))
+
+
+## The tiles _tail_blocked looks at: those the body of `who` covers once it is on `next`, apart from
+## the ones it stands on already. Turning round on the spot, also those beside it that it sweeps.
+func _tail_tiles(who: Node, next: Vector2i) -> Array[Vector2i]:
+	var tiles: Array[Vector2i] = []
+	if not who.drives():
+		return tiles
 	var h: Vector2i = next - who.cell
 	if absi(h.x) + absi(h.y) != 1:
-		return false
-	var tiles: Array[Vector2i] = []
+		return tiles
 	if who.backing > 0:
 		tiles = who.reverse_tail(next, h)  # reversing: the tail goes first
 	else:
@@ -822,22 +1002,17 @@ func _tail_blocked(who: Node, next: Vector2i) -> bool:
 			h = who.path[1] - next  # turning on `next`: the body ends up behind it along the way out
 		for k in D.trail_tiles(who.body_length()):
 			tiles.append(next - h * (k + 1))
+		if who.trail.has(next) and grid.is_street(who.cell):
+			for t in who.body_tiles():
+				for s in [1, -1]:
+					var beside: Vector2i = t + Vector2i(-h.y, h.x) * s
+					if grid.in_bounds(beside) and grid.is_street(beside):
+						tiles.append(beside)
 	var in_lot := _turns_in_lot(who, next)
-	for t in tiles:
+	return tiles.filter(func(t: Vector2i) -> bool:
 		if in_lot and not grid.park_set.has(t):
-			continue  # turning within a parking lot: the body stays in the lot
-		if t == who.cell or who.trail.has(t) or not grid.in_bounds(t):
-			continue
-		for n in units + ambulances + transports:
-			if n != who and is_instance_valid(n) and n.alive and n.drives() \
-					and (n.cell == t or n.stepping_to == t or n.trail.has(t)):
-				return true
-		if traffic:
-			for c in traffic.cars:
-				if c != who and not c.done and c.st != c.St.PARKED \
-						and (c.cell == t or c.stepping_to == t or c.trail.has(t)):
-					return true
-	return false
+			return false  # turning within a parking lot: the body stays in the lot
+		return t != who.cell and not who.trail.has(t) and grid.in_bounds(t))
 
 
 ## `who` has just committed to turning onto `next`: its tail tiles down the way out are
@@ -873,12 +1048,16 @@ func _turns_in_lot(who: Node, next: Vector2i) -> bool:
 
 ## After waiting, `who` may push past whatever holds `next`. Ambient cars never do, and
 ## a fire service vehicle with its beacons off queues behind cars like everyone else,
-## unless the car is waiting head-on for its own tile (then neither would ever move).
+## unless the car is waiting for it in turn, is stuck itself (not at a red light: that is no hold-up in
+## traffic) for D.LIT_QUEUE_TIME, or has not moved for D.BLOCK_QUEUE_TIME.
 func may_squeeze(who: Node, next: Vector2i) -> bool:
 	if not who.can_squeeze() or grid.blocked_set.has(next):
 		return false
 	var lb = who.get("light_bar")
-	if lb != null and not lb.active and traffic and traffic.car_blocks(next) and not traffic.car_head_on(next, who.cell):
+	if lb != null and not lb.active and traffic and traffic.car_blocks(next) and not traffic.car_head_on(next, who.cell) \
+			and who.blocked_for < D.BLOCK_QUEUE_TIME \
+			and not _in_way(who, next).any(func(n) -> bool:
+				return _waits_for(n, who) or (n.blocked_for > 0.0 and who.blocked_for >= D.LIT_QUEUE_TIME)):
 		return false
 	return true
 
@@ -1852,7 +2031,9 @@ func safe_spot(c: Vector2i, ok: Callable) -> Vector2i:
 
 
 ## The tiles the body of vehicle `who` covers once it is parked on tile c: c and those its tail
-## reaches. Along its route if that ends at c, else straight back down the lane.
+## reaches. It lines up with the road there (mobile_unit.parks_along_road), so they lie straight
+## behind c: down the lane, or off the lanes (a junction, a yard) the way the last step of its route
+## goes.
 func stand_tiles(who: Node, c: Vector2i) -> Array[Vector2i]:
 	var out: Array[Vector2i] = [c]
 	if who == null or grid.lot_set.has(c) or grid.park_set.has(c):
@@ -1860,38 +2041,43 @@ func stand_tiles(who: Node, c: Vector2i) -> Array[Vector2i]:
 	if who.path.is_empty() and who.cell == c:
 		return who.body_tiles()
 	var n: int = D.trail_tiles(who.body_length())
+	var fwd := Vector2i.ZERO
+	var step := Vector2i.ZERO  # the last step of its route, if that ends at c
 	if not who.path.is_empty() and who.path.back() == c:
-		var behind: Array[Vector2i] = who.path.slice(maxi(0, who.path.size() - 1 - n), who.path.size() - 1)
-		behind.reverse()
-		behind.append(who.cell)
-		behind.append_array(who.trail)
-		for t in behind:
-			if out.size() <= n and not out.has(t):
-				out.append(t)
-	elif grid.is_street(c) and not grid.is_junction(c):
-		for k in n:
-			var t: Vector2i = c - grid.lane_dir(c) * (k + 1)
-			if not grid.in_bounds(t) or not grid.is_street(t):
-				break
-			out.append(t)
+		step = c - (who.path[-2] if who.path.size() > 1 else who.cell)
+	if grid.is_street(c) and not grid.is_junction(c):
+		fwd = grid.lane_dir(c)
+		if step == -fwd:
+			fwd = step  # up the wrong lane
+	elif step != Vector2i.ZERO:
+		fwd = step
+	elif c == who.cell:
+		fwd = who.heading()
+	if fwd == Vector2i.ZERO:
+		return out  # no telling yet which way it will come: checked again on arrival (_moves_stop)
+	for k in n:
+		var t: Vector2i = c - fwd * (k + 1)
+		if not grid.in_bounds(t) or grid.lot_set.has(t) or grid.mat[grid.idx(t)] == D.Mat.BUILDING:
+			break
+		out.append(t)  # (the road can end or bend before the body does)
 	return out
 
 
 ## Every tile (as keys) under a fire service vehicle or ambulance other than `who` that stands
-## still, or that one on its way will cover once parked (the end of its route, an engine's parking
+## still or pulled over, or that one on its way will cover once parked (the end of its route, an engine's parking
 ## spot, a van's drop-off tile), and under city cars parked or pulled over. With `standing`, only
-## those that stand there now.
+## those that stand there now or are taking the last step of their route.
 func claimed_tiles(who: Node, standing := false) -> Dictionary:
 	var out := {}
 	for n in units + ambulances + transports:
 		if n == who or not is_instance_valid(n) or n.is_queued_for_deletion() or not n.alive or not n.drives():
 			continue
-		if n.path.is_empty():
+		if n.path.is_empty() or n.yielding:
 			if grid.lot_set.has(n.cell):
 				continue  # in its bay or a lot: off the street
 			for t in n.body_tiles():
 				out[t] = true
-		if standing:
+		if standing and n.path.size() != 1:
 			continue
 		var stops := {}
 		if not n.path.is_empty():
@@ -1919,13 +2105,30 @@ func vehicle_claims(c: Vector2i, who: Node, claimed: Variant = null) -> bool:
 	return stand_tiles(who, c).any(func(t: Vector2i) -> bool: return taken.has(t))
 
 
+## Parked on road tile c, some of `who` would stand on a junction, in the way of the traffic across it.
+func blocks_junction(c: Vector2i, who: Node) -> bool:
+	return stand_tiles(who, c).any(func(t: Vector2i) -> bool: return grid.is_junction(t))
+
+
+## How many tiles further from its spot c a vehicle parks to keep a junction free. None at an incident:
+## there the spot was picked for the reach of its ladder or hoses.
+func junction_leeway(c: Vector2i) -> int:
+	return 0 if incident_near(c) else D.PARK_JUNCTION_SEARCH
+
+
 ## Where a vehicle told to park at c actually parks: c if it is clear, else the
 ## nearest clear tile `ok` accepts (within a few tiles), else c. With `who`, tiles where its
-## body would stand on another vehicle or on one's parking spot don't count as clear.
+## body would stand on another vehicle or on one's parking spot don't count as clear, and a
+## spot that keeps the junction free is taken over a nearer one if it is close by
+## (junction_leeway).
 func park_spot(c: Vector2i, ok: Callable, who: Node = null) -> Vector2i:
 	var claimed: Variant = claimed_tiles(who) if who != null else null
+	var nearest := Vector2i(-1, -1)  # clear, but on a junction
+	var leeway := junction_leeway(c)
 	if park_clear(c, who, claimed):
-		return c
+		if who == null or not blocks_junction(c, who):
+			return c
+		nearest = c
 	var seen := {c: true}
 	var q: Array[Vector2i] = [c]
 	var head := 0
@@ -1939,10 +2142,16 @@ func park_spot(c: Vector2i, ok: Callable, who: Node = null) -> Vector2i:
 			seen[n] = true
 			if not ok.call(n):
 				continue
-			if park_clear(n, who, claimed):
-				return n
 			q.append(n)
-	return c
+			if nearest.x >= 0 and maxi(absi(n.x - nearest.x), absi(n.y - nearest.y)) > leeway:
+				continue
+			if not park_clear(n, who, claimed) or (nearest.x >= 0 and not grid.is_street(n)):
+				continue
+			if who == null or not blocks_junction(n, who):
+				return n
+			if nearest.x < 0:
+				nearest = n
+	return nearest if nearest.x >= 0 else c
 
 
 func victim_near(c: Vector2i) -> Node3D:
