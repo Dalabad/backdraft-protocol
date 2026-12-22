@@ -1128,6 +1128,10 @@ msgstr "Leitstelle: Der Regen überflutet eine Straße! Schick ein Löschfahrzeu
 msgid "radio.gas"
 msgstr "Leitstelle: Gasgeruch in Gebäude %s, %d Menschen drinnen! Schick einen Mannschaftswagen: Hol sie heraus, dreh das Gasventil zu, stell Pylonen auf die Straße. Löschfahrzeuge parken weit weg: Funken!"
 
+#. en: All done! The rest of the gas is drifting off, now we only have to wait.
+msgid "radio.gas.airing"
+msgstr "Alles erledigt! Das restliche Gas zieht jetzt ab, wir müssen nur noch warten."
+
 #. en: Cones out: the road in front of the gas leak is closed.
 msgid "radio.gas.cones_done"
 msgstr "Pylonen aufgestellt: Die Straße vor dem Gasleck ist gesperrt."
@@ -2063,6 +2067,10 @@ msgstr "Fährt heim"
 msgid "status.laying_hose"
 msgstr "Legt Schlauch"
 
+#. en: Done, can go home
+msgid "status.may_go_home"
+msgstr "Fertig, darf heim"
+
 #. en: Moving hose
 msgid "status.moving_hose"
 msgstr "Zieht Schlauch um"
@@ -2109,6 +2117,10 @@ msgstr "Stellt Pylonen auf"
 #. en: Setting up
 msgid "status.setting_up"
 msgstr "Baut auf"
+
+#. en: Done
+msgid "status.site_done"
+msgstr "Fertig"
 
 #. en: Spraying CO2
 msgid "status.spraying_co2"

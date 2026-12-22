@@ -528,6 +528,9 @@ func crew_status() -> Array:
 		return status("cross", "status.wrong_agent", ag, warn)
 	if target.x >= 0:
 		return status("attack", spray_text(agent), ag)
+	var over: Array = game.incident_dir.done_status(cell, ag)
+	if not over.is_empty():
+		return over
 	return status("clock", "status.standing_by", ag, warn if idle_time > 2.0 else Color(1, 1, 1))
 
 

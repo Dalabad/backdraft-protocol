@@ -759,8 +759,22 @@ func gas_leak() -> bool:
 ## Gas leak f is safe: everyone out, valve shut, the gas gone (pays).
 func on_gas_cleared(_f: Node3D) -> void:
 	game.money += D.MONEY_GAS
+	game.audio.play_ui("saved")
 	game.callout(tr("radio.gas.safe") % D.num(D.MONEY_GAS))
 	game.visuals_dirty = true
+
+
+## What a crew standing by on tile c shows (mobile_unit.status) when the call it stands at needs nobody any
+## more: a green tick, and the way home once driving off can no longer set the gas off. [] elsewhere.
+func done_status(c: Vector2i, badge: String) -> Array:
+	for f in game.gas_leaks:
+		if not is_instance_valid(f) or not f.near(c) or not (f.airing() or f.st == f.St.CLEARED):
+			continue
+		var green := Color(0.6, 1.0, 0.6)
+		if f.level >= D.GAS_SPARK_FROM:
+			return ["st_ready", "status.site_done", badge, green]
+		return ["home", "status.may_go_home", "st_ready", green]
+	return []
 
 
 ## Gas leak f is over (made safe and the cones gone, or the fire after the bang is out).
