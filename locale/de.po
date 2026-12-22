@@ -2134,6 +2134,10 @@ msgstr "Spritzt Schaum"
 msgid "status.spraying_water"
 msgstr "Spritzt Wasser"
 
+#. en: Ladder truck needed
+msgid "status.needs_ladder"
+msgstr "Drehleiter nötig"
+
 #. en: Standing by
 msgid "status.standing_by"
 msgstr "Wartet"

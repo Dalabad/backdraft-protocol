@@ -1586,6 +1586,79 @@ func _top_of(c: Vector2i) -> Vector3:
 	return game.cell_to_world(c) + Vector3(0.0, game._tile_top(game.grid.idx(c)), 0.0)
 
 
+## A carrier crew sent to someone starts the rescue by itself, however the order came about (FIREGAME-204).
+func _start_rescue_tests() -> void:
+	print("  --- the crew starts the rescue")
+	var g: FireGrid
+	var van: Node3D
+	var v: Node3D
+	var houses: Array = [4, 14, 24]
+	var hit := 0
+	for b: int in houses:
+		_quiet_start()
+		g = game.grid
+		van = game.station_mgr.bay_vehicle(1)
+		v = game.spawn_victim(VictimScript.Kind.TRAPPED, g.building_tiles[b][0])
+		_tap_with(van, v.badge.global_position)
+		hit += int(van.dropped.target_victim == v)
+	check("a tap on the badge over a roof goes for the person it marks", hit == houses.size(), "%d of %d" % [hit, houses.size()])
+	check("... and the crew brings them out", _lifts(van, v))
+
+	_quiet_start()
+	g = game.grid
+	van = game.station_mgr.bay_vehicle(1)
+	var tiles: Array = g.building_tiles[houses[0]]
+	v = game.spawn_victim(VictimScript.Kind.TRAPPED, tiles[0])
+	_tap_with(van, _top_of(g.building_tiles[houses[1]][0]))
+	run_until(func(): return van.st == van.St.UNLOADING, 90.0)
+	_tap_with(van, _top_of(v.cell))
+	check("sent to someone just as the doors open: the carrier takes the order", van.dropped.target_victim == v)
+	check("... and the crew brings them out", _lifts(van, v))
+
+	for aboard in [true, false]:
+		_quiet_start()
+		g = game.grid
+		van = game.station_mgr.bay_vehicle(1)
+		var first: Node3D = game.spawn_victim(VictimScript.Kind.TRAPPED, tiles[0])
+		v = game.spawn_victim(VictimScript.Kind.TRAPPED, tiles[tiles.size() - 1])
+		van.order_move(first.cell, first)
+		if not aboard:
+			run_until(func(): return van.st == van.St.PARKED, 90.0)
+		game.on_victim_saved(first, false)
+		check("their person is out before they get there (%s): on to the next one" % ("on the way" if aboard else "on foot"),
+			_lifts(van, v))
+
+	_quiet_start()
+	g = game.grid
+	van = game.station_mgr.bay_vehicle(1)
+	van.order_move(tiles[0])
+	run_until(func(): return van.st == van.St.PARKED, 90.0)
+	game.step(2.0)
+	v = game.spawn_victim(VictimScript.Kind.TRAPPED, tiles[0])
+	check("someone gets trapped next to a crew standing by: it goes for them", _lifts(van, v))
+
+	_quiet_start()
+	g = game.grid
+	van = game.station_mgr.bay_vehicle(1)
+	var lad: Node3D = game.station_mgr.spawn_vehicle("ladder")
+	v = game.spawn_victim(VictimScript.Kind.TRAPPED, tiles[0])
+	v.set_high(D.LADDER_STOREYS, Vector3(0, 0, 1))
+	_tap_with(van, v.badge.global_position)
+	run_until(func(): return van.st == van.St.PARKED, 90.0)
+	game.step(10.0)
+	var shown: Array = van.dropped.crew_status()
+	check("only the ladder truck reaches them: the crew shows it above them instead of just standing by",
+		van.dropped.target_victim == null and shown[0] == "ladder" and shown[1] == "status.needs_ladder", str(shown))
+	lad.order_move(v.cell, v)
+	shown = van.dropped.crew_status()
+	check("... until one is on its way", shown[0] != "ladder", str(shown))
+
+
+## The carrier's crew has v on the stretcher in good time.
+func _lifts(van: Node3D, v: Node3D) -> bool:
+	return run_until(func(): return van.dropped.carrying == v, 150.0)
+
+
 func _help_tests() -> void:
 	game.station_mgr.reset_station()
 	_open_all_marks()
@@ -1720,6 +1793,8 @@ func _help_tests() -> void:
 	var low: Node3D = game.spawn_victim(VictimScript.Kind.TRAPPED, tiles[1])
 	check("... with someone else on the ground floor the crew goes for them", _tap_with(foot, _top_of(inside.cell)).is_empty()
 		and foot.target_victim == low)
+
+	_start_rescue_tests()
 
 	print("  --- gas and floods")
 	_quiet_start()

@@ -124,6 +124,7 @@ func _part(mesh: Mesh, mat: Material) -> MeshInstance3D:
 
 const BEACON_HEIGHT := 2.6   # metres of light column above the roof (or the ground)
 const BADGE_SIZE := 1.2      # badge diameter in metres
+const BEAM_RADIUS := 0.42    # metres, at the top of the column
 const BEACON_YELLOW := Color(1.0, 0.82, 0.35)
 const BEAM_SHADER := """
 shader_type spatial;
@@ -160,7 +161,7 @@ static func shared_parts() -> Dictionary:
 	if not _res.is_empty():
 		return _res
 	var beam_mesh := CylinderMesh.new()
-	beam_mesh.top_radius = 0.42
+	beam_mesh.top_radius = BEAM_RADIUS
 	beam_mesh.bottom_radius = 0.2
 	beam_mesh.height = 1.0
 	beam_mesh.radial_segments = 12
