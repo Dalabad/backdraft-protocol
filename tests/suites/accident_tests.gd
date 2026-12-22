@@ -1604,6 +1604,7 @@ func _help_tests() -> void:
 	check("... a ladder truck in rescue mode the attack mode", a.role and _who(a) == "ladder+mode_attack", str(a))
 	var inside: Node3D = game.spawn_victim(VictimScript.Kind.TRAPPED, tiles[tiles.size() - 1])
 	check("... with someone trapped in it the carrier on rescue helps", _tap_with(van, home).is_empty())
+	check("... and the ladder truck on rescue", _tap_with(lad, home).is_empty())
 	g.ftype[g.idx(fire)] = D.Fire.OIL
 	a = _tap_with(horse, home)
 	check("an oil fire: water makes it worse, people first, then foam", _who(a) == "carrier+rescue, engine+foam", str(a))

@@ -453,7 +453,7 @@ msgid "picker.job.high_attack"
 msgstr "Puts out fires from high up in the basket."
 
 msgid "picker.job.high_rescue"
-msgstr "Rescues people from high windows."
+msgstr "Rescues people from windows, even high ones."
 
 msgid "picker.job.pump"
 msgstr "Pumps the water away after a flood."
@@ -502,15 +502,6 @@ msgstr "Water tank: the more blue boxes, the longer it lasts."
 
 msgid "picker.stat.two_crews"
 msgstr "Two crews: they spray with two hoses at once."
-
-msgid "picker.swap_cost"
-msgstr "Swap $%s"
-
-msgid "picker.swap_gain"
-msgstr "Swap +$%s"
-
-msgid "picker.swap_price_note"
-msgstr "$%s, minus $%s for your old one"
 
 msgid "picker.swap_refund"
 msgstr "You get $%s back for it (half its price)."

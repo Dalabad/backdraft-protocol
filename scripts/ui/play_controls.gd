@@ -204,7 +204,7 @@ func refresh_top() -> void:
 		clock_icon.texture = Icons.tex(sky, 30)
 	saved_label.text = str(game.victims_saved)
 	fires_label.text = str(game.grid.burning_count())
-	var alarms := (tr("top.alarms_endless") % game.alarms_run) if game.endless else (tr("top.alarms_left") % game.schedule.size())
+	var alarms := (tr("top.alarms_endless") % game.alarms_run) if game.endless else (tr("top.alarms_left") % game.incident_dir.alarms_left())
 	if game.alarm_waiting:
 		alarms += tr("top.put_fire_out_first")
 	alarm_label.text = alarms

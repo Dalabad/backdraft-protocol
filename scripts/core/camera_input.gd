@@ -406,6 +406,7 @@ func right_click(screen: Vector2) -> void:
 	if grid.hospital_set.has(c):
 		game.callout(tr("radio.hospital_lot"))
 		return
+	_ladder_to_rescue(game.selected, c)
 	_show_help(game.selected, screen)
 	if game.selected is HoseCrewScript:
 		if game.selected.order_move(c):
@@ -450,6 +451,16 @@ func _send_to_incident(sel: Node3D, screen: Vector2) -> bool:
 func _show_help(sel: Node3D, screen: Vector2) -> void:
 	var site := UnitHelp.site_at(game, self, screen)
 	game.hud.help_signal.answer_at(UnitHelp.check(game, sel, site), site.get("at", Vector3.ZERO))
+
+
+## Easy: a tap right on someone who needs saving puts the selected ladder truck in rescue mode (on Normal
+## and harder the mode is the player's call).
+func _ladder_to_rescue(sel: Node3D, c: Vector2i) -> void:
+	if sel.get("ladder") == null or sel.job.manual() or sel.ladder.mode == sel.ladder.Mode.RESCUE:
+		return
+	var v: Node3D = game.victim_at(c)
+	if v != null and v.needs_rescue():
+		game.station_mgr._set_ladder_mode(sel, "rescue")
 
 
 ## The person the selected rescue crew (or its van) goes for when v is tapped: v, or where only the ladder

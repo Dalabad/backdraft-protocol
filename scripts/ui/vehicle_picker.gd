@@ -226,8 +226,8 @@ func _card(row: HBoxContainer, t: String, in_bay: bool) -> void:
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(v)
 	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	v.offset_left = 10
-	v.offset_right = -10
+	v.offset_left = 8
+	v.offset_right = -8
 	v.offset_top = 6
 	v.offset_bottom = -10
 	var pic := TextureRect.new()
@@ -254,12 +254,6 @@ func _card(row: HBoxContainer, t: String, in_bay: bool) -> void:
 	sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(sp)
 	_price_pill(v, t, lock, cost, in_bay, can)
-	if mode == "swap" and not in_bay and lock == 0:
-		var nt: Label = hud.label(v, 11)
-		var cur: String = game.station_vehicles[bay]
-		nt.text = tr("picker.swap_price_note") % [D.num(int(info.cost)), D.num(int(int(D.VEHICLE_INFO[cur].cost) * D.VEHICLE_RESALE))]
-		nt.add_theme_color_override("font_color", Color(0.35, 0.29, 0.23))
-		nt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 
 ## What type t can do, as round badges, JOBS_PER_ROW to a row (dimmed while the type is locked).
@@ -439,14 +433,15 @@ func _price_pill(parent: Control, t: String, lock: int, cost: int, in_bay: bool,
 		hud.icon_rect(h, "check", 24)
 		txt = tr("picker.in_bay")
 	else:
-		hud.icon_rect(h, "coin", 26)
+		# Swapping: the swap arrows stand for the word, which is too long for a card in some languages.
+		hud.icon_rect(h, "retry" if mode == "swap" and armed != t else "coin", 26)
 		if armed == t:
 			txt = tr("picker.tap_again")
 		elif mode == "swap":
-			txt = (tr("picker.swap_cost") % D.num(cost)) if cost >= 0 else (tr("picker.swap_gain") % D.num(-cost))
+			txt = ("$%s" % D.num(cost)) if cost >= 0 else ("+$%s" % D.num(-cost))  # +: money back
 		else:
 			txt = "$%s" % D.num(cost)
-	var l: Label = hud.hud_label(h, 22 if mode == "buy" or armed == t or in_bay else 19, hud.HUD_GOLD if lock > 0 else Color.WHITE)
+	var l: Label = hud.hud_label(h, 22, hud.HUD_GOLD if lock > 0 else Color.WHITE)
 	l.text = txt
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	if lock > 0:

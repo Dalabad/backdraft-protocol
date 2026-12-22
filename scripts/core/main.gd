@@ -2113,6 +2113,13 @@ func earns_endless_stars() -> bool:
 	return endless and not demo and not practice
 
 
+## Nothing is going on that keeps the shift from ending (alarms still to come aside).
+func all_clear() -> bool:
+	return grid.burning_count() == 0 and accidents.is_empty() and cat_calls.is_empty() \
+		and bin_fires.is_empty() and fallen_trees.is_empty() and not grass_fires.any(func(f): return f.burning()) \
+		and gas_leaks.is_empty() and floods.is_empty() and storm == null
+
+
 func _check_end() -> void:
 	if demo or test_map:  # neither has a result or fail limits
 		return
@@ -2121,9 +2128,7 @@ func _check_end() -> void:
 		_end_mission(false, "Too many victims lost.")
 	elif buildings_lost >= int(cfg.max_buildings_lost):
 		_end_mission(false, "Too many buildings destroyed.")
-	elif not endless and schedule.is_empty() and grid.burning_count() == 0 and accidents.is_empty() and cat_calls.is_empty() \
-			and bin_fires.is_empty() and fallen_trees.is_empty() and not grass_fires.any(func(f): return f.burning()) \
-			and gas_leaks.is_empty() and floods.is_empty() and storm == null:
+	elif not endless and schedule.is_empty() and all_clear():
 		# All clear: anyone still inside walks out, anyone outside gets to hospital.
 		for v in victims.duplicate():
 			if v.st != VictimScript.St.SAVED and v.st != VictimScript.St.LOST:

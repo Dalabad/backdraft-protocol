@@ -102,7 +102,8 @@ static func _can(who: Dictionary, need: String, site: Dictionary) -> bool:
 			# Away from buildings it only fights a fire once the player sets it up by hand (Normal and harder).
 			if need in ["fire", "fire_dry"]:
 				return not rescue and (who.manual or not site.open_air)
-			return need in ["cat", "lift"] or (need == "high" and rescue)
+			# People inside a building come to a window for it (ladder_job.gd _window_here).
+			return need in ["cat", "lift"] or (rescue and (need == "high" or (need == "rescue" and not site.open_air)))
 	return false
 
 

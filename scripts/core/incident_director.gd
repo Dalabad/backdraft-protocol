@@ -39,6 +39,12 @@ func incidents() -> int:
 		+ (1 if game.storm != null else 0)
 
 
+## Alarms the player still has to deal with before the shift is won: those to come plus the ones going on.
+## Never 0 while something still keeps the shift open (main.all_clear).
+func alarms_left() -> int:
+	return game.schedule.size() + maxi(incidents(), 0 if game.all_clear() else 1)
+
+
 ## How many incidents may run at once: the difficulty's base, plus one for every
 ## `bays_per_site` bays past the first two (a bigger station takes on more; not on Easy),
 ## never above `max_sites_cap`. With `extra_site_vehicles` set (Normal) a second incident

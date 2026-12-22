@@ -276,14 +276,35 @@ func needs_ladder() -> bool:
 	return storey > 0 and st == St.ALIVE
 
 
+## Inside a building and waiting to be brought out, not at a window yet: the ladder truck can have them
+## come to one (go_to_window).
+func can_come_to_window() -> bool:
+	return storey == 0 and needs_rescue() and pinned <= 0.0 and not held and game.grid.bld[game.grid.idx(cell)] >= 0
+
+
+## The ladder truck is about to fetch them: they show up at the window of tile c (in their building),
+## `s` storeys up on the wall facing `face`, and wait there for the basket.
+func go_to_window(c: Vector2i, s: int, face: Vector3) -> void:
+	kind = Kind.TRAPPED  # someone cut off stops looking for a way out
+	cut_off = false
+	path.clear()
+	cell = c
+	set_high(s, face)
+
+
+## World point on the sill of the window `s` storeys up in tile c's wall facing `face`.
+func window_at(c: Vector2i, s: int, face: Vector3) -> Vector3:
+	var inset: float = game.town.wall_inset(c, Vector2i(roundi(face.x), roundi(face.z)))
+	return game.cell_to_world(c) + face * (game.TILE * 0.5 - inset - 0.12) + Vector3(0.0, (s - 1) * game.FLOOR_HEIGHT, 0.0)
+
+
 ## Put this trapped person at a window `s` storeys up: they stand on the sill of tile `cell`'s
 ## outside wall facing `face` (a unit vector), waving.
 func set_high(s: int, face: Vector3) -> void:
 	storey = s
 	hurt = false
 	window_face = face
-	var inset: float = game.town.wall_inset(cell, Vector2i(roundi(face.x), roundi(face.z)))
-	window = game.cell_to_world(cell) + face * (game.TILE * 0.5 - inset - 0.12) + Vector3(0.0, (s - 1) * game.FLOOR_HEIGHT, 0.0)
+	window = window_at(cell, s, face)
 	position = window
 	body.rotation.y = atan2(-face.x, -face.z)  # models face -Z
 	_animate()

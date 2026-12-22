@@ -192,7 +192,9 @@ func _station_tests() -> void:
 	_carrier_type_tests()
 	_bay_fit_tests()
 	_ladder_truck_tests()
+	_alarms_left_tests()
 	_ladder_job_tests()
+	_ladder_inside_tests()
 	_ladder_manual_tests()
 	_ladder_test_map_reach()
 
@@ -797,6 +799,24 @@ func _engine_type_tests() -> void:
 	check("picker: each card shows its type's jobs", jobs_ok)
 	check("picker: every symbol explains itself and keeps taps from the card", texts_ok)
 	pk.close()
+	# Everything on a card stays inside it, in every language, picked or not (FIREGAME-187).
+	var lang := TranslationServer.get_locale()
+	var too_big: Array = []
+	for code in ["de", "en"]:
+		TranslationServer.set_locale(code)
+		for pick in ["", "engine_lf8", "carrier"]:
+			pk.open_swap(0)
+			pk.armed = pick
+			pk.refresh()
+			for t in pk.cards:
+				var box: VBoxContainer = pk.cards[t].get_child(0)
+				var need := box.get_combined_minimum_size()
+				var room: Vector2 = pk.card_size - Vector2(box.offset_left - box.offset_right, box.offset_top - box.offset_bottom)
+				if need.x > room.x or need.y > room.y:
+					too_big.append("%s %s needs %s of %s" % [code, t, need, room])
+			pk.close()
+	TranslationServer.set_locale(lang)
+	check("picker: nothing sticks out of a card", too_big.is_empty(), str(too_big))
 	# Pages with large pictures: all of them are drawn ahead.
 	var Icons = load("res://scripts/ui/icons.gd")
 	Icons.finish_prepare()
@@ -3004,6 +3024,90 @@ func _ladder_test_map_reach() -> void:
 	check("ladder: on the test map both near houses are fully in reach", ok and reached.size() == 2 and missed.is_empty(),
 		"houses %d missed %s" % [reached.size(), missed])
 	game.coach.end_practice()  # back to the player's own station
+
+
+## The alarm counter at the top includes the alarms going on: 0 only once the shift is won (FIREGAME-186).
+func _alarms_left_tests() -> void:
+	_quiet_start()
+	var g = game.grid
+	var fire: Vector2i = g.building_tiles[_building_with(g, D.Fire.NORMAL)][0]
+	check("alarms left: one to come, none running", game.incident_dir.alarms_left() == 1, str(game.incident_dir.alarms_left()))
+	g.ignite(fire, D.Fire.NORMAL, 0.5, true, true, true)
+	check("alarms left: one to come and one running", game.incident_dir.alarms_left() == 2, str(game.incident_dir.alarms_left()))
+	game.schedule.clear()
+	game.hud.play_controls.refresh_top()
+	check("alarms left: the last one running still counts", game.incident_dir.alarms_left() == 1
+		and game.hud.play_controls.alarm_label.text == tr("top.alarms_left") % 1, game.hud.play_controls.alarm_label.text)
+	g.intensity[g.idx(fire)] = 0.0
+	check("alarms left: 0 once it is out, and the shift is won", game.incident_dir.alarms_left() == 0)
+	game._check_end()
+	check("... right then", game.state == game.State.ENDED and game.won)
+
+
+## People inside buildings of any height come to a window the ladder reaches (FIREGAME-188).
+func _ladder_inside_tests() -> void:
+	var LJ = load("res://scripts/units/ladder_job.gd")
+	var stars: int = game.career.lifetime
+	game.career.lifetime = 16
+	for storeys in [1, 2, 3]:
+		_quiet_start()
+		game.difficulty = 0
+		game.bank = 5000
+		var g = game.grid
+		var van: Node3D = game.station_mgr.spawn_vehicle("ladder")
+		var job: Node3D = van.job
+		var spots: Array = []
+		var houses := 0
+		for b in g.building_tiles.size():
+			var tiles: Array = g.building_tiles[b]
+			if tiles.is_empty() or g.station_set.has(tiles[0]) or g.hospital_set.has(tiles[0]) \
+					or game.tile_storeys[g.idx(tiles[0])] != storeys:
+				continue
+			houses += 1
+			var probe: Node3D = game.spawn_victim(VictimScript.Kind.TRAPPED, tiles[0])
+			job._set_work(b, probe)
+			if van._drop_tile(tiles[0]).x >= 0 and job.rescue_park(_kerbs(van), tiles[0]).x >= 0:
+				spots.append(tiles[0])
+			game.victims.erase(probe)
+			probe.free()
+		job._set_work(-1, null)
+		print("  %d storeys: a parking place for the ladder at %d of %d buildings" % [storeys, spots.size(), houses])
+		check("ladder inside: %d storeys, the ladder finds a place at most buildings" % storeys, spots.size() * 4 >= houses * 3,
+			"%d of %d" % [spots.size(), houses])
+		if spots.is_empty():
+			continue
+		var v: Node3D = game.spawn_victim(VictimScript.Kind.TRAPPED, spots[0])
+		var b0: int = g.bld[g.idx(v.cell)]
+		van.ladder.set_mode(van.ladder.Mode.ATTACK)
+		game._set_selected(van)
+		game.view._ladder_to_rescue(van, v.cell)
+		check("... Easy: a tap on them puts the truck in rescue mode", van.ladder.mode == van.ladder.Mode.RESCUE)
+		check("... and sends it", van.order_move(v.cell, v))
+		var ok := run_until(func(): return job.job == LJ.Job.UP, 300.0)
+		check("... they come to a window of their building for the basket", ok and v.storey >= 1 and v.storey <= storeys
+			and g.bld[g.idx(v.cell)] == b0 and v.needs_ladder(), "job %d storey %d" % [job.job, v.storey])
+		ok = run_until(func(): return v.st == VictimScript.St.WAITING, 400.0)
+		check("... and are brought down to the kerb for the ambulance", ok, "job %d st %d" % [job.job, v.st])
+	# A rescue crew already on its way keeps its job.
+	_quiet_start()
+	var lad: Node3D = game.station_mgr.spawn_vehicle("ladder")
+	var crew: Node3D = game.station_mgr.spawn_vehicle("carrier").dropped
+	var inside: Node3D = game.spawn_victim(VictimScript.Kind.TRAPPED, game.grid.building_tiles[_building_with(game.grid, D.Fire.NORMAL)][0])
+	var free: bool = lad.job._fetchable(inside)
+	crew.target_victim = inside
+	check("ladder inside: someone a rescue crew is going for is left to them", free and not lad.job._fetchable(inside))
+	crew.target_victim = null
+	game.career.lifetime = stars
+
+
+## Every road tile with a kerb, as crew_transport._drop_tile offers them to the ladder's job.
+func _kerbs(van: Node3D) -> Dictionary:
+	var out := {}
+	for i in game.grid.mat.size():
+		var c: Vector2i = game.grid.cell_of(i)
+		if game.grid.mat[i] == D.Mat.ROAD and not game.grid.lot_set.has(c) and van._kerb_of(c) != Vector2i.ZERO:
+			out[c] = true
+	return out
 
 
 ## Normal and harder (P12d): the truck only parks; the player puts the legs down, boards the crew and

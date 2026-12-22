@@ -600,7 +600,7 @@ msgstr "Löscht Feuer von oben aus dem Korb."
 
 #. en: Rescues people from high windows.
 msgid "picker.job.high_rescue"
-msgstr "Rettet Menschen aus hohen Fenstern."
+msgstr "Rettet Menschen aus Fenstern, auch ganz oben."
 
 #. en: Pumps the water away after a flood.
 msgid "picker.job.pump"
@@ -665,18 +665,6 @@ msgstr "Wassertank: Je mehr blaue Kästchen, desto länger reicht er."
 #. en: Two crews: they spray with two hoses at once.
 msgid "picker.stat.two_crews"
 msgstr "Zwei Trupps: Sie löschen mit zwei Schläuchen gleichzeitig."
-
-#. en: Swap $%s
-msgid "picker.swap_cost"
-msgstr "Tauschen $%s"
-
-#. en: Swap +$%s
-msgid "picker.swap_gain"
-msgstr "Tauschen +$%s"
-
-#. en: $%s, minus $%s for your old one
-msgid "picker.swap_price_note"
-msgstr "$%s, minus $%s für dein altes"
 
 #. en: You get $%s back for it (half its price).
 msgid "picker.swap_refund"
