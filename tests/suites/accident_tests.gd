@@ -1481,9 +1481,16 @@ func _gas_tests() -> void:
 	_gas_helper_tests()
 
 	print("  --- a crew sent onto a task takes it")
-	_quiet_start()
-	g = game.grid
-	var f2 := _new_gas()
+	# A leak whose valve is in view: one behind its house can't be tapped, the tap lands on the house.
+	var f2: Node3D = null
+	for k in 20:
+		_quiet_start(5 + k)
+		g = game.grid
+		f2 = _new_gas()
+		if f2 != null and game.view.pick_cell(_tap_at(f2.valve_cell)) == f2.valve_cell:
+			break
+		f2 = null
+	check("a gas leak with its valve in view to test with", f2 != null)
 	var van2: Node3D = game.station_mgr.spawn_vehicle("carrier")
 	if f2 != null and van2 != null:
 		game.view.send_to_gas(van2, _tap_at(f2.house[0]))

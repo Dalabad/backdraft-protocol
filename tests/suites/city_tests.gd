@@ -1428,6 +1428,10 @@ func _test_engine_gives_way(g, tr) -> void:
 		for k in range(3, 7):
 			p.append(c0 + d * k)
 		eng.path = p
+	# City cars are set aside: the engine is put straight onto the lane, and one that happens to be there
+	# would rightly hold it up.
+	var cars: Array = tr.cars
+	tr.cars = []
 	# The ambulance on its run, close ahead in the same lane.
 	var amb: Node3D = load("res://scripts/units/ambulance.gd").new()
 	game.world.add_child(amb)
@@ -1456,6 +1460,7 @@ func _test_engine_gives_way(g, tr) -> void:
 		not eng.yielding and (eng.cell != start or eng.position.distance_to(game.cell_to_world(start)) > 0.05))
 	game.ambulances.erase(amb)
 	amb.free()
+	tr.cars = cars
 	eng.cell = keep["cell"]
 	eng.position = keep["pos"]
 	eng.rotation = keep["rot"]
