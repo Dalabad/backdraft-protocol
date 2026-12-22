@@ -1072,6 +1072,10 @@ msgstr "Leitstelle: Ein Auto ist in den umgestürzten Baum gefahren! 1 eingeklem
 msgid "radio.fallen_tree.cleared"
 msgstr "Straße frei: Der umgestürzte Baum ist zur Seite geräumt. +$%s"
 
+#. en: On it: we are putting out that fire.
+msgid "radio.fire.on_it"
+msgstr "Alles klar: Wir löschen das Feuer da."
+
 #. en: Radio: Flare-up at %s! Hot spot re-ignited.
 msgid "radio.flare_up"
 msgstr "Funk: Wieder aufgeflammt bei %s! Ein Glutnest brennt erneut."

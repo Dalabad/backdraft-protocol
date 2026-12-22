@@ -279,9 +279,18 @@ func _park_ok(n: Vector2i) -> bool:
 		and not _flames_near(n, SHY_TILES)
 
 
-func order_move(c: Vector2i) -> bool:
+func _can_stay() -> bool:
+	return super() and not _flames_near(cell, SHY_TILES)
+
+
+func order_move(c: Vector2i, fire := Vector2i(-1, -1)) -> bool:
 	if not game.grid.in_bounds(c) or game.grid.station_set.has(c):
 		return super(c)
+	var first := fire if fire.x >= 0 else c
+	if not game.grid.is_burning(first):
+		first = Vector2i(-1, -1)
+	if first.x >= 0 and _can_stay() and _reaches_from(cell, first):
+		return super(cell, first)
 	var spot := _pick_park(c)
 	if spot.x < 0:
 		game.callout(tr("radio.engine.no_room"))
@@ -292,7 +301,7 @@ func order_move(c: Vector2i) -> bool:
 	if _flames_near(c, SHY_TILES) and game.mission_time - _shy_said > 15.0:
 		_shy_said = game.mission_time
 		game.callout(tr("radio.horse.shy"))
-	return super(spot)
+	return super(spot, first)
 
 
 ## Where to stand for an order to tile c (or the building there): the nearest place that suits the

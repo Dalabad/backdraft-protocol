@@ -14,6 +14,9 @@ const UnitHelp = preload("res://scripts/core/unit_help.gd")
 const TILE := D.TILE_M
 
 const TOUCH_DRAG_PX := 14.0     # a finger moving further than this pans instead of tapping
+const FIRE_TAP_PX := 24.0       # a tap this near to flames means them, however small they are drawn
+const FIRE_TIE_PX := 4.0        # flames this alike in distance to the tap: the ones nearer to the camera
+const SIGHT_STEP := 0.2         # metres between two looks along a line of sight (_surface_distance)
 const CAM_TURN_STEP := PI / 6.0  # turn_camera(1.0) turns the view this much
 const CAM_TURN_SPEED := 0.005  # radians per pixel dragged
 const CAM_ZOOM_MIN := 12.0
@@ -298,13 +301,15 @@ func tap(screen: Vector2) -> void:
 	var grid: FireGrid = game.grid
 	if grid == null:
 		return
-	game.hover = pick_cell(screen)  # no hover on touch: the tapped tile fills the info panel
 	var sel: Node3D = game.selected if game.selected != null and is_instance_valid(game.selected) else null
+	game.hover = order_cell(sel, screen)  # no hover on touch: the tapped tile fills the info panel
 	var pick := vehicle_under(screen)
 	if pick == null:
 		if _send_to_incident(sel, screen):
 			return
 		pick = unit_under(screen)
+	if sel != null and pick != null and _behind_flames(pick.global_position, screen):
+		pick = null
 	if sel == null:
 		game._set_selected(pick if pick != null else bay_vehicle_under(screen))
 		return
@@ -321,7 +326,7 @@ func tap(screen: Vector2) -> void:
 			game._set_selected(pick)
 		return
 	var parked := bay_vehicle_under(screen)
-	if parked != null and parked.at_home and parked.bay != sel.bay:
+	if parked != null and parked.at_home and parked.bay != sel.bay and not _behind_flames(parked.global_position, screen):
 		game._set_selected(parked)
 		return
 	right_click(screen)
@@ -383,7 +388,7 @@ func right_click(screen: Vector2) -> void:
 		return
 	if _send_to_incident(game.selected, screen):
 		return
-	var c := pick_cell(screen)
+	var c := order_cell(game.selected, screen)
 	if not grid.in_bounds(c):
 		return
 	# A rescue crew right-clicking a victim's own tile always goes for the victim,
@@ -400,7 +405,7 @@ func right_click(screen: Vector2) -> void:
 			for t in game.transports:
 				if t.cell == c:
 					v = t
-		if v and v.st == CrewTransportScript.St.PARKED:
+		if v and v.st == CrewTransportScript.St.PARKED and not _behind_flames(v.global_position, screen):
 			_order_board(game.selected, v)
 			return
 	if grid.hospital_set.has(c):
@@ -408,6 +413,11 @@ func right_click(screen: Vector2) -> void:
 		return
 	_ladder_to_rescue(game.selected, c)
 	_show_help(game.selected, screen)
+	if grid.is_burning(c) and _fights_fire(game.selected) \
+			and (game.selected.get("ladder") == null or game.victim_at(c) == null):
+		if game.selected.order_move(c):
+			game.callout(tr("radio.fire.on_it"))
+		return
 	if game.selected is HoseCrewScript:
 		if game.selected.order_move(c):
 			game.callout(tr("radio.crew.relocating") % tr(D.AGENT_NAMES[game.selected.agent]))
@@ -437,7 +447,7 @@ func _send_to_incident(sel: Node3D, screen: Vector2) -> bool:
 	if sel == null:
 		return false
 	# Before the order, which may change a carrier crew's role.
-	var site := UnitHelp.site_at(game, self, screen)
+	var site := UnitHelp.site_at(game, self, screen, sel)
 	var answer := UnitHelp.check(game, sel, site)
 	if not (send_to_wreck(sel, screen) or send_to_cat(sel, screen) or send_to_bin(sel, screen) \
 			or send_to_fallen(sel, screen) or send_to_grass(sel, screen) or send_to_gas(sel, screen) \
@@ -449,7 +459,7 @@ func _send_to_incident(sel: Node3D, screen: Vector2) -> bool:
 
 ## Unit sel is ordered to screen point `screen`: pictures there if it can't help with what is going on.
 func _show_help(sel: Node3D, screen: Vector2) -> void:
-	var site := UnitHelp.site_at(game, self, screen)
+	var site := UnitHelp.site_at(game, self, screen, sel)
 	game.hud.help_signal.answer_at(UnitHelp.check(game, sel, site), site.get("at", Vector3.ZERO))
 
 
@@ -897,6 +907,118 @@ func wreck_under(screen: Vector2, trapped := true) -> Node3D:
 	return best
 
 
+## Unit sel puts out fires with a stream: engines and their hand lines, hose crews, a troop carrier in its
+## attack role and the ladder truck in attack mode.
+func _fights_fire(sel: Node3D) -> bool:
+	if sel == null:
+		return false
+	if sel.get("ladder") != null:
+		return sel.ladder.mode == sel.ladder.Mode.ATTACK
+	if sel.kind == MobileUnitScript.Kind.TRANSPORT:
+		return game.station_mgr.carrier_role(sel) == "attack"
+	return sel is HoseCrewScript or sel.kind == MobileUnitScript.Kind.ENGINE or sel.kind == MobileUnitScript.Kind.ATTACK
+
+
+## The tile an order to unit sel at screen point `screen` is meant for: the burning tile whose flames are
+## drawn there, else the tile under the pointer. Someone to save there comes first for those who rescue.
+func order_cell(sel: Node3D, screen: Vector2) -> Vector2i:
+	var c := pick_cell(screen)
+	if game.grid == null:
+		return c
+	if sel != null and is_instance_valid(sel) and game.grid.in_bounds(c):
+		var v: Node3D = null
+		if sel.get("ladder") != null:
+			v = game.victim_at(c)
+		elif not _fights_fire(sel):
+			v = game.victim_near(c)
+		if v != null:
+			return c
+	var f := fire_under(screen)
+	return f if f.x >= 0 else c
+
+
+## The burning tile whose flames are drawn at (or within a finger's width of) screen point `screen`;
+## (-1, -1) if there is none. pick_cell can't tell: it looks for roofs and the ground, and the line of
+## sight through flames at a window or above a roof meets the ground behind them.
+func fire_under(screen: Vector2) -> Vector2i:
+	var grid: FireGrid = game.grid
+	var cam: Camera3D = game.camera
+	var none := Vector2i(-1, -1)
+	if grid == null:
+		return none
+	var side := cam.global_basis.x
+	var ppm := (cam.unproject_position(game.cam_target + side) - cam.unproject_position(game.cam_target)).length()  # pixels per metre
+	var n: Vector3 = cam.project_ray_normal(screen)
+	var tap_o: Vector3 = cam.project_ray_origin(screen)
+	var front := {}  # what the tap itself lands on, looked up once a flame is near enough
+	var ground := pick_cell(screen)
+	var open: bool = grid.in_bounds(ground) and grid.bld[grid.idx(ground)] < 0 and not grid.is_burning(ground)
+	var to_ground := cam.unproject_position(game.cell_to_world(ground)).distance_to(screen)
+	var best := none
+	var best_px := INF
+	var best_depth := INF
+	for i in grid.intensity.size():
+		if grid.intensity[i] <= 0.0:
+			continue
+		var c := grid.cell_of(i)
+		for fl in game.fire_vis.flames_of(i, cam.global_basis.z):
+			var foot: Vector3 = fl[0]
+			var a := cam.unproject_position(foot)
+			var tip := foot + Vector3(0.0, fl[1], 0.0)
+			var b := cam.unproject_position(tip)
+			var near := Geometry2D.get_closest_point_to_segment(screen, a, b)
+			var px := near.distance_to(screen)
+			if px > float(fl[2]) * ppm:
+				# Beside the flames: they still count, unless the tap is closer to the middle of an open tile.
+				if px > FIRE_TAP_PX or (open and to_ground < px):
+					continue
+			var at := foot.lerp(tip, near.distance_to(a) / maxf(b.distance_to(a), 0.001))
+			var depth := (at - tap_o).dot(n)
+			if px > best_px + FIRE_TIE_PX or (px > best_px - FIRE_TIE_PX and depth >= best_depth):
+				continue
+			if front.is_empty():
+				front = _surface(tap_o, n)
+			if front.bld >= 0 and front.bld != grid.bld[i] and front.dist < depth - 0.3:
+				continue  # the tap is on a building that stands in front of this fire
+			var o: Vector3 = cam.project_ray_origin(near)
+			if _surface(o, n).dist < (at - o).dot(n) - 0.3:
+				continue  # hidden from view
+			best = c
+			best_px = px
+			best_depth = depth
+	return best
+
+
+## The first building the line from o in direction n meets, walls included: {dist: how far along it (INF:
+## none), bld: the building (-1: none)}.
+func _surface(o: Vector3, n: Vector3) -> Dictionary:
+	var grid: FireGrid = game.grid
+	var out := {"dist": INF, "bld": -1}
+	if n.y >= -0.01 or game.pick_heights.is_empty():
+		return out
+	var t: float = (game.pick_heights[0] - o.y) / n.y
+	var end: float = -o.y / n.y
+	while t < end:
+		var p := o + n * t
+		var c: Vector2i = game.world_to_cell(p)
+		if grid.in_bounds(c):
+			var i := grid.idx(c)
+			if grid.bld[i] >= 0 and p.y <= game._tile_top(i):
+				return {"dist": t, "bld": grid.bld[i]}
+		t += SIGHT_STEP
+	return out
+
+
+## Flames are drawn at screen point `screen` and what stands at world point p is hidden behind the building
+## there: a tap on the flames doesn't mean it.
+func _behind_flames(p: Vector3, screen: Vector2) -> bool:
+	if fire_under(screen).x < 0:
+		return false
+	var o: Vector3 = game.camera.project_ray_origin(screen)
+	var n: Vector3 = game.camera.project_ray_normal(screen)
+	return _surface(o, n).dist < (p - o).dot(n) - TILE * 0.5
+
+
 func ground_point(screen: Vector2) -> Vector3:
 	var o: Vector3 = game.camera.project_ray_origin(screen)
 	var n: Vector3 = game.camera.project_ray_normal(screen)
@@ -927,7 +1049,7 @@ func update_hover() -> void:
 	var grid: FireGrid = game.grid
 	if game.world == null or grid == null:
 		return
-	game.hover = pick_cell(game.get_viewport().get_mouse_position())
+	game.hover = order_cell(game.selected if is_instance_valid(game.selected) else null, game.get_viewport().get_mouse_position())
 	var valid := grid.in_bounds(game.hover)
 	game.hover_mesh.visible = valid and game.in_mission()
 	game.range_mesh.visible = false
@@ -940,10 +1062,11 @@ func update_hover() -> void:
 	var ok := true
 	# With an engine selected: where it would park, and its deck-gun reach.
 	if game.selected and is_instance_valid(game.selected) and game.selected.kind == MobileUnitScript.Kind.ENGINE:
-		ok = grid.mat[i] != D.Mat.BUILDING and not grid.is_burning(game.hover) and not grid.lot_set.has(game.hover)
+		var parks: bool = grid.mat[i] != D.Mat.BUILDING and not grid.is_burning(game.hover) and not grid.lot_set.has(game.hover)
+		ok = parks or grid.is_burning(game.hover)  # a fire is a target, not a parking spot
 		var ecyl := game.range_mesh.mesh as CylinderMesh
 		ecyl.top_radius = (D.ENGINE_RANGE + 0.5) * TILE
 		ecyl.bottom_radius = ecyl.top_radius
 		game.range_mesh.position = game.cell_to_world(game.hover) + Vector3(0, 0.05, 0)
-		game.range_mesh.visible = ok
+		game.range_mesh.visible = parks
 	game.hover_mesh.material_override = game.make_mat(Color(0.3, 1.0, 0.4) if ok else Color(1.0, 0.25, 0.2), true, 0.35)

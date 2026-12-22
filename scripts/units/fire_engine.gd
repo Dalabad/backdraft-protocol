@@ -23,12 +23,15 @@ const HeadlightsScript = preload("res://scripts/fx/headlights.gd")
 ## (placed on each engine's real-scale model by D.vehicle_point).
 const DECK_GUN_TIP := Vector3(0, 1.2, -0.56)
 
+const FIRE_PARK_TRIES := 6  # parking spots tried for a fire the player picked
+
 enum Run { NONE, TO_SOURCE, LAYING, TO_REFILL, FILLING, CREW_LAYING, PACKING }
 enum Lay { OUT, BACK, ROLL_OUT, ROLL_BACK }
 
 var agent: int = D.Agent.WATER
 var retarget := 0.0
 var target := Vector2i(-1, -1)
+var fire_first := Vector2i(-1, -1)  # the burning tile the player sent it to: sprayed before any other
 ## Water supply.
 var supply: Node = null
 var hose_path: Array[Vector2i] = []
@@ -498,13 +501,23 @@ func can_stand(c: Vector2i) -> bool:
 	return game.grid.heat(c) < D.ENGINE_MAX_HEAT
 
 
-func order_move(c: Vector2i) -> bool:
+## Drive to tile c and park there. On a burning tile it parks in reach of that fire, which its gun and hand
+## lines then take first. `fire`: that fire, when c is already the parking spot picked for it.
+func order_move(c: Vector2i, fire := Vector2i(-1, -1)) -> bool:
 	if game.grid.station_set.has(c):
 		return order_return()  # back into its bay
+	var first := fire if fire.x >= 0 else c
+	if not game.grid.is_burning(first):
+		first = Vector2i(-1, -1)
+	if first.x >= 0 and _can_stay() and _reaches_from(cell, first):
+		attack_held = false
+		_fight_first(first)  # set up in reach of it already: only the streams move
+		return true
 	var b: int = game.grid.bld[game.grid.idx(c)]
 	if b >= 0:
 		# A tap on a building: park where the hose reaches it (the autopilot's pick).
-		var spot: Vector2i = game.Autopilot._engine_spot(game, game.grid.building_tiles[b])
+		var tiles: Array = game.grid.building_tiles[b]
+		var spot: Vector2i = _fire_park(first, tiles) if first.x >= 0 else game.Autopilot._engine_spot(game, tiles)
 		if spot.x < 0:
 			game.callout(tr("radio.engine.no_room"))
 			return false
@@ -527,20 +540,63 @@ func order_move(c: Vector2i) -> bool:
 	c = game.park_spot(c, _park_ok, self)
 	if c == cell and supply != null and path.is_empty() and not returning and crews_ready():
 		attack_held = false
+		_fight_first(first)
 		return true  # parked there already: the supply line stays coupled
 	if game.grid.bfs_path(cell, {c: true}, passable).is_empty():
 		game.callout(tr("radio.no_safe_route") % display_name())
 		return false
-	if _wait_for_crews(order_move.bind(c)):
+	if _wait_for_crews(order_move.bind(c, first)):
 		return true
 	returning = false
 	attack_held = false
+	_fight_first(first)
 	_unhook()
 	_leave_home()
 	light_bar.active = game.incident_near(c)  # beacons only on the way to an incident
 	park = c
 	_plan_run()
 	return true
+
+
+## The fire the player picked ((-1, -1): none), for the deck gun and the hand lines.
+func _fight_first(fire: Vector2i) -> void:
+	fire_first = fire
+	if fire.x >= 0:
+		target = Vector2i(-1, -1)
+		retarget = 0.0
+	for a in attack_crews():
+		a.fight_first(fire)
+
+
+## Parked for work where it may stay: not next to flames.
+func _can_stay() -> bool:
+	return not at_home and not returning and backing == 0 and path.is_empty() and crews_ready() \
+		and not game.fire_close(cell)
+
+
+## Parked on tile `at`, its deck gun (without one, a hand line) reaches the fire on tile `fire`.
+func _reaches_from(at: Vector2i, fire: Vector2i) -> bool:
+	if has_deck_gun():
+		return Vector2(fire - at).length() <= gun_range()
+	return absi(fire.x - at.x) + absi(fire.y - at.y) <= hand_reach() + 1
+
+
+## Where to park for the burning tile `fire` of a building (`tiles`): the usual spot for the building if
+## the fire is in reach from there, else one picked for that tile alone (large buildings, taken spots).
+func _fire_park(fire: Vector2i, tiles: Array) -> Vector2i:
+	var usual: Vector2i = game.Autopilot._engine_spot(game, tiles)
+	var spot := usual
+	var avoid: Array = []
+	for k in FIRE_PARK_TRIES:
+		if spot.x >= 0:
+			var at: Vector2i = game.park_spot(spot, _park_ok, self)
+			if _reaches_from(at, fire):
+				return at
+			avoid.append(spot)
+		spot = game.Autopilot._engine_spot(game, [fire], avoid)
+		if spot.x < 0:
+			break
+	return usual
 
 
 func _park_ok(n: Vector2i) -> bool:
@@ -576,6 +632,8 @@ func on_sim_tick() -> void:
 		_check_route_ahead()
 		return
 	_clear_for = 0.0
+	if fire_first.x >= 0 and not game.grid.is_burning(fire_first):
+		fire_first = Vector2i(-1, -1)  # it is out: on with the hottest fire in reach
 	if path.is_empty() and not returning and not light_bar.active:
 		light_bar.active = true  # it flared up again right here: back to work
 	if path.is_empty() and not returning and crews_ready() and not attack_held:
@@ -933,7 +991,7 @@ func _fire(delta: float) -> bool:
 		if retarget > 0.0:
 			return false
 		retarget = D.RETARGET_TIME
-		target = game.grid.find_target(cell, gun_range(), agent)
+		target = game.grid.find_target(cell, gun_range(), agent, fire_first)
 		if target.x < 0:
 			var any: Vector2i = game.grid.find_target(cell, gun_range())
 			if any.x < 0:

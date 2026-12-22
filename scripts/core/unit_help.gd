@@ -147,8 +147,8 @@ static func _card(who: Dictionary, site: Dictionary) -> Dictionary:
 
 
 ## The site under screen point `screen`, looked up in the order the send_to_* functions of camera_input.gd
-## (`view`) take their taps.
-static func site_at(game: Node, view: RefCounted, screen: Vector2) -> Dictionary:
+## (`view`) take their taps. `sel`: the unit being sent; the site is on the tile its order goes to.
+static func site_at(game: Node, view: RefCounted, screen: Vector2, sel: Node3D = null) -> Dictionary:
 	var grid = game.grid
 	var w: Node3D = view.wreck_under(screen, false)
 	if w != null:
@@ -175,7 +175,7 @@ static func site_at(game: Node, view: RefCounted, screen: Vector2) -> Dictionary
 	f = view.grass_under(screen)
 	if f != null:
 		return _site(f.centre(), ["small", "fire"])
-	var c: Vector2i = view.pick_cell(screen)
+	var c: Vector2i = view.order_cell(sel, screen)
 	if not grid.in_bounds(c) or grid.station_set.has(c) or grid.hospital_set.has(c):
 		return {}
 	f = view.gas_under(screen)

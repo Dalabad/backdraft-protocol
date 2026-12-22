@@ -808,6 +808,9 @@ msgstr "Dispatch: A car crashed into the fallen tree! 1 trapped: send a rescue c
 msgid "radio.fallen_tree.cleared"
 msgstr "Road clear: fallen tree moved aside. +$%s"
 
+msgid "radio.fire.on_it"
+msgstr "On it: we are putting out that fire."
+
 msgid "radio.flare_up"
 msgstr "Radio: Flare-up at %s! Hot spot re-ignited."
 

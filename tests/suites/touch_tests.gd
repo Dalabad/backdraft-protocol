@@ -411,3 +411,342 @@ func _settle_bar(bar: Control) -> void:
 	bar.offset_top = -bar.get_combined_minimum_size().y
 	bar.offset_bottom = 0
 	bar.propagate_notification(Container.NOTIFICATION_SORT_CHILDREN)
+
+
+# ------------------------------------------------------------------ tap on a fire (FIREGAME-200)
+
+const LadderJob = preload("res://scripts/units/ladder_job.gd")
+
+
+## Burning tile c, held at that heat: it neither spreads nor goes out.
+func _burn(c: Vector2i, heat := 0.8, type := D.Fire.NORMAL) -> void:
+	var g: FireGrid = game.grid
+	g.ignite(c, type, heat, false, true, true)
+	g.intensity[g.idx(c)] = heat
+	g.pinned[c] = true
+
+
+func _no_fires() -> void:
+	game.grid.pinned.clear()
+	game.grid.intensity.fill(0.0)
+
+
+## The middle of each flame tile c shows to the camera, those hidden by a building left out: [world point, on a wall].
+func _seen_flames(c: Vector2i) -> Array:
+	var out := []
+	var cam: Camera3D = game.camera
+	var all: Array = game.fire_vis.flames_of(game.grid.idx(c), cam.global_basis.z)
+	for k in all.size():
+		var p: Vector3 = all[k][0] + Vector3(0.0, all[k][1] * 0.5, 0.0)
+		if not _covered(p):
+			out.append([p, k > 0])
+	return out
+
+
+## A building stands between the camera and world point p.
+func _covered(p: Vector3) -> bool:
+	var cam: Camera3D = game.camera
+	var back := cam.global_basis.z
+	for k in range(2, 90):
+		var q := p + back * k * 0.2
+		var c: Vector2i = game.world_to_cell(q)
+		if game.grid.in_bounds(c) and game.grid.bld[game.grid.idx(c)] >= 0 and q.y < game._tile_top(game.grid.idx(c)):
+			return true
+	return false
+
+
+func _look(c: Vector2i, turn: int) -> void:
+	game.camera.rotation.y = wrapf(deg_to_rad(45.0 + 45.0 * turn), -PI, PI)
+	game.focus_camera(game.cell_to_world(c))
+
+
+## A burning wall flame of building tile c the camera sees from some side: its screen point, or (-1, -1).
+func _wall_flame(c: Vector2i) -> Vector2:
+	for turn in 8:
+		_look(c, turn)
+		for f in _seen_flames(c):
+			if f[1] and game.view.unit_under(_screen_of(f[0])) == null:
+				return _screen_of(f[0])
+	return Vector2(-1, -1)
+
+
+func _fire_tap_tests() -> void:
+	var yaw: float = game.camera.rotation.y
+	_fire_pick_tests()
+	_fire_order_tests()
+	_fire_crew_tests()
+	_fire_ladder_tests()
+	_no_fires()
+	game.camera.rotation.y = yaw
+	game.view.update_camera()
+
+
+func _fire_pick_tests() -> void:
+	game.station_mgr.reset_station()
+	_quiet_start()
+	var g: FireGrid = game.grid
+	var tried := {}  # "roof|wall, low|tall" -> [taps, hits]
+	var wrong: Array[String] = []
+	for b in g.building_tiles.size():
+		for c in g.building_tiles[b]:
+			_no_fires()
+			_burn(c)
+			for turn in 8:
+				_look(c, turn)
+				for f in _seen_flames(c):
+					var key := "%s of %s buildings" % ["walls" if f[1] else "roofs", "tall" if game.tile_storeys[g.idx(c)] >= 3 else "low"]
+					if not tried.has(key):
+						tried[key] = [0, 0]
+					tried[key][0] += 1
+					var got: Vector2i = game.view.fire_under(_screen_of(f[0]))
+					if got == c:
+						tried[key][1] += 1
+					elif wrong.size() < 5:
+						wrong.append("%s turn %d got %s" % [c, turn, got])
+	check("flames on roofs and walls of low and tall buildings were tapped", tried.size() == 4, str(tried))
+	for key in tried:
+		check("a tap on flames finds that fire: %s, 8 camera turns" % key, tried[key][0] > 0 and tried[key][0] == tried[key][1],
+			"%d of %d, %s" % [tried[key][1], tried[key][0], wrong])
+	# Next to each other, each fire is found by its own flames.
+	var mixed := [0, 0]
+	for b in g.building_tiles.size():
+		_no_fires()
+		for c in g.building_tiles[b]:
+			_burn(c)
+		for turn in [0, 2, 4, 6]:
+			for c in g.building_tiles[b]:
+				_look(c, turn)
+				for f in _seen_flames(c):
+					mixed[0] += 1
+					var got: Vector2i = game.view.fire_under(_screen_of(f[0]))
+					mixed[1] += 1 if g.in_bounds(got) and g.bld[g.idx(got)] == b and (got - c).length_squared() <= 2 else 0
+	check("a whole building alight: a tap finds the tile there or the one touching it", mixed[0] > 0 and mixed[0] == mixed[1], str(mixed))
+	# A fire hidden behind another building.
+	var hidden := 0
+	var stolen: Array[String] = []
+	for i in g.bld.size():
+		if g.mat[i] == D.Mat.ROAD or g.lake_set.has(g.cell_of(i)):
+			continue
+		var c := g.cell_of(i)
+		_no_fires()
+		_burn(c, 0.4)
+		if not g.is_burning(c):
+			continue
+		for turn in 8:
+			_look(c, turn)
+			var fl: Array = game.fire_vis.flames_of(i, game.camera.global_basis.z)[0]
+			var sp := _screen_of(fl[0] + Vector3(0.0, fl[1] * 0.5, 0.0))
+			var front: Dictionary = game.view._surface(game.camera.project_ray_origin(sp), game.camera.project_ray_normal(sp))
+			if front.bld < 0 or front.bld == g.bld[i] or not _covered(fl[0] + Vector3(0.0, fl[1], 0.0)) or not _covered(fl[0] + Vector3(0.0, fl[1] * 0.5, 0.0)):
+				continue
+			hidden += 1
+			if game.view.fire_under(sp).x >= 0 or game.view.order_cell(null, sp) != game.view.pick_cell(sp):
+				stolen.append("%s turn %d" % [c, turn])
+	check("a fire hidden behind a building takes no tap from it (%d views)" % hidden, hidden > 0 and stolen.is_empty(), str(stolen.slice(0, 5)))
+	# Open road beside a fire: its middle is still the road, unless flames are drawn over it.
+	var roads := 0
+	var lost: Array[String] = []
+	for b in g.building_tiles.size():
+		for c in g.building_tiles[b]:
+			_no_fires()
+			_burn(c)
+			for turn in [0, 3, 6]:
+				_look(c, turn)
+				var side: float = (_screen_of(game.cam_target + game.camera.global_basis.x) - _screen_of(game.cam_target)).length()
+				for y in range(c.y - 2, c.y + 3):
+					for x in range(c.x - 2, c.x + 3):
+						var r := Vector2i(x, y)
+						if not g.in_bounds(r) or not g.is_street(r):
+							continue
+						var sp := _screen_of(game.cell_to_world(r))
+						if game.view.pick_cell(sp) != r:
+							continue
+						var under := false
+						for fl in game.fire_vis.flames_of(g.idx(c), game.camera.global_basis.z):
+							var near := Geometry2D.get_closest_point_to_segment(sp, _screen_of(fl[0]), _screen_of(fl[0] + Vector3(0.0, fl[1], 0.0)))
+							under = under or near.distance_to(sp) <= float(fl[2]) * side
+						if under:
+							continue
+						roads += 1
+						if game.view.order_cell(null, sp) != r:
+							lost.append("%s fire %s turn %d" % [r, c, turn])
+	check("a tap on open road beside a fire means the road (%d views)" % roads, roads > 0 and lost.is_empty(), str(lost.slice(0, 5)))
+
+
+## A building of 4 tiles or more with two burning tiles: `hot` blazes, `weak` is the one the player taps.
+func _two_fires(skip: int) -> Dictionary:
+	var g: FireGrid = game.grid
+	for b in g.building_tiles.size():
+		var ts: Array = g.building_tiles[b]
+		if ts.size() < 4 or g.building_hazard[b] != D.Fire.NORMAL:
+			continue
+		if skip > 0:
+			skip -= 1
+			continue
+		_burn(ts[0], 1.0)
+		_burn(ts[ts.size() - 1], 0.45)
+		return {"hot": ts[0], "weak": ts[ts.size() - 1]}
+	return {}
+
+
+func _fire_order_tests() -> void:
+	for how in ["tap", "right-click"]:
+		var good := 0
+		var n := 0
+		var notes: Array[String] = []
+		for skip in 5:
+			game.station_mgr.reset_station()
+			_quiet_start()
+			var eng: Node3D = game.station_mgr.bay_vehicle(0)
+			var two := _two_fires(skip)
+			if two.is_empty():
+				continue
+			var sp := _wall_flame(two.weak)
+			if sp.x < 0.0:
+				continue
+			n += 1
+			game._set_selected(eng)
+			if how == "tap":
+				_touch(sp)
+			else:
+				_right_mouse(sp)
+			var said: bool = game.hud.callouts.any(func(t): return t.ends_with(game.tr("radio.fire.on_it")))
+			run_until(func(): return eng.target.x >= 0, 150.0)
+			good += 1 if eng.target == two.weak and said and game.selected == eng else 0
+			if eng.target != two.weak:
+				notes.append("%s parked %s sprays %s said %s" % [two, eng.cell, eng.target, said])
+		check("%s on wall flames: the engine drives there and sprays that fire first, not the hotter one" % how, n >= 3 and good == n,
+			"%d of %d %s" % [good, n, notes])
+	# Parked and at work, a tap on the other fire only moves the streams.
+	game.station_mgr.reset_station()
+	_quiet_start()
+	var g: FireGrid = game.grid
+	var e: Node3D = game.station_mgr.bay_vehicle(0)
+	var f := _two_fires(0)
+	e.order_move(f.hot)
+	run_until(func(): return e.target == f.hot, 150.0)
+	check("at work on the first fire", e.target == f.hot, "%s" % e.target)
+	var at: Vector2i = e.cell
+	var sp2 := _wall_flame(f.weak)
+	game._set_selected(e)
+	_touch(sp2)
+	run_until(func(): return e.target == f.weak, 5.0)
+	check("a tap on the other fire: the parked engine turns its gun there and stays", e.target == f.weak and e.cell == at
+		and e.path.is_empty() and not e.is_packing(), "target %s" % e.target)
+	g.pinned.erase(f.weak)
+	g.intensity[g.idx(f.weak)] = 0.0
+	run_until(func(): return e.target == f.hot, 5.0)
+	check("once it is out, the engine goes on with the other fire", e.target == f.hot and e.fire_first.x < 0)
+	# Plain road.
+	var road := Vector2i(-1, -1)
+	for i in g.mat.size():
+		var c := g.cell_of(i)
+		if g.is_street(c) and Vector2(c - f.hot).length() < 7.0 and game.park_clear(c, e) and c != e.cell:
+			_look(c, 0)
+			if game.view.order_cell(e, _screen_of(game.cell_to_world(c))) == c and game.view.unit_under(_screen_of(game.cell_to_world(c))) == null:
+				road = c
+	game._set_selected(e)
+	_look(road, 0)
+	_touch(_screen_of(game.cell_to_world(road)))
+	run_until(func(): return e.cell == road and e.path.is_empty(), 90.0)
+	check("a tap on empty road near a fire still moves the engine there", road.x >= 0 and e.cell == road and e.fire_first.x < 0,
+		"road %s engine %s" % [road, e.cell])
+	# Engines without a deck gun, the horse carriage too: their hand line takes the tapped fire first.
+	for type in ["engine_lf8", "engine_lf16", "engine_horse"]:
+		game.station_mgr.reset_station()
+		_quiet_start()
+		var o: Node3D = game.station_mgr.spawn_vehicle(type)
+		var t := _two_fires(0)
+		var sp := _wall_flame(t.weak)
+		game._set_selected(o)
+		_touch(sp)
+		run_until(func(): return o.attack_crews().any(func(a): return a.target.x >= 0), 240.0)
+		check("%s: a hand line sprays the tapped fire first" % type, o.attack_crews().any(func(a): return a.target == t.weak),
+			"%s parked %s targets %s" % [t, o.cell, o.attack_crews().map(func(a): return a.target)])
+
+
+func _fire_crew_tests() -> void:
+	game.station_mgr.reset_station()
+	_quiet_start()
+	var g: FireGrid = game.grid
+	var car: Node3D = game.station_mgr.bay_vehicle(1)
+	var f := _two_fires(0)
+	# A rescue carrier: a picture of who can help, at the flames tapped.
+	var sp := _wall_flame(f.weak)
+	game._set_selected(car)
+	game.view.right_click(sp)
+	var sig = game.hud.help_signal
+	check("a rescue carrier sent to flames: the card shows who can help, at that fire", sig.showing()
+		and game.world_to_cell(sig.at) == f.weak, "%s at %s" % [sig.answer, game.world_to_cell(sig.at)])
+	# Someone inside: a carrier still goes for them.
+	var v: Node3D = game.spawn_victim(VictimScript.Kind.TRAPPED, f.weak)
+	check("a tap on the building with someone inside is for them", game.view.order_cell(car, _screen_of(
+		game.cell_to_world(f.weak) + Vector3(0.0, game._tile_top(g.idx(f.weak)), 0.0))) == f.weak and game.victim_near(f.weak) == v)
+	# Attack role: the crew sets up in range of the tapped fire.
+	game.station_mgr.reset_station()
+	_quiet_start()
+	g = game.grid
+	car = game.station_mgr.bay_vehicle(1)
+	game.station_mgr.set_carrier_role(car, "attack")
+	f = _two_fires(0)
+	sp = _wall_flame(f.weak)
+	game._set_selected(car)
+	_touch(sp)
+	var crew: Node3D = car.dropped
+	run_until(func(): return crew.target.x >= 0, 300.0)
+	check("a carrier's hose crew takes the tapped fire first", crew.target == f.weak, "%s crew %s target %s" % [f, crew.cell, crew.target])
+	sp = _wall_flame(f.hot)
+	game._set_selected(crew)
+	_touch(sp)
+	run_until(func(): return crew.target == f.hot, 120.0)
+	check("on foot, a tap on another fire sends the hose crew to that one", crew.target == f.hot, "crew %s target %s" % [crew.cell, crew.target])
+	# An engine's hand line, picked by itself.
+	game.station_mgr.reset_station()
+	_quiet_start()
+	var e: Node3D = game.station_mgr.bay_vehicle(0)
+	f = _two_fires(0)
+	e.order_move(f.hot)
+	run_until(func(): return e.attack.target.x >= 0, 200.0)
+	sp = _wall_flame(f.weak)
+	game._set_selected(e.attack)
+	var other: Vector2i = f.weak
+	_touch(sp)
+	var taken: bool = e.attack.fire_first == other
+	run_until(func(): return e.attack.target == other, 60.0)
+	check("an engine's hand line goes for the tapped fire, or says its hose is too short", e.attack.target == other
+		or (not taken or game.hud.callouts.any(func(t): return t.ends_with(game.tr("radio.attack_crew.hose_reach") % e.attack._hose_tiles()))),
+		"target %s first %s" % [e.attack.target, e.attack.fire_first])
+
+
+func _fire_ladder_tests() -> void:
+	for diff in [0, 1]:
+		game.station_mgr.reset_station()
+		_quiet_start()
+		game.difficulty = diff
+		var van: Node3D = game.station_mgr.spawn_vehicle("ladder")
+		var job: Node3D = van.job
+		var rig: Node3D = van.ladder
+		rig.set_mode(rig.Mode.ATTACK)
+		var f := _two_fires(0)
+		game._set_selected(van)
+		_touch(_wall_flame(f.weak))
+		run_until(func(): return van.is_parked() and van.path.is_empty(), 200.0)
+		var who := "Easy" if diff == 0 else "Normal"
+		check("ladder truck, %s, attack mode: a tap on flames sends it to that building" % who, van.is_parked()
+			and job.work_bld == game.grid.bld[game.grid.idx(f.weak)], "bld %d" % job.work_bld)
+		if diff == 0:
+			run_until(func(): return job.aim_cell.x >= 0, 200.0)
+			check("... and once set up it turns to the tapped fire first", job.aim_cell == f.weak or not job.can_reach(f.weak),
+				"aim %s reach %s" % [job.aim_cell, job.can_reach(f.weak)])
+			continue
+		run_until(func(): return false, 10.0)
+		check("... where the player sets it up by hand", not job.legs_down() and job.aim_cell.x < 0)
+		job.toggle_legs()
+		run_until(func(): return rig.is_deployed() and not rig.busy(), 120.0)
+		job.board_crew()
+		run_until(func(): return job.job == LadderJob.Job.WORK and job.crew_aboard() and not rig.busy(), 120.0)
+		var fire: Vector2i = f.weak if job.can_reach(f.weak) else f.hot
+		_touch(_wall_flame(fire))
+		check("... and set up, a tap on flames in reach aims the ladder at them", job.aim_cell == fire or not job.can_reach(fire),
+			"aim %s fire %s reach %s job %d" % [job.aim_cell, fire, job.can_reach(fire), job.job])
+	game.difficulty = 1

@@ -109,6 +109,7 @@ var _look := 0.0             # until the next look for people in reach (_take_pe
 var _reach_ring: MeshInstance3D = null  # the reach shown on the ground (_show_reach)
 var _glows: Array = []       # rings over the sources in reach while the truck is selected
 var aim_cell := Vector2i(-1, -1)  # manual control: the tile the player pointed the ladder at
+var work_fire := Vector2i(-1, -1)  # Easy, attack: the fire the truck was sent to, the first one the set-up ladder turns to
 var _packed := false         # packed up after the job by itself: stays parked, no hose, until a new order
 var work_fallen: Node3D = null  # the fallen tree it was sent to (fallen_tree.gd)
 var lift = null              # the piece of a fallen tree on the sling (fallen_tree.gd Piece)
@@ -210,11 +211,13 @@ func order(c: Vector2i, v: Node3D, drive: Callable) -> bool:
 			return false
 		return _reach_from_here(aim)
 	var b: int = game.grid.bld[game.grid.idx(v.cell if v != null else c)]
+	var fire := c if v == null and not manual() and rig.mode == LT.Mode.ATTACK and game.grid.is_burning(c) \
+		else Vector2i(-1, -1)
 	if ready_to_drive():
-		_set_work(b, v)
+		_set_work(b, v, fire)
 		return drive.call(c, v)
 	leave(func() -> void:
-		_set_work(b, v)
+		_set_work(b, v, fire)
 		drive.call(c, v))
 	game.callout(tr("radio.ladder.packing_then_drive"))
 	return true
@@ -237,7 +240,8 @@ func _reach_from_here(c: Vector2i) -> bool:
 	return true
 
 
-func _set_work(b: int, v: Node3D) -> void:
+func _set_work(b: int, v: Node3D, fire := Vector2i(-1, -1)) -> void:
+	work_fire = fire
 	_packed = false
 	_told_saw = false
 	work_bld = b
@@ -254,6 +258,7 @@ func leave(then: Callable) -> void:
 	work_bld = -1
 	work_victim = null
 	work_fallen = null
+	work_fire = Vector2i(-1, -1)
 	aim_cell = Vector2i(-1, -1)
 
 
@@ -932,7 +937,14 @@ func _work(delta: float) -> void:
 		if not _take_person_here(delta):
 			_fallen_work()
 		return
-	# Attack: the player's tapped fire holds the basket while it burns.
+	# Attack: first the fire the truck was sent to, if the ladder reaches it from here.
+	if work_fire.x >= 0:
+		var sent_to := work_fire
+		work_fire = Vector2i(-1, -1)
+		if game.grid.is_burning(sent_to) and game.grid.agent_helps(sent_to, agent) and can_reach(sent_to):
+			_reach_from_here(sent_to)
+			return
+	# The player's tapped fire holds the basket while it burns.
 	if aim_cell.x >= 0:
 		if game.grid.is_burning(aim_cell):
 			return
