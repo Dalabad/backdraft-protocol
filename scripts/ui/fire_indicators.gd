@@ -146,7 +146,7 @@ func _process(_delta: float) -> void:
 
 
 ## Burning tiles as fire sites: one per building, or per patch of yard within MERGE_TILES.
-## Each: {sum: Vector3, n: int, heat: float, type: int (hottest tile's fire type), b: building or -1,
+## Each: {sum: Vector3, n: int, tiles: its burning tiles, heat: float, type: int (hottest tile's fire type), b: building or -1,
 ## car: a parked car burning in a lot (a site of its own, shown with the car fire picture),
 ## bin: a wheelie bin burning at the kerb (the same, with the bin picture),
 ## lawn: the grass fire call (grass_fire.gd) whose lawn this is, or null: all its burning lawn is one site}.
@@ -170,11 +170,12 @@ static func group_fires(game: Node) -> Array:
 				grp = gr
 				break
 		if grp == null:
-			grp = {"sum": Vector3.ZERO, "n": 0, "heat": 0.0, "type": grid.ftype[i], "b": b, "car": car, "bin": bin,
+			grp = {"sum": Vector3.ZERO, "n": 0, "tiles": [], "heat": 0.0, "type": grid.ftype[i], "b": b, "car": car, "bin": bin,
 				"lawn": lawn}
 			groups.append(grp)
 		grp.sum += p
 		grp.n += 1
+		grp.tiles.append(c)
 		if grid.intensity[i] > grp.heat:
 			grp.heat = grid.intensity[i]
 			grp.type = grid.ftype[i]

@@ -197,6 +197,7 @@ var building_mats: Array = []  # per-building base colour (fed to the building s
 var ground_mats: Array = []    # ShaderMaterial per Mat (road, yard, lot)
 var building_mat: ShaderMaterial
 var vegetation: Node3D
+var site_markers: Node3D  # badges over the incidents without one of their own (site_markers.gd)
 var pedestrians: Node3D  # people out walking (pedestrians.gd)
 var traffic: Node3D      # ambient cars (traffic.gd)
 var traffic_lights: Node3D  # signals.gd: every junction's kind, lights and signs

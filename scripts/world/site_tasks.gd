@@ -423,6 +423,19 @@ static var _badges := {}  # icon -> Texture2D, the call badges drawn so far
 ## call is found as easily as a person waving for help. `art`: SVG shapes drawn on the disc in place of the
 ## icon, for an icon too flat to be made out at that size.
 static func call_badge(icon: String, art := "") -> Sprite3D:
+	var s := Sprite3D.new()
+	s.layers = D.LABEL_LAYER
+	s.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	s.no_depth_test = true
+	s.shaded = false
+	s.render_priority = 10
+	s.texture = badge_texture(icon, art)
+	s.pixel_size = VictimScript.BADGE_SIZE / float(s.texture.get_width())
+	return s
+
+
+## The picture of such a badge (see call_badge).
+static func badge_texture(icon: String, art := "") -> Texture2D:
 	if not _badges.has(icon):
 		var img := Image.new()
 		img.load_svg_from_string(VictimScript.BADGE_FRAME + art + "</svg>", 1.0)
@@ -432,15 +445,14 @@ static func call_badge(icon: String, art := "") -> Sprite3D:
 			img.blend_rect(pic, Rect2i(Vector2i.ZERO, pic.get_size()), (img.get_size() - pic.get_size()) / 2)
 		img.generate_mipmaps()
 		_badges[icon] = ImageTexture.create_from_image(img)
-	var s := Sprite3D.new()
-	s.layers = D.LABEL_LAYER
-	s.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	s.no_depth_test = true
-	s.shaded = false
-	s.render_priority = 10
-	s.texture = _badges[icon]
-	s.pixel_size = VictimScript.BADGE_SIZE / float(s.texture.get_width())
-	return s
+	return _badges[icon]
+
+
+## Where the task pictures over the site stand now (world); [] while they are hidden.
+func icon_spots() -> Array:
+	if _icons == null or not _icons.visible:
+		return []
+	return tasks.filter(func(tk): return not tk.cancelled).map(func(tk): return tk.sprite.global_position)
 
 
 ## Where the call's badge goes (world): over the row of task icons and, on screen, over the badges of those
