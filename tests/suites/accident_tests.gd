@@ -1602,6 +1602,31 @@ func _help_tests() -> void:
 	lad.ladder.mode = lad.ladder.Mode.RESCUE
 	a = _tap_with(lad, home)
 	check("... a ladder truck in rescue mode the attack mode", a.role and _who(a) == "ladder+mode_attack", str(a))
+	sig._process(0.0)
+	check("... shown right after the order", sig.showing())
+	game._set_selected(null)
+	sig._process(0.0)
+	check("... gone once the truck is deselected", not sig.showing())
+	_tap_with(lad, home)
+	game._set_selected(eng)
+	sig._process(0.0)
+	check("... gone once another unit is selected", not sig.showing())
+	_tap_with(lad, home)
+	mgr.set_selected_role("attack")
+	sig._process(0.0)
+	check("... gone once the truck is in attack mode", lad.ladder.mode == lad.ladder.Mode.ATTACK and not sig.showing())
+	lad.ladder.mode = lad.ladder.Mode.RESCUE
+	_tap_with(van, home)
+	mgr.set_selected_role("attack")
+	sig._process(0.0)
+	check("... gone once the carrier's crew is on attack", mgr.wanted_role(van) == "attack" and not sig.showing())
+	mgr.set_selected_role("rescue")
+	foot = van.dropped  # the change of kit made a new crew
+	game._set_selected(foot)
+	sig.answer_at(UnitHelp.check(game, foot, UnitHelp.site_at(game, game.view, game.camera.unproject_position(home))), home)
+	game._set_selected(van)  # as when a selected crew gets back on board
+	sig._process(0.0)
+	check("... still there when the selection passes from a crew to its own vehicle", sig.showing())
 	var inside: Node3D = game.spawn_victim(VictimScript.Kind.TRAPPED, tiles[tiles.size() - 1])
 	check("... with someone trapped in it the carrier on rescue helps", _tap_with(van, home).is_empty())
 	check("... and the ladder truck on rescue", _tap_with(lad, home).is_empty())
@@ -1658,10 +1683,50 @@ func _help_tests() -> void:
 	print("  --- the card")
 	sig._process(0.0)
 	check("it shows until its time is up", sig.showing())
+	mgr.set_selected_role("attack")
+	sig._process(0.0)
+	check("... also after a change of role that doesn't help", mgr.wanted_role(van) == "attack" and sig.showing())
 	sig._since = Time.get_ticks_msec() - HelpSignal.SHOW_MS
 	sig._process(0.0)
 	check("... and goes after its time", not sig.showing())
 	check("no signal for an ordinary drive", _tap_with(eng, game.cell_to_world(Vector2i(30, 21))).is_empty())
+	game._set_selected(van)
+	sig.answer_at(a, Vector3.ZERO)
+	await game.get_tree().process_frame
+	await game.get_tree().process_frame  # drawn, and no redraw left waiting
+	var shown: bool = sig.showing()
+	var draws := [0]
+	var count := func(): draws[0] += 1
+	sig.draw.connect(count)
+	_tap_with(eng, game.cell_to_world(Vector2i(30, 21)))
+	await game.get_tree().process_frame
+	await game.get_tree().process_frame
+	sig.draw.disconnect(count)
+	check("an order that helps wipes the card off the screen", shown and not sig.showing() and draws[0] > 0, "%d draws" % draws[0])
+	var ends := {
+		"won": func(): game._end_mission(true, "test"),
+		"lost": func(): game._end_mission(false, "test"),
+		"left for the menu": func(): game.hud.show_menu(),
+		"started over": func(): _quiet_start(),
+	}
+	for how: String in ends:
+		_quiet_start()
+		var put_up := not _tap_with(mgr.bay_vehicle(0), _new_cat().trunk).is_empty()
+		await game.get_tree().process_frame
+		await game.get_tree().process_frame
+		put_up = put_up and sig.showing() and sig.visible
+		draws[0] = 0
+		sig.draw.connect(count)
+		ends[how].call()
+		await game.get_tree().process_frame
+		await game.get_tree().process_frame
+		check("shift %s: the card is off the screen" % how, put_up and not sig.showing()
+			and (draws[0] > 0 or not sig.visible), "%d draws" % draws[0])
+		sig.draw.disconnect(count)
+		_quiet_start()
+		await game.get_tree().process_frame
+		await game.get_tree().process_frame
+		check("... and not back in the next shift", not sig.showing())
 	var bounds := Rect2(0, 0, 1600, 900)
 	var box := Vector2(330, 104)
 	var none: Array[Rect2] = []
