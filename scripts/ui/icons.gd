@@ -30,7 +30,7 @@ const MENU := ["badge", "play", "new", "station", "help", "sound", "muted", "qui
 	"quality_0", "quality_1", "quality_2", "quality_3", "size_1", "size_2", "size_3", "picture", "knob", "hand", "hydrant", "person", "keys", "slot_1", "slot_2", "slot_3",
 	"pause", "slow", "fast", "coin", "radio", "info", "menu", "hospital", "wrench", "bay",
 	"retry", "lost", "saved", "house", "burnt", "fires_out", "star", "star_empty", "bug",
-	"heart", "clock", "next", "tree", "map", "ladder", "mode_rescue", "mode_attack", "pipe", "pipe_dry", "ladder_legs", "ladder_board", "check", "cross", "lock",
+	"heart", "clock", "hourglass", "next", "tree", "map", "ladder", "mode_rescue", "mode_attack", "pipe", "pipe_dry", "ladder_legs", "ladder_board", "check", "cross", "lock",
 	"t_cat", "t_bin", "t_fallen", "t_grass", "t_gas", "cone", "valve", "t_flood", "w_valve", "pump", "t_storm", "cloud", "t_hose", "t_pump", "t_flag", "t_paint", "t_flower", "t_dog", "t_uniform", "t_bbq", "t_hydrant", "t_statue", "t_lights", "t_fireworks", "back", "tree_incidents", "tree_crew", "tree_decoration",
 	"flag_de", "flag_en", "looks", "u_black", "u_beige", "u_red", "u_navy", "s_today", "s_old_brick", "s_village", "s_modern"]
 const MENU_ORANGE := Color(1.0, 0.54, 0.12)
@@ -1337,6 +1337,17 @@ static func _shapes(name: String) -> Array:
 				["seg", _v(0.5, 0.52), _v(0.66, 0.6), 0.035, clock_ink],
 				["circle", _v(0.5, 0.52), 0.045, clock_ink],
 				["box", _v(0.5, 0.08), _v(0.09, 0.05), 0.02, Color(0.18, 0.49, 0.88)],
+			]
+		"hourglass":  # time played in a save slot
+			var wood := Color(0.72, 0.4, 0.16)
+			var sand := Color(1.0, 0.76, 0.2)
+			return [
+				["poly", _pts([0.24, 0.14, 0.76, 0.14, 0.74, 0.32, 0.55, 0.5, 0.74, 0.68, 0.76, 0.86, 0.24, 0.86, 0.26, 0.68, 0.45, 0.5, 0.26, 0.32]), Color(0.86, 0.95, 1.0)],
+				["poly", _pts([0.33, 0.31, 0.67, 0.31, 0.5, 0.47]), sand],
+				["seg", _v(0.5, 0.46), _v(0.5, 0.7), 0.02, sand],
+				["poly", _pts([0.5, 0.62, 0.69, 0.8, 0.31, 0.8]), sand],
+				["box", _v(0.5, 0.12), _v(0.34, 0.055), 0.03, wood],
+				["box", _v(0.5, 0.88), _v(0.34, 0.055), 0.03, wood],
 			]
 		"lock":  # a padlock: needs more stars on the big bar
 			return [
