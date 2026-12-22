@@ -67,6 +67,7 @@ func _run_all() -> void:
 		await _suite("practice yard", st._drill_tests)
 		await _suite("save slots", st._save_tests)
 		await _suite("play time", st._play_time_tests)
+		await _suite("difficulty on the save slots", st._slot_difficulty_tests)
 		await _suite("career stars and debug", st._career_tests)
 		await _suite("debug test map", st._test_map_tests)
 	if "tutorial" in suites:

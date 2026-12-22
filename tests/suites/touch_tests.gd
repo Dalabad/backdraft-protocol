@@ -232,6 +232,7 @@ func _touch_tests() -> void:
 	_fail_card_tests()
 	_escape_tests()
 	await _picker_symbol_tests()
+	await _tree_double_tap_tests()
 
 
 ## A button's words stay readable while it is held or picked: their colour stands out from
@@ -316,9 +317,133 @@ func _picker_symbol_tests() -> void:
 	pk.close()
 
 
-## Left click at screen point p, through the viewport like real input.
-func _click(p: Vector2) -> void:
+## Skill trees: a double click or double tap on a node that can be bought unlocks it, once.
+func _tree_double_tap_tests() -> void:
+	var c = game.career
+	var kept := [c.lifetime, c.spent, c.nodes.duplicate(), c.ready_override]
+	# A new HUD: the end card of an earlier shift may still be counting its stars, and would put
+	# its "NEW!" card over the page.
+	game._rebuild_hud(false)
+	await game.get_tree().process_frame
+	var page = game.hud.skill_trees
+	var ids: Array = D.TREES[1].nodes.map(func(nd): return str(nd.id))
+	c.ready_override = {}
+	for id in ids + ["uniforms"]:
+		c.ready_override[id] = true
+	for way in [["mouse", _click], ["touch", _finger_tap]]:
+		var what: String = way[0]
+		var tap: Callable = way[1]
+		var reset := func(stars: int, owned: Array) -> void:
+			c.lifetime = stars
+			c.spent = 0
+			c.nodes.assign(owned)
+			page.selected = ids[0]
+			page.open()
+			page.refresh()
+			for i in 2:  # the rebuilt nodes find their places
+				await game.get_tree().process_frame
+		var at := func(id: String) -> Vector2: return page.buttons[id].get_global_rect().get_center()
+		var cost: int = D.tree_node(ids[0]).cost
+		await reset.call(50, [])
+		page.selected = ids[3]
+		var p: Vector2 = at.call(ids[0])
+		tap.call(p)
+		check("%s: one tap on a node only selects it" % what, page.selected == ids[0] and c.nodes.is_empty() and c.spent == 0,
+			"%s %s" % [page.selected, c.nodes])
+		await game.get_tree().process_frame
+		await game.get_tree().process_frame
+		tap.call(p)
+		check("%s: the second tap unlocks it like the button, the next node is picked" % what,
+			c.nodes == [ids[0]] and c.spent == cost and page.selected == ids[1], "%s spent %d" % [c.nodes, c.spent])
+		for i in 3:
+			await game.get_tree().process_frame
+			tap.call(p)
+		check("%s: more quick taps buy nothing else" % what, c.nodes == [ids[0]] and c.spent == cost, str(c.nodes))
+		# Two nodes, both for sale: the first of two trees.
+		await reset.call(50, [])
+		var other: String = D.TREES[0].nodes[0].id
+		c.ready_override[other] = true
+		page.select(other)
+		await game.get_tree().process_frame
+		await game.get_tree().process_frame
+		for id in [ids[0], other, ids[0]]:
+			tap.call(at.call(id))
+			await game.get_tree().process_frame
+			await game.get_tree().process_frame
+		check("%s: quick taps on two nodes are no double tap" % what, c.nodes.is_empty() and page.selected == ids[0], str(c.nodes))
+		# Too slow: the first tap is out of time.
+		await reset.call(50, [])
+		tap.call(at.call(ids[0]))
+		page._last_tap_ms -= int(D.DOUBLE_TAP_TIME * 1000.0) + 1
+		await game.get_tree().process_frame
+		await game.get_tree().process_frame
+		tap.call(at.call(ids[0]))
+		check("%s: two slow taps are no double tap" % what, c.nodes.is_empty() and page.selected == ids[0])
+		# Drags: off the node, and along it.
+		for drag in [Vector2(0, -60), Vector2(30, 0)]:
+			await reset.call(50, [])
+			p = at.call(ids[0])
+			tap.call(p)
+			await game.get_tree().process_frame
+			await game.get_tree().process_frame
+			tap.call(p, drag)
+			await game.get_tree().process_frame
+			await game.get_tree().process_frame
+			tap.call(p)
+			check("%s: a drag by %s is no part of a double tap" % [what, drag], c.nodes.is_empty(), str(c.nodes))
+		# Refused: locked, too expensive, owned. Nothing spent, the card says why.
+		for no in [["before", ids[1], 50, []], ["stars", ids[0], 0, []], ["owned", ids[0], 50, [ids[0]]],
+				["owned", "uniforms", 50, ["uniforms"]], ["soon", ids[0], 50, []]]:
+			await reset.call(no[2], no[3])
+			c.ready_override[ids[0]] = no[0] != "soon"
+			for i in 2:
+				tap.call(at.call(no[1]))
+				await game.get_tree().process_frame
+				await game.get_tree().process_frame
+			check("%s: a double tap on a node (%s, %s) buys nothing, its card says why" % [what, no[1], no[0]],
+				c.nodes == no[3] and c.spent == 0 and page.selected == no[1] and page.visible and not game.hud.looks.visible
+				and page.unlock_button.get_meta("block") == no[0] and page.detail_desc.text.ends_with(tr("trees.why." + no[0])),
+				"%s spent %d, picked %s (%s)" % [c.nodes, c.spent, page.selected, page.unlock_button.get_meta("block")])
+		c.ready_override[ids[0]] = true
+	page.close()
+	c.lifetime = kept[0]
+	c.spent = kept[1]
+	c.nodes.assign(kept[2])
+	c.ready_override = kept[3]
+
+
+## A finger tap (or drag) at screen point p, sent as the system sends it: the engine makes the
+## mouse events the buttons react to.
+func _finger_tap(p: Vector2, drag := Vector2.ZERO) -> void:
+	var xf: Transform2D = root.get_final_transform()
+	var points := [p, p + drag, p + drag]
+	for k in 3:
+		var ev: InputEvent
+		if k == 1:
+			if drag == Vector2.ZERO:
+				continue
+			ev = InputEventScreenDrag.new()
+			ev.relative = xf.basis_xform(drag)
+		else:
+			ev = InputEventScreenTouch.new()
+			ev.pressed = k == 0
+		ev.index = 0
+		ev.position = xf * points[k]
+		Input.parse_input_event(ev)
+		Input.flush_buffered_events()
+
+
+## Left click (or drag) at screen point p, through the viewport like real input.
+func _click(p: Vector2, drag := Vector2.ZERO) -> void:
 	for down in [true, false]:
+		if not down and drag != Vector2.ZERO:
+			p += drag
+			var mv := InputEventMouseMotion.new()
+			mv.button_mask = MOUSE_BUTTON_MASK_LEFT
+			mv.position = p
+			mv.global_position = p
+			mv.relative = drag
+			game.get_viewport().push_input(mv, true)
 		var ev := InputEventMouseButton.new()
 		ev.button_index = MOUSE_BUTTON_LEFT
 		ev.pressed = down

@@ -456,7 +456,7 @@ func set_difficulty(k: int, save := true) -> void:
 
 
 func load_difficulty() -> int:
-	return clampi(int(saves.get_value("settings", "difficulty", 1)), 0, D.DIFFICULTY.size() - 1)
+	return saves.difficulty_of(saves.get_value("settings", "difficulty", 1))
 
 
 func set_district(id: String, save := true) -> void:

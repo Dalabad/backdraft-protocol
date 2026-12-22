@@ -1,6 +1,6 @@
 extends RefCounted
 ## The main menu's Saves card for hud.gd: one card per save slot, side by side (number
-## badge, vehicles, money, stars earned, time played, when last played); Play and Delete (tap twice) on
+## badge, difficulty, vehicles, money, stars earned, time played, when last played); Play and Delete (tap twice) on
 ## a used slot, New on an empty one (opens the New game card for that slot). Play asks
 ## first which shift to run (mode card: time of day, Mission or Endless, then its own Play
 ## button), every time a save is loaded;
@@ -139,7 +139,7 @@ func open() -> void:
 	refresh()
 
 
-## One card per slot: number badge, vehicles, money, stars earned, time played, when last played;
+## One card per slot: number badge, difficulty, vehicles, money, stars earned, time played, when last played;
 ## Play and Delete (tap twice) on a used slot, New on an empty one.
 func refresh() -> void:
 	if hud.saves_panel == null or not hud.saves_panel.visible:
@@ -159,7 +159,8 @@ func refresh() -> void:
 		_slot_card(k, sv.slot_info(k), k == sv.active)
 
 
-## One slot card: a header band in the slot's colour with its number badge, then either
+## One slot card: a header band in the slot's colour with its number badge and, on a used
+## slot, its difficulty (the New game card's flames and the name), then either
 ## the New tile (empty slot) or the slot's vehicles, a stats box and Play / Delete.
 func _slot_card(k: int, info: Dictionary, on: bool) -> void:
 	var col: Color = Icons.SLOT_COLORS[k - 1]
@@ -181,8 +182,21 @@ func _slot_card(k: int, info: Dictionary, on: bool) -> void:
 	hs.anti_aliasing = true
 	head.add_theme_stylebox_override("panel", hs)
 	v.add_child(head)
-	var badge: TextureRect = hud.icon_rect(head, "slot_%d" % k, 72)
+	# The difficulty shares the band with the badge: the body has no height left for a row.
+	var hr := HBoxContainer.new()
+	hr.alignment = BoxContainer.ALIGNMENT_CENTER
+	hr.add_theme_constant_override("separation", 10)
+	head.add_child(hr)
+	var badge: TextureRect = hud.icon_rect(hr, "slot_%d" % k, 72)
 	badge.custom_minimum_size = Vector2(72, 72)
+	if info.used:
+		var gap := Control.new()
+		gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		hr.add_child(gap)
+		hud.icon_rect(hr, "diff_%d" % mini(int(info.difficulty) + 1, 3), 56)
+		var dl: Label = hud.label(hr, 22)
+		dl.text = tr(D.DIFFICULTY[info.difficulty].name)
+		dl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	var body := MarginContainer.new()
 	for side in ["left", "right", "top", "bottom"]:
 		body.add_theme_constant_override("margin_" + side, 14)
