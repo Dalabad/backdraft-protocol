@@ -1,6 +1,6 @@
 extends RefCounted
 ## The main menu's Saves card for hud.gd: one card per save slot, side by side (number
-## badge, vehicles, money, stars earned, when last played); Play and Delete (tap twice) on
+## badge, vehicles, money, stars earned, time played, when last played); Play and Delete (tap twice) on
 ## a used slot, New on an empty one (opens the New game card for that slot). Play asks
 ## first which shift to run (mode card: time of day, Mission or Endless, then its own Play
 ## button), every time a save is loaded;
@@ -29,7 +29,7 @@ func _init(h: CanvasLayer) -> void:
 
 ## Saves: three slot cards side by side.
 func build() -> void:
-	var made: Array = hud.menu_card(tr("saves.title"), "saves", 980, 560)
+	var made: Array = hud.menu_card(tr("saves.title"), "saves", 980, 620)
 	hud.saves_panel = made[0]
 	row = HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -139,7 +139,7 @@ func open() -> void:
 	refresh()
 
 
-## One card per slot: number badge, vehicles, money, stars earned, when last played;
+## One card per slot: number badge, vehicles, money, stars earned, time played, when last played;
 ## Play and Delete (tap twice) on a used slot, New on an empty one.
 func refresh() -> void:
 	if hud.saves_panel == null or not hud.saves_panel.visible:
@@ -147,7 +147,9 @@ func refresh() -> void:
 	var sv = game.saves
 	var sig := "%d|%s" % [sv.active, hud.confirm_sig()]
 	for k in range(1, sv.SLOTS + 1):
-		sig += "|" + str(sv.slot_info(k))
+		var info: Dictionary = sv.slot_info(k)
+		info.play_time = sv.play_text(info.play_time)  # as shown: seconds alone rebuild nothing
+		sig += "|" + str(info)
 	if sig == sig_seen:
 		return
 	sig_seen = sig
@@ -200,7 +202,7 @@ func _slot_card(k: int, info: Dictionary, on: bool) -> void:
 	for kind in info.bays:
 		if str(kind) != "":
 			hud.icon_rect(vr, str(kind), 48)
-	# Stats box: money, stars earned, when last played, each with its picture.
+	# Stats box: money, stars earned, time played, when last played, each with its picture.
 	var stats := PanelContainer.new()
 	var ss: StyleBoxFlat = hud.menu_box(Color(1.0, 0.96, 0.9), 14, Color(0.93, 0.87, 0.78), 2, Color.TRANSPARENT, 0)
 	ss.set_content_margin_all(10)
@@ -211,6 +213,7 @@ func _slot_card(k: int, info: Dictionary, on: bool) -> void:
 	stats.add_child(sv)
 	_stat(sv, "coin", "$%s" % D.num(int(info.bank)), 24)
 	_stat(sv, "star", D.num(int(info.stars)), 22)
+	_stat(sv, "hourglass", game.saves.play_text(info.play_time), 17)
 	_stat(sv, "clock", game.saves.when_text(int(info.last_played)), 17).add_theme_color_override("font_color", Color(0.45, 0.38, 0.32))
 	var sp := Control.new()
 	sp.size_flags_vertical = Control.SIZE_EXPAND_FILL

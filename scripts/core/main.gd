@@ -216,6 +216,7 @@ var preview_supply := ""          # info-panel text for the planned supply line
 var visuals_dirty := true
 var _mat_cache := {}
 var _last_real_ms := 0
+var _app_paused := false  # a tablet put the app in the background
 
 
 func _ready() -> void:
@@ -243,6 +244,18 @@ func _ready() -> void:
 		fire_sound.bus = AudioScript.BUS
 		add_child(fire_sound)
 	_last_real_ms = Time.get_ticks_msec()
+
+
+## The app may never run again after any of these: the play time goes into the save now.
+func _notification(what: int) -> void:
+	match what:
+		NOTIFICATION_APPLICATION_PAUSED:
+			_app_paused = true
+			saves.save_play_time()
+		NOTIFICATION_APPLICATION_RESUMED:
+			_app_paused = false
+		NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_EXIT_TREE:
+			saves.save_play_time()
 
 
 # ---------------------------------------------------------------- setup
@@ -541,6 +554,7 @@ func start_mission(diff: int, seed_value := -1, demo_run := false) -> void:
 
 
 func _clear_mission() -> void:
+	saves.save_play_time()  # the shift is left: for the menu, or for the next one
 	if audio:
 		audio.stop_all()
 	for n in crews + units + victims + ambulances + transports:
@@ -2020,8 +2034,11 @@ func _process(delta: float) -> void:
 	if manual_step:
 		return
 	var now := Time.get_ticks_msec()
-	var real_dt := minf((now - _last_real_ms) / 1000.0, 0.1)
+	var elapsed := (now - _last_real_ms) / 1000.0
+	var real_dt := minf(elapsed, 0.1)
 	_last_real_ms = now
+	if _slot_time_runs():
+		saves.add_play_time(elapsed)
 	if demo:
 		demo_dir.tick(real_dt)
 	else:
@@ -2049,6 +2066,15 @@ func _process(delta: float) -> void:
 		_refresh_tiles()
 		visuals_dirty = false
 	hud.refresh()
+
+
+## Time counts as played in the save slot: a shift of that slot is on (paused or under a card
+## too), and the game is on screen. Practice, tutorial, test map and menu city belong to no slot.
+func _slot_time_runs() -> bool:
+	if not in_mission() or practice or _app_paused:
+		return false
+	return DisplayServer.get_name() == "headless" \
+		or DisplayServer.window_get_mode() != DisplayServer.WINDOW_MODE_MINIMIZED  # (headless always says minimised)
 
 
 func _tick_mission(delta: float) -> void:

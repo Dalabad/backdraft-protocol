@@ -1200,6 +1200,12 @@ msgstr "New"
 msgid "saves.play"
 msgstr " Play"
 
+msgid "saves.play_time.hours"
+msgstr "%d h %d min"
+
+msgid "saves.play_time.minutes"
+msgstr "%d min"
+
 msgid "saves.sure"
 msgstr "Sure?"
 

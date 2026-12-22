@@ -1594,6 +1594,14 @@ msgstr "Neu"
 msgid "saves.play"
 msgstr " Spielen"
 
+#. en: %d h %d min
+msgid "saves.play_time.hours"
+msgstr "%d Std. %d Min."
+
+#. en: %d min
+msgid "saves.play_time.minutes"
+msgstr "%d Min."
+
 #. en: Sure?
 msgid "saves.sure"
 msgstr "Sicher?"

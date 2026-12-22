@@ -2314,6 +2314,161 @@ func _drill_tests() -> void:
 	game.station_mgr.reset_station()
 
 
+## Real time played per save slot, in a scratch folder of its own.
+func _play_time_tests() -> void:
+	var sv = game.saves
+	var tdir := "user://_test_playtime"
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(tdir))
+	for f in DirAccess.get_files_at(tdir):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(tdir.path_join(f)))
+	sv.dir = tdir
+	sv.set_active(1)
+	var stored := func(k: int) -> float: return float(sv.slot_info(k).play_time)
+	var near := func(a: float, b: float) -> bool: return absf(a - b) < 0.1
+	# A save from before play time: everything else in it stays as it is.
+	var old := ConfigFile.new()
+	old.set_value("station", "bank", 777)
+	old.set_value("station", "bays", ["engine", "carrier", "engine"])
+	old.set_value("best", "Normal", 123)
+	old.set_value("career", "lifetime", 12)
+	old.set_value("meta", "shifts", 4)
+	old.set_value("meta", "last_played", 1000)
+	old.save(sv.slot_path(1))
+	game.use_slot(1)
+	check("a save without play time loads as 0", stored.call(1) == 0.0 and game.bank == 777)
+	sv.add_play_time(0.4)
+	check("play time is not written every frame", stored.call(1) == 0.0 and near.call(sv.play_unsaved, 0.4))
+	sv.save_play_time()
+	var now := ConfigFile.new()
+	now.load(sv.slot_path(1))
+	var kept := near.call(float(now.get_value("meta", "play_time", 0.0)), 0.4) as bool
+	now.erase_section_key("meta", "play_time")
+	check("writing it changes nothing else in the save, last played included", kept
+		and now.encode_to_text() == old.encode_to_text())
+	for i in 121:
+		sv.add_play_time(0.5)
+	check("a long shift writes it now and then", stored.call(1) >= 60.0 and sv.play_unsaved < 1.0)
+	sv.save_play_time()
+	var before: float = stored.call(1)
+	sv.add_play_time(7200.0)
+	sv.add_play_time(-5.0)
+	sv.save_play_time()
+	check("hours asleep in one step add half a second at most", near.call(stored.call(1), before + 0.5))
+	# Real frames of a shift: 0.4 s each on the wall clock, whatever the game does with it.
+	_quiet_start()
+	var frame := func() -> float:
+		var had: float = sv.play_unsaved
+		game.manual_step = false
+		game._last_real_ms = Time.get_ticks_msec() - 400
+		game._process(0.0)
+		game.manual_step = true
+		return sv.play_unsaved - had
+	var normal: float = frame.call()
+	game.fast_forward = true
+	var fast: float = frame.call()
+	game.fast_forward = false
+	game.manual_slow = true
+	var slow: float = frame.call()
+	game.manual_slow = false
+	game.paused = true
+	var held: float = frame.call()
+	game.paused = false
+	Engine.time_scale = 1.0
+	check("a frame counts its real time at normal, fast and slow speed and in the pause",
+		[normal, fast, slow, held].all(func(v: float): return near.call(v, 0.4)), str([normal, fast, slow, held]))
+	game.practice = true
+	var practising: float = frame.call()
+	game.practice = false
+	game.notification(Node.NOTIFICATION_APPLICATION_PAUSED)
+	var asleep: float = frame.call()
+	var flushed: bool = sv.play_unsaved == 0.0
+	game.notification(Node.NOTIFICATION_APPLICATION_RESUMED)
+	game.demo = true
+	var counts_demo: bool = game._slot_time_runs()
+	game.demo = false
+	check("practice, test map, menu city and a sleeping app don't count", practising == 0.0 and asleep == 0.0 and not counts_demo)
+	check("a tablet putting the app away saves the time", flushed)
+	before = stored.call(1)
+	frame.call()
+	game.set_menu_state()
+	check("leaving to the menu saves it", sv.play_unsaved == 0.0 and near.call(stored.call(1), before + 0.4))
+	check("the menu doesn't count", frame.call() == 0.0)
+	_quiet_start()
+	before = stored.call(1)
+	frame.call()
+	game._end_mission(true, "test")
+	check("the end of a shift saves it", sv.play_unsaved == 0.0 and near.call(stored.call(1), before + 0.4))
+	check("the shift done card doesn't count", frame.call() == 0.0)
+	_quiet_start()
+	before = stored.call(1)
+	frame.call()
+	game.notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)
+	check("closing the window saves it", near.call(stored.call(1), before + 0.4))
+	# Slots: the time goes to the slot it was played in; an unused one stays unused.
+	before = stored.call(1)
+	sv.add_play_time(0.5)
+	game.use_slot(2)
+	check("switching slots books the time to the slot left", near.call(stored.call(1), before + 0.5) and sv.play_unsaved == 0.0)
+	sv.add_play_time(0.5)
+	sv.save_play_time()
+	check("play time alone doesn't make a slot used", not sv.slot_used(2))
+	game.use_slot(1)
+	check("... nor does it move to another slot", near.call(stored.call(1), before + 0.5) and sv.play_unsaved == 0.0)
+	sv.set_active(2)
+	sv.set_value("station", "bank", 500)
+	sv.set_active(1)
+	check("each slot has its own time", stored.call(2) == 0.0 and stored.call(1) > 60.0)
+	# The Saves card shows it, and seconds alone don't rebuild the card.
+	var card = game.hud.saves_card
+	game.set_menu_state()
+	sv.set_value("meta", "play_time", 3 * 3600 + 20 * 60 + 5)
+	card.open()
+	var cards: Array = card.row.get_children().filter(func(c): return not c.is_queued_for_deletion())
+	var shown: Array = []
+	for c: Control in cards:
+		for pic: TextureRect in c.find_children("*", "TextureRect", true, false):
+			if pic.texture == load("res://scripts/ui/icons.gd").tex("hourglass", 32):
+				shown.append((pic.get_parent().get_child(1) as Label).text)
+	check("the Saves card shows it on every used slot, with its own picture", shown == ["3 h 20 min", "0 min"], str(shown))
+	var first: Node = cards[0]
+	var cfg := ConfigFile.new()
+	cfg.load(sv.slot_path(1))
+	cfg.set_value("meta", "play_time", 3 * 3600 + 20 * 60 + 40)
+	cfg.save(sv.slot_path(1))
+	card.refresh()
+	var same: bool = not first.is_queued_for_deletion()
+	cfg.set_value("meta", "play_time", 3 * 3600 + 21 * 60)
+	cfg.save(sv.slot_path(1))
+	card.refresh()
+	check("the card is rebuilt for a new minute, not for a second", same and first.is_queued_for_deletion())
+	game.hud.close_cards()
+	check("text: minutes under an hour, then hours and minutes", sv.play_text(0.0) == "0 min" and sv.play_text(59.9) == "0 min"
+		and sv.play_text(3599.0) == "59 min" and sv.play_text(3600.0) == "1 h 0 min" and sv.play_text(12000.0) == "3 h 20 min")
+	TranslationServer.set_locale("de")
+	var german: String = "%s / %s" % [sv.play_text(3599.0), sv.play_text(12000.0)]
+	TranslationServer.set_locale("en")
+	check("... in German too", german == "59 Min. / 3 Std. 20 Min.", german)
+	# Deleting starts the slot at 0 again, unsaved time included.
+	sv.add_play_time(0.5)
+	game.delete_slot(1)
+	sv.set_value("station", "bank", D.START_BANK)
+	check("a deleted slot starts at 0 again", sv.slot_used(1) and stored.call(1) == 0.0)
+	for f in DirAccess.get_files_at(tdir):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(tdir.path_join(f)))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(tdir))
+	sv.dir = sv.DEFAULT_DIR
+	sv.active = 1
+	sv.play_unsaved = 0.0
+	sv.unattended = true
+	game.manual_step = false
+	sv.add_play_time(0.5)
+	game.manual_step = true
+	check("shifts run by a tool add nothing to the player's own slots", sv.play_unsaved == 0.0)
+	game.use_slot(1)
+	game.station_mgr.reset_station()
+	_open_all_marks()
+
+
 # ------------------------------------------------------------------ debug test map
 
 ## The debug modal's test map (test_map.gd): one bay per vehicle type with its vehicle in,

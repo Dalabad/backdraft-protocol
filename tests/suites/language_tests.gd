@@ -84,6 +84,16 @@ func _language_tests() -> void:
 			and b.button_pressed == (Settings.LANGUAGES[k].code == "en")
 	check("Settings has a flag tile per language, touch size, English picked", flags_ok)
 
+	# Full slots make the Saves card its largest: every bay filled, a long time played.
+	sv.dir = "user://_test_playtime_language"
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(sv.dir))
+	for k in range(1, sv.SLOTS + 1):
+		var full := ConfigFile.new()
+		full.set_value("station", "bank", 1234567)
+		full.set_value("station", "bays", ["engine", "carrier", "engine_gtlf", "ambulance", "carrier_4x4"])
+		full.set_value("meta", "last_played", 1000000000)
+		full.set_value("meta", "play_time", 1234 * 3600 + 59 * 60)
+		full.save(sv.slot_path(k))
 	# Switching rebuilds the HUD in the new language; the cards fit in every language.
 	for lang in Settings.LANGUAGES:
 		game.settings.values.language = lang.code
@@ -98,12 +108,18 @@ func _language_tests() -> void:
 		hud.setup_card.open_setup()
 		_fits(lang.name + ": New game card", hud.setup_panel)
 		hud.saves_card.open()
+		for i in 2:  # the vehicles wrap into a second row once the containers are laid out
+			await runner.process_frame
 		_fits(lang.name + ": Saves card", hud.saves_panel)
 		hud.saves_card.ask_mode(game.saves.active)
 		_fits(lang.name + ": Mission or Endless card", hud.saves_card.mode_panel)
 		hud.settings_card.open()
 		_fits(lang.name + ": Settings card", hud.settings_panel)
 		hud.close_cards()
+	for f in DirAccess.get_files_at(sv.dir):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(sv.dir.path_join(f)))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(sv.dir))
+	sv.dir = old_dir
 	game.settings.values.language = "en"
 	game.settings.apply()
 	game._rebuild_hud(false)
