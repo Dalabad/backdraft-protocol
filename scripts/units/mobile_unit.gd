@@ -58,6 +58,7 @@ var _track := PackedVector2Array()
 ## was steering along the track then (not easing round).
 var _drive_yaw := NAN
 var _steering := false
+var _flee := false  # a crew cut off by the fire: hotter tiles are passable too (rescue_crew.passable)
 var _walk_round := true  # walkers' passable() avoids parked vehicles (off for a boxed-in retry)
 var pass_side := 0.0
 var _spin_off := Vector2.ZERO  # the body's offset from the node while it turns on the spot (XZ, see _spin_offset)
@@ -926,6 +927,35 @@ func _path_to(goals: Dictionary, quiet := false) -> bool:
 func on_sim_tick() -> void:
 	if alive and riding == null and game.grid.heat(cell) > D.CREW_DEATH_HEAT:
 		game.on_unit_lost(self)
+
+
+## On foot, standing where the crew should not stay (fire on the tile, or another crew on it): walk to
+## the nearest free tile outdoors, away from the fire if that is what they leave. False if there is none.
+func _step_clear() -> bool:
+	var g = game.grid
+	var hot: bool = g.is_burning(cell)
+	_flee = hot
+	var seen := {cell: true}
+	var q: Array[Vector2i] = [cell]
+	var head := 0
+	var found := false
+	while head < q.size() and not found:
+		var c := q[head]
+		head += 1
+		for d in g.DIRS:
+			var n: Vector2i = c + d
+			if not g.in_bounds(n) or seen.has(n) or g.lake_set.has(n) or not passable(n) \
+					or maxi(absi(n.x - cell.x), absi(n.y - cell.y)) > D.CREW_JOB_NEAR:
+				continue
+			seen[n] = true
+			q.append(n)
+			if game.outside_scene(n) and not g.is_burning(n) and not g.lot_set.has(n) and not g.water_at.has(n) \
+					and not (hot and game.fire_close(n)) and not game.vehicle_on(n) and not game.crew_on(n, self) \
+					and _path_to({n: true}, true):
+				found = true
+				break
+	_flee = false
+	return found
 
 
 ## Re-plan if the route ahead caught fire.

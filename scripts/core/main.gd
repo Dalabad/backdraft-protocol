@@ -1473,16 +1473,8 @@ func find_supply(c: Vector2i, requester = null, for_engine := false) -> Dictiona
 						goals[hc] = t
 	if goals.is_empty():
 		return {}
-	# Along the sidewalks where the hose reaches (cars don't drive over it there), round
-	# parked vehicles; else the shortest way the hose reaches.
-	var path: Array[Vector2i] = []
-	for ok in [hose_walkable, hose_passable]:
-		path = grid.cheap_path(c, goals, ok, hose_cost)
-		if path.is_empty() or path.size() - 1 > hose_reach(requester):
-			path = grid.bfs_path(c, goals, ok)
-		if not path.is_empty() and path.size() - 1 <= hose_reach(requester):
-			break
-	if path.is_empty() or path.size() - 1 > hose_reach(requester):
+	var path := hose_route(c, goals, requester)
+	if path.is_empty():
 		return {}
 	var out := {"src": goals[path[path.size() - 1]], "path": path}
 	if for_engine:
@@ -1492,6 +1484,19 @@ func find_supply(c: Vector2i, requester = null, for_engine := false) -> Dictiona
 		if not drive.is_empty() and drive.size() - 1 <= hose_reach(requester):
 			out["drive"] = {"src": goals[drive[drive.size() - 1]], "path": drive}
 	return out
+
+
+## The way a supply line of `requester` runs from tile c to the nearest of `goals`; [] if the hose
+## does not reach. Along the sidewalks where it reaches that way (cars don't drive over it there),
+## round parked vehicles; else the shortest way.
+func hose_route(c: Vector2i, goals: Dictionary, requester = null) -> Array[Vector2i]:
+	for ok in [hose_walkable, hose_passable]:
+		var path := grid.cheap_path(c, goals, ok, hose_cost)
+		if path.is_empty() or path.size() - 1 > hose_reach(requester):
+			path = grid.bfs_path(c, goals, ok)
+		if not path.is_empty() and path.size() - 1 <= hose_reach(requester):
+			return path
+	return [] as Array[Vector2i]
 
 
 ## The supply r (from find_supply) for an engine that drives to the source and lays the
@@ -1588,6 +1593,19 @@ func crew_at(c: Vector2i) -> Node3D:
 		if t.occupies(c):
 			return t
 	return null
+
+
+## Another crew on foot than `who` stands on tile c or, with `coming`, is on its way to stand there.
+func crew_on(c: Vector2i, who: Node, coming := true) -> bool:
+	for n in units + crews:
+		if n == who or not is_instance_valid(n) or n.is_queued_for_deletion() or not n.alive or n.drives() \
+				or n.riding != null or n.at_home:
+			continue
+		if n.cell == c and n.path.is_empty():
+			return true
+		if coming and (n.get("dest") == c or (not n.path.is_empty() and n.path.back() == c)):
+			return true
+	return false
 
 
 ## Not inside a building and not on a crash (wreck tiles, grid.blocked_set): only rescue

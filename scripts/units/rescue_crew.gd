@@ -7,6 +7,7 @@ extends "res://scripts/units/mobile_unit.gd"
 ## they put it out with their fire extinguisher (a powder cloud, D.EXTINGUISHER_FLOW). Sent to a grass fire
 ## (grass_fire.gd), or idle within D.GRASS_CREW_NEAR tiles of one, they beat the flames out with fire
 ## beaters tile by tile, walking along the edge of the fire on grass that is not burning.
+## A crew just switched to rescue goes for the people close by without being told (`eager`).
 
 const BADGE := "st_rescue"  # the rescue crew's badge on its status picture (crew_status)
 
@@ -20,6 +21,7 @@ var searched: Node3D = null  # victim found by the search: picked up next
 var scene := {}  # where the victim on the stretcher came from (main.victim_scene): back for the next one there
 var extinguisher: MeshInstance3D = null  # the red extinguisher in their hands while they use it
 var ext_fx: Node3D = null  # its powder cloud (spray_fx, null in tests)
+var eager := false  # just switched to rescue: takes on anyone within D.CREW_JOB_NEAR tiles until the next order
 var beating: Node3D = null  # the grass fire they are beating out
 var beaters: Array[Node3D] = []  # the fire beaters in their hands while they use them
 var _beat_t := 0.0
@@ -98,7 +100,7 @@ func passable(c: Vector2i) -> bool:
 	var i: int = game.grid.idx(c)
 	if game.grid.mat[i] == D.Mat.BUILDING and not _may_enter(game.grid.bld[i]):
 		return false
-	return game.grid.intensity[i] < D.CREW_MAX_HEAT and not _vehicle_in_way(c)
+	return game.grid.intensity[i] < (D.CREW_DEATH_HEAT if _flee else D.CREW_MAX_HEAT) and not _vehicle_in_way(c)
 
 
 ## Rescue crews stay out of buildings unless their victim is inside
@@ -120,6 +122,7 @@ func can_stand(c: Vector2i) -> bool:
 func order_move(c: Vector2i) -> bool:
 	if game.grid.station_set.has(c):
 		return order_return()  # back to the station
+	eager = false
 	beating = null
 	returning = false
 	target_victim = null
@@ -168,6 +171,7 @@ func order_rescue(v: Node3D) -> bool:
 func order_board(v: Node3D) -> bool:
 	if riding != null or carrying:
 		return false
+	eager = false
 	returning = false
 	_stop_boarding()
 	if not v.call_to_board(self):
@@ -187,6 +191,7 @@ func order_return() -> bool:
 		return false
 	if riding != null:
 		return riding.order_return()
+	eager = false
 	_stop_boarding()
 	target_victim = null
 	searching = null
@@ -224,7 +229,40 @@ func _route(goals: Dictionary) -> Array[Vector2i]:
 		_walk_round = true
 	if p.is_empty():
 		p = super(goals)
+	if p.is_empty() and carrying and not _flee and game.grid.is_burning(cell):
+		_flee = true  # cut off in the fire with a victim: out through the flames that can still be crossed
+		p = super(goals)
+		_flee = false
 	return p
+
+
+## Someone within D.CREW_JOB_NEAR tiles this crew can reach and no other crew is going for becomes
+## its target, nearest first. False if there is no one.
+func find_job() -> bool:
+	var near: Array = game.victims.filter(func(v: Node3D) -> bool:
+		return is_instance_valid(v) and v.needs_rescue() and not v.needs_ladder() and not v.held \
+			and Vector2(v.cell - cell).length() <= D.CREW_JOB_NEAR and not game._rescue_taken(v, self))
+	near.sort_custom(func(a: Node3D, b: Node3D) -> bool:
+		return Vector2(a.cell - cell).length_squared() < Vector2(b.cell - cell).length_squared())
+	for v: Node3D in near:
+		target_victim = v  # (lets them into that building)
+		if not _route({v.cell: true}).is_empty():
+			return true
+	target_victim = null
+	return false
+
+
+## Just switched to rescue, on foot: straight to work if there is any close by.
+func start_job() -> void:
+	eager = true
+	if find_job():
+		order_rescue(target_victim)
+
+
+## Nothing to do, and no site (site_tasks.gd BUSY_META, cat_call.gd, fallen_tree.gd) or burning bin has this crew at work.
+func _free() -> bool:
+	return not at_home and not returning and site_job.is_empty() and not has_meta(&"site_busy") \
+		and not (extinguisher != null and extinguisher.visible)
 
 
 func _route_goals() -> Dictionary:
@@ -264,9 +302,16 @@ func on_sim_tick() -> void:
 	elif target_victim and target_victim.cell == cell and path.is_empty():
 		_arrived()
 	elif target_victim and target_victim.cell != goal:
-		_path_to({target_victim.cell: true}, true)
-	elif not carrying and target_victim == null and cutting == null and path.is_empty():
-		_walk_to_grass()
+		if not _path_to({target_victim.cell: true}, true) and game.grid.heat(cell) >= D.CREW_MAX_HEAT:
+			_step_clear()  # no way on: out of the flames, and try again from there
+	elif not carrying and target_victim == null and cutting == null and path.is_empty() and not at_home:
+		if eager and _free() and find_job():
+			order_rescue(target_victim)
+		else:
+			_walk_to_grass()
+			if path.is_empty() and (game.grid.is_burning(cell)
+					or (beating == null and _free() and game.crew_on(cell, self, false))):
+				_step_clear()
 	_check_route_ahead()
 
 
@@ -384,7 +429,7 @@ func _grass_job() -> Node3D:
 ## Grass fire job, nothing burning in beater reach: walk to the next spot along the fire's edge.
 func _walk_to_grass() -> void:
 	var f := _grass_job()
-	if f == null or f.beat_target(cell).x >= 0:
+	if f == null or (f.beat_target(cell).x >= 0 and not game.grid.is_burning(cell)):
 		return
 	var tries := 0
 	for s: Vector2i in f.stand_tiles(cell):

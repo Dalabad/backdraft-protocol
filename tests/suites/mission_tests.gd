@@ -1061,6 +1061,20 @@ func _water_hose_crew() -> void:
 		return a.wet and a.cell == Vector2i(11, 7), 10.0)
 	check("dragged hose: water again without a new trip to the source", moved_wet and not fetched[0] and a.supply == src0,
 		"st %d wet %s fetched %s" % [a.st, a.wet, fetched[0]])
+	check("sent on while dragging: the line stays coupled", a.order_move(Vector2i(11, 5)) and run_until(func(): return a.st == HoseCrewScript.St.MOVING, 5.0)
+		and a.order_move(Vector2i(12, 7)) and a.dragging and a.supply == src0)
+	fetched[0] = false
+	check("... all the way to the new spot", run_until(func():
+		fetched[0] = fetched[0] or a.supply != src0
+		return a.wet and a.cell == Vector2i(12, 7), 15.0) and not fetched[0] and a.hose_path[0] == a.cell, "at %s st %d" % [a.cell, a.st])
+	a._plan_route()  # (a new trip to the source)
+	check("sent on while laying the hose: they walk on with it", run_until(func(): return a.st == HoseCrewScript.St.LAYING, 30.0)
+		and a.order_move(Vector2i(11, 7)) and a.dragging and a.supply != null)
+	var src1: Node = a.supply
+	fetched[0] = false
+	check("... and it is charged at the new spot", run_until(func():
+		fetched[0] = fetched[0] or a.supply != src1
+		return a.wet and a.cell == Vector2i(11, 7), 30.0) and not fetched[0], "at %s st %d" % [a.cell, a.st])
 	check("moving out of hose reach fetches water again", a.order_move(Vector2i(2, 13)) and not a.dragging)
 	run_until(func(): return a.st == HoseCrewScript.St.TO_SOURCE, 5.0)
 

@@ -3,7 +3,8 @@ extends "res://scripts/units/mobile_unit.gd"
 ## When the engine parks they get out, walk the line to a spot near the fire within
 ## D.ATTACK_HOSE_REACH tiles of hose from the engine and spray with the engine's agent,
 ## drawing on its tank (or its supply once hooked up). They hold fire on fire types the
-## agent would make worse. The player can move them (within hose reach of the engine) or
+## agent would make worse. With nothing left to spray at, they walk the line to another spot
+## that has fire in range (on_sim_tick). The player can move them (within hose reach of the engine) or
 ## send them back aboard (R). When the engine has to leave, they walk back and get in first.
 
 const HoseLineScript = preload("res://scripts/fx/hose_line.gd")
@@ -21,6 +22,8 @@ const HOSE_AT := Vector3(0, 0.6, 0.25)  # kit attack_crew: front hands at z = -0
 var supply_line: MeshInstance3D
 var hose_offset := 0.0
 var _holding_said := -100.0
+var _placed := false     # standing where the player sent them, nothing sprayed from there yet
+var _idle_for := 0.0     # seconds out with nothing to spray at (see _seek)
 
 
 func _init() -> void:
@@ -80,6 +83,7 @@ func agent_changed() -> void:
 	spray_fx = game.make_spray_fx(self, _agent())
 	target = Vector2i(-1, -1)
 	holding = false
+	_idle_for = D.CREW_SEEK_TIME  # another fire may be theirs now
 	_update_label()
 
 
@@ -147,12 +151,27 @@ func _reach() -> Dictionary:
 ## the agent knocks down (not on it), the shortest hose to get there.
 func _pick_spot() -> Vector2i:
 	var reach := _reach()
+	var best := _fire_spot(reach)
+	if best.x < 0:
+		# Nothing to hit from here: stand by beside the engine.
+		var taken := _sibling_spots()
+		for dir in game.grid.DIRS:
+			var n: Vector2i = engine.cell + dir
+			if reach.has(n) and not game.vehicle_on(n) and not taken.has(n) and not game.crew_on(n, self):
+				return n
+	return best
+
+
+## The best tile of `reach` to spray from (see _pick_spot), no more than `limit` tiles from where they
+## stand; (-1, -1) if no fire can be hit.
+func _fire_spot(reach: Dictionary, limit := INF) -> Vector2i:
 	var taken := _sibling_spots()
 	var best := Vector2i(-1, -1)
 	var best_score := INF
 	var g = game.grid
 	for c in reach:
-		if c == engine.cell or game.fire_close(c) or game.vehicle_on(c) or taken.has(c):
+		if c == engine.cell or taken.has(c) or Vector2(c - cell).length() > limit \
+				or game.fire_close(c) or game.vehicle_on(c) or game.crew_on(c, self):
 			continue
 		var t: Vector2i = g.find_target(c, D.HANDLINE_RANGE - 0.5, _agent())
 		if t.x < 0:
@@ -161,12 +180,6 @@ func _pick_spot() -> Vector2i:
 		if score < best_score:
 			best_score = score
 			best = c
-	if best.x < 0:
-		# Nothing to hit from here: stand by beside the engine.
-		for dir in g.DIRS:
-			var n: Vector2i = engine.cell + dir
-			if reach.has(n) and not game.vehicle_on(n) and not taken.has(n):
-				return n
 	return best
 
 
@@ -201,6 +214,8 @@ func _get_out() -> void:
 	position = engine.crew_door()
 	stepping_to = Vector2i(-1, -1)
 	st = St.OUT
+	_placed = false
+	_idle_for = 0.0
 	_update_label()
 
 
@@ -218,6 +233,7 @@ func order_move(c: Vector2i) -> bool:
 	if st == St.ABOARD:
 		_get_out()
 	st = St.OUT
+	_placed = true
 	engine.attack_held = false
 	return _path_to({c: true}, true) or c == cell
 
@@ -287,7 +303,28 @@ func on_sim_tick() -> void:
 	if not _engine_ok():
 		return
 	_check_route_ahead()
+	_seek()
 	_update_label()
+
+
+## Out with nothing to spray at for D.CREW_SEEK_TIME, or fire on their tile: on to a spot in hose reach
+## that has fire in range. Where the player put them, only a few tiles' shift, until they have sprayed there.
+func _seek() -> void:
+	if st != St.OUT or not path.is_empty() or engine.is_packing() or not engine.path.is_empty():
+		_idle_for = 0.0
+		return
+	var hot: bool = game.grid.is_burning(cell)
+	if not hot:
+		if target.x >= 0 or not _has_water() or not site_job.is_empty():
+			_idle_for = 0.0
+			return
+		_idle_for += game.SIM_TICK
+		if _idle_for < D.CREW_SEEK_TIME:
+			return
+		_idle_for = 0.0
+	var spot := _fire_spot(_reach(), float(D.CREW_ADJUST_TILES) if _placed and not hot else INF)
+	if (spot.x < 0 or not _path_to({spot: true}, true)) and hot:
+		_step_clear()
 
 
 func _after_step() -> void:
@@ -337,6 +374,7 @@ func _fire(delta: float) -> void:
 			_set_holding(game.grid.find_target(cell, D.HANDLINE_RANGE).x >= 0)
 			return
 	_set_holding(false)
+	_placed = false
 	_face(game.cell_to_world(target))
 	var nozzle := nozzle_tip()
 	if spray_fx:

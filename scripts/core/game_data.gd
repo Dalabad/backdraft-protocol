@@ -398,6 +398,11 @@ const CREW_PACK_TIME := 1.0
 const CREW_DEPLOY_TIME := 1.0
 ## Crews on foot walk briskly, well above a pedestrian (PED_SPEED) but never running: tiles per second.
 const CREW_WALK_SPEED := 1.1
+## A crew looks this many tiles round for work by itself: someone to rescue or a spot to spray
+## from, when its role was just switched, and a hand line whose fire is out.
+const CREW_JOB_NEAR := 6
+const CREW_ADJUST_TILES := 2     # the same for a hand line on a spot the player picked and has not sprayed from yet
+const CREW_SEEK_TIME := 3.0      # seconds a hand line stands idle before it looks for a better spot
 const STRETCHER_PACE := 0.8  # a rescue crew carrying a stretcher goes at this share of CREW_WALK_SPEED
 ## Rescued victims lie along the kerb at least VICTIM_KERB_SPACING metres apart (about a
 ## body length); a full stretch of sidewalk sends the next one up to VICTIM_KERB_REACH tiles
