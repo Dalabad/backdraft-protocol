@@ -1738,3 +1738,141 @@ func _help_tests() -> void:
 	r = HelpSignal.place(Vector2(-300, 2000), box, bounds, panels)
 	check("... and inside the window for one out of view", bounds.encloses(r), str(r))
 	_quiet_start()
+
+
+# ------------------------------------------------------------------ incident badges
+
+## The badges site_markers.gd shows now, by site key, brought up to date first.
+func _marks() -> Dictionary:
+	game.site_markers.refresh()
+	return game.site_markers.badges
+
+
+## Marks whose key starts with `kind`.
+func _marks_of(kind: String) -> int:
+	return _marks().keys().filter(func(k): return str(k).begins_with(kind)).size()
+
+
+## The building with the most tiles the camera cannot see for what stands in front (`hidden`), or sees: those tiles.
+func _tiles_seen(hidden: bool) -> Array:
+	var best: Array = []
+	for tiles in game.grid.building_tiles:
+		var t: Array = tiles.filter(func(c): return game.site_markers._hidden([c]) == hidden)
+		if t.size() > best.size():
+			best = t
+	return best
+
+
+## No two badges on the map (victims' and calls' own included) cover each other on screen.
+func _marks_apart() -> bool:
+	var m = game.site_markers
+	var right: Vector3 = game.camera.global_transform.basis.x
+	var up: Vector3 = game.camera.global_transform.basis.y
+	var mine: Array = m._goal.values()
+	for i in mine.size():
+		for p in m._taken() + mine.slice(i + 1):
+			var d: Vector3 = p - mine[i]
+			if absf(right.dot(d)) < m.CLEAR_ACROSS - 0.01 and absf(up.dot(d)) < m.CLEAR_ABOVE - 0.01:
+				return false
+	return true
+
+
+func _marker_tests() -> void:
+	var nodes0: Array = game.career.nodes.duplicate()
+	game.career.nodes = ["cat", "bin", "fallen", "grass", "gas", "electric", "car_fire", "fuel_leak", "flood", "storm"]
+	game.station_mgr.reset_station()
+	print("  --- every kind of incident is marked on the map")
+	_quiet_start(5)
+	var g: FireGrid = game.grid
+	check("a quiet town wears no badges", _marks().is_empty())
+	var dir = game.incident_dir
+	dir.accident(1, true)
+	var w: Node3D = game.accidents.back()
+	check("a crash wears one badge", _marks_of("crash") == 1 and _marks().size() == 1)
+	check("... clear of the trapped person's", _marks_apart())
+	g.ignite(w.tiles[0], D.Fire.OIL, 0.5, true, true, true)
+	check("... and no second one when the wreck burns", _marks().size() == 1, str(_marks().keys()))
+	w.st = w.St.TOWING
+	g.intensity[g.idx(w.tiles[0])] = 0.0
+	check("... gone once it only waits for the tow truck", _marks().is_empty())
+	var bin := _new_bin()
+	check("a bin fire wears one badge", bin != null and _marks_of("bin") == 1)
+	g.intensity[g.idx(bin.tile)] = 0.0
+	check("... gone once it is out", _marks_of("bin") == 0)
+	game.step(0.5)  # the lots fill up
+	check("a car fire wears one badge", dir.car_fire() and _marks_of("car") == 1)
+	g.intensity[g.idx(game.car_fires.back().tile)] = 0.0
+	check("... gone once it is out", _marks_of("car") == 0)
+	var n0 := _marks().size()
+	var cat := _new_cat()
+	var tree := _new_fallen()
+	var gas := _new_gas()
+	var flood := _new_flood(FloodScript.Kind.HYDRANT)
+	for f in [cat, tree, gas, flood]:
+		check("a cat, fallen tree, gas leak and flood show their own badge", f != null and f.badge.visible and f.badge.no_depth_test)
+	check("... and get no second one", _marks().size() == n0)
+
+	print("  --- a fire is marked only while it is hidden")
+	_quiet_start(5)
+	g = game.grid
+	for k in 12:  # a view with a building that has two hidden tiles or more
+		if _tiles_seen(true).size() >= 2:
+			break
+		game.view.turn_camera(1.0)
+	var hid := _tiles_seen(true)
+	var seen := _tiles_seen(false)
+	check("the town has roofs hidden behind others, and roofs in view", hid.size() >= 2 and not seen.is_empty(), "%s" % [hid])
+	var hid_key := "b%d" % g.bld[g.idx(hid[0])]
+	for c in seen:
+		g.ignite(c, D.Fire.NORMAL, 0.5, true, true, true)
+	check("a fire in plain view wears no badge", _marks().is_empty(), str(_marks().keys()))
+	for c in seen:
+		g.intensity[g.idx(c)] = 0.0
+	for ft in [D.Fire.NORMAL, D.Fire.OIL, D.Fire.ELECTRIC]:
+		for c in hid:
+			g.ignite(c, ft, 0.5, true, true, true)
+			g.ftype[g.idx(c)] = ft
+		check("a hidden %s fire wears one badge for all its tiles" % D.FIRE_NAMES[ft], _marks().size() == 1
+			and _marks().values()[0].get_meta("icon") == game.site_markers.Icons.fire(ft), str(_marks().keys()))
+	game.spawn_victim(VictimScript.Kind.TRAPPED, hid[0])
+	_marks()
+	check("... clear of the people waiting there", _marks_apart())
+	game.tutorial.active = true
+	check("... none in the tutorial", _marks().is_empty())
+	game.tutorial.active = false
+	game.demo = true
+	check("... none in the menu city", _marks().is_empty())
+	game.demo = false
+	check("... back in the shift", _marks().size() == 1)
+	var turned := false
+	for k in 11:
+		game.view.turn_camera(1.0)
+		turned = turned or not _marks().has(hid_key)
+	game.view.turn_camera(1.0)
+	check("turning the camera until the flames show takes it away", turned and _marks().has(hid_key))
+	for c in hid:
+		g.intensity[g.idx(c)] = 0.0
+	check("... and so does putting the fire out", _marks().is_empty())
+	var lawn := _new_grass()
+	var ok := lawn != null
+	var shown := 0
+	for k in 12:
+		game.view.turn_camera(1.0)
+		var should: bool = game.site_markers._hidden(lawn.burning_tiles())
+		shown += int(should)
+		ok = ok and _marks_of("grass") == int(should)
+	check("a grass fire wears one just when it is hidden", ok, "hidden in %d of 12 views" % shown)
+
+	print("  --- the wrong agent sign")
+	var u: Node3D = game.station_mgr.spawn_vehicle("engine")
+	var size := func(): return u.world_icon.pixel_size * u.world_icon.texture.get_width()
+	var foot := func(): return u.world_icon.position.y - size.call() * 0.5
+	u.set_world_icon("attack", "water")
+	var s0: float = size.call()
+	var foot0: float = foot.call()
+	u.set_world_icon("cross", "water")
+	check("it is at least twice as large as the other status pictures", size.call() >= s0 * 2.0, "%.2f m, others %.2f m" % [size.call(), s0])
+	check("... growing upward, off the text below", absf(foot.call() - foot0) < 0.01)
+	u.set_world_icon("clock", "water")
+	check("... and the next picture is the usual size again", absf(size.call() - s0) < 0.001)
+	game.career.nodes = nodes0

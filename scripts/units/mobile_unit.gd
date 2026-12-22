@@ -131,6 +131,11 @@ func _sync_roof_number() -> void:
 		roof_number.show_key(D.bay_key(bay))
 
 
+const ICON_SIZE := 0.576  # metres: a picture above a unit
+## Pictures shown larger than that: the wrong agent sign asks the player to act, the rest only report.
+const BIG_ICONS := {"cross": 2.8}
+
+
 ## Show icon `name` (scripts/ui/icons.gd) above the unit, above its label; "" hides it. With `small`
 ## the icon carries that icon as a round badge in its bottom-right corner (Icons.badge).
 func set_world_icon(name: String, small := "") -> void:
@@ -144,13 +149,16 @@ func set_world_icon(name: String, small := "") -> void:
 		world_icon.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		world_icon.no_depth_test = true
 		world_icon.render_priority = 10
-		world_icon.pixel_size = 0.009
-		world_icon.position.y = (label.position.y if label else 2.0) + 0.8
 		add_child(world_icon)
 	if name == "":
 		world_icon.texture = null
 	else:
-		world_icon.texture = Icons.tex(name, 64) if small == "" else Icons.badge(name, small, 64)
+		var big: float = BIG_ICONS.get(name, 1.0)
+		var px := 64 if big == 1.0 else 128  # a big sign is drawn finer, not blown up
+		world_icon.texture = Icons.tex(name, px) if small == "" else Icons.badge(name, small, px)
+		world_icon.pixel_size = ICON_SIZE * big / px
+		# The foot of every picture stands at the same height over the label: a big one grows upward.
+		world_icon.position.y = (label.position.y if label else 2.0) + 0.8 + ICON_SIZE * (big - 1.0) * 0.5
 	sync_world_icon()
 
 
