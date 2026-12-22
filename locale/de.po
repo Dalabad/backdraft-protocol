@@ -1563,6 +1563,14 @@ msgstr "Namen auf der Karte"
 msgid "settings.helpers.labels.note"
 msgstr "Nummern über Häusern und Fahrzeugen"
 
+#. en: Radio messages
+msgid "settings.helpers.radio_log.name"
+msgstr "Funksprüche"
+
+#. en: Show new messages on screen
+msgid "settings.helpers.radio_log.note"
+msgstr "Neue Funksprüche einblenden"
+
 #. en: Read out loud
 msgid "settings.helpers.read_aloud.name"
 msgstr "Vorlesen"

@@ -1010,16 +1010,18 @@ func toggle_log() -> void:
 
 
 ## Collapsed: only the latest few callouts, each fading out after a few seconds;
-## the panel disappears when there is nothing new. Expanded (L): full history.
+## the panel disappears when there is nothing new, and stays away with the radio_log
+## setting off. Expanded (L): full history.
 func _refresh_log() -> void:
 	if not toolbar.visible:
 		return
 	var lines: Array[String] = []
 	var newest_age := 9999.0
 	var now := Time.get_ticks_msec()
+	var pops_up := bool(game.settings.get_value("radio_log"))
 	for k in callouts.size():
 		var age := (now - callout_ms[k]) / 1000.0
-		if log_expanded or age < LOG_SHOW_SECS + LOG_FADE_SECS:
+		if log_expanded or (pops_up and age < LOG_SHOW_SECS + LOG_FADE_SECS):
 			lines.append(callouts[k])
 			newest_age = minf(newest_age, age)
 	if not log_expanded:

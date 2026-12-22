@@ -742,6 +742,8 @@ static func bar_mark(id: String) -> Dictionary:
 const EXTRICATE_TIME := 8.0
 ## Fire vehicles park at least this many tiles (Chebyshev) from a victim or a wreck.
 const PARK_CLEARANCE := 2
+const PARK_SEARCH := 6   # a taken parking spot: look for a free one this many tiles around
+const STOP_REPICKS := 3  # an arriving vehicle whose spot got taken looks for another this often
 ## Vehicles park, and hose and attack crews set up, at least this many tiles (also
 ## diagonally) from any burning tile, a burning car included (user, 2026-12-09).
 const FIRE_KEEP_OFF := 2

@@ -1177,6 +1177,12 @@ msgstr "Names on the map"
 msgid "settings.helpers.labels.note"
 msgstr "Numbers over houses and trucks"
 
+msgid "settings.helpers.radio_log.name"
+msgstr "Radio messages"
+
+msgid "settings.helpers.radio_log.note"
+msgstr "Show new messages on screen"
+
 msgid "settings.helpers.read_aloud.name"
 msgstr "Read out loud"
 

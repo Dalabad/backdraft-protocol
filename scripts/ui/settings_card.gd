@@ -57,6 +57,7 @@ func build() -> void:
 	var hlp := _column(cols, "hand", tr("settings.helpers.title"))
 	_switch_row(hlp, "arrows", tr("settings.helpers.arrows.name"), tr("settings.helpers.arrows.note"))
 	_switch_row(hlp, "labels", tr("settings.helpers.labels.name"), tr("settings.helpers.labels.note"))
+	_switch_row(hlp, "radio_log", tr("settings.helpers.radio_log.name"), tr("settings.helpers.radio_log.note"))
 	_switch_row(hlp, "read_aloud", tr("settings.helpers.read_aloud.name"), tr("settings.helpers.read_aloud.note"))
 	# Where the other picks live.
 	var foot := PanelContainer.new()

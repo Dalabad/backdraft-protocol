@@ -314,8 +314,9 @@ func _pick_park(c: Vector2i) -> Vector2i:
 	near.sort_custom(func(p: Vector2i, q: Vector2i) -> bool: return (p - c).length_squared() < (q - c).length_squared())
 	var fallback := Vector2i(-1, -1)
 	var tries := 0
+	var claimed: Dictionary = game.claimed_tiles(self)
 	for n in near:
-		if not _park_ok(n) or not game.park_clear(n, self):
+		if not _park_ok(n) or not game.park_clear(n, self, claimed):
 			continue
 		if fallback.x < 0:
 			fallback = n

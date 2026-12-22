@@ -720,6 +720,8 @@ func traffic_gate(who: Node, next: Vector2i, delta: float) -> bool:
 			who.blocked_for = 0.0
 			who.repick_stop()
 		return false
+	if _moves_stop(who, next):
+		return false
 	# Beacons on: the empty road is theirs. Whoever else is in the way gets LIT_PASS_TIME to clear
 	# it, then is passed; whoever has no beacons does not step into a tile a vehicle with beacons
 	# is about to enter. Two vehicles with beacons (from different sides) keep to the usual rules.
@@ -730,6 +732,8 @@ func traffic_gate(who: Node, next: Vector2i, delta: float) -> bool:
 	if (not tile_taken(next, who) and not _tail_blocked(who, next) and not claimed) \
 			or (who.blocked_for >= squeeze_after and not claimed and may_squeeze(who, next)):
 		who.stepping_to = next
+		if who.path.size() == 1:
+			who.stop_repicks = 0
 		_hold_tail(who, next)
 		who.blocked_for = 0.0
 		return true
@@ -740,6 +744,22 @@ func traffic_gate(who: Node, next: Vector2i, delta: float) -> bool:
 	var homing: bool = who.get("returning") == true and who.get("bay") != null and who.bay >= 0
 	if not clears and not homing and before < D.BLOCK_REPLAN_TIME and who.blocked_for >= D.BLOCK_REPLAN_TIME:
 		_route_around(who)
+	return false
+
+
+## `who` is about to take the last step of its route and would come to stand with its body over a
+## vehicle or car standing there: it picks another spot (at most D.STOP_REPICKS times in a row,
+## then it stops there after all). True once it has a new route.
+func _moves_stop(who: Node, next: Vector2i) -> bool:
+	if not who.drives() or who.path.size() != 1 or grid.lot_set.has(next) or who.get("returning") == true \
+			or not who.has_method("repick_stop"):
+		return false
+	if who.stop_repicks < D.STOP_REPICKS and vehicle_claims(next, who, claimed_tiles(who, true)):
+		who.stop_repicks += 1
+		who.repick_stop()
+		if who.path.size() != 1 or who.path[0] != next:
+			return true
+		who.stop_repicks = D.STOP_REPICKS  # nothing better around: no more searching for this stop
 	return false
 
 
@@ -1749,11 +1769,10 @@ func crew_near(p: Vector3) -> Node3D:
 ## building (closest to the click), else on a neighbouring tile.
 ## Fire vehicles keep a bit away from people and wrecks (D.PARK_CLEARANCE tiles), so a
 ## victim is never hidden under one (and stays easy to right-click), and off supply lines.
-func park_clear(c: Vector2i, who: Node = null) -> bool:
+## `claimed`: claimed_tiles(who), when the caller checks many tiles.
+func park_clear(c: Vector2i, who: Node = null, claimed: Variant = null) -> bool:
 	if grid.blocked_set.has(c) or grid.spill_set.has(c):
 		return false
-	if who != null and vehicle_claims(c, who):
-		return false  # another vehicle stands there or is on its way to park there
 	if fire_close(c):
 		return false
 	var r: int = D.PARK_CLEARANCE
@@ -1772,7 +1791,8 @@ func park_clear(c: Vector2i, who: Node = null) -> bool:
 		if is_instance_valid(u) and u.kind == MobileUnitScript.Kind.ENGINE and u.supply != null \
 				and u.cell != c and u.hose_path.has(c):
 			return false
-	return true
+	# Room for its whole body between the vehicles that stand there or are on their way to park there.
+	return who == null or not vehicle_claims(c, who, claimed)
 
 
 ## Fire burns on tile c or closer to it than D.FIRE_KEEP_OFF tiles (also diagonally):
@@ -1808,31 +1828,80 @@ func safe_spot(c: Vector2i, ok: Callable) -> Vector2i:
 	return Vector2i(-1, -1)
 
 
-## Another engine, crew van or ambulance than `who` stands still on tile c, or is on
-## its way to park there (the end of its route, an engine's parking spot, a van's
-## drop-off tile). Two vehicles never park on the same tile.
-func vehicle_claims(c: Vector2i, who: Node) -> bool:
+## The tiles the body of vehicle `who` covers once it is parked on tile c: c and those its tail
+## reaches. Along its route if that ends at c, else straight back down the lane.
+func stand_tiles(who: Node, c: Vector2i) -> Array[Vector2i]:
+	var out: Array[Vector2i] = [c]
+	if who == null or grid.lot_set.has(c) or grid.park_set.has(c):
+		return out
+	if who.path.is_empty() and who.cell == c:
+		return who.body_tiles()
+	var n: int = D.trail_tiles(who.body_length())
+	if not who.path.is_empty() and who.path.back() == c:
+		var behind: Array[Vector2i] = who.path.slice(maxi(0, who.path.size() - 1 - n), who.path.size() - 1)
+		behind.reverse()
+		behind.append(who.cell)
+		behind.append_array(who.trail)
+		for t in behind:
+			if out.size() <= n and not out.has(t):
+				out.append(t)
+	elif grid.is_street(c) and not grid.is_junction(c):
+		for k in n:
+			var t: Vector2i = c - grid.lane_dir(c) * (k + 1)
+			if not grid.in_bounds(t) or not grid.is_street(t):
+				break
+			out.append(t)
+	return out
+
+
+## Every tile (as keys) under a fire service vehicle or ambulance other than `who` that stands
+## still, or that one on its way will cover once parked (the end of its route, an engine's parking
+## spot, a van's drop-off tile), and under city cars parked or pulled over. With `standing`, only
+## those that stand there now.
+func claimed_tiles(who: Node, standing := false) -> Dictionary:
+	var out := {}
 	for n in units + ambulances + transports:
 		if n == who or not is_instance_valid(n) or n.is_queued_for_deletion() or not n.alive or not n.drives():
 			continue
-		if grid.lot_set.has(n.cell) and n.path.is_empty():
-			continue  # in its bay or a lot: off the street
-		if n.path.is_empty() and n.covers(c):
-			return true
-		if not n.path.is_empty() and n.path.back() == c:
-			return true
-		if n.get("returning") != true and n.get("at_home") != true and n.get("park") == c:
-			return true
-		if n.get("drop") == c and n.get("st") == 0:  # crew van on its way to drop off (St.TO_DROP)
-			return true
-	return false
+		if n.path.is_empty():
+			if grid.lot_set.has(n.cell):
+				continue  # in its bay or a lot: off the street
+			for t in n.body_tiles():
+				out[t] = true
+		if standing:
+			continue
+		var stops := {}
+		if not n.path.is_empty():
+			stops[n.path.back()] = true
+		if n.get("returning") != true and n.get("at_home") != true and n.get("park") != null:
+			stops[n.park] = true
+		if n.get("drop") != null and n.get("st") == 0:  # crew van on its way to drop off (St.TO_DROP)
+			stops[n.drop] = true
+		for s: Vector2i in stops:
+			if grid.in_bounds(s):
+				for t in stand_tiles(n, s):
+					out[t] = true
+	if traffic:
+		for car in traffic.cars:
+			if car != who and not car.done and (car.st == car.St.PARKED or car.st == car.St.YIELDING):
+				for t in car.body_tiles():
+					out[t] = true
+	return out
+
+
+## `who` parked on tile c would stand on a tile another vehicle has (`claimed`, else
+## claimed_tiles(who)). Two vehicles never park on top of each other.
+func vehicle_claims(c: Vector2i, who: Node, claimed: Variant = null) -> bool:
+	var taken: Dictionary = claimed if claimed != null else claimed_tiles(who)
+	return stand_tiles(who, c).any(func(t: Vector2i) -> bool: return taken.has(t))
 
 
 ## Where a vehicle told to park at c actually parks: c if it is clear, else the
-## nearest clear tile `ok` accepts (within a few tiles), else c. With `who`, tiles other
-## vehicles stand on or are heading for don't count as clear.
+## nearest clear tile `ok` accepts (within a few tiles), else c. With `who`, tiles where its
+## body would stand on another vehicle or on one's parking spot don't count as clear.
 func park_spot(c: Vector2i, ok: Callable, who: Node = null) -> Vector2i:
-	if park_clear(c, who):
+	var claimed: Variant = claimed_tiles(who) if who != null else null
+	if park_clear(c, who, claimed):
 		return c
 	var seen := {c: true}
 	var q: Array[Vector2i] = [c]
@@ -1842,12 +1911,12 @@ func park_spot(c: Vector2i, ok: Callable, who: Node = null) -> Vector2i:
 		head += 1
 		for d in FireGrid.DIRS:
 			var n: Vector2i = cur + d
-			if seen.has(n) or not grid.in_bounds(n) or maxi(absi(n.x - c.x), absi(n.y - c.y)) > 4:
+			if seen.has(n) or not grid.in_bounds(n) or maxi(absi(n.x - c.x), absi(n.y - c.y)) > D.PARK_SEARCH:
 				continue
 			seen[n] = true
 			if not ok.call(n):
 				continue
-			if park_clear(n, who):
+			if park_clear(n, who, claimed):
 				return n
 			q.append(n)
 	return c

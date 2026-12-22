@@ -23,6 +23,7 @@ var stepping_to := Vector2i(-1, -1)  # tile being moved into (part of the hitbox
 ## Vehicles longer than a tile: the tiles behind `cell` the body still stands on, nearest
 ## first (part of the hitbox). Filled as it drives; see body_length() and D.trail_tiles.
 var trail: Array[Vector2i] = []
+var stop_repicks := 0  # parking spots in a row found taken on arrival (main._moves_stop)
 var blocked_for := 0.0               # seconds waiting on another unit in the way
 var goal := Vector2i(-1, -1)
 var speed := 2.0  # tiles per second

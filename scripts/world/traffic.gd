@@ -331,7 +331,8 @@ func can_park(car: Node3D, c: Vector2i) -> bool:
 		for t in mine:  # parked or still driving: nobody may stand where this car's body goes
 			if o.covers(t):
 				return false
-	return true
+	var taken: Dictionary = game.claimed_tiles(car)  # nor on a fire service vehicle or its parking spot
+	return not mine.any(func(t: Vector2i) -> bool: return taken.has(t))
 
 
 ## Parked at the kerb: the driver gets out and walks to a door.

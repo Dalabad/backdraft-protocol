@@ -30,6 +30,44 @@ func _crash_spot(w: Node3D) -> Vector2i:
 	return best
 
 
+## Several vehicles sent to one crash each park on tiles of their own, and clear of a city car
+## parked at the kerb there.
+func _crash_parking_tests() -> void:
+	print("  --- vehicles at a crash never park on top of each other")
+	for sd in [2, 5, 9]:
+		game.station_mgr.reset_station()
+		_quiet_start(sd)
+		game.incident_dir.accident(1, true)
+		if game.accidents.is_empty():
+			check("a crash to park at", false)
+			return
+		var w: Node3D = game.accidents[0]
+		var at: Vector2i = w.tiles[0]
+		var spot := _crash_spot(w)
+		var ld: Vector2i = game.grid.lane_dir(spot)
+		var car: Node3D = game.traffic._new_car(spot)
+		car.park_now(spot, ld)
+		var sent: Array = []
+		for id in ["engine", "ladder", "engine", "carrier"]:
+			var v: Node3D = game.station_mgr.spawn_vehicle(id)
+			v.order_move(at if id != "engine" else spot)
+			sent.append(v)
+			game.step(float(sd) * 0.3)  # they set off at different times
+		run_until(func(): return sent.all(func(v): return is_instance_valid(v) and v.path.is_empty()), 120.0)
+		var on := {}
+		var shared: Array = []
+		for v in sent + [car]:
+			if not is_instance_valid(v) or (v == car and car.st != car.St.PARKED):
+				continue
+			for t in v.body_tiles():
+				if on.has(t):
+					shared.append(t)
+				on[t] = true
+		check("four vehicles at one crash stand on tiles of their own (%d)" % sd,
+			sent.all(func(v): return is_instance_valid(v) and v.path.is_empty()) and shared.is_empty(),
+			"shared %s, at %s" % [shared, sent.map(func(v): return v.body_tiles() if is_instance_valid(v) else [])])
+
+
 func _accident_tests() -> void:
 	game.station_mgr.reset_station()
 	print("  --- a crash blocks the road")
