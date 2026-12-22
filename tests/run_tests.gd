@@ -87,10 +87,13 @@ func _run_all() -> void:
 		var at := AccidentTests.new(self)
 		await _suite("car accidents", at._accident_tests)
 		await _suite("parking at a crash", at._crash_parking_tests)
+		await _suite("vehicles keep clear of each other", at._clipping_tests)
 		await _suite("cat in a tree", at._cat_tests)
 		await _suite("bin fire", at._bin_tests)
 	elif "crash_parking" in suites:  # only the parking checks at a crash (also part of "accident1")
 		await _suite("parking at a crash", AccidentTests.new(self)._crash_parking_tests)
+	elif "clipping" in suites:  # only the checks that vehicles never drive through each other (also part of "accident1")
+		await _suite("vehicles keep clear of each other", AccidentTests.new(self)._clipping_tests)
 	if all_accidents or "accident2" in suites:
 		var at := AccidentTests.new(self)
 		await _suite("fallen tree", at._fallen_tests)

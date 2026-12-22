@@ -342,8 +342,8 @@ func _pick_park(c: Vector2i) -> Vector2i:
 
 
 func _route(goals: Dictionary) -> Array[Vector2i]:
-	var p := _offroad_path(goals, passable)
-	if p.is_empty() and not _brave:
+	var p := _offroad_path(goals, _open_way)
+	if p.is_empty() and not _brave and _keep_off.is_empty():
 		_brave = true
 		p = _offroad_path(goals, passable)
 	return p

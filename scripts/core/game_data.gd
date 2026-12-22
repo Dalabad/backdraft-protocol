@@ -74,8 +74,13 @@ const ONE_WAY_RUSH_COST := 1
 ## BLOCK_REPLAN_TIME seconds; after BLOCK_SQUEEZE_TIME it squeezes past (no gridlock).
 const BLOCK_REPLAN_TIME := 0.5
 const BLOCK_SQUEEZE_TIME := 3.0
-## A vehicle with beacons on waits only this long for whoever is in its way (who gets out of it),
-## and no vehicle without beacons enters a tile one with beacons drives onto within LIT_CLAIM_STEPS steps.
+## A vehicle behind a fire service vehicle that is itself driving on waits longer than that, or a
+## queue at a stop sign would drive into itself; still not for ever (see main._patience).
+const BLOCK_QUEUE_TIME := 25.0
+const LIT_QUEUE_TIME := 8.0  # the same with beacons on
+## A vehicle with beacons on waits only this long for one without that cannot clear the way because it
+## waits for it in turn, and no vehicle without beacons enters a tile one with beacons drives onto
+## within LIT_CLAIM_STEPS steps.
 const LIT_PASS_TIME := 0.8
 const LIT_CLAIM_STEPS := 3
 ## An ambulance takes the engines' careful way home (near lane, back in) only if it costs at most this many extra tiles.
@@ -251,7 +256,7 @@ const VEHICLE_DECK_GUN_TIP := {
 ## nose is VEHICLE_NOSE ahead of that and the body runs back from there. The tail may
 ## hang TAIL_SLACK into a tile without holding it.
 const VEHICLE_NOSE := 0.95
-const TAIL_SLACK := 0.4
+const TAIL_SLACK := 0.25
 ## Rear axle of each vehicle model in its base drawing (z, tools/blender/make_units_kit.py;
 ## the middle of the pair on a tandem axle). In a turn the body pivots about it: see
 ## rear_axle() and mobile_unit.gd _steer_model.
@@ -772,6 +777,9 @@ const EXTRICATE_TIME := 8.0
 ## Fire vehicles park at least this many tiles (Chebyshev) from a victim or a wreck.
 const PARK_CLEARANCE := 2
 const PARK_SEARCH := 6   # a taken parking spot: look for a free one this many tiles around
+const PARK_JUNCTION_SEARCH := 3  # a spot with the body over a junction: one clear of it at most this many tiles away is better
+const ROUND_LOOK := 5         # a vehicle sees one standing on its route this many tiles ahead and goes round it
+const ROUND_DETOUR_MAX := 30  # ... unless the way round is this many tiles longer
 const STOP_REPICKS := 3  # an arriving vehicle whose spot got taken looks for another this often
 ## Vehicles park, and hose and attack crews set up, at least this many tiles (also
 ## diagonally) from any burning tile, a burning car included (user, 2026-12-09).

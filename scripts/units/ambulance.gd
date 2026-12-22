@@ -211,6 +211,10 @@ func has_bay() -> bool:
 	return true
 
 
+func homing() -> bool:
+	return st == St.RETURNING
+
+
 ## Beacons on: the short way wins. The engines' careful run along the near lane can mean a
 ## long way round the block, so past D.HOME_DETOUR_MAX extra tiles the ambulance goes straight
 ## to the tile across the road from its bay (against the lanes if need be) and swings round there.

@@ -70,6 +70,206 @@ func _crash_parking_tests() -> void:
 			"shared %s, at %s" % [shared, sent.map(func(v): return v.body_tiles() if is_instance_valid(v) else [])])
 
 
+## The body of vehicle v on the ground as drawn: [middle, unit vector along it, half length, half width].
+func _body_box(v: Node3D) -> Array:
+	var size := D.vehicle_size(v.size_id())
+	var at: Transform3D = v.model.global_transform
+	var mid := at * Vector3(0.0, 0.0, size[0] * 0.5 - D.VEHICLE_NOSE)
+	return [Vector2(mid.x, mid.z), Vector2(at.basis.z.x, at.basis.z.z).normalized(), size[0] * 0.5, size[1] * 0.5]
+
+
+## How far (u) the bodies of two vehicles reach into each other; negative: the gap between them.
+func _overlap(a: Node3D, b: Node3D) -> float:
+	var p := _body_box(a)
+	var q := _body_box(b)
+	var off: Vector2 = q[0] - p[0]
+	var least := INF
+	for ax: Vector2 in [p[1], p[1].orthogonal(), q[1], q[1].orthogonal()]:
+		var reach := 0.0
+		for r in [p, q]:
+			reach += r[2] * absf(ax.dot(r[1])) + r[3] * absf(ax.dot(r[1].orthogonal()))
+		least = minf(least, reach - absf(off.dot(ax)))
+	return least
+
+
+const TOWNS := ["elm", "maple", "random"]
+const TOUCH := 0.2  # u: less than this is mirrors and bumpers, not one vehicle inside another
+const DEEP := 0.75  # u: half the width of a fire engine
+
+
+## A ladder truck parked lengthwise in a street with its body over a junction that the way home of an
+## airport engine (GTLF) standing out in town crosses: {gtlf, ladder}, or {} if the town has no such place.
+func _truck_across_way_home(town: String) -> Dictionary:
+	game.district = town
+	game.station_mgr.reset_station()
+	game.station_vehicles.assign(["engine_gtlf", "ladder"])
+	_quiet_start()
+	var g: FireGrid = game.grid
+	for c in game.traffic.cars.duplicate():  # an empty town: only the vehicles under test move
+		game.traffic.cars.erase(c)
+		c.free()
+	var gtlf: Node3D = game.station_mgr.bay_vehicle(0)
+	var truck: Node3D = game.station_mgr.bay_vehicle(1)
+	var run := _far_street()
+	if run.x < 0 or not gtlf.order_move(run) or not run_until(func(): return gtlf.path.is_empty(), 120.0):
+		return {}
+	var way: Array[Vector2i] = gtlf.home_route()
+	for k in range(6, way.size() - 8):
+		var d := way[k] - way[k - 1]
+		if not g.is_junction(way[k]) or g.is_junction(way[k - 1]):
+			continue
+		for p in [Vector2i(-d.y, d.x), Vector2i(d.y, -d.x)]:
+			var stand: Vector2i = way[k] + p * 2
+			if range(4).any(func(i): return not g.is_street(stand - p * i) or way.has(stand - p * i) != (i == 2)) \
+					or g.is_junction(stand):
+				continue
+			truck.at_home = false
+			truck.st = truck.St.PARKED
+			truck.cell = stand
+			truck.position = game.cell_to_world(stand)
+			truck.park_pos = truck.position
+			truck.look_at(truck.position + Vector3(p.x, 0.0, p.y), Vector3.UP)
+			truck.reset_trail(p)
+			truck.snap_model()
+			return {"gtlf": gtlf, "ladder": truck}
+	return {}
+
+
+## The street tile between junctions furthest from the station.
+func _far_street() -> Vector2i:
+	var g: FireGrid = game.grid
+	var best := Vector2i(-1, -1)
+	var from: Vector2i = g.bay_apron(0)
+	for i in g.mat.size():
+		var c: Vector2i = g.cell_of(i)
+		if g.is_street(c) and not g.is_junction(c) and game.park_clear(c) \
+				and (best.x < 0 or (c - from).length_squared() > (best - from).length_squared()):
+			best = c
+	return best
+
+
+## FIREGAME-194: vehicles do not drive through each other or stop inside each other, and all of them
+## still get home. Measured on the bodies as drawn, not on the tiles they hold.
+func _clipping_tests() -> void:
+	print("  --- a vehicle on its way home goes round a ladder truck standing across the junction")
+	var town: String = game.district
+	var town_seed: int = game.city_seed
+	game.city_seed = 3
+	var tried := 0
+	for d in TOWNS:
+		var set_up := _truck_across_way_home(d)
+		if set_up.is_empty():
+			continue
+		tried += 1
+		var gtlf: Node3D = set_up.gtlf
+		var truck: Node3D = set_up.ladder
+		var worst := [-INF]
+		gtlf.order_return()
+		var home := run_until(func():
+			worst[0] = maxf(worst[0], _overlap(gtlf, truck))
+			return gtlf.at_home, 240.0)
+		check("the GTLF gets home without driving through the ladder truck (%s)" % d, home and worst[0] < TOUCH,
+			"home %s, deepest %.2f, truck on %s" % [home, worst[0], truck.body_tiles()])
+	check("towns with a ladder truck across the way home", tried > 0, "%d" % tried)
+	print("  --- no deadlock")
+	# Every other street closed: no way round, so it squeezes past in the end.
+	for d in TOWNS:
+		var set_up := _truck_across_way_home(d)
+		if set_up.is_empty():
+			continue
+		var gtlf: Node3D = set_up.gtlf
+		var way: Array[Vector2i] = gtlf.home_route()
+		var g: FireGrid = game.grid
+		for i in g.mat.size():
+			var c: Vector2i = g.cell_of(i)
+			if g.is_street(c) and not way.has(c) and not gtlf.covers(c):
+				g.blocked_set[c] = true
+		gtlf.order_return()
+		check("with no way round it still gets home", run_until(func(): return gtlf.at_home, 240.0),
+			"at %s, waited %.1f" % [gtlf.cell, gtlf.blocked_for])
+		break
+	_corner_parking_tests()
+	_crowd_tests()
+	game.district = town
+	game.city_seed = town_seed
+
+
+## Sent to the first tile past a junction, a ladder truck parks clear of the junction (as a rule: there
+## may be no such place close by, or it comes up the wrong lane) and holds the tiles its body stands on,
+## also when it came round the corner.
+func _corner_parking_tests() -> void:
+	game.district = "elm"
+	game.station_mgr.reset_station()
+	game.station_vehicles.assign(["ladder"])
+	_quiet_start(5)
+	var g: FireGrid = game.grid
+	var truck: Node3D = game.station_mgr.bay_vehicle(0)
+	var wrong := []
+	var across := {}  # where it was sent -> it stands on a junction
+	var sent := 0
+	for i in g.mat.size():
+		var c: Vector2i = g.cell_of(i)
+		var d: Vector2i = g.lane_dir(c)
+		if sent >= 6 or i % 5 != 0 or not g.is_street(c) or g.is_junction(c) or not g.is_junction(c - d) \
+				or range(1, 6).any(func(k): return not g.is_street(c + d * k) or g.is_junction(c + d * k)):
+			continue
+		sent += 1
+		truck.order_move(c)
+		run_until(func(): return truck.path.is_empty() and truck.is_parked(), 120.0)
+		run_until(func(): return false, 3.0)  # lined up with the road
+		var box := _body_box(truck)
+		for s in [-0.8, -0.4, 0.0, 0.4, 0.8]:
+			var p: Vector2 = Vector2(truck.position.x, truck.position.z) + box[1] * (box[2] * (1.0 + s) - D.VEHICLE_NOSE)
+			var t: Vector2i = game.world_to_cell(Vector3(p.x, 0.0, p.y))
+			if g.is_junction(t):
+				across[c] = truck.body_tiles()
+			if not truck.covers(t):
+				wrong.append([c, truck.body_tiles(), t])
+	check("parked near a corner, the ladder truck holds the tiles under its body", sent >= 3 and wrong.is_empty(),
+		"%d sent, wrong %s" % [sent, wrong])
+	check("... and as a rule keeps off the junction", across.size() * 2 <= sent, "%d of %d on one: %s" % [across.size(), sent, across])
+
+
+## Five vehicles sent to the same place in the middle of town, then all called home at once: nobody gets
+## stuck. As the last resort they still squeeze past each other, so the time they spend deep inside one
+## another is limited, not zero (4-26 s over the three towns with seeds 1-8; 41 s and more before FIREGAME-194).
+func _crowd_tests() -> void:
+	var inside := [0.0]
+	for d in TOWNS:
+		game.district = d
+		game.station_mgr.reset_station()
+		game.station_vehicles.assign(["engine_gtlf", "ladder", "engine", "carrier", "engine_lf8"])
+		_quiet_start()
+		var g: FireGrid = game.grid
+		var all: Array = range(5).map(func(k): return game.station_mgr.bay_vehicle(k))
+		var to := Vector2i(-1, -1)
+		var mid := Vector2i(g.w / 2, g.h / 2)
+		for i in g.mat.size():
+			var c: Vector2i = g.cell_of(i)
+			if g.is_street(c) and not g.is_junction(c) and game.park_clear(c) \
+					and (to.x < 0 or (c - mid).length_squared() < (to - mid).length_squared()):
+				to = c
+		var look := func() -> void:
+			var out: Array = all.filter(func(v): return not v.at_home and not g.lot_set.has(v.cell))
+			for i in out.size():
+				for j in i:
+					if _overlap(out[i], out[j]) > DEEP:
+						inside[0] += DT
+		for v in all:
+			v.order_move(to)
+		var there := run_until(func():
+			look.call()
+			return all.all(func(v): return v.path.is_empty()), 180.0)
+		for v in all:
+			v.order_return()
+		var home := run_until(func():
+			look.call()
+			return all.all(func(v): return v.at_home), 300.0)
+		check("five vehicles at one corner all arrive and all get home (%s)" % d, there and home,
+			"%s" % [all.filter(func(v): return not v.at_home).map(func(v): return [v.size_id(), v.cell, v.blocked_for])])
+	check("... and seldom drive or stand deep inside each other on the way", inside[0] < 35.0, "%.1f s" % inside[0])
+
+
 func _accident_tests() -> void:
 	game.station_mgr.reset_station()
 	print("  --- a crash blocks the road")

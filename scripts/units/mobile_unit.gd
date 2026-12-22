@@ -25,6 +25,8 @@ var stepping_to := Vector2i(-1, -1)  # tile being moved into (part of the hitbox
 ## first (part of the hitbox). Filled as it drives; see body_length() and D.trail_tiles.
 var trail: Array[Vector2i] = []
 var stop_repicks := 0  # parking spots in a row found taken on arrival (main._moves_stop)
+var round_tried := Vector2i(-1, -1)  # last tile ahead found under a standing vehicle (main._goes_round)
+var _keep_off := {}                  # tiles the route being planned stays off (route_round)
 var blocked_for := 0.0               # seconds waiting on another unit in the way
 var goal := Vector2i(-1, -1)
 var speed := 2.0  # tiles per second
@@ -337,10 +339,17 @@ func lane_free() -> bool:
 	return true
 
 
+## Its whole body is in one lane, off the junctions: pulling over to the kerb makes room.
+func _can_pull_over() -> bool:
+	var tiles := body_tiles()
+	return not tiles.any(func(t: Vector2i) -> bool: return game.grid.is_junction(t)) \
+		and (tiles.all(func(t: Vector2i) -> bool: return t.x == cell.x) or tiles.all(func(t: Vector2i) -> bool: return t.y == cell.y))
+
+
 ## Driving with its beacons off, a vehicle that gives_way() pulls over to the kerb for one
 ## with its beacons on (traffic.emergency_near), like a city car: it holds there until that
 ## vehicle is D.CAR_YIELD_DIST away, then D.CAR_YIELD_HOLD more, and drives on once its lane
-## is free again. Its own beacons on (both on an emergency), it never pulls over. True
+## is free again (or has not been for D.BLOCK_QUEUE_TIME). Its own beacons on (both on an emergency), it never pulls over. True
 ## while it holds.
 func _give_way(delta: float) -> bool:
 	var traffic = game.traffic
@@ -349,6 +358,8 @@ func _give_way(delta: float) -> bool:
 		yielding = false
 		return false
 	if traffic.emergency_near(self):
+		if not yielding and not _can_pull_over():
+			return false  # on a junction or round a bend it would stand across the road: clear it first
 		if not yielding:
 			stepping_to = Vector2i(-1, -1)  # stays where it is: the tile ahead is free for the vehicle passing
 			blocked_for = 0.0
@@ -358,7 +369,7 @@ func _give_way(delta: float) -> bool:
 	if not yielding:
 		return false
 	_give_way_left -= delta
-	if _give_way_left <= 0.0 and lane_free():
+	if _give_way_left <= 0.0 and (lane_free() or _give_way_left < -D.BLOCK_QUEUE_TIME):
 		yielding = false
 		return false
 	return true
@@ -486,6 +497,30 @@ func home_route() -> Array[Vector2i]:
 	return q
 
 
+## On its way back to a bay of its own.
+func homing() -> bool:
+	return returning and bay >= 0
+
+
+## A tile the route being planned may use (see route_round).
+func _open_way(c: Vector2i) -> bool:
+	return not _keep_off.has(c) and passable(c)
+
+
+## A new way to where it is heading (home to its bay, else the end of its route) that stays off the
+## tiles in `off`: the tiles after the current one, empty if there is none.
+func route_round(off: Dictionary) -> Array[Vector2i]:
+	var p: Array[Vector2i] = []
+	_keep_off = off
+	if homing():
+		p = home_route()
+	elif not path.is_empty():
+		p = _route({path.back(): true})
+		p = p.slice(1)
+	_keep_off = {}
+	return p
+
+
 ## home_route across the road: [] where that is not possible from here.
 func _route_via_turn(turn: Vector2i) -> Array[Vector2i]:
 	var g = game.grid
@@ -504,6 +539,8 @@ func _route_via_turn(turn: Vector2i) -> Array[Vector2i]:
 				run.append(mouth - ld * j)
 			break
 		run.append(t)
+	if run.any(func(t: Vector2i) -> bool: return _keep_off.has(t) and t != cell) or _keep_off.has(turn):
+		return none
 	var opp: Vector2i = -ld
 	var strip := {}  # the opposite lane beside the run and the yard's mouth: not to be driven along
 	for i in range(-1, 6):
@@ -526,10 +563,10 @@ func _route_via_turn(turn: Vector2i) -> Array[Vector2i]:
 		while strip.has(from) and guard < 12:
 			from += opp
 			guard += 1
-			if not g.in_bounds(from) or not g.is_street(from):
+			if not g.in_bounds(from) or not g.is_street(from) or _keep_off.has(from):
 				return none
 			lead.append(from)
-	var ok := func(c: Vector2i) -> bool: return not no.has(c) and passable(c)
+	var ok := func(c: Vector2i) -> bool: return not no.has(c) and _open_way(c)
 	var start: Vector2i = run[0]
 	var p: Array[Vector2i] = []
 	if from == start:
@@ -917,7 +954,7 @@ func _face(p: Vector3) -> void:
 ## past them when boxed in.
 func _route(goals: Dictionary) -> Array[Vector2i]:
 	if drives():
-		return game.grid.road_path(cell, goals, passable, not may_go_wrong_way())
+		return game.grid.road_path(cell, goals, passable if _keep_off.is_empty() else _open_way, not may_go_wrong_way())
 	if not enters_scenes():
 		goals = goals.duplicate()
 		for c: Vector2i in goals.keys():
@@ -1034,6 +1071,7 @@ func advance(delta: float) -> void:
 	# The body follows once the node has moved (and maybe turned) this frame.
 	if drives() and model != null and is_instance_valid(model):
 		_steer_model(delta)
+		_hold_parked_body()
 		_pass_kerb_cars(delta)
 		_bay_pull(delta)
 		_place_body(pass_side, _pull)
@@ -1306,6 +1344,36 @@ func _line_up_with_road() -> void:
 		look_at(position + along, Vector3.UP)
 
 
+var _held_dir := Vector2i.ZERO  # the way it faced when _hold_parked_body last set the trail
+var _on_crossing := false  # parked with some of the body on a junction
+
+
+## The tile direction it faces (the nearest of the four).
+func heading() -> Vector2i:
+	var ahead := -global_transform.basis.z
+	return Vector2i(int(signf(ahead.x)), 0) if absf(ahead.x) > absf(ahead.z) else Vector2i(0, int(signf(ahead.z)))
+
+
+## Parked along the road: it holds the tiles its body stands on once it has lined up with the road,
+## straight behind it. The trail it drove in with may still run round the corner it came by.
+func _hold_parked_body() -> void:
+	if not path.is_empty() or backing > 0 or at_home or not parks_along_road():
+		_held_dir = Vector2i.ZERO
+		return
+	var g = game.grid
+	var fwd := heading()
+	if fwd == _held_dir or g.lot_set.has(cell):
+		return
+	_held_dir = fwd
+	trail.clear()
+	for k in D.trail_tiles(body_length()):
+		var c: Vector2i = cell - fwd * (k + 1)
+		if not g.in_bounds(c) or g.lot_set.has(c):
+			break
+		trail.append(c)  # (also off the road, where that ends or bends before the body does)
+	_on_crossing = body_tiles().any(func(t: Vector2i) -> bool: return g.is_junction(t))
+
+
 ## Which way the kerb lies from a vehicle parked on its road tile, along its body's +X: 1 or
 ## -1 toward the side where the road ends (verge, yard or map edge); on a road with no other
 ## lane beside it, its right (+X), or when `parked` the kerb away from an incident nearby
@@ -1378,7 +1446,25 @@ func _pass_kerb_cars(delta: float) -> void:
 				away = -1.0
 			var need: float = UnitKit.half_width(model) + UnitKit.half_width(car.model) + D.PASS_CLEARANCE - absf(off)
 			want = away * clampf(need, 0.0, D.PASS_SHIFT_MAX)
+		elif not path.is_empty():
+			want = _shift_past_standing()
 	pass_side = move_toward(pass_side, want, delta * 1.5)
+
+
+## How far to swing out past a fire service vehicle standing along this lane (a carrier at the kerb,
+## or one it has to squeeze past), to the side it leaves free; 0 if there is none.
+func _shift_past_standing() -> float:
+	var near: Array[Vector2i] = body_tiles()
+	near.append_array(path.slice(0, 2))
+	var side := global_transform.basis.x
+	for c in near:
+		for n in game.standing_on(c, self):
+			if absf(n.global_transform.basis.x.dot(side)) < 0.9:
+				continue  # across its way: no side to pass it on
+			var off: float = (n.global_position + n.global_transform.basis.x * n.pass_side - global_position).dot(side)
+			var need: float = UnitKit.half_width(model) + UnitKit.half_width(n.model) + D.PASS_CLEARANCE - absf(off)
+			return (-1.0 if off >= -0.05 else 1.0) * clampf(need, 0.0, D.PASS_SHIFT_MAX)
+	return 0.0
 
 
 ## A car parked or pulled over at the kerb on road tile c (traffic.kerb_car_near), or a fire
