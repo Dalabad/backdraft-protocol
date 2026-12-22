@@ -18,6 +18,7 @@ func _station_tests() -> void:
 	check("unbuilt bays are closed construction sites", g.closed_set.has(g.station_bays[2]) and game.station.bays[2].site != null
 		and not g.step_ok(g.bay_apron(2), g.bay_apron(2) - g.STATION_DOOR))
 	check("doors shut while nothing moves", game.station.door_amount(0) == 0.0 and game.station.door_amount(1) == 0.0)
+	_bay_beam_tests(eng, car)
 	check("bay keys select the vehicle", (func():
 		game.station_mgr.select_bay(0)
 		return game.selected == eng).call())
@@ -2304,6 +2305,35 @@ func _added_lamp_tests() -> void:
 		check("%s: added lamps dark by day, lit at night, work lamps switch off" % id, not day and night and off)
 		model.free()
 	dl.free()
+
+
+## At night the headlights of a vehicle in its bay do not shine through the shut door.
+func _bay_beam_tests(eng: Node3D, car: Node3D) -> void:
+	var dl: Node3D = game.daylight
+	dl.update(300.0)  # night
+	for v in [eng, car]:
+		var beam: SpotLight3D = v.headlights.get_child(0)
+		var bay: Dictionary = game.station.bays[v.bay]
+		v._frame()
+		var shut: bool = not beam.visible
+		dl.update(300.0)  # the daylight controller must not switch it back on
+		shut = shut and not beam.visible
+		bay.open = 0.5
+		v._frame()
+		var half: float = beam.light_energy
+		bay.open = 1.0
+		v._frame()
+		var full: float = beam.light_energy
+		bay.open = 0.0
+		v.model.position.x += 8.0  # out on the apron, the door shut behind it
+		v._frame()
+		var outside: bool = beam.visible and is_equal_approx(beam.light_energy, full)
+		v.model.position.x -= 8.0
+		v._frame()
+		check("%s: headlights stop at the shut bay door, come through as it opens" % v.vtype,
+			shut and half > 0.0 and half < full and full > 1.0 and outside and not beam.visible,
+			"shut %s, half %.2f, full %.2f, outside %s" % [shut, half, full, outside])
+	dl.update(game.mission_time)
 
 
 ## Runs a rig's queued moves to their end; true so it can sit inside a check.

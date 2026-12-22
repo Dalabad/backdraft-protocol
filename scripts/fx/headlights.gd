@@ -4,7 +4,9 @@ extends Node3D
 ## Without a daylight controller (ambient cars) the owner switches them with set_on().
 ## Vehicles with fog lamps or work lamps (LAMPS) get a beam for those too: fog lamps go with the
 ## headlights, work lamps only while the vehicle stands at a job (set_work).
+## The beams cast no shadows, so a shut bay door would not stop them: set_door() dims them instead.
 
+const FireStation = preload("res://scripts/world/fire_station.gd")
 const ENERGY := 2.5
 const FOG_ENERGY := 1.2
 const WORK_ENERGY := 2.0
@@ -22,6 +24,9 @@ const LAMPS := {
 }
 
 var _daylight: Node = null
+var _front: Array = []       # [SpotLight3D, full energy] of the headlights and fog lamps
+var _front_at := Vector3.ZERO  # middle of the headlights, model space
+var _door := 1.0             # share of the front beams that gets past the bay door
 var _work: Array = []        # the work lamps' SpotLight3D
 var working := false         # work lamps switched on (they shine only when it is dark)
 
@@ -31,6 +36,7 @@ func setup(model: MeshInstance3D, daylight: Node, size_id := "") -> void:
 	var box: AABB = model.mesh.get_aabb()
 	var front := box.position.z - 0.02
 	var half := box.size.x * 0.32
+	_front_at = Vector3(0.0, 0.42, front)
 	for sx in [-1.0, 1.0]:
 		var l := SpotLight3D.new()
 		l.light_color = Color(1.0, 0.93, 0.8)
@@ -42,6 +48,7 @@ func setup(model: MeshInstance3D, daylight: Node, size_id := "") -> void:
 		add_child(l)
 		if daylight:
 			daylight.add_night_light(l, ENERGY)
+			_front.append([l, ENERGY])
 		else:
 			l.light_energy = ENERGY
 	if daylight:
@@ -64,6 +71,25 @@ func _add_lamp(lamp: Array) -> void:
 		_apply_work()
 	else:
 		_daylight.add_night_light(l, FOG_ENERGY)
+		_front.append([l, FOG_ENERGY])
+
+
+## Dims the front beams by how far bay k's door is up while the vehicle's front is behind it.
+## Call every frame; station may be null and k -1 (no bay): full beams.
+func set_door(station: Node3D, k: int) -> void:
+	var share := 1.0
+	if station != null and k >= 0 and station.is_built(k):
+		var at: Vector3 = to_global(_front_at) - station.bay_center(k)
+		if absf(at.x) < FireStation.DOOR_X and absf(at.z) < station.game.TILE * 0.5:
+			share = station.door_amount(k)
+	if share == _door:
+		return
+	_door = share
+	for f in _front:
+		var l: Light3D = f[0]
+		l.set_meta("power", share)  # the daylight controller keeps it from then on
+		l.light_energy = float(f[1]) * _daylight.night * share
+		l.visible = l.light_energy > 0.01
 
 
 ## Work lamps on or off (the owner: on while standing at a job).

@@ -140,6 +140,7 @@ func sync_helmets() -> void:
 func _frame() -> void:
 	light_bar.flash()
 	headlights.set_work(not at_home and path.is_empty())
+	headlights.set_door(game.station, bay)
 	# The crew on board is hidden: the carrier shows its picture (rescue, or the attack agent).
 	var c = dropped
 	var aboard: bool = c != null and is_instance_valid(c) and c.alive and c.riding == self

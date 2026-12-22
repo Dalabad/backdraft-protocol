@@ -147,6 +147,7 @@ func _setup_extra() -> void:
 func _frame() -> void:
 	light_bar.flash()
 	headlights.set_work(not at_home and path.is_empty())
+	headlights.set_door(game.station, bay)
 	sync_reel()
 	if gun and (target.x < 0 or not path.is_empty()):
 		_turn_gun(0.0, 0.0, get_process_delta_time())  # nothing to spray at, or driving: back to straight ahead
