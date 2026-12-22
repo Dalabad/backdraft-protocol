@@ -436,11 +436,16 @@ func _drive_to(c: Vector2i, victim: Node3D = null) -> bool:
 	if game.grid.station_set.has(c):
 		return order_return()  # back into its bay
 	# On its way home it takes a new job, also while it backs into its bay (it drives straight out again).
-	if st == St.UNLOADING:
-		return false
-	if _drop_tile(c).x < 0:
+	var stop := _drop_tile(c)
+	if stop.x < 0:
 		game.callout(tr("radio.transport.no_kerb"))
 		return false
+	# Stopped with the doors just opening: the crew gets out here for the new job if this is the place for it,
+	# else it stays on board and the carrier drives on. Refusing the order would drop it without the player noticing.
+	if st == St.UNLOADING and stop == cell and loaded and _crew_ok(crew):
+		target = c
+		crew.ride_to(c, victim)
+		return true
 	# Never drive off without its own crew: they get back in first, then it goes.
 	if not loaded and _crew_ok(dropped) and bay >= 0:
 		if waiting == dropped:

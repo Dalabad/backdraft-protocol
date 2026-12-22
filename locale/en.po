@@ -1608,6 +1608,9 @@ msgstr "Spraying foam"
 msgid "status.spraying_water"
 msgstr "Spraying water"
 
+msgid "status.needs_ladder"
+msgstr "Ladder truck needed"
+
 msgid "status.standing_by"
 msgstr "Standing by"
 

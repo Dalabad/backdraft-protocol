@@ -10,11 +10,13 @@ const MobileUnitScript = preload("res://scripts/units/mobile_unit.gd")
 const CrewTransportScript = preload("res://scripts/units/crew_transport.gd")
 const RescueCrewScript = preload("res://scripts/units/rescue_crew.gd")
 const AttackCrewScript = preload("res://scripts/units/attack_crew.gd")
+const VictimScript = preload("res://scripts/units/victim.gd")
 const UnitHelp = preload("res://scripts/core/unit_help.gd")
 const TILE := D.TILE_M
 
 const TOUCH_DRAG_PX := 14.0     # a finger moving further than this pans instead of tapping
 const FIRE_TAP_PX := 24.0       # a tap this near to flames means them, however small they are drawn
+const BADGE_TAP_PX := 18.0      # the same for the badge of someone to save, when zoomed far out
 const FIRE_TIE_PX := 4.0        # flames this alike in distance to the tap: the ones nearer to the camera
 const SIGHT_STEP := 0.2         # metres between two looks along a line of sight (_surface_distance)
 const CAM_TURN_STEP := PI / 6.0  # turn_camera(1.0) turns the view this much
@@ -308,8 +310,9 @@ func tap(screen: Vector2) -> void:
 		if _send_to_incident(sel, screen):
 			return
 		pick = unit_under(screen)
-	if sel != null and pick != null and _behind_flames(pick.global_position, screen):
-		pick = null
+	if sel != null and pick != null and (_behind_flames(pick.global_position, screen) \
+			or (vehicle_under(screen) == null and beacon_under(screen, true) != null)):
+		pick = null  # the tap is on the flames or on the badge of someone to save, not on who stands behind it
 	if sel == null:
 		game._set_selected(pick if pick != null else bay_vehicle_under(screen))
 		return
@@ -937,6 +940,33 @@ func order_cell(sel: Node3D, screen: Vector2) -> Vector2i:
 	return f if f.x >= 0 else c
 
 
+## The person whose rescue beacon is drawn at screen point `screen` (null if none): the badge, or with
+## `badge_only` off also the column of light under it. The beacon stands high over the roof and is drawn over
+## everything, so the line of sight through it meets the ground or a roof well behind the person it marks.
+func beacon_under(screen: Vector2, badge_only := false) -> Node3D:
+	var side: Vector3 = game.camera.global_transform.basis.x
+	var best: Node3D = null
+	var best_d := INF
+	for v in game.victims:
+		if not is_instance_valid(v) or not v.is_active() or v.badge == null or not v.badge.visible:
+			continue
+		var top: Vector3 = v.badge.global_position
+		if game.camera.is_position_behind(top):
+			continue
+		var at: Vector2 = game.camera.unproject_position(top)
+		var metre: float = (game.camera.unproject_position(top + side) - at).length()
+		var d := at.distance_to(screen)
+		var hit: bool = d <= maxf(metre * VictimScript.BADGE_SIZE * 0.5, BADGE_TAP_PX)
+		if not hit and not badge_only:
+			var foot: Vector2 = game.camera.unproject_position(v.marker.global_position)
+			d = Geometry2D.get_closest_point_to_segment(screen, at, foot).distance_to(screen)
+			hit = d <= metre * VictimScript.BEAM_RADIUS
+		if hit and d < best_d:
+			best_d = d
+			best = v
+	return best
+
+
 ## The burning tile whose flames are drawn at (or within a finger's width of) screen point `screen`;
 ## (-1, -1) if there is none. pick_cell can't tell: it looks for roofs and the ground, and the line of
 ## sight through flames at a window or above a roof meets the ground behind them.
@@ -1031,6 +1061,9 @@ func pick_cell(screen: Vector2) -> Vector2i:
 	var grid: FireGrid = game.grid
 	if grid == null:
 		return Vector2i(-1, -1)
+	var calling := beacon_under(screen)
+	if calling != null:
+		return calling.cell
 	var o: Vector3 = game.camera.project_ray_origin(screen)
 	var n: Vector3 = game.camera.project_ray_normal(screen)
 	for hgt in game.pick_heights:

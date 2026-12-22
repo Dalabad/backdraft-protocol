@@ -7,21 +7,30 @@ extends "res://scripts/units/mobile_unit.gd"
 ## they put it out with their fire extinguisher (a powder cloud, D.EXTINGUISHER_FLOW). Sent to a grass fire
 ## (grass_fire.gd), or idle within D.GRASS_CREW_NEAR tiles of one, they beat the flames out with fire
 ## beaters tile by tile, walking along the edge of the fire on grass that is not burning.
-## A crew just switched to rescue goes for the people close by without being told (`eager`).
+## A crew just switched to rescue goes for the people close by without being told (`eager`), any other crew
+## once it has stood idle for D.CREW_SEEK_TIME. Someone only the ladder truck reaches they leave where they
+## are, and show the ladder truck above them (_ladder_needed).
 
 const BADGE := "st_rescue"  # the rescue crew's badge on its status picture (crew_status)
 
-var target_victim: Node3D = null
+var target_victim: Node3D = null:
+	set(v):
+		if v != null and v != target_victim:
+			scene = game.victim_scene(v)
+		target_victim = v
 var carrying: Node3D = null
 var model_name := ""
 var cutting: Node3D = null  # victim being cut free from a wreck (they work on the spot)
 var searching: Node3D = null  # victim they are searching the building for (D.RESCUE_SEARCH_TIME)
 var search_left := 0.0
 var searched: Node3D = null  # victim found by the search: picked up next
-var scene := {}  # where the victim on the stretcher came from (main.victim_scene): back for the next one there
+## Where the victim they were last sent for or carry was (main.victim_scene): on to the next one there, also
+## when that victim is out or lost before they get to them.
+var scene := {}
 var extinguisher: MeshInstance3D = null  # the red extinguisher in their hands while they use it
 var ext_fx: Node3D = null  # its powder cloud (spray_fx, null in tests)
 var eager := false  # just switched to rescue: takes on anyone within D.CREW_JOB_NEAR tiles until the next order
+var idle_for := 0.0  # seconds stood on foot with nothing to do
 var beating: Node3D = null  # the grass fire they are beating out
 var beaters: Array[Node3D] = []  # the fire beaters in their hands while they use them
 var _beat_t := 0.0
@@ -72,7 +81,21 @@ func crew_status() -> Array:
 	var over: Array = game.incident_dir.done_status(cell, BADGE)
 	if not over.is_empty():
 		return over
+	if _ladder_needed():
+		return status("ladder", "status.needs_ladder", "mode_rescue")
 	return status("clock", "status.standing_by", BADGE)
+
+
+## Someone close by waits for a ladder truck and none has come for them yet: the crew can only stand by, so
+## its picture tells the player what to send.
+func _ladder_needed() -> bool:
+	for v in game.victims:
+		if is_instance_valid(v) and v.needs_ladder() and not v.held \
+				and Vector2(v.cell - cell).length() <= D.CREW_JOB_NEAR and not game._rescue_taken(v, self) \
+				and not game.transports.any(func(t): return is_instance_valid(t) and t.get("job") != null \
+					and (t.job.person == v or t.job.work_victim == v)):
+			return true
+	return false
 
 
 ## The stretcher team while carrying a victim, the plain crew otherwise.
@@ -180,6 +203,7 @@ func order_board(v: Node3D) -> bool:
 	if not v.call_to_board(self):
 		return false
 	target_victim = null
+	scene = {}
 	ride_dest = Vector2i(-1, -1)
 	boarding = v
 	if not _path_to({v.cell: true}, true):
@@ -217,6 +241,8 @@ func order_return() -> bool:
 func ride_to(c: Vector2i, victim: Node3D = null) -> void:
 	returning = false
 	target_victim = victim
+	if victim == null:
+		scene = {}
 	ride_dest = c
 
 
@@ -252,6 +278,7 @@ func find_job() -> bool:
 		if not _route({v.cell: true}).is_empty():
 			return true
 	target_victim = null
+	scene = {}
 	return false
 
 
@@ -281,6 +308,9 @@ func _on_dismount() -> void:
 	if target_victim and is_instance_valid(target_victim) and target_victim.is_active():
 		if not order_rescue(target_victim) and target_victim.needs_ladder():
 			target_victim = null  # too high up: they stand by
+			_next_at_scene()
+	elif not scene.is_empty() and _next_at_scene():
+		return  # the one they came for is out already: someone else there still needs them
 	elif beating != null and is_instance_valid(beating) and beating.burning():
 		ride_dest = Vector2i(-1, -1)  # dropped off at a grass fire: the edge of the flames has moved on
 		var s: Vector2i = beating.stand_tile(cell)
@@ -292,6 +322,12 @@ func _on_dismount() -> void:
 		_go_to_station()  # the ride home fell through: walk
 
 
+## On to the next person where their victim was. False if there is no one left they can bring out.
+func _next_at_scene() -> bool:
+	var nxt: Node3D = game.next_victim_at(scene, self) if not scene.is_empty() else null
+	return nxt != null and order_rescue(nxt)
+
+
 func on_sim_tick() -> void:
 	super()
 	if not alive or is_queued_for_deletion() or riding != null or boarding != null:
@@ -300,6 +336,10 @@ func on_sim_tick() -> void:
 		target_victim = null
 		if not carrying:
 			path.clear()
+			_next_at_scene()
+	var idle: bool = path.is_empty() and carrying == null and target_victim == null and cutting == null \
+		and beating == null and _free()
+	idle_for = idle_for + game.SIM_TICK if idle else 0.0
 	# Retry stalled jobs, follow moving victims.
 	if carrying and path.is_empty() and not game.is_drop_tile(cell):
 		_path_to(game.drop_tiles(), true)
@@ -309,7 +349,7 @@ func on_sim_tick() -> void:
 		if not _path_to({target_victim.cell: true}, true) and game.grid.heat(cell) >= D.CREW_MAX_HEAT:
 			_step_clear()  # no way on: out of the flames, and try again from there
 	elif not carrying and target_victim == null and cutting == null and path.is_empty() and not at_home:
-		if eager and _free() and find_job():
+		if _free() and (eager or idle_for >= D.CREW_SEEK_TIME) and find_job():
 			order_rescue(target_victim)
 		else:
 			_walk_to_grass()
@@ -331,10 +371,10 @@ func _arrived() -> void:
 		_set_crew_model(false)
 		game.on_victim_out(v)
 		# More people at the same crash or building: straight back in for the next one.
-		var nxt: Node3D = game.next_victim_at(scene, self) if not scene.is_empty() else null
-		scene = {}
-		if nxt and order_rescue(nxt):
+		if _next_at_scene():
 			game.callout(tr("radio.crew.next_person"))
+		else:
+			scene = {}
 		return
 	if cutting or searching:
 		return  # still cutting them free or searching the building (see _idle)

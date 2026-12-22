@@ -132,8 +132,9 @@ func _sync_roof_number() -> void:
 
 
 const ICON_SIZE := 0.576  # metres: a picture above a unit
-## Pictures shown larger than that: the wrong agent sign asks the player to act, the rest only report.
-const BIG_ICONS := {"cross": 2.8}
+## Pictures shown larger than that: the wrong agent sign and the ladder truck a rescue crew needs ask the
+## player to act, the rest only report.
+const BIG_ICONS := {"cross": 2.8, "ladder": 2.0}
 
 
 ## Show icon `name` (scripts/ui/icons.gd) above the unit, above its label; "" hides it. With `small`
