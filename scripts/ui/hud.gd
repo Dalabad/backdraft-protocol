@@ -5,6 +5,7 @@ extends CanvasLayer
 const D = preload("res://scripts/core/game_data.gd")
 
 const FireIndicatorsScript = preload("res://scripts/ui/fire_indicators.gd")
+const HelpSignalScript = preload("res://scripts/ui/help_signal.gd")
 const Districts = preload("res://scripts/core/districts.gd")
 const Icons = preload("res://scripts/ui/icons.gd")
 const HelpCardScript = preload("res://scripts/ui/help_card.gd")
@@ -47,6 +48,7 @@ var debug_button: Button
 var _logo_taps := 0
 var _logo_tap_ms := 0
 var fire_indicators: Control  # arrows to fires outside the view
+var help_signal: Control      # who can help, at an incident the wrong unit was sent to
 var root: Control
 var top_bar: PanelContainer
 var info_label: Label
@@ -155,6 +157,9 @@ func setup(g: Node) -> void:
 	fire_indicators = FireIndicatorsScript.new()
 	root.add_child(fire_indicators)
 	fire_indicators.setup(game)
+	help_signal = HelpSignalScript.new()
+	root.add_child(help_signal)
+	help_signal.setup(game)
 
 	play_controls.build_top_bar()
 

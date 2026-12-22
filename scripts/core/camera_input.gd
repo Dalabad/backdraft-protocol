@@ -10,6 +10,7 @@ const MobileUnitScript = preload("res://scripts/units/mobile_unit.gd")
 const CrewTransportScript = preload("res://scripts/units/crew_transport.gd")
 const RescueCrewScript = preload("res://scripts/units/rescue_crew.gd")
 const AttackCrewScript = preload("res://scripts/units/attack_crew.gd")
+const UnitHelp = preload("res://scripts/core/unit_help.gd")
 const TILE := D.TILE_M
 
 const TOUCH_DRAG_PX := 14.0     # a finger moving further than this pans instead of tapping
@@ -301,9 +302,7 @@ func tap(screen: Vector2) -> void:
 	var sel: Node3D = game.selected if game.selected != null and is_instance_valid(game.selected) else null
 	var pick := vehicle_under(screen)
 	if pick == null:
-		if send_to_wreck(sel, screen) or send_to_cat(sel, screen) or send_to_bin(sel, screen) \
-				or send_to_fallen(sel, screen) or send_to_grass(sel, screen) or send_to_gas(sel, screen) \
-				or send_to_flood(sel, screen):
+		if _send_to_incident(sel, screen):
 			return
 		pick = unit_under(screen)
 	if sel == null:
@@ -382,10 +381,7 @@ func right_click(screen: Vector2) -> void:
 	var grid: FireGrid = game.grid
 	if game.selected == null or not is_instance_valid(game.selected):
 		return
-	if send_to_wreck(game.selected, screen) or send_to_cat(game.selected, screen) \
-			or send_to_bin(game.selected, screen) or send_to_fallen(game.selected, screen) \
-			or send_to_grass(game.selected, screen) or send_to_gas(game.selected, screen) \
-			or send_to_flood(game.selected, screen):
+	if _send_to_incident(game.selected, screen):
 		return
 	var c := pick_cell(screen)
 	if not grid.in_bounds(c):
@@ -393,7 +389,8 @@ func right_click(screen: Vector2) -> void:
 	# A rescue crew right-clicking a victim's own tile always goes for the victim,
 	# even with a van next to them.
 	if game.selected.kind == MobileUnitScript.Kind.CREW and game.victim_at(c) != null:
-		if game.selected.order_rescue(game.victim_at(c)):
+		_show_help(game.selected, screen)
+		if game.selected.order_rescue(_reachable(game.victim_at(c))):
 			game.callout(tr("radio.crew.to_victim"))
 		return
 	# A crew moved onto a parked van gets in.
@@ -409,6 +406,7 @@ func right_click(screen: Vector2) -> void:
 	if grid.hospital_set.has(c):
 		game.callout(tr("radio.hospital_lot"))
 		return
+	_show_help(game.selected, screen)
 	if game.selected is HoseCrewScript:
 		if game.selected.order_move(c):
 			game.callout(tr("radio.crew.relocating") % tr(D.AGENT_NAMES[game.selected.agent]))
@@ -416,6 +414,8 @@ func right_click(screen: Vector2) -> void:
 	if game.selected.kind == MobileUnitScript.Kind.TRANSPORT:
 		var tv: Node3D = game.victim_near(c)
 		if tv and van_rescue_crew(game.selected) != null:
+			if game.selected.get("ladder") == null:
+				tv = _reachable(tv)
 			# Out at the kerb, they go straight for the victim (a crew out on foot gets back in first).
 			if game.selected.order_move(tv.cell, tv):
 				game.callout(tr("radio.carrier.to_victim"))
@@ -424,10 +424,41 @@ func right_click(screen: Vector2) -> void:
 		return
 	var v: Node3D = game.victim_near(c) if game.selected.kind == MobileUnitScript.Kind.CREW else null
 	if v:
-		if game.selected.order_rescue(v):
+		if game.selected.order_rescue(_reachable(v)):
 			game.callout(tr("radio.crew.to_victim"))
 	else:
 		game.selected.order_move(c)
+
+
+## A tap on a special incident (a crash, a cat, a bin ...) with unit sel selected: the send_to_* function of
+## that incident gives the order. False when the tap is on none of them.
+func _send_to_incident(sel: Node3D, screen: Vector2) -> bool:
+	if sel == null:
+		return false
+	# Before the order, which may change a carrier crew's role.
+	var site := UnitHelp.site_at(game, self, screen)
+	var answer := UnitHelp.check(game, sel, site)
+	if not (send_to_wreck(sel, screen) or send_to_cat(sel, screen) or send_to_bin(sel, screen) \
+			or send_to_fallen(sel, screen) or send_to_grass(sel, screen) or send_to_gas(sel, screen) \
+			or send_to_flood(sel, screen)):
+		return false
+	game.hud.help_signal.answer_at(answer, site.get("at", Vector3.ZERO))
+	return true
+
+
+## Unit sel is ordered to screen point `screen`: pictures there if it can't help with what is going on.
+func _show_help(sel: Node3D, screen: Vector2) -> void:
+	var site := UnitHelp.site_at(game, self, screen)
+	game.hud.help_signal.answer_at(UnitHelp.check(game, sel, site), site.get("at", Vector3.ZERO))
+
+
+## The person the selected rescue crew (or its van) goes for when v is tapped: v, or where only the ladder
+## truck reaches v, someone else in the same place whom the crew can bring out.
+func _reachable(v: Node3D) -> Node3D:
+	if not v.needs_ladder():
+		return v
+	var other: Node3D = game.next_victim_at(game.victim_scene(v), game.selected)
+	return other if other != null else v
 
 
 ## An engine and a tap on a crashed car: it parks beside the wreck (fire_engine.order_move).
