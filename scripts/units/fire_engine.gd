@@ -525,6 +525,9 @@ func order_move(c: Vector2i) -> bool:
 			return false
 		c = sp
 	c = game.park_spot(c, _park_ok, self)
+	if c == cell and supply != null and path.is_empty() and not returning and crews_ready():
+		attack_held = false
+		return true  # parked there already: the supply line stays coupled
 	if game.grid.bfs_path(cell, {c: true}, passable).is_empty():
 		game.callout(tr("radio.no_safe_route") % display_name())
 		return false

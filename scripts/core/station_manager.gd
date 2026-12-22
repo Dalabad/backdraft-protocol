@@ -552,6 +552,7 @@ func set_carrier_role(van: Node3D, role: String, a := D.Agent.WATER) -> bool:
 	van.wanted_role = ""
 	var aboard: bool = old.riding == van
 	var home_wait: bool = old.at_home
+	var going_home: bool = old.returning
 	var c: Vector2i = old.cell
 	var n: Node3D
 	if role == "attack":
@@ -587,6 +588,16 @@ func set_carrier_role(van: Node3D, role: String, a := D.Agent.WATER) -> bool:
 		game._set_selected(n)
 	old.alive = false
 	old.queue_free()
+	# Straight to work: from a parked carrier they get out for it; on the way home they walk on.
+	if role == "rescue":
+		n.eager = true
+	if aboard:
+		if van.st == van.St.PARKED and van.ladder == null and n.find_job():
+			van._unload()
+	elif going_home:
+		n.order_return()
+	elif not home_wait:
+		n.start_job()
 	game.callout(tr("radio.carrier.role") % (tr("radio.carrier.role_attack") % tr(D.AGENT_NAMES[a]) if role == "attack" else tr("radio.carrier.role_rescue")))
 	return true
 

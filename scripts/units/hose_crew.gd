@@ -11,7 +11,9 @@ extends "res://scripts/units/mobile_unit.gd"
 ## It only sprays once that line is charged. The stream is continuous, not bursts.
 ## New crews walk out of the fire station, fetch water and lay the line to their spot.
 ## Moving to a spot still within hose reach of the same source: the crew just
-## shuts the nozzle, walks over dragging the charged line, and opens up again.
+## shuts the nozzle, walks over dragging the charged line, and opens up again. The line stays
+## coupled through further orders on the way, and one still being laid is walked on to the new spot.
+## With nothing left to spray at, they look for another spot by themselves (_seek).
 
 const HoseLineScript = preload("res://scripts/fx/hose_line.gd")
 
@@ -36,6 +38,8 @@ var walked: Array[Vector2i] = []     # tiles walked while dragging (old spot fir
 var line_done := false               # supply line laid and charged
 var wet := false                     # water reaches the nozzle (set by game.update_water)
 var hose_offset := 0.0
+var _placed := false    # standing where the player sent them, nothing sprayed from there yet
+var _idle_for := 0.0    # seconds set up with nothing to spray at (see _seek)
 var board_pending := false  # packing up to walk to `boarding` and get in
 var supply_line: MeshInstance3D
 
@@ -86,7 +90,57 @@ func nozzle_tip() -> Vector3:
 
 
 func _on_dismount() -> void:
+	if dest.x < 0:
+		find_job()
 	_plan_route()
+
+
+## A spot within D.CREW_JOB_NEAR tiles to spray from becomes their destination; false if there is none.
+func find_job() -> bool:
+	_drop_line()
+	var spot := _fire_spot(D.CREW_JOB_NEAR)
+	if spot.x >= 0:
+		dest = spot
+	return spot.x >= 0
+
+
+## Just switched to the hand line, on foot: to the best spot close by, or set up here (off the fire).
+func start_job() -> void:
+	if not find_job():
+		var safe: Vector2i = game.safe_spot(cell, func(n: Vector2i) -> bool: return game.can_deploy_crew(n, self))
+		dest = safe if safe.x >= 0 else cell
+	_plan_route()
+
+
+## The nearest tile, at most `limit` steps away, with fire in range that the agent knocks down: one the
+## coupled line reaches if there is any, else one with a source in reach. (-1, -1) if there is none.
+func _fire_spot(limit: int) -> Vector2i:
+	var g = game.grid
+	var steps := {cell: 0}
+	var q: Array[Vector2i] = [cell]
+	var head := 0
+	var spots: Array[Vector2i] = []
+	while head < q.size():
+		var c := q[head]
+		head += 1
+		if game.can_deploy_crew(c, self) and not game.fire_close(c) and not game.vehicle_on(c) and not game.crew_on(c, self) \
+				and g.find_target(c, D.HANDLINE_RANGE - 0.5, agent).x >= 0:
+			spots.append(c)
+		if steps[c] >= limit:
+			continue
+		for d in g.DIRS:
+			var n: Vector2i = c + d
+			if g.in_bounds(n) and not steps.has(n) and not g.lake_set.has(n) and passable(n):
+				steps[n] = steps[c] + 1
+				q.append(n)
+	spots = spots.slice(0, 8)  # (a hose route takes a while to find)
+	for c in spots:
+		if _can_drag_to(c):
+			return c
+	for c in spots:
+		if not game.find_supply(c, self).is_empty():
+			return c
+	return Vector2i(-1, -1)
 
 
 ## Switch the hand line to agent a (a troop carrier crew on attack).
@@ -97,6 +151,7 @@ func set_agent(a: int) -> void:
 	spray_fx = game.make_spray_fx(self, a)
 	target = Vector2i(-1, -1)
 	holding = false
+	_idle_for = D.CREW_SEEK_TIME  # another fire may be theirs now
 	_update_label()
 
 
@@ -222,7 +277,7 @@ func _drop_line() -> void:
 
 
 func _draw_line() -> void:
-	if dragging and supply != null and not hose_path.is_empty():
+	if dragging and supply != null and not hose_path.is_empty() and walked.size() > 1:
 		# Old line plus the stretch dragged along behind the crew.
 		var dpts: Array = [cell]
 		for k in range(walked.size() - 1, -1, -1):
@@ -262,8 +317,9 @@ func order_move(c: Vector2i) -> bool:
 		riding.retarget(c)
 		return true
 	_stop_boarding()
-	# Never set up right next to the fire: the nearest tile 2 away instead.
-	var safe: Vector2i = game.safe_spot(c, func(n: Vector2i) -> bool: return game.can_deploy_crew(n, self))
+	# Never set up right next to the fire, nor on top of another crew: the nearest free tile 2 away instead.
+	var safe: Vector2i = game.safe_spot(c, func(n: Vector2i) -> bool:
+		return game.can_deploy_crew(n, self) and not game.crew_on(n, self))
 	if safe.x >= 0:
 		c = safe
 	if c == cell and st == St.DEPLOYED:
@@ -275,17 +331,39 @@ func order_move(c: Vector2i) -> bool:
 		game.callout(tr("radio.no_safe_route") % display_name())
 		return false
 	if _can_drag_to(c):
-		dest = c
-		dragging = true
-		walked = [cell]
-		path.clear()
-		st = St.PACKING
-		timer = game.train_time(D.CREW_PACK_TIME, "turnout") * 0.5  # just shut the nozzle, the line stays coupled
-		_update_label()
+		_placed = true
+		_drag_to(c)
 		return true
 	if game.find_supply(c, self).is_empty():
 		game.callout(tr("radio.hose_crew.no_source") % game.hose_reach())
 		return false
+	_placed = true
+	_pack_for(c)
+	return true
+
+
+## Take the coupled line along to c (see _can_drag_to).
+func _drag_to(c: Vector2i) -> void:
+	if st == St.LAYING:  # the part laid so far is the line they take on
+		hose_path.clear()
+		for k in range(laid.size() - 1, -1, -1):
+			hose_path.append(laid[k])
+		game.close_line(hose_path, supply)
+	if not dragging:
+		walked = [cell]
+	dragging = true
+	dest = c
+	path.clear()
+	if st == St.MOVING or st == St.LAYING:
+		_walk_to_dest()  # line in hand already
+	elif st != St.PACKING:
+		st = St.PACKING
+		timer = game.train_time(D.CREW_PACK_TIME, "turnout") * 0.5  # just shut the nozzle, the line stays coupled
+	_update_label()
+
+
+## Give the line up and move to c, where they lay a new one.
+func _pack_for(c: Vector2i) -> void:
 	dest = c
 	_drop_line()
 	path.clear()
@@ -295,7 +373,6 @@ func order_move(c: Vector2i) -> bool:
 	else:
 		_head_out()
 	_update_label()
-	return true
 
 
 ## Packed up for a new spot: far away, walk to the van and ride; else walk there.
@@ -372,15 +449,19 @@ func ride_to(c: Vector2i, _victim: Node3D = null) -> void:
 	dest = c if game.can_deploy_crew(c, self) else Vector2i(-1, -1)
 
 
-## The crew has a laid line and spot c is still within hose reach of its source.
+## The crew has a line coupled to its source (set up, being laid, or already on the move with it)
+## and spot c is still within hose reach of that source.
 func _can_drag_to(c: Vector2i) -> bool:
-	if hose_path.is_empty() or not line_done or not game.supply_alive(supply):
+	if hose_path.is_empty() or not game.supply_alive(supply):
 		return false
-	if st != St.DEPLOYED:
+	if not (dragging or is_deployed() or st == St.DEPLOYING or st == St.LAYING):
 		return false
-	var src_tile: Vector2i = hose_path[hose_path.size() - 1]
-	var p: Array[Vector2i] = game.grid.bfs_path(c, {src_tile: true}, game.hose_passable)
-	return not p.is_empty() and p.size() - 1 <= game.hose_reach()
+	return not _line_from(c).is_empty()
+
+
+## The way the line runs from tile c to the source it is coupled to; [] if it does not reach.
+func _line_from(c: Vector2i) -> Array[Vector2i]:
+	return game.hose_route(c, {hose_path[hose_path.size() - 1]: true}, self)
 
 
 func _update_label() -> void:
@@ -424,6 +505,7 @@ func on_sim_tick() -> void:
 		if st == St.DEPLOYED and supply == null and not game.find_supply(cell, self).is_empty():
 			dest = cell
 			_plan_route()
+		_seek()
 		_update_label()
 		return
 	if st != St.MOVING and st != St.TO_SOURCE and st != St.LAYING:
@@ -442,6 +524,35 @@ func on_sim_tick() -> void:
 			if path.is_empty() and st == St.MOVING:
 				game.callout(tr("radio.hose_crew.route_blocked"))
 			break
+
+
+## Set up with nothing to spray at for D.CREW_SEEK_TIME, or fire on their tile: on to a better spot, with
+## the line if it reaches. Where the player put them, only a few tiles' shift, until they have sprayed there.
+func _seek() -> void:
+	if st != St.DEPLOYED:
+		_idle_for = 0.0
+		return
+	var spot := Vector2i(-1, -1)
+	if game.grid.is_burning(cell):
+		spot = game.safe_spot(cell, func(n: Vector2i) -> bool:
+			return game.can_deploy_crew(n, self) and not game.crew_on(n, self))
+		if spot.x >= 0 and game.grid.bfs_path(cell, {spot: true}, passable).is_empty():
+			return
+	else:
+		if target.x >= 0 or (supply != null and not wet):
+			_idle_for = 0.0
+			return
+		_idle_for += game.SIM_TICK
+		if _idle_for < D.CREW_SEEK_TIME:
+			return
+		spot = _fire_spot(D.CREW_ADJUST_TILES if _placed else D.CREW_JOB_NEAR)
+	_idle_for = 0.0
+	if spot.x < 0 or spot == cell:
+		return
+	if _can_drag_to(spot):
+		_drag_to(spot)
+	else:
+		_pack_for(spot)
 
 
 ## One simulation step: the crew's own state machine (packing, walking, laying hose,
@@ -529,8 +640,7 @@ func _drag_ok() -> bool:
 
 ## Arrived with the line: the hose now runs from here to the same source.
 func _finish_drag() -> void:
-	var src_tile: Vector2i = hose_path[hose_path.size() - 1]
-	var p: Array[Vector2i] = game.grid.bfs_path(cell, {src_tile: true}, game.hose_passable)
+	var p := _line_from(cell)
 	if p.is_empty():  # route got cut while moving: keep the line as dragged
 		p = [cell]
 		for k in range(walked.size() - 1, -1, -1):
@@ -539,8 +649,11 @@ func _finish_drag() -> void:
 	hose_path = p
 	dragging = false
 	walked.clear()
+	if not line_done:  # moved on before the line was charged
+		st = St.CHARGING
+		timer = game.charge_time()
+		return
 	st = St.DEPLOYED
-	line_done = true
 	wet = game.supply_alive(supply) and supply.wet
 
 
@@ -559,7 +672,13 @@ func _entered_cell() -> void:
 	if st == St.LAYING:
 		laid.append(cell)
 	elif dragging:
-		walked.append(cell)
+		# The line comes along: from here to the source, or trailing behind where it does not reach that way.
+		var p := _line_from(cell)
+		if p.is_empty():
+			walked.append(cell)
+		else:
+			hose_path = p
+			walked = [cell]
 
 
 ## Continuous stream: lock on a burning tile and pour agent on it every frame
@@ -580,6 +699,7 @@ func _fire(delta: float) -> void:
 			_idle(delta)
 			return
 	_set_holding(false)
+	_placed = false
 	if idle_time > 2.0:
 		idle_time = 0.0
 		_update_label()

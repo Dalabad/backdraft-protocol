@@ -186,6 +186,7 @@ func _station_tests() -> void:
 	check("start over: two bays again", game.station_mgr.bays_built() == 2 and game.bank == D.START_BANK)
 
 	_crew_tests()
+	_crew_job_tests()
 	_engine_type_tests()
 	_horse_carriage_tests()
 	_carrier_type_tests()
@@ -586,6 +587,122 @@ func _crew_tests() -> void:
 	game.station_mgr.toggle_role()
 	check("R: crew gets in, carrier backs into its bay", car.order_return()
 		and run_until(func(): return car.at_home and car.loaded, 150.0))
+	g.spread_mult = spread0
+
+
+## Crews that find their own work: a switched crew starts at once, a hand line whose fire is out looks
+## for the next one, crews don't share a tile and step back from fire that reaches them.
+func _crew_job_tests() -> void:
+	print("  --- crews find their own work")
+	game.station_mgr.reset_station()
+	_quiet_start()
+	var sm = game.station_mgr
+	var g: FireGrid = game.grid
+	var spread0: float = g.spread_mult
+	g.spread_mult = 0.0
+	var spot := Vector2i(11, 7)
+	var b: int = g.bld[g.idx(Vector2i(11, 4))]
+	g.building_hazard[b] = D.Fire.NORMAL
+	var car: Node3D = sm.bay_vehicle(1)
+	sm.set_carrier_role(car, "attack")
+	var out := func() -> bool: return car.dropped.riding == null and car.dropped.is_deployed()
+	check("the carrier's hose crew sets up on scene", car.order_move(spot) and run_until(out, 120.0))
+	# Switched to rescue: straight for the people close by, but not those only the ladder truck reaches.
+	var high: Node3D = game.spawn_victim(VictimScript.Kind.TRAPPED, g.building_tiles[b][0])
+	high.set_high(D.LADDER_STOREYS, Vector3(0, 0, -1))
+	sm.request_role(car, "rescue")
+	check("switched to rescue: nobody close by it can reach, it waits", car.dropped.target_victim == null)
+	sm.request_role(car, "attack")
+	var low: Node3D = game.spawn_victim(VictimScript.Kind.TRAPPED, g.building_tiles[b][1])
+	sm.request_role(car, "rescue")
+	var rc: Node3D = car.dropped
+	check("switched to rescue: it goes for the person close by at once", rc.target_victim == low and not rc.path.is_empty())
+	check("... and brings them out", run_until(func(): return not is_instance_valid(low) or low.is_out(), 120.0))
+	game.victims.erase(high)
+	high.queue_free()
+	# Switched to attack while they sit in the parked carrier: they get out and spray.
+	check("the crew gets back in", run_until(func(): return rc.path.is_empty() and rc.carrying == null, 30.0)
+		and rc.order_board(car) and run_until(func(): return rc.riding == car, 60.0) and car.st == car.St.PARKED)
+	for bt in g.building_tiles[b]:
+		g.ignite(bt, D.Fire.NORMAL, 0.6, false, true, true)
+	sm.request_role(car, "attack")
+	var hc: Node3D = car.dropped
+	check("switched to attack in the parked carrier: they get out and spray without an order",
+		hc.riding == null and run_until(func(): return hc.target.x >= 0, 90.0), "st %d at %s" % [hc.st, hc.cell])
+	# Fire on their own tile: they step back instead of being lost, and the carrier keeps its crew.
+	var hot := Vector2i(-1, -1)
+	for i in g.mat.size():
+		var c := g.cell_of(i)
+		if g.mat[i] == D.Mat.YARD and game.can_deploy_crew(c, hc) and Vector2(c - hc.cell).length() < 6.0 \
+				and not g.bfs_path(hc.cell, {c: true}, hc.passable).is_empty():
+			hot = c
+			break
+	hc.path.clear()
+	hc.st = hc.St.DEPLOYED
+	hc.dragging = false
+	hc.cell = hot
+	hc.position = game.cell_to_world(hot)
+	g.ignite(hot, D.Fire.NORMAL, 0.4, false, true, true)
+	g.fuel[g.idx(hot)] = 1000.0
+	run_until(func(): return false, 20.0)
+	check("fire reaches the hose crew's tile: they step back", hot.x >= 0 and is_instance_valid(hc) and car.dropped == hc
+		and game.crews.has(hc) and not g.is_burning(hc.cell), "hot %s" % hot)
+	check("... none are lost, and the carrier waits for them", not run_until(func():
+		return not is_instance_valid(hc) or not game.crews.has(hc) or car.st == car.St.RETURNING, 60.0))
+	for i in g.intensity.size():
+		g.intensity[i] = 0.0
+	sm.request_role(car, "rescue")
+	rc = car.dropped
+	rc.path.clear()
+	rc.cell = hot
+	rc.position = game.cell_to_world(hot)
+	g.ignite(hot, D.Fire.NORMAL, 0.4, false, true, true)
+	check("a rescue crew steps back too", not run_until(func(): return not is_instance_valid(rc) or not rc.alive, 60.0)
+		and not g.is_burning(rc.cell))
+	for i in g.intensity.size():
+		g.intensity[i] = 0.0
+
+	# An engine's crew that stood by with nothing in range goes to work once something burns in hose reach.
+	_quiet_start()
+	g = game.grid
+	g.spread_mult = 0.0
+	g.building_hazard[b] = D.Fire.NORMAL
+	var eng: Node3D = sm.bay_vehicle(0)
+	var far := Vector2i(-1, -1)
+	for i in g.mat.size():
+		var c := g.cell_of(i)
+		if g.bld[i] >= 0 and g.bld[i] != b and maxi(absi(c.x - spot.x), absi(c.y - spot.y)) <= D.INCIDENT_RADIUS \
+				and Vector2(c - spot).length() > D.INCIDENT_RADIUS:
+			far = c
+	g.ignite(far, D.Fire.NORMAL, 0.5, false, true, true)
+	g.fuel[g.idx(far)] = 1000.0
+	eng.order_move(spot)
+	var a: Node3D = eng.attack
+	check("engine crew stands by: nothing in range", run_until(func():
+		return a.is_out() and a.path.is_empty() and eng.wet, 120.0) and a.target.x < 0, "far %s crew %s" % [far, a.cell])
+	var fire_c: Vector2i = g.building_tiles[b][0]
+	for bt in g.building_tiles[b]:
+		if Vector2(bt - a.cell).length() > Vector2(fire_c - a.cell).length():
+			fire_c = bt
+	g.ignite(fire_c, D.Fire.NORMAL, 0.9, false, true, true)
+	g.fuel[g.idx(fire_c)] = 1000.0
+	eng.gun_yaw = 0.0
+	check("a house in hose reach catches fire: they walk the line there and spray", Vector2(fire_c - a.cell).length() > D.HANDLINE_RANGE
+		and run_until(func(): return a.target == fire_c, 20.0), "crew %s fire %s" % [a.cell, fire_c])
+	var line: Node = eng.supply
+	check("ordering a hooked-up engine to where it stands keeps its line", line != null and eng.order_move(eng.cell)
+		and eng.supply == line and eng.run == FireEngineScript.Run.NONE)
+	# Two crews on one tile look like one crew doing two things: the idle one makes room.
+	var idle: Node3D = sm.bay_vehicle(1).dropped
+	var v: Node3D = sm.bay_vehicle(1)
+	v.order_move(spot)
+	run_until(func(): return idle.riding == null, 120.0)
+	run_until(func(): return a.path.is_empty() and a.target.x >= 0, 20.0)
+	idle.path.clear()
+	idle.cell = a.cell
+	idle.position = a.position
+	check("an idle rescue crew steps aside from a crew at work on the same tile", run_until(func():
+		return idle.path.is_empty() and idle.cell != a.cell, 10.0), "both at %s" % a.cell)
 	g.spread_mult = spread0
 
 
