@@ -195,6 +195,7 @@ func _station_tests() -> void:
 	_alarms_left_tests()
 	_ladder_job_tests()
 	_ladder_inside_tests()
+	_ladder_beside_tests()
 	_ladder_manual_tests()
 	_ladder_test_map_reach()
 
@@ -3112,6 +3113,99 @@ func _ladder_inside_tests() -> void:
 	check("ladder inside: someone a rescue crew is going for is left to them", free and not lad.job._fetchable(inside))
 	crew.target_victim = null
 	game.career.lifetime = stars
+
+
+## Sent to a road tile beside a building with people inside, the truck starts fetching them without a tap on
+## anyone (FIREGAME-193). It stays folded in attack mode, on Normal, and for someone a rescue crew goes for.
+func _ladder_beside_tests() -> void:
+	var LJ = load("res://scripts/units/ladder_job.gd")
+	var stars: int = game.career.lifetime
+	game.career.lifetime = 16
+	# Two people inside, only a road tile tapped.
+	var s := _ladder_beside(2)
+	check("ladder beside: a 3-storey building with a road the ladder reaches it from", not s.is_empty())
+	if s.is_empty():
+		game.career.lifetime = stars
+		return
+	var van: Node3D = s.van
+	var job: Node3D = van.job
+	check("ladder beside: Easy, sent to the road tile", van.order_move(s.road) and job.work_bld < 0 and job.work_victim == null)
+	var folded_on_the_way := true
+	while not van.is_parked() and game.is_playing():
+		game.step(DT)
+		folded_on_the_way = folded_on_the_way and van.ladder.is_stowed()
+	check("... it stays folded while it drives", folded_on_the_way)
+	var ok := run_until(func(): return s.people.all(func(v): return v.is_out() or v.st == VictimScript.St.SAVED), 600.0)
+	check("... and brings both people down without another tap", ok, "job %d st %s" % [job.job, s.people.map(func(v): return v.st)])
+
+	# Set up at one building, it goes on with the next one it reaches; parked first, people later.
+	s = _ladder_beside(0)
+	van = s.van
+	job = van.job
+	van.order_move(s.road)
+	run_until(func(): return van.is_parked(), 300.0)
+	run_until(func(): return false, 5.0)
+	check("ladder beside: nobody inside, it stays folded", van.ladder.is_stowed() and job.job == LJ.Job.IDLE)
+	var late: Node3D = game.spawn_victim(VictimScript.Kind.TRAPPED, s.cell)
+	ok = run_until(func(): return late.is_out(), 400.0)
+	check("... until someone there needs it", ok, "job %d st %d" % [job.job, late.st])
+	job.work_bld = -1  # as after a job at another building
+	var next: Node3D = game.spawn_victim(VictimScript.Kind.TRAPPED, s.cell)
+	ok = run_until(func(): return next.is_out(), 400.0)
+	check("... and set up already, it takes the next building in reach", ok, "job %d st %d" % [job.job, next.st])
+
+	# Where it must not start: attack mode, Normal, someone a rescue crew is going for, packed up by the player.
+	for what in ["attack mode", "Normal", "a rescue crew on its way", "packed up by the player"]:
+		s = _ladder_beside(1)
+		van = s.van
+		job = van.job
+		var crew: Node3D = null
+		match what:
+			"attack mode":
+				van.ladder.set_mode(van.ladder.Mode.ATTACK)
+			"Normal":
+				game.difficulty = 1
+			"a rescue crew on its way":
+				crew = game.station_mgr.spawn_vehicle("carrier").dropped
+				crew.target_victim = s.people[0]
+		van.order_move(s.road)
+		run_until(func(): return van.is_parked(), 300.0)
+		if what == "packed up by the player":
+			run_until(func(): return van.ladder.is_deployed(), 60.0)
+			job.leave(Callable())
+			run_until(func(): return job.job == LJ.Job.IDLE, 120.0)
+		run_until(func(): return false, 5.0)
+		check("ladder beside: %s, it stays folded" % what, van.is_parked() and van.ladder.is_stowed() and job.job == LJ.Job.IDLE
+			and s.people[0].storey == 0, "job %d" % job.job)
+	game.career.lifetime = stars
+
+
+## A new Easy shift with a ladder truck and `n` people inside a 3-storey building it reaches from a road tile:
+## {van, cell (theirs), road, people}, or {}.
+func _ladder_beside(n: int) -> Dictionary:
+	_quiet_start()
+	game.difficulty = 0
+	var g = game.grid
+	var van: Node3D = game.station_mgr.spawn_vehicle("ladder")
+	for tiles: Array in g.building_tiles:
+		if tiles.is_empty() or g.station_set.has(tiles[0]) or g.hospital_set.has(tiles[0]) \
+				or game.tile_storeys[g.idx(tiles[0])] != 3:
+			continue
+		var v: Node3D = game.spawn_victim(VictimScript.Kind.TRAPPED, tiles[0])
+		van.job._set_work(-1, v)
+		var road: Vector2i = van.job.rescue_park(_kerbs(van), tiles[0])
+		van.job._set_work(-1, null)
+		var people: Array = [v]
+		if road.x < 0 or n == 0:
+			game.victims.erase(v)
+			v.free()
+			people.clear()
+		if road.x < 0:
+			continue
+		while people.size() < n:
+			people.append(game.spawn_victim(VictimScript.Kind.TRAPPED, tiles[0]))
+		return {"van": van, "cell": tiles[0], "road": road, "people": people}
+	return {}
 
 
 ## Every road tile with a kerb, as crew_transport._drop_tile offers them to the ladder's job.
