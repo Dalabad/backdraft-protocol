@@ -484,7 +484,7 @@ func _mine_card(parent: Control, k: int, v: Node3D, job) -> void:
 	num.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(num)
 	var nl: Label = hud.hud_label(num, 14, hud.HUD_INK)
-	nl.text = str(k + 1)
+	nl.text = D.bay_key(k)
 	nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	nl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	# What it is set to: the engine's agent, the carrier crew's job.

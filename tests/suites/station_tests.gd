@@ -2425,6 +2425,8 @@ func _test_map_tests() -> void:
 	# Bays are numbered left to right on screen, and the keys 1-5 pick them in that order.
 	check("bays run left to right on screen", _bays_left_to_right(), "")
 	var keys_ok := true
+	var roofs := ""
+	var roofs_ok := true
 	for k in kinds.size():
 		game._set_selected(null)
 		var ev := InputEventKey.new()
@@ -2432,7 +2434,19 @@ func _test_map_tests() -> void:
 		ev.pressed = true
 		game.view.handle(ev)
 		keys_ok = keys_ok and game.selected != null and game.selected == game.station_mgr.bay_vehicle(k)
+		# The number on its roof is the key just pressed (FIREGAME-192).
+		var roof: Node3D = game.station_mgr.bay_vehicle(k).roof_number
+		roofs += roof.key
+		roofs_ok = roofs_ok and roof.key == OS.get_keycode_string(ev.physical_keycode) and roof.visible \
+			and roof.get_child_count() > 0 and (roof.get_child(0) as MeshInstance3D).mesh != null
 	check("keys 1-%d each select their bay's vehicle" % kinds.size(), keys_ok)
+	check("every vehicle has the key of its bay on its roof, 0 for the tenth", roofs_ok and roofs == "1234567890", roofs)
+	var moved: Node3D = game.station_mgr.bay_vehicle(0)
+	moved.bay = 3
+	check("... it follows a change of bay", moved.roof_number.key == "4")
+	moved.bay = -1
+	check("... and is gone without a bay", moved.roof_number.key == "" and not moved.roof_number.visible)
+	moved.bay = 0
 	_test_map_incidents()
 	# Nothing of it reaches the save.
 	game.money += 900
