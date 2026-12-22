@@ -629,7 +629,7 @@ static func num(n: int) -> String:
 
 
 const STAR_GOALS := ["heart", "house", "clock", "shift"]
-## Clock star: the shift is won within STAR_PAR_BASE seconds plus the difficulty's par_per_call
+## Clock star: the shift is won within STAR_PAR_BASE seconds plus the calm FIRST_CALL_WAIT and the difficulty's par_per_call
 ## for every alarm in its schedule (more unlocked incidents bring more alarms; main.par_time).
 const STAR_PAR_BASE := 60.0
 const ENDLESS_STAR_BLOCK := 300.0

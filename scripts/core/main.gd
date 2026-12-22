@@ -529,7 +529,7 @@ func start_mission(diff: int, seed_value := -1, demo_run := false) -> void:
 	open_calls = 0
 	next_call_at = 0.0
 	last_fire_b = -1
-	par_time = D.STAR_PAR_BASE + float(D.DIFFICULTY[difficulty].par_per_call) * schedule.size()
+	par_time = D.STAR_PAR_BASE + D.FIRST_CALL_WAIT + float(D.DIFFICULTY[difficulty].par_per_call) * schedule.size()
 	daylight.update(light_time())
 	town.build()
 	station_mgr.roll_in_vehicles()
