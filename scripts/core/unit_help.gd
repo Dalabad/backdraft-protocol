@@ -110,6 +110,11 @@ static func _can(who: Dictionary, need: String, site: Dictionary) -> bool:
 	return false
 
 
+## The vehicle to send for one need (see HELPERS), as its picture {type, badge}.
+static func helper_for(game: Node, need: String) -> Dictionary:
+	return _helpers(game, {"needs": [need], "agent": -1})[0]
+
+
 ## Up to MAX_HELPERS vehicles for the most urgent needs: those in the station if there are any.
 static func _helpers(game: Node, site: Dictionary) -> Array:
 	var owned: Array = []

@@ -107,6 +107,11 @@ func is_done(id: String) -> bool:
 	return tk != null and tk.done
 
 
+## No task is left to do (done or taken off the list).
+func all_done() -> bool:
+	return not tasks.any(func(tk): return tk.open())
+
+
 ## Take task `id` off the list (its picture goes); its worker is free again.
 func cancel(id: String) -> void:
 	var tk := get_task(id)

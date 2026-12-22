@@ -69,6 +69,9 @@ func crew_status() -> Array:
 		return status("do_walk", "status.walking", BADGE)
 	if _minding_pumps():
 		return status("pump", "status.pumping", BADGE)
+	var over: Array = game.incident_dir.done_status(cell, BADGE)
+	if not over.is_empty():
+		return over
 	return status("clock", "status.standing_by", BADGE)
 
 

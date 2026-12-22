@@ -455,6 +455,9 @@ func crew_status() -> Array:
 		return status("attack", spray_text(_agent()), ag)
 	if _minding_pumps():
 		return status("pump", "status.pumping", ag)
+	var over: Array = game.incident_dir.done_status(cell, ag)
+	if not over.is_empty():
+		return over
 	return status("clock", "status.standing_by", ag)
 
 

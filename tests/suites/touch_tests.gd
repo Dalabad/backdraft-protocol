@@ -227,6 +227,7 @@ func _touch_tests() -> void:
 			small.append((b as Button).text.replace("\n", " "))
 	check("every HUD button is at least 48 px tall", small.is_empty(), ", ".join(small))
 	_pressed_text_tests()
+	_top_bar_tests()
 	_mobile_bar_tests()
 	_fail_card_tests()
 	_escape_tests()
@@ -357,6 +358,48 @@ func _fail_card_tests() -> void:
 
 
 ## On phones/tablets the job bar's buttons sit in the middle, inside the safe area.
+## The top bar keeps its width while its numbers count, and its round buttons their places (FIREGAME-202).
+func _top_bar_tests() -> void:
+	var hud = game.hud
+	var pc = hud.play_controls
+	hud.refresh()
+	var row: Control = pc.pause_button.get_parent()
+	var texts: Array = [pc.money_label.text, pc.clock_label.text, pc.saved_label.text, pc.fires_label.text]
+	var width := func() -> float: return row.get_combined_minimum_size().x
+	var first: float = width.call()
+	var off: Array[String] = []
+	var money0: float = game.money
+	for m in [0, 7, 111, 999, 1111, 9999, 10000, 11111, 48888, 99999, 100000, 111111, 444444, 888888, 999999]:
+		game.money = m
+		pc.refresh_top()
+		if not is_equal_approx(width.call(), first):
+			off.append("%s %.1f" % [pc.money_label.text, width.call()])
+	game.money = money0
+	for c in ["00:00", "11:11", "10:07", "23:59", "04:44", "08:08"]:
+		pc._set_number(pc.clock_label, c)
+		if not is_equal_approx(width.call(), first):
+			off.append("%s %.1f" % [c, width.call()])
+	for n in [0, 1, 9, 10, 11, 44, 88, 99]:
+		pc._set_number(pc.saved_label, str(n))
+		pc._set_number(pc.fires_label, str(n))
+		if not is_equal_approx(width.call(), first):
+			off.append("%d %.1f" % [n, width.call()])
+	check("the top bar keeps its width while money, clock, people and fires count", off.is_empty(),
+		"%.1f; %s" % [first, off])
+	# At 1280x720 the UI is laid out on 1600x900. The corner buttons need up to 200 px on each side.
+	check("... and leaves room at the sides", first <= 1600.0 - 2.0 * 200.0, "%.1f" % first)
+	pc._set_number(pc.money_label, "$1.111.111")
+	var wide: float = width.call()
+	pc._set_number(pc.money_label, "$8.888.888")
+	check("... a longer sum widens it once", wide > first and is_equal_approx(width.call(), wide), "%.1f / %.1f" % [wide, width.call()])
+	pc.money_label.remove_meta("room")
+	pc.money_label.custom_minimum_size.x = 0.0
+	pc._set_number(pc.money_label, texts[0], pc.MONEY_ROOM)
+	pc.clock_label.text = texts[1]
+	pc.saved_label.text = texts[2]
+	pc.fires_label.text = texts[3]
+
+
 func _mobile_bar_tests() -> void:
 	var hud = game.hud
 	var bar = hud.job_bar

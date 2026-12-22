@@ -850,6 +850,9 @@ msgstr "Dispatch: The rain floods a street! Send an engine: its crew pumps the w
 msgid "radio.gas"
 msgstr "Dispatch: Gas smell at Building %s, %d people inside! Send a troop carrier: get them out, shut the gas valve, put cones on the road. Engines park well away: sparks!"
 
+msgid "radio.gas.airing"
+msgstr "All done! The rest of the gas is drifting off, now we only have to wait."
+
 msgid "radio.gas.cones_done"
 msgstr "Cones out: the road in front of the gas leak is closed."
 
@@ -1554,6 +1557,9 @@ msgstr "Going home"
 msgid "status.laying_hose"
 msgstr "Laying hose"
 
+msgid "status.may_go_home"
+msgstr "Done, can go home"
+
 msgid "status.moving_hose"
 msgstr "Moving hose"
 
@@ -1589,6 +1595,9 @@ msgstr "Setting cones"
 
 msgid "status.setting_up"
 msgstr "Setting up"
+
+msgid "status.site_done"
+msgstr "Done"
 
 msgid "status.spraying_co2"
 msgstr "Spraying CO2"

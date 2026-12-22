@@ -15,15 +15,25 @@ extends Node3D
 ## makes it an ordinary house fire.
 ## Cleared without a bang (residents out, valve shut, no gas left) the call pays MONEY_GAS; the cones go
 ## GAS_CLEAR_DELAY seconds later. After a bang it ends once the valve is shut and the house is out.
+## The call's badge tells the three stages apart: the pulsing gas sign while there is work; once every task
+## is done a calm green one whose ring closes while the gas thins out (airing); a green tick when it is safe.
 ## advance(dt) runs it every step.
 
 const D = preload("res://scripts/core/game_data.gd")
 const UnitKit = preload("res://scripts/world/unit_kit.gd")
 const SiteTasks = preload("res://scripts/world/site_tasks.gd")
+const Icons = preload("res://scripts/ui/icons.gd")
+const UnitHelp = preload("res://scripts/core/unit_help.gd")
+const VictimScript = preload("res://scripts/units/victim.gd")
 
 enum St { LEAKING, BURNING, CLEARED, DONE }
 
 const VALVE_WHEEL_Y := 0.42   # the handwheel's axle on the valve post (make_units_kit.py GAS_WHEEL_Y)
+const AIR_STEPS := 40         # pictures the airing badge goes through while its ring closes
+const AIR_LINE_FROM := 3.0    # seconds of airing out left for the radio to announce it
+const POP_TIME := 0.4         # seconds the "made safe" tick takes to jump up
+const FADE_TIME := 0.8        # seconds it fades at the end of GAS_CLEAR_DELAY
+const HELPER_SIDE := 1.05     # metres from the evacuation's picture to that of the unit it needs
 
 var game: Node
 var grid
@@ -52,6 +62,8 @@ var cloud: CPUParticles3D
 var cloud_mat: StandardMaterial3D
 var jet: CPUParticles3D
 var badge: Sprite3D
+var helper: Sprite3D                # the vehicle to send for the evacuation, beside its picture (needs_rescue_crew)
+var _air_from := -1.0               # the gas level when the last task was done; -1 while there is work
 var _top := 1.0                     # roof height over the house
 
 
@@ -188,6 +200,9 @@ func setup(g: Node, bb: int, where: Dictionary, people: Array) -> void:
 	_make_cloud()
 	badge = SiteTasks.call_badge("t_gas")
 	add_child(badge)
+	helper = SiteTasks.call_badge("t_gas")
+	helper.visible = false
+	add_child(helper)
 	tasks.make_icons(self, centre() + Vector3(0.0, _top + 0.75, 0.0))
 	_place_badge()
 
@@ -209,6 +224,40 @@ func open() -> bool:
 ## 0 = just called, 1 = done (the job bar): the share of the task list done.
 func progress() -> float:
 	return tasks.progress() if open() else 1.0
+
+
+## Every task is done and the gas only has to thin out: nothing is left for the player to do. Not while a
+## vehicle stands close enough to set the rest of the gas off: moving it away is still work.
+func airing() -> bool:
+	return st == St.LEAKING and tasks.all_done() and not _spark_danger()
+
+
+## Share of the gas gone since the last task was done, 0 to 1 (badge, job bar).
+func aired() -> float:
+	if st == St.CLEARED or _air_from <= 0.0:
+		return 1.0
+	return clampf(1.0 - level / _air_from, 0.0, 1.0)
+
+
+## The residents still wait to be told to leave, the crews have begun on the rest, and no rescue crew, the
+## only one that can do it, is at the house or on its way.
+func needs_rescue_crew() -> bool:
+	var evac: SiteTasks.Task = tasks.get_task("evac")
+	if st != St.LEAKING or not evac.open() or evac.by != null:
+		return false
+	if not tasks.tasks.any(func(tk): return tk.done):
+		return false
+	for u in game.units:
+		if not is_instance_valid(u) or not u.alive or not tasks.can_do(u, evac) or u.returning:
+			continue
+		var to: Vector2i = u.cell
+		if u.riding != null:
+			to = u.ride_dest
+		elif not u.path.is_empty():
+			to = u.path.back()
+		if to.x >= 0 and near(to):
+			return false
+	return true
 
 
 ## Tile c is the house, the kerb tiles of the call or the closed road (a tap on the call).
@@ -274,6 +323,8 @@ func advance(dt: float) -> void:
 		St.LEAKING, St.BURNING:
 			for tk in tasks.step(dt, near):
 				_task_done(tk)
+			if tasks.all_done() and _air_from < 0.0:
+				_all_done()
 			_work_looks(dt)
 			if st == St.LEAKING:
 				_leak_step(dt)
@@ -304,9 +355,7 @@ func _leak_step(dt: float) -> void:
 func _spark(dt: float) -> bool:
 	var p := 1.0 - exp(-D.GAS_SPARK_RATE * dt)
 	for n in game.units + game.ambulances + game.transports:
-		if not is_instance_valid(n) or n.is_queued_for_deletion() or not n.alive or not n.drives() or n.at_home:
-			continue
-		if _dist_to_house(n.cell) <= D.GAS_SPARK_RANGE and game.rng.randf() < p:
+		if _can_spark(n) and game.rng.randf() < p:
 			explode(tr("radio.gas.exploded_vehicle"))
 			return true
 	if game.traffic and not road_closed:
@@ -315,6 +364,18 @@ func _spark(dt: float) -> bool:
 				explode(tr("radio.gas.exploded_car"))
 				return true
 	return false
+
+
+## Unit n is a vehicle out on the road close enough to the house to set the gas off.
+func _can_spark(n) -> bool:
+	if not is_instance_valid(n) or n.is_queued_for_deletion() or not n.alive or not n.drives() or n.at_home:
+		return false
+	return _dist_to_house(n.cell) <= D.GAS_SPARK_RANGE
+
+
+## The gas is thick enough for a spark and one of the station's vehicles stands within reach.
+func _spark_danger() -> bool:
+	return level >= D.GAS_SPARK_FROM and (game.units + game.ambulances + game.transports).any(_can_spark)
 
 
 ## Everyone waiting inside has gone out (or was lost).
@@ -382,6 +443,16 @@ func _burn_step(dt: float) -> void:
 	if valve_shut and not burning and t > 1.0:
 		game.callout(tr("radio.gas.fire_out") % grid.building_names[b])
 		_finish()
+
+
+## The last task is done. After a bang the ticked row goes: the house still burns, so the call must not look
+## finished. Otherwise the gas airs out from here, and the radio says so unless it is over in a moment.
+func _all_done() -> void:
+	_air_from = level
+	if st == St.BURNING:
+		tasks.show_icons(false)
+	elif level * D.GAS_FALL_TIME >= AIR_LINE_FROM:
+		game.callout(tr("radio.gas.airing"))
 
 
 func _task_done(tk: SiteTasks.Task) -> void:
@@ -599,7 +670,9 @@ func _flash() -> void:
 ## turns while a crew shuts it; the gas jet burns after a bang until the valve is shut.
 func _work_looks(dt: float) -> void:
 	cloud.emitting = st == St.LEAKING and level > 0.02
-	cloud_mat.albedo_color.a = 0.18 + clampf(level, 0.0, 1.0) * 0.4  # a thin haze from the start, thick near a bang
+	# A thin haze from the start, thick near a bang. With the valve shut the last of it fades with the gas.
+	var haze := minf(1.0, level / D.GAS_SPARK_FROM) if valve_shut else 1.0
+	cloud_mat.albedo_color.a = 0.18 * haze + clampf(level, 0.0, 1.0) * 0.4
 	var vt: SiteTasks.Task = tasks.get_task("valve")
 	if vt.working():
 		wheel.rotation.y += dt * 2.5
@@ -611,9 +684,97 @@ func _work_looks(dt: float) -> void:
 
 
 func _place_badge() -> void:
-	badge.visible = st == St.LEAKING
-	if badge.visible:
-		var pulse := 1.0 + (0.1 + 0.15 * level) * sin(Time.get_ticks_msec() / 1000.0 * (4.0 + 6.0 * level))
-		badge.global_position = tasks.badge_at(residents)
-		badge.scale = Vector3.ONE * pulse
-		badge.modulate = Color(1.0, 1.0 - level * 0.6, 1.0 - level * 0.6)
+	badge.visible = st == St.LEAKING or st == St.CLEARED
+	helper.visible = needs_rescue_crew()
+	if not badge.visible:
+		return
+	badge.global_position = tasks.badge_at(residents)
+	badge.modulate = Color.WHITE
+	if st == St.CLEARED:
+		badge.texture = _safe_texture()
+		var pop := clampf(t / POP_TIME, 0.0, 1.0)
+		badge.scale = Vector3.ONE * maxf(0.01, 1.25 * (pop + 0.35 * sin(pop * PI)))
+		badge.modulate.a = clampf((D.GAS_CLEAR_DELAY - t) / FADE_TIME, 0.0, 1.0)
+		return
+	if airing():
+		badge.texture = _air_texture(int(aired() * AIR_STEPS))
+		badge.scale = Vector3.ONE
+		return
+	badge.texture = SiteTasks.badge_texture("t_gas")
+	var beat := sin(Time.get_ticks_msec() / 1000.0 * (4.0 + 6.0 * level))
+	badge.scale = Vector3.ONE * (1.0 + (0.1 + 0.15 * level) * beat)
+	badge.modulate = Color(1.0, 1.0 - level * 0.6, 1.0 - level * 0.6)
+	if helper.visible:
+		helper.texture = _helper_texture()
+		var side: Vector3 = game.camera.global_transform.basis.x if game.camera else Vector3.RIGHT
+		helper.global_position = tasks.get_task("evac").sprite.global_position - side * HELPER_SIDE
+		helper.scale = Vector3.ONE * (1.0 + 0.12 * sin(Time.get_ticks_msec() / 1000.0 * 5.0))
+
+
+static var _pictures := {}  # key -> Texture2D, the badges drawn here so far
+
+## The disc every on-map badge shares, without the red ring that stands for "help needed".
+const CALM_FRAME := """<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+<circle cx="64" cy="64" r="58" fill="%s" stroke="#1a1020" stroke-width="8"/>
+"""
+const TICK := """<path d="M%s" fill="none" stroke="%s" stroke-width="%d" stroke-linecap="round" stroke-linejoin="round"/>"""
+
+
+static func _svg_image(svg: String) -> Image:
+	var img := Image.new()
+	img.load_svg_from_string(svg, 1.0)
+	img.convert(Image.FORMAT_RGBA8)
+	return img
+
+
+static func _keep(key: String, img: Image) -> Texture2D:
+	img.generate_mipmaps()
+	_pictures[key] = ImageTexture.create_from_image(img)
+	return _pictures[key]
+
+
+## Airing out, step `k` of AIR_STEPS: a green ring closes round a gas cloud that shrinks, with a green tick.
+static func _air_texture(k: int) -> Texture2D:
+	var key := "air%d" % k
+	if _pictures.has(key):
+		return _pictures[key]
+	var share := float(k) / AIR_STEPS
+	var svg := CALM_FRAME % "#fff8ec"
+	svg += """<circle cx="64" cy="64" r="45" fill="none" stroke="#d5dfa0" stroke-width="13"/>"""
+	if k >= AIR_STEPS:
+		svg += """<circle cx="64" cy="64" r="45" fill="none" stroke="#2a9e40" stroke-width="13"/>"""
+	elif k > 0:
+		var to := Vector2(64, 64) + Vector2.UP.rotated(TAU * share) * 45.0
+		svg += """<path d="M64 19 A45 45 0 %d 1 %.2f %.2f" fill="none" stroke="#2a9e40" stroke-width="13"/>""" \
+			% [1 if share > 0.5 else 0, to.x, to.y]
+	svg += """<g transform="translate(64 60) scale(%.3f)" fill="#b5d334" stroke="#1a1020" stroke-width="3.5">
+<path d="M-20 16 A12 12 0 0 1 -22 -7 A15 15 0 0 1 5 -17 A13 13 0 0 1 23 -3 A10 10 0 0 1 19 16 Z"/></g>""" % (1.15 - 0.75 * share)
+	svg += """<circle cx="94" cy="94" r="25" fill="#2a9e40" stroke="#1a1020" stroke-width="5"/>"""
+	svg += TICK % ["82 95 L91 104 L107 85", "#ffffff", 8]
+	return _keep(key, _svg_image(svg + "</svg>"))
+
+
+## Made safe: a big white tick on green.
+static func _safe_texture() -> Texture2D:
+	if _pictures.has("safe"):
+		return _pictures["safe"]
+	var svg := CALM_FRAME % "#2a9e40"
+	svg += """<circle cx="64" cy="64" r="49" fill="none" stroke="#ffffff" stroke-width="5"/>"""
+	svg += TICK % ["40 66 L57 83 L89 46", "#ffffff", 14]
+	return _keep("safe", _svg_image(svg + "</svg>"))
+
+
+## The vehicle whose crew gets the residents out, with its rescue badge, on the call badge's disc: the
+## same pictures as the card that answers a unit that cannot help (ui/help_signal.gd).
+func _helper_texture() -> Texture2D:
+	var who: Dictionary = UnitHelp.helper_for(game, "evac")
+	var key := "%s+%s" % [who.type, who.badge]
+	if _pictures.has(key):
+		return _pictures[key]
+	var img := _svg_image(VictimScript.BADGE_FRAME
+		+ """<circle cx="98" cy="98" r="25" fill="#ffffff" stroke="#1a1020" stroke-width="5"/></svg>""")
+	var car := Icons.image(who.type, 92)
+	var role := Icons.image(who.badge, 38)
+	img.blend_rect(car, Rect2i(Vector2i.ZERO, car.get_size()), Vector2i(18, 10))
+	img.blend_rect(role, Rect2i(Vector2i.ZERO, role.get_size()), Vector2i(79, 79))
+	return _keep(key, img)

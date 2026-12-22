@@ -28,6 +28,7 @@ const SELECTED := Color(0.3, 1.0, 0.4)       # the selected vehicle: the green o
 const SELECTED_FILL := Color(0.78, 1.0, 0.76)
 const JOB_EDGE := Color(1, 1, 1, 0.0)        # job groups have no frame: only the selected tile has one that stands out
 const ORANGE := Color(1.0, 0.54, 0.12)
+const AIR_GREEN := Color(0.3, 0.85, 0.35)
 ## Phones and tablets: the bar's contents sit in the middle, this far (UI px)
 ## clear of each side on top of the safe area, so rounded corners and camera holes never
 ## cover a button. Desktop keeps the full-width layout.
@@ -51,7 +52,7 @@ var extra_bottom := 0.0           # bottom safe-area inset the bar grew by (mobi
 var shop_button: Button
 var _sig := ""
 var _live: Array[Callable] = []   # called every frame: distances, status badges, pictures
-var _bars: Array = []             # [ColorRect fill, Control track, job key]
+var _bars: Array = []             # [ColorRect fill, Control track, job key, ColorRect air, TextureRect tick]
 var _jobs: Array = []             # this frame's jobs: {key, pos, name, icon, crash, wreck, b}
 var _peak := {}                   # fire job key -> most tiles seen burning (progress bar)
 
@@ -125,6 +126,10 @@ func refresh() -> void:
 		var job = _job(b[2])
 		if job != null:
 			(b[0] as ColorRect).size.x = (b[1] as Control).size.x * _progress(job)
+			# All work done: green covers the full bar while the gas thins out, with a tick beside it.
+			var over := _waiting_only(job)
+			(b[3] as ColorRect).size.x = (b[1] as Control).size.x * job.gas.aired() if over else 0.0
+			(b[4] as TextureRect).visible = over
 
 
 ## Force a rebuild next frame (a new shift, the selection changed elsewhere).
@@ -259,7 +264,7 @@ func _find_jobs() -> Array:
 			out.append({"key": "fallen%d" % f.get_instance_id(), "pos": f.centre(), "name": tr("tree.fallen.name"),
 				"icon": "t_fallen", "crash": false, "fallen": f})
 	for f in game.gas_leaks:
-		if is_instance_valid(f) and f.st == f.St.LEAKING:  # (after the bang it is a house fire)
+		if is_instance_valid(f) and (f.st == f.St.LEAKING or f.st == f.St.CLEARED):  # (after the bang it is a house fire)
 			out.append({"key": "gas%d" % f.get_instance_id(), "pos": f.centre(), "name": tr("tree.gas.name"),
 				"icon": "t_gas", "crash": false, "gas": f})
 	for f in game.floods:
@@ -442,7 +447,16 @@ func _job_card(icon: String, title: String, key: String, edge: Color, fill_a := 
 		fill.size = Vector2(0, 6)
 		fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		track.add_child(fill)
-		_bars.append([fill, track, key])
+		var air := ColorRect.new()
+		air.color = AIR_GREEN
+		air.position = fill.position
+		air.size = fill.size
+		air.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		track.add_child(air)
+		var tick: TextureRect = hud.icon_rect(head, "st_ready", 18)
+		tick.custom_minimum_size = Vector2(18, 16)
+		tick.visible = false
+		_bars.append([fill, track, key, air, tick])
 	var cards := HBoxContainer.new()
 	cards.add_theme_constant_override("separation", 14)
 	v.add_child(cards)
@@ -539,8 +553,16 @@ func _status_icon(v: Node3D, job, text: String) -> String:
 	if v.returning:
 		return "st_back"
 	if text == "on the job":
+		if job != null and _waiting_only(job):
+			return "st_ready"
 		return "st_spray" if not ("dropped" in v) or game.station_mgr.carrier_role(v) == "attack" else "st_rescue"
 	return "st_drive"
+
+
+## Job `job` needs no more work, only time (a gas leak airing out) or is just made safe.
+func _waiting_only(job: Dictionary) -> bool:
+	var f = job.get("gas")
+	return f != null and is_instance_valid(f) and (f.airing() or f.st == f.St.CLEARED)
 
 
 ## The engine's picture loses its hose reel while a crew is off the truck (today's

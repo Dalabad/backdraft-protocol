@@ -1110,6 +1110,66 @@ func _tap_at(c: Vector2i) -> Vector2:
 	return game.camera.unproject_position(game.cell_to_world(c))
 
 
+## Gas leak f's entry in the job bar, or null.
+func _gas_job(f: Node3D):
+	for j in game.hud.job_bar._find_jobs():
+		if j.get("gas") == f:
+			return j
+	return null
+
+
+## Every task of gas leak f is just done, some gas is left (FIREGAME-201): a calm badge and job bar that count
+## down, crews that do not look as if they waited for an order.
+func _gas_airing_tests(f: Node3D, crew: Node3D) -> void:
+	print("  --- only the gas has to thin out")
+	f.level = 0.9
+	f._air_from = 0.9
+	game.step(0.1)
+	check("all tasks done: the call is airing out", f.airing() and f.badge.visible and not f.helper.visible)
+	check("... the badge is the calm one, without pulse or tint", f.badge.texture == f._air_texture(int(f.aired() * f.AIR_STEPS))
+		and f.badge.scale == Vector3.ONE and f.badge.modulate == Color.WHITE)
+	var bar = game.hud.job_bar
+	check("... the job bar knows it only waits", bar._waiting_only(_gas_job(f)) and f.aired() < 0.05, "%.2f" % f.aired())
+	crew.path.clear()
+	check("... the crew shows a tick, not the waiting clock", game.incident_dir.done_status(f.door_cell, "rescue")[0] == "st_ready"
+		and crew.crew_status()[0] != "clock", str(crew.crew_status()))
+	var eng: Node3D = game.station_mgr.bay_vehicle(0)
+	var was: Vector2i = eng.cell
+	eng.cell = f.closed[0]
+	check("... an engine that can still spark the gas is not \"done\"", not f.airing())
+	eng.cell = was
+	f.level = D.GAS_SPARK_FROM - 0.05
+	check("... thin gas: the crew may go home", game.incident_dir.done_status(f.door_cell, "rescue")[0] == "home")
+	check("... nothing of it far from the house", game.incident_dir.done_status(Vector2i(-50, -50), "rescue").is_empty())
+	game.step(0.1)
+	check("... the countdown goes on", f.aired() > 0.6 and f.aired() < 1.0, "%.2f" % f.aired())
+
+
+## Only an engine at the leak: the picture of a carrier on rescue shows who is missing.
+func _gas_helper_tests() -> void:
+	print("  --- the evacuation needs a rescue crew")
+	_quiet_start()
+	var f := _new_gas()
+	if f == null:
+		check("a second house fits a gas leak", false)
+		return
+	game.step(0.1)
+	check("a new call asks for nothing but the call itself", not f.helper.visible and not f.airing())
+	for id in ["valve", "cone_a", "cone_b"]:
+		var tk = f.tasks.get_task(id)
+		tk.done = true
+		f._task_done(tk)
+	game.step(0.1)
+	check("all but the evacuation done: not finished, a carrier is asked for", not f.airing() and f.needs_rescue_crew()
+		and f.helper.visible)
+	var who: Dictionary = UnitHelp.helper_for(game, "evac")
+	check("... with the rescue role", D.vehicle_kind(who.type) == "carrier" and who.badge == "rescue", str(who))
+	var van: Node3D = game.station_mgr.spawn_vehicle("carrier")
+	game.view.send_to_gas(van, _tap_at(f.house[0]))
+	game.step(0.1)
+	check("... no longer once one is on its way", not f.needs_rescue_crew() and not f.helper.visible)
+
+
 func _gas_tests() -> void:
 	game.station_mgr.reset_station()
 	var nodes0: Array = game.career.nodes.duplicate()
@@ -1199,6 +1259,7 @@ func _gas_tests() -> void:
 	check("... the road in front is closed", f.closed.all(func(c): return g.blocked_set.has(c)))
 	check("... the cones stand", f.cones.cone_a.all(func(c): return c.visible) and f.cones.cone_b.all(func(c): return c.visible))
 	check("no victory while the gas leak is open", game.is_playing())
+	_gas_airing_tests(f, crew)
 	var money0: float = game.money
 	ok = run_until(func():
 		for v in f.residents:
@@ -1210,8 +1271,14 @@ func _gas_tests() -> void:
 	check("the gas thins out and the call is made safe, no bang", ok and f.st == f.St.CLEARED and not f.exploded,
 		"st %d level %.2f" % [f.st, f.level])
 	check("... that pays", game.money >= money0 + D.MONEY_GAS - 0.01)
+	game.step(0.5)
+	check("... the badge is a tick now, the job bar still shows the call as done", f.badge.visible and not f.airing()
+		and f.badge.texture == f._safe_texture() and is_equal_approx(f.aired(), 1.0) and _gas_job(f) != null
+		and game.hud.job_bar._waiting_only(_gas_job(f)))
 	ok = run_until(func(): return not game.gas_leaks.has(f), D.GAS_CLEAR_DELAY + 3.0)
 	check("a moment later the cones are gone and the road opens", ok and f.closed.all(func(c): return not g.blocked_set.has(c)))
+
+	_gas_helper_tests()
 
 	print("  --- a crew sent onto a task takes it")
 	_quiet_start()
@@ -1243,6 +1310,7 @@ func _gas_tests() -> void:
 		check("... the house burns", f3.house.any(func(c): return g.is_burning(c)))
 		var trapped_all: bool = f3.residents.all(func(v): return not is_instance_valid(v) or v.kind == VictimScript.Kind.TRAPPED)
 		check("... the residents still inside are trapped", trapped_all)
+		check("... a bang is never shown as done", not f3.airing() and not f3.badge.visible and not f3.helper.visible)
 		check("... no evacuation task now, the valve still to shut", f3.tasks.get_task("evac").cancelled
 			and f3.tasks.get_task("valve").open())
 		for c in f3.house:
@@ -1252,6 +1320,11 @@ func _gas_tests() -> void:
 		var vt3 = f3.tasks.get_task("valve")
 		vt3.done = true
 		f3._task_done(vt3)
+		for id in ["cone_a", "cone_b"]:
+			f3.tasks.cancel(id)
+		game.step(0.1)
+		check("... with every task done the ticks go while the house burns", not f3.airing() and not f3.badge.visible
+			and f3.tasks.icon_spots().is_empty() and _gas_job(f3) == null)
 		for c in f3.house:
 			g.intensity[g.idx(c)] = 0.0
 		ok = run_until(func(): return not game.gas_leaks.has(f3), D.GAS_RELIGHT_TIME + 3.0)
