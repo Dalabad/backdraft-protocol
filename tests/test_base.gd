@@ -81,6 +81,10 @@ func _facing(u: Node3D) -> Vector3:
 
 func _quiet_start(seed_value := 5) -> void:
 	game.start_mission(1, seed_value)
+	# The first alarm at once instead of after D.FIRST_CALL_WAIT: it draws from the seeded rng, and the
+	# suites count on the places picked after it.
+	game.next_call_at = 0.0
+	game.incident_dir.run_schedule()
 	game.schedule = [{"t": 99999.0, "kind": "flareup"}]  # keeps the mission running with no fire
 	for i in game.grid.intensity.size():
 		game.grid.intensity[i] = 0.0

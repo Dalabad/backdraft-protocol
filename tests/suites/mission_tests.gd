@@ -240,6 +240,14 @@ func _mission_tests() -> void:
 	check("day-to-night mission gets dark", light0 < 0.01 and game.daylight.night > 0.95, "%.2f -> %.2f" % [light0, game.daylight.night])
 	game.set_time_of_day(saved_tod)
 	game.start_mission(1, 42)
+	run_until(func(): return false, D.FIRST_CALL_WAIT - 1.0)
+	check("a shift starts calm: no alarm in the first seconds", game.alarms_run == 0 and game.incident_dir.incidents() == 0
+		and game.victims.is_empty() and game.is_playing(), "%d alarms at %.1fs" % [game.alarms_run, game.mission_time])
+	run_until(func(): return game.alarms_run > 0, 5.0)
+	check("... then the first alarm comes", game.alarms_run == 1 and absf(game.mission_time - D.FIRST_CALL_WAIT) < 0.3,
+		"at %.1fs" % game.mission_time)
+	check("... and the second keeps its place in the schedule", is_equal_approx(float(game.schedule[0].t), float(D.SCHEDULE[1].t)),
+		"%.1f" % float(game.schedule[0].t))
 	check("initial outbreak burning", game.grid.burning_count() >= 1)
 	check("initial victims spawned", game.victims.size() >= 2, "%d victims" % game.victims.size())
 	_occupant_tests()
@@ -820,6 +828,8 @@ func _shift_tests() -> void:
 	# Endless mode: alarms never run out, all fires out doesn't end it, only losses or End shift.
 	game.endless = true
 	game.start_mission(0, 99)
+	run_until(func(): return game.alarms_run > 0, 20.0)
+	check("endless: the first alarm waits too", absf(game.mission_time - D.FIRST_CALL_WAIT) < 0.3, "at %.1fs" % game.mission_time)
 	game.money = 99999.0
 	var queued_ok := true
 	var alarms_seen := 0
