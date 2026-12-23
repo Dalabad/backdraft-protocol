@@ -1721,8 +1721,8 @@ func depends_on(node, root) -> bool:  # untyped: either may be freed
 	return false
 
 
-## A supply's line is still physically there: hydrant/pond, a parked engine,
-## or a crew that is still set up (it may itself be waiting for water).
+## A supply's line is still physically there: hydrant/pond, a parked engine with a supply line of its own
+## (once that is rolled up it feeds nobody), or a crew that is still set up (it may itself be waiting for water).
 func supply_alive(src) -> bool:  # untyped: may be a freed node
 	if src == null or not is_instance_valid(src) or src.is_queued_for_deletion():
 		return false
@@ -1730,7 +1730,7 @@ func supply_alive(src) -> bool:  # untyped: may be a freed node
 		return true
 	if src is HoseCrewScript:
 		return src.is_deployed()
-	return src.alive and src.path.is_empty()
+	return src.alive and src.path.is_empty() and src.supply != null
 
 
 ## Nearest source a supply line from tile c can reach: {"src", "path"} or {}.

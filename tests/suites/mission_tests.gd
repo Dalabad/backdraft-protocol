@@ -1356,6 +1356,10 @@ func _water_engine() -> void:
 			"%.1f -> %.1f" % [t_wet, eng2.tank])
 		check("... and the label shows it filling", "filling tank" in eng2.label.text, eng2.label.text.replace("\n", " / "))
 		check("tank full in the end", run_until(func(): return eng2.tank >= D.ENGINE_TANK, 30.0), "tank %.1f" % eng2.tank)
+		# The source engine rolls up its line and stays parked: nothing comes through it any more.
+		eng._unhook()
+		eng2._idle(0.01)
+		check("the source engine without a line of its own: the second lets go and looks for other water", eng2.supply != eng)
 		eng2.order_return()
 		run_until(func(): return not game.units.has(eng2), 60.0)
 	eng.order_move(Vector2i(24, 7))
