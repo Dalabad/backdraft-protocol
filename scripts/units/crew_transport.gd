@@ -698,7 +698,8 @@ func _step_out_tile(c: Node3D) -> Vector2i:
 			dirs.append(d)
 	for d in dirs:
 		var n: Vector2i = cell + d
-		if g.in_bounds(n) and not g.lot_set.has(n) and c.passable(n) and not game.tile_taken(n, c):
+		if g.in_bounds(n) and not g.lot_set.has(n) and not g.blocked_set.has(n) and c.passable(n) \
+				and not game.tile_taken(n, c):
 			return n
 	return cell
 

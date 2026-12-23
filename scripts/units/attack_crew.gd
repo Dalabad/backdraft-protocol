@@ -118,7 +118,7 @@ func _range() -> float:
 
 func passable(c: Vector2i) -> bool:
 	var i: int = game.grid.idx(c)
-	return game.outside_scene(c) and game.grid.intensity[i] < D.CREW_MAX_HEAT \
+	return game.crew_may_cross(c) and game.grid.intensity[i] < D.CREW_MAX_HEAT \
 		and not game.grid.lake_set.has(c) and not game.grid.lot_set.has(c) and not _vehicle_in_way(c)
 
 

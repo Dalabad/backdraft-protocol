@@ -555,7 +555,7 @@ func order_move(c: Vector2i, fire := Vector2i(-1, -1)) -> bool:
 		attack_held = false
 		_fight_first(first)
 		return true  # parked there already: the supply line stays coupled
-	if game.grid.bfs_path(cell, {c: true}, passable).is_empty():
+	if game.grid.bfs_path(cell, {c: true}, passable, Callable(), false).is_empty():
 		game.callout(tr("radio.no_safe_route") % display_name())
 		return false
 	if _wait_for_crews(order_move.bind(c, first)):

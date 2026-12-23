@@ -706,7 +706,7 @@ func on_victim_out(v: Node3D, at := Vector2i(-1, -1)) -> void:
 ## stepping into, a long vehicle also the tiles its tail covers (mobile_unit.trail);
 ## no other unit moves in there. The station and hospital lots are exempt (garages).
 func tile_taken(c: Vector2i, who: Node) -> bool:
-	if grid.blocked_set.has(c):
+	if grid.closed_to(c, who != null and not who.drives()):
 		# A wreck: only a rescue crew gets onto it, at the end of its walk (the victim inside).
 		return who == null or who.drives() or not who.enters_scenes() or who.path.size() != 1 or who.path[0] != c
 	if grid.lot_set.has(c):
@@ -1064,7 +1064,7 @@ func _turns_in_lot(who: Node, next: Vector2i) -> bool:
 ## unless the car is waiting for it in turn, is stuck itself (not at a red light: that is no hold-up in
 ## traffic) for D.LIT_QUEUE_TIME, or has not moved for D.BLOCK_QUEUE_TIME.
 func may_squeeze(who: Node, next: Vector2i) -> bool:
-	if not who.can_squeeze() or grid.blocked_set.has(next):
+	if not who.can_squeeze() or grid.closed_to(next, not who.drives()):
 		return false
 	var lb = who.get("light_bar")
 	if lb != null and not lb.active and traffic and traffic.car_blocks(next) and not traffic.car_head_on(next, who.cell) \
@@ -1808,6 +1808,11 @@ func crew_on(c: Vector2i, who: Node, coming := true) -> bool:
 ## crews go in there (mobile_unit.enters_scenes); extinguishing crews work from outside.
 func outside_scene(c: Vector2i) -> bool:
 	return grid.mat[grid.idx(c)] != D.Mat.BUILDING and not grid.blocked_set.has(c)
+
+
+## An extinguishing crew may walk over tile c: outside_scene, or a closed tile open to people on foot.
+func crew_may_cross(c: Vector2i) -> bool:
+	return outside_scene(c) or grid.foot_set.has(c)
 
 
 func can_deploy_crew(c: Vector2i, ignore: Node3D = null) -> bool:

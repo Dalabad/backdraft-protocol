@@ -478,6 +478,7 @@ func _close_road() -> void:
 	road_closed = true
 	for c in closed:
 		grid.blocked_set[c] = true
+		grid.foot_set[c] = true  # only cones: crews on foot walk through
 		if game.traffic:
 			game.traffic.clear_tile(c)
 	game.callout(tr("radio.gas.cones_done"))
@@ -490,6 +491,7 @@ func _open_road() -> void:
 	road_closed = false
 	for c in closed:
 		grid.blocked_set.erase(c)
+		grid.foot_set.erase(c)
 
 
 ## No bang: the call pays; the cones go a few seconds later.
