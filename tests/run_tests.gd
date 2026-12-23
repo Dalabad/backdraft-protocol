@@ -65,6 +65,7 @@ func _run_all() -> void:
 	if "station" in suites:
 		var st := StationTests.new(self)
 		await _suite("fire station", st._station_tests)
+		await _suite("start of a shift", st._start_view_tests)
 		await _suite("practice yard", st._drill_tests)
 		await _suite("save slots", st._save_tests)
 		await _suite("play time", st._play_time_tests)

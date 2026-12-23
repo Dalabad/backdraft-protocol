@@ -59,6 +59,22 @@ func _tutorial_tests() -> void:
 	check("while the tour is explained only the house fire is there, no crash and nobody to save",
 		tut.task == "camera_tour" and tut.state.stop.kind == "fire" and not tut.fire_out(tut.state.stop.tiles)
 		and game.accidents.is_empty())
+	check("the view starts on the station, the first stop is still to be found", not tut._reached(tut.state.stop.pos)
+		and tut._reached(game.station.bay_center(0)))
+	var window: Vector2i = root.size
+	var tablet_reached: Array = []
+	for size in [Vector2i(1024, 768), Vector2i(1280, 800)]:  # a taller view has a wider circle
+		root.size = size
+		game.view.frame_station()
+		tut._remove_stop(tut.state.stop)
+		tut.state.stop = tut._make_stop("fire")
+		if tut.state.stop.is_empty() or tut._reached(tut.state.stop.pos):
+			tablet_reached.append(root.get_visible_rect().size)
+	root.size = window
+	check("... on a tablet's 4:3 and 16:10 screen too", tablet_reached.is_empty(), str(tablet_reached))
+	game.view.frame_station()
+	tut._remove_stop(tut.state.stop)
+	tut.state.stop = tut._make_stop("fire")
 	var mt: float = game.mission_time
 	for i in 100:
 		game.step(DT)
