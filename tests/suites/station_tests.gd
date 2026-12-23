@@ -277,9 +277,9 @@ func _audio_tests() -> void:
 	eng.light_bar.active = was
 	au.update(0.0)
 	check("engine quiet in its bay", not ("diesel" in au.active_loops()))
-	var n_before: int = au.played.size()
+	au.played.clear()  # (the log is capped: once full it does not grow)
 	game.on_victim_saved(game.spawn_victim(0, game.grid.station_bays[0] + Vector2i(3, 0)), false)
-	check("a saved victim plays the chime", au.played.size() > n_before and au.played[au.played.size() - 1] == "saved")
+	check("a saved victim plays the chime", not au.played.is_empty() and au.played.back() == "saved")
 	var m0: bool = au.muted
 	game.toggle_mute()
 	game.hud.refresh()
