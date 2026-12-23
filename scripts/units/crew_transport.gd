@@ -19,6 +19,9 @@ const HeadlightsScript = preload("res://scripts/fx/headlights.gd")
 const LadderTruckScript = preload("res://scripts/units/ladder_truck.gd")
 const LadderJobScript = preload("res://scripts/units/ladder_job.gd")
 
+const WRONG_WAY_TRIES := 8   # parking places a ladder truck looks at (_route_right_way)
+const KERB_PULL := 0.22     # tiles a parked carrier pulls over toward the kerb
+
 enum St { TO_DROP, UNLOADING, PARKED, RETURNING, PICKUP, HOME }
 
 var home := Vector2i.ZERO   # station bay it came out of
@@ -150,6 +153,9 @@ func _frame() -> void:
 	if pending_dest.x >= 0 and _crew_carrying():
 		set_world_icon("do_carry")
 		return
+	if ladder != null:  # the truck's own crew keeps its kit: the picture follows the gun
+		set_world_icon("" if not aboard else (Icons.agent(job.agent) if ladder.gun_out() else "rescue"))
+		return
 	set_world_icon("" if not aboard else (Icons.agent(c.agent) if game.station_mgr.carrier_role(self) == "attack" else "rescue"))
 
 
@@ -250,10 +256,26 @@ func _drop_tile(dest: Vector2i) -> Vector2i:
 		if not game.blocks_junction(c, self):
 			free[c] = true
 	if ladder != null:  # a ladder truck sent to a high window parks in front of that wall
+		var front: Vector2i = job.rescue_park(free, dest)
+		var score: float = job.park_score
+		if front.x < 0 or score >= job.BRUSH_COST:  # none, or only one right against the wall: a junction is better
+			var any: Vector2i = job.rescue_park(goals, dest)
+			if any.x >= 0 and (front.x < 0 or job.park_score < score):
+				front = any
+		if front.x >= 0:
+			return front
+	var near := _nearest_kerb(dest, goals, free)
+	if ladder != null:  # ... and sent to a fire, where it finds water too
 		for from in [free, goals]:
-			var front: Vector2i = job.rescue_park(from, dest)
-			if front.x >= 0:
-				return front
+			var wet: Vector2i = job.water_park(from, dest, near)
+			if wet.x >= 0:
+				return wet
+	return near
+
+
+## Of the kerb tiles `goals` the nearest to `dest` on foot, one of `free` (off the junctions) if it is close by.
+func _nearest_kerb(dest: Vector2i, goals: Dictionary, free: Dictionary) -> Vector2i:
+	var g = game.grid
 	var dest_b: int = g.bld[g.idx(dest)]
 	var walk := func(c: Vector2i) -> bool:
 		var j: int = g.idx(c)
@@ -274,11 +296,16 @@ func _drop_tile(dest: Vector2i) -> Vector2i:
 ## Direction from road tile c to the verge beside it (yard or building), or ZERO.
 func _kerb_of(c: Vector2i) -> Vector2i:
 	var g = game.grid
-	for d in g.DIRS:
+	var lane: Vector2i = g.lane_dir(c)
+	var other := Vector2i.ZERO
+	for d: Vector2i in g.DIRS:
 		var n: Vector2i = c + d
 		if g.in_bounds(n) and g.mat[g.idx(n)] != D.Mat.ROAD:
-			return d
-	return Vector2i.ZERO
+			if d.x * lane.x + d.y * lane.y == 0:
+				return d
+			if other == Vector2i.ZERO:
+				other = d  # where the road ends or bends: only taken when nothing runs beside the lane
+	return other
 
 
 ## Parked and waiting on its crew: free to drive them somewhere else.
@@ -397,6 +424,8 @@ func _plan() -> void:
 			return
 		goals = {drop: true}
 	var p: Array[Vector2i] = _route(goals)
+	if st == St.TO_DROP and ladder != null:
+		p = _route_right_way(p)
 	path.clear()
 	if p.is_empty():
 		if st == St.TO_DROP:
@@ -409,6 +438,26 @@ func _plan() -> void:
 	path = p
 	if path.is_empty():
 		_arrived()
+
+
+## A ladder truck's route `p` to its drop tile, or to the next best one while it would stop there facing the
+## wrong way for its ladder. `p` again when no other place reaches the person.
+func _route_right_way(p: Array[Vector2i]) -> Array[Vector2i]:
+	var first := drop
+	job.forget_wrong_ways()
+	var q := p
+	for i in WRONG_WAY_TRIES:
+		var dir: Vector2i = q[-1] - q[-2] if q.size() > 1 else heading()
+		if q.is_empty() or not job.parks_wrong_way(drop, dir):
+			break
+		drop = _drop_tile(target)
+		q = _route({drop: true})
+	var ok: bool = not q.is_empty() and (drop == first or job.reaches_from_tile(drop))
+	job.forget_wrong_ways()
+	if ok:
+		return q
+	drop = first
+	return p
 
 
 ## Back to the station bay; with_crew: the crew on board rides along and is
@@ -499,6 +548,8 @@ func _drive_to(c: Vector2i, victim: Node3D = null) -> bool:
 	st = St.TO_DROP
 	light_bar.active = true
 	_plan()
+	if ladder != null:
+		job.on_way()
 	return true
 
 
@@ -703,14 +754,26 @@ func _step_out_tile(c: Node3D) -> Vector2i:
 	return cell
 
 
+## Where the vehicle's own point stands parked on kerb tile c.
+func park_point(c: Vector2i) -> Vector3:
+	var kerb := _kerb_of(c)
+	return game.cell_to_world(c) + Vector3(kerb.x, 0, kerb.y) * (game.TILE * KERB_PULL)
+
+
+## The two ways it may face parked on kerb tile c, along the kerb.
+func park_ways(c: Vector2i) -> Array[Vector3]:
+	var kerb := _kerb_of(c)
+	var along := Vector3(kerb.y, 0, -kerb.x) if kerb != Vector2i.ZERO else Vector3.FORWARD
+	return [along, -along]
+
+
 ## Pull over to the kerb, along the road; beacons keep flashing while parked on scene.
 func _park() -> void:
 	var kerb := _kerb_of(cell)
-	var side := Vector3(kerb.x, 0, kerb.y)
 	st = St.PARKED
 	light_bar.active = true
 	path.clear()
-	park_pos = game.cell_to_world(cell) + side * (game.TILE * 0.22)
+	park_pos = park_point(cell)
 	# Face along the road, keeping the way it came in (or any way along the kerb).
 	park_dir = Vector3.ZERO
 	if kerb != Vector2i.ZERO:

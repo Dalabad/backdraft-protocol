@@ -19,7 +19,11 @@ extends Node3D
 ## on the road in front of that wall (rescue_park), so the ladder reaches them from the street. People
 ## inside any other building are fetched too: they come to a window the ladder reaches (_window_here),
 ## unless a rescue crew is already on its way to them. On Easy, in rescue mode, it needs no order for that:
-## parked anywhere with people in reach (_person_here), it sets up and fetches them, nearest building first.
+## parked anywhere with people in reach (_person_here), it sets up and fetches them, nearest building first,
+## and packs up once everyone it reaches is down (_done_step), ready to leave; for someone left whom it
+## reaches from another place it moves there first.
+## With nobody to fetch and a fire in reach the crew does not wait idle in the basket: in rescue mode too the
+## gun comes up (rig.lent) and fights the fire until someone needs the basket (_gun_work).
 ## Set up, the truck closes the road under its body, outrigger pads, ladder and basket to traffic
 ## (grid.blocked_set, as at a wreck) until it has packed up again. Every turn swings at an elevation
 ## that clears trees and buildings (_sweep_elev), and the ladder reaches out without passing through
@@ -30,7 +34,8 @@ extends Node3D
 ## job. On Normal and harder (manual()) the truck only parks: the player deploys the legs
 ## (toggle_legs, key G), boards the crew (board_crew, key B) and then taps a tile to direct the
 ## ladder (aim_at): in attack mode the gun puts out the fire on that tile, in rescue mode the basket
-## fetches a person waiting high up there. Tiles out of reach are refused with a callout. With the
+## fetches a person waiting high up there. Until the player points the ladder somewhere, the crew in the
+## basket takes the nearest fire in reach. Tiles out of reach are refused with a callout. With the
 ## legs down a tap directs the ladder instead of driving; Legs again (or R) packs up completely,
 ## hose included, so the truck can drive off at once.
 ## Fallen tree (fallen_tree.gd): sent to one (work_fallen), it sets up there like at a cat, and the basket
@@ -45,6 +50,7 @@ const HoseLineScript = preload("res://scripts/fx/hose_line.gd")
 const WaterPointScript = preload("res://scripts/world/water_point.gd")
 const LT = preload("res://scripts/units/ladder_truck.gd")
 const MobileUnit = preload("res://scripts/units/mobile_unit.gd")
+const UnitHelp = preload("res://scripts/core/unit_help.gd")
 const VictimScript = preload("res://scripts/units/victim.gd")
 
 const HYDRANT_REACH := 3.0      # tiles from an intake (board Ladder 5, rule 2)
@@ -64,6 +70,11 @@ const CARRY_HIPS := 0.95        # m ... at their hips (their feet to the front, 
 const BUILDING_MARGIN := 0.15   # units kept between the ladder and a roof it swings over
 const KERB_SEARCH := 4          # tiles round the landed basket searched for an open kerb to set someone down
 const LOOK_TIME := 1.0          # seconds between looks for people in reach nobody sent the truck to
+const DONE_WAIT := 2.0          # seconds with nothing left to do before it packs up after a rescue
+const ONE_WAY_COST := 1000.0    # rescue_park: a place the ladder reaches the window from only when facing one way
+const BRUSH_COST := 4000.0      # rescue_park: the same where the ladder would brush the wall on its way up
+const BESIDE := 4.0             # tiles: someone this close to a truck sent to the road is who it was sent for
+const HYDRANT_DETOUR := 4.0     # tiles further from a fire it parks to have a hydrant in reach
 const REPOSITION := 3.0         # attack: seconds between looks for a better basket spot
 const INTAKE_A := 1.6           # intakes from the tail, both sides (kit: LD_INTAKE_A)
 const INTAKE_H := 1.13
@@ -91,6 +102,7 @@ var agent: int = D.Agent.WATER  ## what the gun sprays: the player picks it (age
 var target := Vector2i(-1, -1)
 var _retarget := 0.0
 var spraying := false        # the gun sprayed this frame
+var _no_swing := {}         # fires the gun can't turn to from the basket's place (until it moves elsewhere)
 var _brought_for := Vector2i(-1, -1)  # fire the basket was last moved round for
 
 var job: int = Job.IDLE
@@ -105,12 +117,24 @@ var _walk_t := 0.0
 var _then: Callable          # after LEAVING: the drive the player ordered
 var _skip := {}              # victims the ladder can't reach from here
 var _repos := 0.0
+var _aim_burnt := false      # the tile the player pointed at has been burning
 var _look := 0.0             # until the next look for people in reach (_take_person_here)
 var _reach_ring: MeshInstance3D = null  # the reach shown on the ground (_show_reach)
 var _glows: Array = []       # rings over the sources in reach while the truck is selected
 var aim_cell := Vector2i(-1, -1)  # manual control: the tile the player pointed the ladder at
 var work_fire := Vector2i(-1, -1)  # Easy, attack: the fire the truck was sent to, the first one the set-up ladder turns to
 var _packed := false         # packed up after the job by itself: stays parked, no hose, until a new order
+var _watch := false          # ... and still looks for people and fires in reach (packed up by itself after a rescue)
+var _worked := false         # brought someone down since the last order
+var _done_t := 0.0           # seconds with nothing left to do (_done_step)
+var _moved_for := {}         # people it already moved to another place for since the last order
+var _next_person: Node3D = null  # whom it moves for once packed up (_done_step)
+var park_score := INF        # how good the place rescue_park found last is (lower is better)
+var _wrong_way := {}         # kerb tiles it would come to a stop on facing the wrong way for the ladder (parks_wrong_way)
+var _axis_was := Vector3.INF # the turntable's place in the last frame (_settled)
+var _is_settled := false
+var _gun_look := 0.0         # until the next look whether the gun is wanted in rescue mode (_lend_gun)
+var _told := {}              # callouts already given since the last order (_tell)
 var work_fallen: Node3D = null  # the fallen tree it was sent to (fallen_tree.gd)
 var lift = null              # the piece of a fallen tree on the sling (fallen_tree.gd Piece)
 var lift_tree: Node3D = null # the tree it belongs to
@@ -193,12 +217,24 @@ func order(c: Vector2i, v: Node3D, drive: Callable) -> bool:
 	if lift != null:
 		game.callout(tr("radio.ladder.tree_on_sling"))
 		return false
+	var wrong_mode := false  # set to attack, sent to a person where nothing burns: on manual the player switches
+	if v == null or not _fetchable(v):  # sent to a building: for whoever in it can be fetched, unless it is about the fire
+		var inside: Node3D = null
+		if rig.mode == LT.Mode.RESCUE and not (legs_down() and game.grid.is_burning(c)) \
+				or rig.mode == LT.Mode.ATTACK and not legs_down() and not _building_burns(c):  # (set up, a tap points the gun)
+			inside = _person_in_building(c)
+		wrong_mode = inside != null and rig.mode == LT.Mode.ATTACK and manual()
+		if inside != null:
+			v = inside
+			c = v.cell
+	if v != null and _fetchable(v) and not manual() and rig.mode == LT.Mode.ATTACK:
+		game.station_mgr._set_ladder_mode(van, "rescue")
 	var aim: Vector2i = v.cell if v != null else c
 	# Legs down: a tap only ever directs the ladder. Packing up is the player's call (Legs, or the crew
 	# off the basket with Board); the autopilot of the demo still moves the truck on.
 	if not van.at_home and van.path.is_empty() and legs_down() and job != Job.LEAVING and not game.demo:
 		if manual():
-			return aim_at(aim)
+			return aim_at(aim, v)
 		if person != null or job in [Job.UP, Job.STEP_IN, Job.DOWN, Job.STEP_OUT, Job.CARRY, Job.CREW_BACK]:
 			game.callout(tr("radio.ladder.busy_rescue"))
 			return false
@@ -209,12 +245,15 @@ func order(c: Vector2i, v: Node3D, drive: Callable) -> bool:
 		if not can_reach(aim):
 			game.callout(tr("radio.ladder.outside_ring_move"))
 			return false
-		return _reach_from_here(aim)
+		return _reach_from_here(aim, v)
+	_moved_for.clear()
 	var b: int = game.grid.bld[game.grid.idx(v.cell if v != null else c)]
 	var fire := c if v == null and not manual() and rig.mode == LT.Mode.ATTACK and game.grid.is_burning(c) \
 		else Vector2i(-1, -1)
 	if ready_to_drive():
 		_set_work(b, v, fire)
+		if wrong_mode:
+			_tell("radio.ladder.switch_to_rescue")
 		return drive.call(c, v)
 	leave(func() -> void:
 		_set_work(b, v, fire)
@@ -225,9 +264,9 @@ func order(c: Vector2i, v: Node3D, drive: Callable) -> bool:
 
 ## Easy (the job runs by itself): a tap on tile c within reach of the set-up ladder. Rescue mode fetches
 ## a person waiting high up there; otherwise the basket swings toward c and the gun takes that fire first.
-func _reach_from_here(c: Vector2i) -> bool:
+func _reach_from_here(c: Vector2i, v: Node3D = null) -> bool:
 	if rig.mode == LT.Mode.RESCUE:
-		var hv := _high_victim_at(c)
+		var hv := _high_victim_at(c, v)
 		if hv != null:
 			return _fetch(hv)
 	work_bld = game.grid.bld[game.grid.idx(c)]
@@ -243,6 +282,9 @@ func _reach_from_here(c: Vector2i) -> bool:
 func _set_work(b: int, v: Node3D, fire := Vector2i(-1, -1)) -> void:
 	work_fire = fire
 	_packed = false
+	_watch = false
+	_worked = false
+	_told.clear()
 	_told_saw = false
 	work_bld = b
 	work_victim = v
@@ -253,6 +295,8 @@ func _set_work(b: int, v: Node3D, fire := Vector2i(-1, -1)) -> void:
 ## Pack up, then call `then`: crew out of the basket, ladder stowed, hose rolled back.
 func leave(then: Callable) -> void:
 	_then = then
+	_watch = false
+	rig.lent = false
 	_drop_lift()
 	job = Job.LEAVING
 	work_bld = -1
@@ -260,6 +304,19 @@ func leave(then: Callable) -> void:
 	work_fallen = null
 	work_fire = Vector2i(-1, -1)
 	aim_cell = Vector2i(-1, -1)
+
+
+## On its way (crew_transport._drive_to): says so when the ladder reaches the person from no place it could park at.
+func on_way() -> void:
+	if work_victim != null and is_instance_valid(work_victim) and not _is_cat(work_victim) and _fetchable(work_victim) \
+			and van.drop.x >= 0 and not reaches_from_tile(van.drop):
+		if work_victim.needs_ladder():
+			_tell("radio.ladder.no_place")
+			return
+		_tell("radio.ladder.no_place_crew")  # inside, not at a high window: a rescue crew gets to them
+		if game.selected == van:
+			game.hud.help_signal.answer_at({"ok": false, "role": false, "sent": {"type": van.vtype, "badge": "mode_rescue"},
+				"helpers": [UnitHelp.helper_for(game, "rescue")]}, game.cell_to_world(work_victim.cell))
 
 
 ## The truck stopped at its job (crew_transport._arrived): set up there.
@@ -291,6 +348,7 @@ func toggle_legs() -> bool:
 	if rig.is_stowed():
 		rig.deploy()
 		_packed = false
+		_watch = false
 		job = Job.IDLE
 		game.callout(tr("radio.ladder.legs_down"))
 		return true
@@ -323,7 +381,8 @@ func board_crew() -> bool:
 ## Map tap with the legs down: turn the ladder toward tile c. Attack mode: the gun puts out the fire
 ## there. Rescue mode: a person waiting high up on that tile is fetched. Refused (with a callout)
 ## before the crew is aboard, while the ladder moves on its own, or when c is out of reach.
-func aim_at(c: Vector2i) -> bool:
+## person_there: the person tapped, fetched before anyone else near c.
+func aim_at(c: Vector2i, person_there: Node3D = null) -> bool:
 	if not rig.is_deployed() or job == Job.LEAVING:
 		game.callout(tr("radio.ladder.wait_legs"))
 		return false
@@ -333,10 +392,12 @@ func aim_at(c: Vector2i) -> bool:
 	if job != Job.WORK and job != Job.IDLE:
 		game.callout(tr("radio.ladder.busy_rescue"))
 		return false
-	if rig.mode == LT.Mode.RESCUE:
-		var v := _high_victim_at(c)
-		if v != null:
-			return _fetch(v)
+	var v := _high_victim_at(c, person_there)
+	if v != null and rig.mode == LT.Mode.RESCUE:
+		return _fetch(v)
+	if v != null and not game.grid.is_burning(c):
+		game.callout(tr("radio.ladder.switch_to_rescue"))  # the mode is the player's call
+		return false
 	var tree := _fallen_at(c)
 	if tree != null:
 		work_fallen = tree
@@ -356,6 +417,7 @@ func aim_at(c: Vector2i) -> bool:
 	aim_cell = c
 	target = Vector2i(-1, -1)
 	_brought_for = Vector2i(-1, -1)
+	_gun_look = 0.0
 	job = Job.WORK
 	if not g.is_empty():
 		rig.move_to(g.turn, g.elev, g.ext)  # the nearest pose on that heading when it can't get all the way
@@ -409,8 +471,11 @@ func _inside(v: Node3D) -> bool:
 	return not _is_cat(v) and v.can_come_to_window() and not game._rescue_taken(v, van.crew)
 
 
-## Someone the basket can fetch (_fetchable) on tile c (or right next to it), or null.
-func _high_victim_at(c: Vector2i) -> Node3D:
+## Someone the basket can fetch (_fetchable) on tile c (or right next to it), or null; `first`, the person
+## tapped, before anyone else.
+func _high_victim_at(c: Vector2i, first: Node3D = null) -> Node3D:
+	if first != null and _fetchable(first):
+		return first
 	var best: Node3D = null
 	var best_d := 1.5
 	for v in _high_waiting():
@@ -418,6 +483,29 @@ func _high_victim_at(c: Vector2i) -> Node3D:
 			continue
 		var d := Vector2(v.cell - c).length()
 		if d <= best_d:
+			best_d = d
+			best = v
+	return best
+
+
+## Something burns in the building on tile c.
+func _building_burns(c: Vector2i) -> bool:
+	var g = game.grid
+	var b: int = g.bld[g.idx(c)] if g.in_bounds(c) else -1
+	return b >= 0 and g.building_tiles[b].any(func(t: Vector2i) -> bool: return g.is_burning(t))
+
+
+## The person nearest tile c in the building there whom the basket can fetch, or null.
+func _person_in_building(c: Vector2i) -> Node3D:
+	var g = game.grid
+	var b: int = g.bld[g.idx(c)] if g.in_bounds(c) else -1
+	var best: Node3D = null
+	var best_d := INF
+	for v in game.victims:
+		if b < 0 or g.bld[g.idx(v.cell)] != b or not _fetchable(v):
+			continue
+		var d := Vector2(v.cell - c).length()
+		if d < best_d:
 			best_d = d
 			best = v
 	return best
@@ -433,6 +521,7 @@ func _fetch(v: Node3D) -> bool:
 		game.callout(tr("radio.ladder.floor_out_of_reach") % v.storey)
 		return false
 	person = v
+	rig.lent = false  # the gun folds away on the way up: the flap opens for them
 	aim_cell = Vector2i(-1, -1)
 	rig.move_to(g.turn, g.elev, g.ext)
 	job = Job.UP
@@ -474,6 +563,11 @@ func _top_window(c: Vector2i) -> int:
 	return clampi(game.tile_storeys[game.grid.idx(c)], 1, D.LADDER_STOREYS - 1)
 
 
+## The rig's transform with the truck parked on kerb tile c facing `fwd` (crew_transport.park_point).
+func _rig_at(c: Vector2i, fwd: Vector3) -> Transform3D:
+	return Transform3D(Basis.looking_at(fwd, Vector3.UP), van.park_point(c))
+
+
 ## The window of v's building the ladder reaches best from where the truck stands: {cell, face, storey},
 ## or {}. The ladder comes from in front of the wall with nothing in between; then clear of trees, near
 ## to where they are, and high up.
@@ -485,9 +579,9 @@ func _window_here(v: Node3D) -> Dictionary:
 		var top := _top_window(w.cell)
 		for s in range(top, 0, -1):
 			var win: Vector3 = v.window_at(w.cell, s, w.face)
-			if not _faces_window(win, w.face, w.cell):
+			if not _faces_window(win, w.face, w.cell, rig.global_transform):
 				break  # the same on every floor
-			var pose: Dictionary = LT.pose_for(rig.to_local(_basket_at(win, w.face, s)))
+			var pose: Dictionary = LT.pose_for(rig.to_local(_basket_at(win, w.face, s, rig.global_transform)))
 			if not pose.ok:
 				continue
 			var score: float = _ladder_hits(trees, pose.turn, pose.elev, pose.ext) * 100.0 \
@@ -498,26 +592,27 @@ func _window_here(v: Node3D) -> Dictionary:
 	return best
 
 
-## The turntable stands out in front of the wall of the window at `win` (tile `own`, facing `face`), with
-## nothing built in between.
-func _faces_window(win: Vector3, face: Vector3, own: Vector2i) -> bool:
-	var a := axis_point()
+## With the rig at `at` (its transform), the turntable stands out in front of the wall of the window at
+## `win` (tile `own`, facing `face`), with nothing built in between.
+func _faces_window(win: Vector3, face: Vector3, own: Vector2i, at: Transform3D) -> bool:
+	var a := at * LT.pt(LT.AXIS_A, 0.0, 0.0)
 	var axis := Vector2(a.x, a.z)
 	var flat := Vector2(win.x, win.z)
 	return (axis - flat).dot(Vector2(face.x, face.z)) >= game.TILE * 0.5 and _clear_line(axis, flat, own)
 
 
-## Where the basket floor stops for a window at `win` (world), `s` storeys up in a wall facing `face`. The
-## ground floor is below the lowest basket: there it stops as low as the ladder gets, up to GROUND_LIFT
+## Where the basket floor stops for a window at `win` (world), `s` storeys up in a wall facing `face`, with
+## the rig at `at` (its transform). The ground floor is below the lowest basket: there it stops as low as the ladder gets, up to GROUND_LIFT
 ## higher, and they climb up.
-func _basket_at(win: Vector3, face: Vector3, s: int) -> Vector3:
+func _basket_at(win: Vector3, face: Vector3, s: int, at: Transform3D) -> Vector3:
 	var p := win + face * 0.6 * LT.U - Vector3(0.0, LT.GUN_FLOOR * LT.U, 0.0)
 	if s > 1:
 		return p
 	var up := 0.0
+	var local := at.affine_inverse()
 	while up <= GROUND_LIFT:
 		var q := p + Vector3(0.0, up, 0.0)
-		if LT.pose_for(rig.to_local(q)).ok:
+		if LT.pose_for(local * q).ok:
 			return q
 		up += 0.1
 	return p
@@ -533,6 +628,7 @@ func set_agent(a: int) -> void:
 		spray_fx = null  # made again in the new agent's colour on the next spray
 	target = Vector2i(-1, -1)
 	_retarget = 0.0
+	_told.erase("radio.ladder.wrong_agent")
 	game.callout(tr("radio.ladder.gun_agent") % tr(D.AGENT_NAMES[a]))
 
 
@@ -574,6 +670,9 @@ func _src_name(src) -> String:
 
 func advance(delta: float) -> void:
 	_sync_closed()
+	var axis := axis_point()
+	_is_settled = _stands() and van.position.distance_to(van.park_pos) <= 0.05 and axis.distance_to(_axis_was) < 0.002
+	_axis_was = axis
 	if van.at_home:
 		_show_glows(false)
 		_show_reach(false)
@@ -756,7 +855,7 @@ func find_gun_target() -> Vector2i:
 	for y in range(center.y - r, center.y + r + 1):
 		for x in range(center.x - r, center.x + r + 1):
 			var n := Vector2i(x, y)
-			if not g.in_bounds(n) or not g.is_burning(n) or not g.agent_helps(n, agent):
+			if not g.in_bounds(n) or not g.is_burning(n) or not g.agent_helps(n, agent) or _no_swing.has(n):
 				continue
 			var dist := Vector2(n - center).length()
 			if dist > JET_REACH or flame_y(n) > top or from_truck(n) > REACH:
@@ -780,12 +879,12 @@ func _manual_target() -> Vector2i:
 
 
 ## Swivel head angles toward world point p: {yaw (clockwise, as the rig counts it), pitch}. Measured
-## from where the barrel points now, so the result holds whatever the basket's own frame.
+## from where the barrel points now, so the result holds whatever the basket's own frame, and at the head's
+## pivot: the nozzle moves as the head turns, and close to a fire the angle from there would never settle.
 func _aim_angles(p: Vector3) -> Dictionary:
-	var noz: Dictionary = rig.nozzle()
-	var f: Vector3 = noz.dir
+	var f: Vector3 = rig.nozzle().dir
 	f.y = 0.0
-	var d: Vector3 = p - noz.pos
+	var d: Vector3 = p - rig.gun_head.global_position
 	var flat := Vector3(d.x, 0.0, d.z)
 	if f.length() < 0.001 or flat.length() < 0.001:
 		return {"yaw": rig.gun_yaw, "pitch": 0.0}
@@ -802,25 +901,32 @@ func _impact(c: Vector2i) -> Vector3:
 func _spray(delta: float) -> void:
 	spraying = false
 	if not rig.gun_ready() or not wet() or not crew_aboard():
+		if rig.gun_ready() and crew_aboard() and hose_st in [Hose.NONE, Hose.ON] and job == Job.WORK \
+				and not _told.has("radio.ladder.no_water") and _fire_to_reach().x >= 0:
+			_tell("radio.ladder.no_water")
 		target = Vector2i(-1, -1)  # the gun stays locked until the basket crew is aboard
 		return
 	_retarget -= delta
 	var g = game.grid
 	if target.x < 0 or not g.is_burning(target) or _retarget <= 0.0:
 		_retarget = RETARGET
-		# The player's tile first (Normal: only that one); Easy falls back to the hottest fire in reach.
-		target = _manual_target() if manual() or aim_cell.x >= 0 else Vector2i(-1, -1)
-		if target.x < 0 and not manual():
+		# The player's tile first, else the hottest fire in reach.
+		target = _manual_target()
+		if target.x < 0:
 			target = find_gun_target()
 	if target.x < 0:
 		return
 	var p := _impact(target)
 	var a := _aim_angles(p)
 	if absf(a.yaw) > LT.GUN_YAW_MAX:
+		if manual() and aim_cell.x >= 0 and target != aim_cell:
+			target = Vector2i(-1, -1)  # the player holds the ladder on another tile
+			return
 		# Out of the swivel head's swing: bring the basket round to face the fire from the turntable.
 		if not rig.busy() and job != Job.LEAVING and person == null and not rig.crew_walking():
 			if _brought_for == target:
-				target = Vector2i(-1, -1)  # moved round once already and still out of the swing: look again later
+				_no_swing[target] = true  # moved round once already and still out of the swing: another fire first
+				target = Vector2i(-1, -1)
 				_brought_for = Vector2i(-1, -1)
 				return
 			_brought_for = target
@@ -845,16 +951,29 @@ func _spray(delta: float) -> void:
 func _job_step(delta: float) -> void:
 	match job:
 		Job.IDLE:
-			# Parked without a job, e.g. sent to a road tile: people in reach are one.
-			if not _packed and van.is_parked() and van.position.distance_to(van.park_pos) <= 0.05 \
-					and _take_person_here(delta):
+			# Parked without a job, e.g. sent to a road tile: people in reach are one, then a building on fire.
+			if not _is_settled or (_packed and not _watch) or not rig.is_stowed():
+				return
+			if manual():
+				_say_parked(delta)
+			elif _take_person_here(delta) or _take_fire_here():
+				_packed = false
 				job = Job.SETUP
+			elif work_victim == null and _look == LOOK_TIME and not game.demo and _someone_beside():
+				_tell("radio.ladder.not_from_here" if rig.mode == LT.Mode.RESCUE else "radio.ladder.switch_to_rescue")
 		Job.LEAVING:
 			_leaving()
 		Job.SETUP:
-			if not van.is_parked() or van.position.distance_to(van.park_pos) > 0.05:
-				return  # still pulling over to the kerb
+			if not _is_settled:
+				return  # still pulling over to the kerb and lining up with the road
 			if rig.is_stowed() and not rig.busy():
+				if _nobody_in_reach():
+					if not _said_no_place():
+						_tell("radio.ladder.not_from_here")
+					work_victim = null
+					work_bld = -1
+					job = Job.IDLE
+					return
 				rig.deploy()
 			elif rig.is_deployed() and not rig.busy():
 				job = Job.BOARD
@@ -872,7 +991,7 @@ func _job_step(delta: float) -> void:
 			if person == null or not is_instance_valid(person) or not person.needs_ladder():
 				person = null  # lost while the basket was on its way up
 				job = Job.WORK
-			elif not rig.busy():
+			elif not rig.busy() and rig.gun <= 0.0:
 				rig.set_flap_open(true)
 				_start_step_in()
 		Job.STEP_IN:
@@ -910,56 +1029,186 @@ func _job_step(delta: float) -> void:
 
 
 func _work(delta: float) -> void:
-	if manual():
-		# The player picks every reach (aim_at); the gun keeps to the tile they pointed at. Sent to a fallen
-		# tree, the sling clears it by itself once the player has set the truck up.
-		if work_fallen != null and rig.is_deployed() and not rig.busy() and crew_aboard():
-			_fallen_work()
-		return
 	if not rig.is_deployed() or rig.busy() or rig.crew_walking() or rig.crew_in_basket < LT.CREW:
+		return
+	if manual():
+		# The player picks whom to fetch and where the ladder points (aim_at). Sent to a fallen tree, the
+		# sling clears it by itself once the player has set the truck up; the crew also fights fires in reach.
+		if work_fallen == null or not _fallen_work():
+			_gun_work(delta)
 		return
 	if rig.mode == LT.Mode.RESCUE:
 		var v := _next_high_victim()
 		if v != null:
 			if not _bring_to_window(v):
 				_skip[v] = true
-				game.callout(tr("radio.ladder.outside_ring_move"))
+				_tell("radio.ladder.not_from_here")
 				return
 			var g: Dictionary = LT.pose_for(rig.to_local(_window_point(v)))
 			if not g.ok:
 				_skip[v] = true
 				game.callout(tr("radio.ladder.floor_out_of_reach") % v.storey)
 				return
+			_done_t = 0.0
+			rig.lent = false
 			person = v
 			rig.move_to(g.turn, g.elev, g.ext)
 			job = Job.UP
 			return
-		if not _take_person_here(delta):
-			_fallen_work()
+		if _take_person_here(delta) or _fallen_work():
+			_done_t = 0.0
+			return
+	elif find_gun_target().x < 0 and work_fire.x < 0 and aim_cell.x < 0 and _fallen_work():
 		return
-	# Attack: first the fire the truck was sent to, if the ladder reaches it from here.
+	_gun_work(delta)
+	_done_step(delta)
+
+
+## The crew in the basket fights fires in reach: first the one the truck was sent to, then the player's
+## tapped one, else the nearest. In rescue mode the gun is only lent for it (_lend_gun).
+func _gun_work(delta: float) -> void:
+	_lend_gun(delta)
+	if not rig.gun_ready():
+		return
 	if work_fire.x >= 0:
 		var sent_to := work_fire
 		work_fire = Vector2i(-1, -1)
 		if game.grid.is_burning(sent_to) and game.grid.agent_helps(sent_to, agent) and can_reach(sent_to):
 			_reach_from_here(sent_to)
 			return
-	# The player's tapped fire holds the basket while it burns.
+	# The player's tapped fire holds the basket while it burns; on Normal so does any other tile tapped.
 	if aim_cell.x >= 0:
 		if game.grid.is_burning(aim_cell):
+			_aim_burnt = true
+			return
+		if manual() and not _aim_burnt:
 			return
 		aim_cell = Vector2i(-1, -1)
-	if find_gun_target().x < 0 and _fallen_work():
-		return
+	_aim_burnt = false
 	# No fire in the gun's reach: move the basket toward the nearest one (now and then).
 	_repos -= delta
-	if _repos > 0.0 or not rig.gun_ready() or find_gun_target().x >= 0:
+	if _repos > 0.0 or find_gun_target().x >= 0:
 		return
 	_repos = REPOSITION
 	var fire := _fire_to_reach()
-	if fire.x < 0:
+	if fire.x >= 0:
+		_no_swing.clear()
+		_reach_toward(fire)
+	elif _fire_to_reach(true).x >= 0:
+		_tell("radio.ladder.wrong_agent")
+
+
+## Rescue mode: the gun comes up while a fire burns in reach and nobody there needs the basket, or the
+## player tapped that fire. On Normal it then waits for the player to tap the person.
+func _lend_gun(delta: float) -> void:
+	if rig.mode != LT.Mode.RESCUE:
+		rig.lent = false
 		return
-	_reach_toward(fire)
+	_gun_look -= delta
+	if _gun_look > 0.0:
+		return
+	_gun_look = LOOK_TIME
+	var want: bool = aim_cell.x >= 0 and game.grid.is_burning(aim_cell)
+	if not want and _fire_to_reach(true).x >= 0:
+		want = not manual() or _nearest_in_reach() == null
+		if not want:
+			_tell("radio.ladder.person_waits")
+	rig.lent = want
+
+
+## Easy, rescue mode, after bringing someone down: with nothing left to do here for DONE_WAIT the truck
+## packs up and stays, ready to leave. For someone it could not reach it moves to where it can.
+func _done_step(delta: float) -> void:
+	if not _worked or rig.mode != LT.Mode.RESCUE or rig.lent or game.demo or work_fallen != null:
+		_done_t = 0.0
+		return
+	_done_t += delta
+	if _done_t < DONE_WAIT:
+		return
+	_done_t = 0.0
+	var left := _left_behind()
+	if left != null:
+		_moved_for[left] = true
+		_next_person = left
+		leave(_go_to_next_person)
+		game.callout(tr("radio.ladder.next_place"))
+		return
+	var all: bool = not _skip.keys().any(func(v) -> bool: return is_instance_valid(v) and _fetchable(v))
+	leave(Callable())
+	_watch = true
+	game.callout(tr("radio.ladder.all_down" if all else "radio.ladder.rest_not_from_here"))
+
+
+## Packed up (_done_step): off to the place from which the ladder reaches _next_person.
+func _go_to_next_person() -> void:
+	var v: Node3D = _next_person if is_instance_valid(_next_person) else null
+	_next_person = null
+	if v == null or not _fetchable(v):
+		_packed = true  # out by another way meanwhile: it stays where it is
+		_watch = true
+		return
+	_set_work(game.grid.bld[game.grid.idx(v.cell)], v)
+	van._drive_to(v.cell, v)
+
+
+## Someone the ladder does not reach from here but does from another place (rescue_park), whom the truck
+## has not moved for yet, or null.
+func _left_behind() -> Node3D:
+	for v in _skip:
+		if not is_instance_valid(v) or _is_cat(v) or not _fetchable(v) or _moved_for.has(v):
+			continue
+		var was := work_victim
+		work_victim = v
+		var spot: Vector2i = van._drop_tile(v.cell)
+		var ok: bool = spot.x >= 0 and spot != van.cell and reaches_from_tile(spot)
+		work_victim = was
+		if ok:
+			return v
+	return null
+
+
+## Someone the basket could fetch waits in a building within BESIDE tiles of the truck.
+func _someone_beside() -> bool:
+	return game.victims.any(func(v: Node3D) -> bool:
+		return _fetchable(v) and Vector2(v.cell - van.cell).length() <= BESIDE)
+
+
+## Already said on the way that the ladder reaches the person from nowhere (on_way).
+func _said_no_place() -> bool:
+	return _told.has("radio.ladder.no_place") or _told.has("radio.ladder.no_place_crew")
+
+
+## Callout `key`, once per order.
+func _tell(key: String) -> void:
+	if _told.has(key):
+		return
+	_told[key] = true
+	game.callout(tr(key))
+
+
+## Normal and harder: parked with something to do here, a callout says that the truck waits for its legs, or
+## that the ladder does not reach the person from here.
+func _say_parked(delta: float) -> void:
+	_look -= delta
+	if _look > 0.0:
+		return
+	_look = LOOK_TIME
+	var rescue: bool = rig.mode == LT.Mode.RESCUE
+	if _nobody_in_reach() or (work_victim == null and rescue and _nearest_in_reach() == null and _someone_beside()):
+		if not _said_no_place():
+			_tell("radio.ladder.not_from_here")
+	elif work_bld >= 0 or work_victim != null or work_fallen != null or _fire_to_reach().x >= 0 \
+			or (rescue and _nearest_in_reach() != null):
+		_tell("radio.ladder.parked")
+
+
+## Sent to a person whom the ladder does not reach from here, with nobody else and no fire in reach either.
+func _nobody_in_reach() -> bool:
+	if work_victim == null or not is_instance_valid(work_victim) or not _fetchable(work_victim) or _is_cat(work_victim):
+		return false
+	if work_victim.needs_ladder() and LT.pose_for(rig.to_local(_window_point(work_victim))).ok:
+		return false
+	return not _reaches_person(work_victim) and _nearest_in_reach() == null and _fire_to_reach().x < 0
 
 
 ## Where the basket floor stops in front of victim v's window. A cat may sit lower than the basket
@@ -968,7 +1217,7 @@ func _work(delta: float) -> void:
 func _window_point(v: Node3D) -> Vector3:
 	if _is_cat(v):
 		return _cat_point(v)
-	return _basket_at(v.window, v.window_face, v.storey)
+	return _basket_at(v.window, v.window_face, v.storey, rig.global_transform)
 
 
 ## Where the basket stops for cat v: in front of it as seen from the turntable (the flap facing it),
@@ -1192,8 +1441,8 @@ func _trees_near() -> Array:
 
 
 ## How many of the points along the ladder and the basket (at heading t, elevation el, extension e;
-## rig space) lie inside a tree crown or a building.
-func _ladder_hits(trees: Array, t: float, el: float, e: float) -> int:
+## rig space, the rig at `at`) lie inside a tree crown or a building.
+func _ladder_hits(trees: Array, t: float, el: float, e: float, at := rig.global_transform) -> int:
 	var turn_rad := deg_to_rad(t)
 	var er := deg_to_rad(el)
 	var dir := Vector3(sin(turn_rad), 0.0, -cos(turn_rad))
@@ -1205,7 +1454,7 @@ func _ladder_hits(trees: Array, t: float, el: float, e: float) -> int:
 	pts.append(tip + dir * LT.BASKET_MID * LT.U - Vector3(0.0, LT.FLOOR * LT.U, 0.0))  # the basket's middle
 	var n := 0
 	for p: Vector3 in pts:
-		if _in_building(rig.to_global(p)):
+		if _in_building(at * p):
 			n += 1
 		for k in trees:
 			var d: Vector3 = p - k.c
@@ -1263,7 +1512,8 @@ func _reach_toward(c: Vector2i) -> void:
 
 
 ## The ladder pose for _reach_toward(c) (pose_for's dictionary; ok false when out of reach), or {}
-## when c lies on the turntable axis.
+## when c lies on the turntable axis. For a fire closer than the folded ladder is long it stands steeper,
+## so the basket stays short of the flames instead of over or behind them.
 func _pose_toward(c: Vector2i) -> Dictionary:
 	var fp := _impact(c)
 	var axis := rig.to_global(LT.pt(LT.AXIS_A, 0.0, LT.TT_H))
@@ -1273,11 +1523,16 @@ func _pose_toward(c: Vector2i) -> Dictionary:
 		return {}
 	var p := fp - dir / dist * minf(JET_REACH * 0.5 * game.TILE, dist * 0.5)  # well inside the jet's reach
 	p.y = maxf(fp.y - game.FLOOR_HEIGHT * 0.5, LT.HINGE_H * LT.U * 0.6)
-	return LT.pose_for(rig.to_local(p))
+	var g: Dictionary = LT.pose_for(rig.to_local(p))
+	var run := Vector2(p.x - axis.x, p.z - axis.z).length() - LT.BASKET_MID * LT.U  # flat, from the hinge to the tip
+	var folded := LT.PACK * LT.U
+	if g.ext <= 0.0 and run < folded * cos(deg_to_rad(g.elev)):
+		g.elev = clampf(rad_to_deg(acos(clampf(run / folded, 0.0, 1.0))), g.elev, LT.ELEV_MAX)
+	return g
 
 
-## The nearest fire (the gun's agent helps) within the reach: the job's building first.
-func _fire_to_reach() -> Vector2i:
+## The nearest fire (the gun's agent helps, or `any_agent`) within the reach: the job's building first.
+func _fire_to_reach(any_agent := false) -> Vector2i:
 	var g = game.grid
 	var best := Vector2i(-1, -1)
 	var best_d := INF
@@ -1285,7 +1540,7 @@ func _fire_to_reach() -> Vector2i:
 	for y in range(van.cell.y - r, van.cell.y + r + 1):
 		for x in range(van.cell.x - r, van.cell.x + r + 1):
 			var n := Vector2i(x, y)
-			if not g.in_bounds(n) or not g.is_burning(n) or not g.agent_helps(n, agent) or not can_reach(n):
+			if not g.in_bounds(n) or not g.is_burning(n) or not (any_agent or g.agent_helps(n, agent)) or not can_reach(n):
 				continue
 			var d := Vector2(n - van.cell).length() - (5.0 if g.bld[g.idx(n)] == work_bld and work_bld >= 0 else 0.0)
 			if d < best_d:
@@ -1321,6 +1576,8 @@ func _take_person_here(delta: float) -> bool:
 	if _look > 0.0:
 		return false
 	_look = LOOK_TIME
+	if manual():
+		return false
 	var v := _person_here()
 	if v == null:
 		return false
@@ -1328,11 +1585,31 @@ func _take_person_here(delta: float) -> bool:
 	return true
 
 
+## Easy: a building on fire in reach with water at the truck is a job too, also when it was sent to the road
+## beside it. True when there is one. Without water it says so and stays folded, free to move.
+func _take_fire_here() -> bool:
+	if game.demo or _look < LOOK_TIME:  # once per look (_take_person_here)
+		return false
+	var fire := _fire_to_reach()
+	if fire.x < 0 or game.grid.bld[game.grid.idx(fire)] < 0:
+		return false
+	if hose_st == Hose.OUT:
+		return false
+	if not wet():
+		_tell("radio.ladder.no_water")
+		return false
+	work_bld = game.grid.bld[game.grid.idx(fire)]
+	return true
+
+
 ## Easy, rescue mode: the nearest person in a building the ladder can fetch from where the truck stands, or
 ## null. Attack mode is always the player's own choice, so there the truck leaves people alone.
 func _person_here() -> Node3D:
-	if manual() or rig.mode != LT.Mode.RESCUE:
-		return null
+	return null if manual() or rig.mode != LT.Mode.RESCUE else _nearest_in_reach()
+
+
+## The nearest person the ladder can fetch from where the truck stands, or null.
+func _nearest_in_reach() -> Node3D:
 	var best: Node3D = null
 	var best_d := INF
 	for v in game.victims:
@@ -1350,7 +1627,7 @@ func _person_here() -> Node3D:
 func _reaches_person(v: Node3D) -> bool:
 	if not v.needs_ladder():
 		return not _window_here(v).is_empty()
-	return _faces_window(v.window, v.window_face, v.cell) and LT.pose_for(rig.to_local(_window_point(v))).ok
+	return _faces_window(v.window, v.window_face, v.cell, rig.global_transform) and LT.pose_for(rig.to_local(_window_point(v))).ok
 
 
 ## Another ladder truck is already bringing them down.
@@ -1483,6 +1760,7 @@ func _person_out() -> void:
 	rig.persons_aboard = 0
 	if work_victim == v:
 		work_victim = null
+	_worked = true
 	var cat := _is_cat(v)
 	if not cat:
 		v.held = false
@@ -1591,84 +1869,143 @@ func _release_closed() -> void:
 	_closed.clear()
 
 
-## Sent to someone in a building (the job's victim, standing on `dest`): of the kerb tiles `goals`
+## Sent to someone in a building (the job's victim, in the building of `dest`): of the kerb tiles `goals`
 ## (crew_transport._drop_tile), the one in front of their window's wall (or, for someone inside, of any
 ## outside wall of the building), with nothing built between it and the window, from which the ladder
-## reaches the window whichever way the truck faces; the nearest and most square-on first. (-1, -1)
-## when there is none (crew_transport then parks as for any job).
+## reaches the window; one where it does so whichever way the truck faces before any other, then the
+## nearest and most square-on. (-1, -1) when there is none (crew_transport then parks as for any job).
 func rescue_park(goals: Dictionary, dest: Vector2i) -> Vector2i:
 	var v := work_victim
-	if v == null or not is_instance_valid(v) or v.cell != dest or _is_cat(v):
+	var g = game.grid
+	if v == null or not is_instance_valid(v) or _is_cat(v) \
+			or (v.cell != dest and (g.bld[g.idx(dest)] < 0 or g.bld[g.idx(v.cell)] != g.bld[g.idx(dest)])):
 		return Vector2i(-1, -1)
 	if v.needs_ladder():
 		if v.window_face.length() < 0.01:
 			return Vector2i(-1, -1)
-		return _park_for(goals, v.window, v.window_face, v.cell, v.storey).cell
+		var there := _park_for(goals, v.window, v.window_face, v.cell, v.storey, INF)
+		park_score = there.score
+		return there.cell
 	if not v.can_come_to_window():
 		return Vector2i(-1, -1)
 	var best := Vector2i(-1, -1)
 	var best_score := INF
 	for w in _walls_of(v):
-		var s := _top_window(w.cell)
-		var spot := _park_for(goals, v.window_at(w.cell, s, w.face), w.face, w.cell, s)
-		var score: float = spot.score + Vector2(w.cell - v.cell).length() * game.TILE * 0.5
-		if spot.cell.x >= 0 and score < best_score:
-			best_score = score
-			best = spot.cell
+		var top := _top_window(w.cell)
+		for s in range(top, 0, -1):
+			var extra: float = (Vector2(w.cell - v.cell).length() * 0.5 + (top - s)) * game.TILE
+			var spot := _park_for(goals, v.window_at(w.cell, s, w.face), w.face, w.cell, s, best_score - extra)
+			if spot.cell.x >= 0:
+				best_score = spot.score + extra
+				best = spot.cell
+	park_score = best_score
 	return best
 
 
+## Parked on kerb tile c, the ladder reaches the job's victim, whichever way the truck faces or at least one way.
+func reaches_from_tile(c: Vector2i) -> bool:
+	return is_instance_valid(work_victim) and rescue_park({c: true}, work_victim.cell).x >= 0
+
+
 ## The best of the kerb tiles `goals` for a window at `win`, `s` storeys up in tile `own`'s wall facing
-## `out` (rescue_park): {cell, score}, cell (-1, -1) when there is none.
-func _park_for(goals: Dictionary, win3: Vector3, out: Vector3, own: Vector2i, s: int) -> Dictionary:
+## `out` (rescue_park), with a score below `limit`: {cell, score}, cell (-1, -1) when there is none.
+func _park_for(goals: Dictionary, win: Vector3, out: Vector3, own: Vector2i, s: int, limit: float) -> Dictionary:
 	var face := Vector2(out.x, out.z).normalized()
 	var across := Vector2(-face.y, face.x)
-	var win := Vector2(win3.x, win3.z)
-	var aim := win3 + out * 0.6 * LT.U - Vector3(0.0, LT.GUN_FLOOR * LT.U, 0.0)
-	var tt := axis_point() - van.global_position
-	var tt_off := Vector2(tt.x, tt.z).length()  # the turntable stands this far from the truck's own point
-	var max_d: float = (LT.ladder_length(1.0) + LT.BASKET_MID) * LT.U + tt_off
-	var g = game.grid
+	var max_d: float = (LT.ladder_length(1.0) + LT.BASKET_MID) * LT.U + LT.pt(LT.AXIS_A, 0.0, 0.0).length() + game.TILE
 	var best := Vector2i(-1, -1)
-	var best_score := INF
+	var best_score := limit
 	for c: Vector2i in goals:
 		var w3: Vector3 = game.cell_to_world(c)
-		var off := Vector2(w3.x, w3.z) - win
-		var ahead := off.dot(face)
-		if ahead < game.TILE * 0.5:
-			continue  # not out in front of that wall
+		var off := Vector2(w3.x - win.x, w3.z - win.z)
 		var score := off.length() + absf(off.dot(across)) * 0.5
-		if score >= best_score or off.length() > max_d:
+		if score >= best_score or off.length() > max_d or off.dot(face) < 0.0 or _wrong_way.has(c):
 			continue
-		var kerb := Vector2i.ZERO
-		for d in g.DIRS:
-			var n: Vector2i = c + d
-			if g.in_bounds(n) and g.mat[g.idx(n)] != D.Mat.ROAD:
-				kerb = d
-				break
-		var along := Vector2(kerb.y, -kerb.x).normalized() if kerb != Vector2i.ZERO else Vector2(face.y, -face.x)
-		var ok := true
-		for sd: float in [1.0, -1.0]:
-			var axis := Vector2(w3.x, w3.z) + along * tt_off * sd
-			if not _reaches_from(axis, aim, GROUND_LIFT if s == 1 else 0.0) or not _clear_line(axis, win, own):
-				ok = false
-				break
-		if ok:
+		var lane: Vector2i = game.grid.lane_dir(c)
+		var found := false
+		for fwd: Vector3 in van.park_ways(c):
+			var at := _rig_at(c, fwd)
+			if _faces_and_reaches(win, out, own, s, at):
+				found = true
+				var pose: Dictionary = LT.pose_for(at.affine_inverse() * _basket_at(win, out, s, at))
+				if _ladder_hits([], pose.turn, pose.elev, pose.ext, at) > 2:  # (the tip and the basket are at the window)
+					score += BRUSH_COST  # so close to the wall that the ladder would brush it
+			else:  # it mostly comes to a stop the way its lane runs
+				score += ONE_WAY_COST * (2.0 if fwd.dot(Vector3(lane.x, 0, lane.y)) > 0.5 else 1.0)
+		if found and score < best_score:
 			best = c
 			best_score = score
 	return {"cell": best, "score": best_score}
 
 
-## A turntable standing at `axis` (world, flat) can put the basket at world point `aim`, or up to `lift_max`
-## above it.
-func _reaches_from(axis: Vector2, aim: Vector3, lift_max := 0.0) -> bool:
-	var flat := Vector2(aim.x, aim.z) - axis
-	var p: Vector3 = LT.pt(LT.AXIS_A, 0.0, 0.0) + Vector3(0.0, aim.y - van.global_position.y, -flat.length())
-	var up := 0.0
-	while up <= lift_max:
-		if LT.pose_for(p + Vector3(0.0, up, 0.0)).ok:
-			return true
-		up += 0.1
+## With the rig at `at`, the ladder reaches the window at `win` (_park_for) from in front of its wall.
+func _faces_and_reaches(win: Vector3, out: Vector3, own: Vector2i, s: int, at: Transform3D) -> bool:
+	return _faces_window(win, out, own, at) and LT.pose_for(at.affine_inverse() * _basket_at(win, out, s, at)).ok
+
+
+## Would park on kerb tile c for the job's victim, coming in heading `dir`: true when the ladder does not reach
+## them that way round. The tile is left out of rescue_park from then on, until forget_wrong_ways.
+func parks_wrong_way(c: Vector2i, dir: Vector2i) -> bool:
+	if work_victim == null or not is_instance_valid(work_victim) or _is_cat(work_victim) or not reaches_from_tile(c):
+		return false
+	var along: Vector3 = van.park_ways(c)[0]
+	var side := along.dot(Vector3(dir.x, 0, dir.y))
+	var ways: Array = van.park_ways(c) if absf(side) < 0.5 else [along * signf(side)]
+	if ways.all(func(fwd: Vector3) -> bool: return _reaches_victim_at(_rig_at(c, fwd))):
+		return false
+	_wrong_way[c] = true
+	return true
+
+
+func forget_wrong_ways() -> void:
+	_wrong_way.clear()
+
+
+## With the rig at `at`, the ladder reaches the job's victim at their window, or at one of their building's.
+func _reaches_victim_at(at: Transform3D) -> bool:
+	var v := work_victim
+	if v.needs_ladder():
+		return _faces_and_reaches(v.window, v.window_face, v.cell, v.storey, at)
+	for w in _walls_of(v):
+		for s in range(_top_window(w.cell), 0, -1):
+			if _faces_and_reaches(v.window_at(w.cell, s, w.face), w.face, w.cell, s, at):
+				return true
+	return false
+
+
+## Sent to a fire on tile `dest`: of the kerb tiles `goals`, the nearest from which the gun reaches it and
+## the hose a hydrant, whichever way the truck faces, at most HYDRANT_DETOUR tiles further from the fire
+## than `near`, where it would park otherwise. (-1, -1) when there is none.
+func water_park(goals: Dictionary, dest: Vector2i, near: Vector2i) -> Vector2i:
+	var g = game.grid
+	if near.x < 0 or not g.is_burning(dest):
+		return Vector2i(-1, -1)
+	var taps: Array = game.water_points.filter(func(wp) -> bool:
+		return wp.kind == D.Src.HYDRANT and not wp.broken and game.outlets_used(wp) < wp.max_outlets())
+	var best := Vector2i(-1, -1)
+	var best_d: float = Vector2(near - dest).length() + HYDRANT_DETOUR
+	for c: Vector2i in goals:
+		var d := Vector2(c - dest).length()
+		if d >= best_d:
+			continue
+		if van.park_ways(c).all(func(fwd: Vector3) -> bool: return _fire_and_water_at(_rig_at(c, fwd), dest, taps)):
+			best = c
+			best_d = d
+	return best
+
+
+## With the rig at `at`, the gun reaches a fire on tile c and an intake one of the hydrants `taps`.
+func _fire_and_water_at(at: Transform3D, c: Vector2i, taps: Array) -> bool:
+	var axis := at * LT.pt(LT.AXIS_A, 0.0, 0.0)
+	var to: Vector3 = game.cell_to_world(c) - axis
+	if Vector2(to.x, to.z).length() > (REACH - 1.0) * game.TILE:
+		return false
+	for wp in taps:
+		var a: Vector3 = wp.hose_anchor()
+		for sd: float in [1.0, -1.0]:
+			var i := at * LT.pt(INTAKE_A, sd * (LT.HALF_W + 0.1), INTAKE_H)
+			if Vector2(i.x - a.x, i.z - a.z).length() <= (HYDRANT_REACH - 0.1) * game.TILE:
+				return true
 	return false
 
 

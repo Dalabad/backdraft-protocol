@@ -988,8 +988,23 @@ msgstr "attack, deck gun up"
 msgid "radio.ladder.mode_rescue"
 msgstr "rescue, gun folded"
 
+msgid "radio.ladder.next_place"
+msgstr "Ladder truck: the next person is only in reach from another spot. Packing up and moving over."
+
+msgid "radio.ladder.no_place"
+msgstr "Ladder truck: no spot the ladder gets there from. Parking as close as it can."
+
+msgid "radio.ladder.no_place_crew"
+msgstr "Ladder truck: no spot the ladder gets there from. Send in a rescue crew."
+
 msgid "radio.ladder.no_tree_piece"
 msgstr "Ladder truck: no piece of the tree in reach from here. Park closer."
+
+msgid "radio.ladder.no_water"
+msgstr "Ladder truck: no water for the gun! Tap a hydrant or a fire engine in reach."
+
+msgid "radio.ladder.not_from_here"
+msgstr "Ladder truck: the ladder can't get to that person from here."
 
 msgid "radio.ladder.outside_ring"
 msgstr "Ladder truck: that is outside the ring it reaches. Park closer."
@@ -1009,11 +1024,23 @@ msgstr "Ladder truck: packing up (crew off the basket, ladder in, hose back), th
 msgid "radio.ladder.park_first"
 msgstr "Ladder truck: park it at the job first, then put the legs down."
 
+msgid "radio.ladder.parked"
+msgstr "Ladder truck: parked at the job. Now put the legs down (G)."
+
+msgid "radio.ladder.person_waits"
+msgstr "Ladder truck: someone is waiting for the basket. Tap them."
+
+msgid "radio.ladder.rest_not_from_here"
+msgstr "Ladder truck: the ladder can't reach the others. Packing up; it stays here."
+
 msgid "radio.ladder.road_clear"
 msgstr "Ladder truck: the road is clear. Packing up; it stays here."
 
 msgid "radio.ladder.source_too_far"
 msgstr "Ladder truck: that %s is too far for the hose (%d tiles at most)."
+
+msgid "radio.ladder.switch_to_rescue"
+msgstr "Ladder truck: set to attack. Switch to rescue mode first to fetch someone (T)."
 
 msgid "radio.ladder.to_cat"
 msgstr "Ladder truck: going for the cat."
@@ -1035,6 +1062,9 @@ msgstr "Ladder truck: wait until the ladder has stopped moving."
 
 msgid "radio.ladder.waiting_saw"
 msgstr "Ladder truck: waiting for a troop carrier's crew to saw the tree free."
+
+msgid "radio.ladder.wrong_agent"
+msgstr "Ladder truck: this agent does nothing here. Pick another one (C)."
 
 msgid "radio.mission_start"
 msgstr "Dispatch: Fire reported on the block. Read the fire: %sheavy black smoke = oil, clean flames = normal."

@@ -1312,9 +1312,29 @@ msgstr "Angriff, Werfer oben"
 msgid "radio.ladder.mode_rescue"
 msgstr "Rettung, Werfer eingeklappt"
 
+#. en: Ladder truck: the next person is only in reach from another spot. Packing up and moving over.
+msgid "radio.ladder.next_place"
+msgstr "Drehleiter: Die nächste Person erreicht sie nur von woanders. Packt zusammen und stellt sich um."
+
+#. en: Ladder truck: no spot the ladder gets there from. Parking as close as it can.
+msgid "radio.ladder.no_place"
+msgstr "Drehleiter: Kein Platz, von dem die Leiter da hinkommt. Sie stellt sich so nah wie möglich hin."
+
+#. en: Ladder truck: no spot the ladder gets there from. Send in a rescue crew.
+msgid "radio.ladder.no_place_crew"
+msgstr "Drehleiter: Kein Platz, von dem die Leiter da hinkommt. Schick einen Rettungstrupp rein."
+
 #. en: Ladder truck: no piece of the tree in reach from here. Park closer.
 msgid "radio.ladder.no_tree_piece"
 msgstr "Drehleiter: Von hier ist kein Stück vom Baum erreichbar. Park näher."
+
+#. en: Ladder truck: no water for the gun! Tap a hydrant or a fire engine in reach.
+msgid "radio.ladder.no_water"
+msgstr "Drehleiter: Kein Wasser für den Werfer! Tippe einen Hydranten oder ein Löschfahrzeug in Reichweite an."
+
+#. en: Ladder truck: the ladder can't get to that person from here.
+msgid "radio.ladder.not_from_here"
+msgstr "Drehleiter: Von hier kommt die Leiter nicht an die Person ran."
 
 #. en: Ladder truck: that is outside the ring it reaches. Park closer.
 msgid "radio.ladder.outside_ring"
@@ -1340,6 +1360,18 @@ msgstr "Drehleiter: packt zusammen (Trupp aus dem Korb, Leiter ein, Schlauch zur
 msgid "radio.ladder.park_first"
 msgstr "Drehleiter: Park sie erst am Einsatzort, dann die Stützen runter."
 
+#. en: Ladder truck: parked at the job. Now put the legs down (G).
+msgid "radio.ladder.parked"
+msgstr "Drehleiter: Steht am Einsatzort. Jetzt die Stützen runter (G)."
+
+#. en: Ladder truck: someone is waiting for the basket. Tap them.
+msgid "radio.ladder.person_waits"
+msgstr "Drehleiter: Da wartet jemand auf den Korb. Tippe die Person an."
+
+#. en: Ladder truck: the ladder can't reach the others. Packing up; it stays here.
+msgid "radio.ladder.rest_not_from_here"
+msgstr "Drehleiter: Den Rest erreicht die Leiter nicht. Packt zusammen; sie bleibt hier."
+
 #. en: Ladder truck: the road is clear. Packing up; it stays here.
 msgid "radio.ladder.road_clear"
 msgstr "Drehleiter: Die Straße ist frei. Packt zusammen; sie bleibt hier."
@@ -1347,6 +1379,10 @@ msgstr "Drehleiter: Die Straße ist frei. Packt zusammen; sie bleibt hier."
 #. en: Ladder truck: that %s is too far for the hose (%d tiles at most).
 msgid "radio.ladder.source_too_far"
 msgstr "Drehleiter: Diese Wasserquelle (%s) ist zu weit für den Schlauch (höchstens %d Felder)."
+
+#. en: Ladder truck: set to attack. Switch to rescue mode first to fetch someone (T).
+msgid "radio.ladder.switch_to_rescue"
+msgstr "Drehleiter: Sie steht auf Angriff. Zum Retten erst auf Rettung umschalten (T)."
 
 #. en: Ladder truck: going for the cat.
 msgid "radio.ladder.to_cat"
@@ -1375,6 +1411,10 @@ msgstr "Drehleiter: Warte, bis die Leiter stillsteht."
 #. en: Ladder truck: waiting for a troop carrier's crew to saw the tree free.
 msgid "radio.ladder.waiting_saw"
 msgstr "Drehleiter: wartet, bis der Trupp eines Mannschaftswagens den Baum freisägt."
+
+#. en: Ladder truck: this agent does nothing here. Pick another one (C).
+msgid "radio.ladder.wrong_agent"
+msgstr "Drehleiter: Dieses Löschmittel hilft hier nicht. Wähl ein anderes (C)."
 
 #. en: Dispatch: Fire reported on the block. Read the fire: %sheavy black smoke = oil, clean flames = normal.
 msgid "radio.mission_start"

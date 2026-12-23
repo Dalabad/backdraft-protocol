@@ -383,8 +383,9 @@ func build_action_panel() -> void:
 func refresh_actions() -> void:
 	var act: Dictionary = game.station_mgr.selection_actions()
 	var sel = game.selected if game.selected and is_instance_valid(game.selected) else null
-	var sig := "%s|%d|%s|%d|%s|%s|%s%s%s%s" % [act.kind, act.agent, act.role, sel.get_instance_id() if sel else 0, hud.shop_panel.visible,
-		act.get("water", ""), act.get("manual", false), act.get("legs", false), act.get("crew", false), act.get("can_board", false)]
+	var sig := "%s|%d|%s|%d|%s|%s|%s%s%s%s%s" % [act.kind, act.agent, act.role, sel.get_instance_id() if sel else 0, hud.shop_panel.visible,
+		act.get("water", ""), act.get("manual", false), act.get("legs", false), act.get("crew", false), act.get("can_board", false),
+		act.get("gun", false)]
 	if sig == action_sig:
 		return
 	action_sig = sig
@@ -392,8 +393,8 @@ func refresh_actions() -> void:
 	if sel == null:
 		return
 	action_title.text = sel.display_name().get_slice(" (", 0)
-	# A carrier's rescue crew carries no hose: agents only for its attack crew (and the ladder's gun, in attack mode).
-	var show_agents: bool = act.kind == "engine" or (act.kind in ["carrier", "ladder"] and act.role == "attack")
+	# A carrier's rescue crew carries no hose: agents only for its attack crew (and the ladder's gun, while it is in use).
+	var show_agents: bool = act.kind == "engine" or (act.kind in ["carrier", "ladder"] and act.role == "attack") or act.get("gun", false)
 	agent_buttons[0].get_parent().visible = show_agents
 	for a in agent_buttons.size():
 		ring(agent_buttons[a], a == int(act.agent))

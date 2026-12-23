@@ -124,6 +124,7 @@ var elev := 0.0
 var ext := 0.0
 var turn := 0.0
 var mode: int = Mode.RESCUE
+var lent := false     ## rescue mode with nobody to fetch: the gun is up for a fire all the same (ladder_job.gd)
 var gun := 0.0        # riser: 0 folded into the floor, 1 up
 var gun_yaw := 0.0
 var gun_pitch := 0.0
@@ -461,7 +462,12 @@ func can_switch_mode() -> bool:
 
 ## The gun is up and still: it may spray.
 func gun_ready() -> bool:
-	return mode == Mode.ATTACK and gun >= 0.999
+	return gun_out() and gun >= 0.999
+
+
+## The gun is in use: attack mode, or lent to a fire in rescue mode.
+func gun_out() -> bool:
+	return mode == Mode.ATTACK or lent
 
 
 ## Point the swivel head: yaw degrees from straight ahead along the basket (clamped to 50 each way),
@@ -477,10 +483,10 @@ func nozzle() -> Dictionary:
 	return {"pos": xf * Vector3(0.0, 0.15 * U, -0.85 * U), "dir": (-xf.basis.z).normalized()}
 
 
-## Where the gun's channels head now: up and aimed in attack mode with the legs down (not while
+## Where the gun's channels head now: up and aimed while it is in use (gun_out) with the legs down (not while
 ## stowing), otherwise folded and level.
 func _gun_goal(ch: String) -> float:
-	var up := mode == Mode.ATTACK and leg_d >= 0.999 and state != St.STOWING and state != St.STOWED
+	var up := gun_out() and leg_d >= 0.999 and state != St.STOWING and state != St.STOWED
 	match ch:
 		"gun":
 			return 1.0 if up else 0.0

@@ -405,6 +405,7 @@ func selection_actions() -> Dictionary:
 		out.kind = "ladder"
 		out.role = "attack" if s.ladder.mode == s.ladder.Mode.ATTACK else "rescue"
 		out.agent = s.job.agent
+		out["gun"] = s.ladder.gun_out()  # also in rescue mode, while it fights a fire
 		out["water"] = s.job.water_state()
 		# Normal and harder: the Legs and Board buttons (lit once done; Board waits for the legs).
 		out["manual"] = s.job.manual()
