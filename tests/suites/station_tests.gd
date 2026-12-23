@@ -240,7 +240,8 @@ func _audio_tests() -> void:
 	check("the rain recording loops", game.audio.RAIN.loop and game.audio.RAIN.get_length() > 30.0)
 	check("loops loop", Synth.make("siren").loop_mode == AudioStreamWAV.LOOP_FORWARD and Synth.make("crash").loop_mode == AudioStreamWAV.LOOP_DISABLED)
 	var au = game.audio
-	check("with fx off no players are made", au.pool.is_empty() and au.get_child_count() == 0 and not au.enabled)
+	check("with fx off no players are made", au.pool.is_empty() and au.get_children() == [au.music]
+		and au.music.get_child_count() == 0 and not au.enabled)
 	var eng: Node3D = game.station_mgr.bay_vehicle(0)
 	var was: bool = eng.light_bar.active
 	eng.path = [eng.cell + Vector2i(1, 0)] as Array[Vector2i]

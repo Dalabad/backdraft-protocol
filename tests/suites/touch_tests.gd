@@ -461,8 +461,11 @@ func _fail_card_tests() -> void:
 	game._check_end()
 	check("failed: the fail card shows, not the old end panel", hud.fail_panel.visible and not hud.end_panel.visible)
 	var au = game.audio
-	check("under the end card the game sounds are off and the music plays at the menu's level",
-		au.shift_over and au.game_bus_muted() and au.music_target_db() == au.MUSIC_MENU_DB and au.music_mood() == au.Music.CALM_SONG)
+	check("under the fail card the game sounds are off and a quiet track plays, no fanfare",
+		au.shift_over and au.game_bus_muted() and au.music.mood_of(game) == au.Music.Mood.QUIET)
+	game.won = true
+	check("under the card of a won shift the fanfare plays", au.music.mood_of(game) == au.Music.Mood.SHIFT)
+	game.won = false
 	var tiles: Array = hud.fail_card.tiles.get_children()
 	check("fail card: two limit tiles, people full, buildings not", tiles.size() == 2
 		and tiles[0].get_meta("full") and not tiles[1].get_meta("full"))
