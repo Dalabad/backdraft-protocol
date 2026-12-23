@@ -65,6 +65,8 @@ const JET_REACH := 3.5          # tiles around the basket the jet carries
 const REACH := (LT.PACK + 2.0 * LT.OFF + LT.BASKET_MID) * LT.U / D.TILE_M + JET_REACH
 const ENGINE_FEED_SECS := 40.0  # a full engine tank lasts this long feeding the gun
 const RETARGET := 0.6
+const PROBLEM_OVER := 1.5       # seconds a problem must be gone before its message is taken back (_check_problems)
+const PROBLEM_LOOK := 0.25      # seconds between two looks at that
 const STEP_TIME := 1.4          # a person stepping between a window and the basket
 const STEP_WALK := 1.3          # m/s, the pace of their walk animation meanwhile
 const CARRY_SHOULDER := 1.5     # m, the carrier's shoulder: a rescued person is carried across it ...
@@ -151,7 +153,8 @@ var _axis_was := Vector3.INF # the turntable's place in the last frame (_settled
 var _is_settled := false
 var _gun_look := 0.0         # until the next look whether the gun is wanted in rescue mode (_lend_gun)
 var _needed := false         # Normal and harder: parked where there is something to do (_say_parked)
-var _told := {}              # callouts already given since the last order (_tell)
+var _told := {}              # callouts already given since the last order (_tell): key -> {over: Callable or none, secs: gone for}
+var _problem_look := 0.0     # until the next look at them (_check_problems)
 var work_fallen: Node3D = null  # the fallen tree it was sent to (fallen_tree.gd)
 var lift = null              # the piece of a fallen tree on the sling (fallen_tree.gd Piece)
 var lift_tree: Node3D = null # the tree it belongs to
@@ -705,6 +708,7 @@ func advance(delta: float) -> void:
 	var axis := axis_point()
 	_is_settled = _stands() and van.position.distance_to(van.park_pos) <= 0.05 and axis.distance_to(_axis_was) < 0.002
 	_axis_was = axis
+	_check_problems(delta)
 	if van.at_home:
 		_show_glows(false)
 		_show_reach(false)
@@ -938,7 +942,6 @@ func _spray(delta: float) -> void:
 			_tell("radio.ladder.no_water")
 		target = Vector2i(-1, -1)  # the gun stays locked until the basket crew is aboard
 		return
-	_told.erase("radio.ladder.no_water")  # running dry later is news again
 	_retarget -= delta
 	var g = game.grid
 	if target.x < 0 or not g.is_burning(target) or _retarget <= 0.0:
@@ -1151,7 +1154,6 @@ func _gun_work(delta: float) -> void:
 	_repos = REPOSITION
 	var fire := _fire_to_reach()
 	if fire.x >= 0:
-		_told.erase("radio.ladder.wrong_agent")
 		_no_swing.clear()
 		_reach_toward(fire)
 	elif _fire_to_reach(true).x >= 0:
@@ -1232,20 +1234,39 @@ func _said_no_place() -> bool:
 	return _told.has("radio.ladder.no_place") or _told.has("radio.ladder.no_place_crew")
 
 
-## Callout `key`, once per order.
+## Callout `key`, once per order; one about a problem once each time the problem comes up. Its chip stays
+## exactly as long as the message counts as given, so a problem that is back always has one.
 func _tell(key: String) -> void:
 	if _told.has(key):
 		return
-	_told[key] = true
-	var solved := Callable()
+	var over := Callable()
 	match key:
 		"radio.ladder.parked":
-			solved = func() -> bool: return next_step() != "ladder_legs"
+			over = func() -> bool: return next_step() != "ladder_legs"
 		"radio.ladder.no_water":
-			solved = _needs_no_water
+			over = _needs_no_water
 		"radio.ladder.wrong_agent":
-			solved = _agent_fits.bind(agent)
-	game.callout(tr(key), PICTURES.get(key, ""), van, null, false, solved)
+			over = _agent_fits.bind(agent)
+	_told[key] = {"over": over, "secs": 0.0}
+	game.callout(tr(key), PICTURES.get(key, ""), van, null, false,
+		(func() -> bool: return not _told.has(key)) if over.is_valid() else Callable())
+
+
+## Takes back the messages whose problem has been gone for PROBLEM_OVER: their chips go, and the problem is
+## news when it returns. A shorter gap (trying the agents, a feeding engine's last drops) changes nothing.
+func _check_problems(delta: float) -> void:
+	_problem_look -= delta
+	if _problem_look > 0.0:
+		return
+	var since := PROBLEM_LOOK - _problem_look
+	_problem_look = PROBLEM_LOOK
+	for key: String in _told.keys():
+		var t: Dictionary = _told[key]
+		if not t.over.is_valid():
+			continue
+		t.secs = t.secs + since if t.over.call() else 0.0
+		if t.secs >= PROBLEM_OVER:
+			_told.erase(key)
 
 
 ## The crew is aboard or on its way there, or the truck packs up: nobody waits for the Board button.
