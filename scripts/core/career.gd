@@ -150,8 +150,21 @@ func unlock_block(id: String) -> String:
 	return ""
 
 
-## A node of the skill trees can be bought right now.
+var _any_unlock := false  # can_unlock_any's last answer, and what it was worked out from
+var _any_unlock_for: Array = []
+
+
+## A node of the skill trees can be bought right now. The star badges ask every frame, so the
+## trees are only searched again once something the answer depends on has changed.
 func can_unlock_any() -> bool:
+	var now := [wallet(), nodes, ready_override]
+	if now != _any_unlock_for:
+		_any_unlock_for = now.duplicate(true)
+		_any_unlock = _find_unlock()
+	return _any_unlock
+
+
+func _find_unlock() -> bool:
 	if wallet() <= 0:
 		return false
 	for t in D.TREES:
