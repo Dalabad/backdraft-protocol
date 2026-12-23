@@ -2,7 +2,8 @@ extends Control
 ## New radio messages as picture chips at the left edge, above the job bar (setting radio_log on NEW,
 ## or on PROBLEMS for those alone):
 ## who sent it (the unit's picture with its bay number) and what it is about. The newest is at the
-## bottom. A tap opens the text beside the chip, with a pin that moves the camera to the place. Only
+## bottom. A tap opens the text beside the chip and moves the camera to the unit that sent it; a pin beside
+## the text moves it to the place the message is about. Only
 ## the chips and the open text take taps; the map between them stays free.
 ##
 ## A chip goes after LIFE seconds, an urgent one (red rim and "!") after LIFE_URGENT; real time,
@@ -215,12 +216,15 @@ func take_over(old: Control) -> void:
 			open_text(item)
 
 
-## Tap on a chip: its text beside it; the same chip again closes it.
+## Tap on a chip: its text beside it, the camera to its unit; the same chip again closes the text.
 func toggle(it: Dictionary) -> void:
 	if is_same(it, opened):
 		close_text()
 	else:
 		open_text(it)
+		var u := _unit(it)
+		if u != null and u.is_inside_tree():
+			game.focus_camera(u.global_position)
 	_layout()
 
 

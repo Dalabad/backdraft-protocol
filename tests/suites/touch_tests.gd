@@ -963,8 +963,18 @@ func _radio_chip_tests() -> void:
 	chips.pin_button.pressed.emit()
 	var near: float = Vector2(game.cam_target.x - eng.global_position.x, game.cam_target.z - eng.global_position.z).length()
 	check("... the pin moves the camera there", near < 1.0 and far > 5.0, "%.1f to %.1f" % [far, near])
+	game.focus_camera(eng.global_position + Vector3(20, 0, 20))
+	var away: Vector3 = game.cam_target
 	it.button.pressed.emit()
-	check("... the same chip again closes it", not chips.text_panel.visible and chips.opened == null)
+	check("... the same chip again closes it, the camera stays", not chips.text_panel.visible and chips.opened == null
+		and game.cam_target == away)
+	it.button.pressed.emit()
+	near = Vector2(game.cam_target.x - eng.global_position.x, game.cam_target.z - eng.global_position.z).length()
+	check("... opening a vehicle's chip moves the camera to it", chips.text_panel.visible and near < 1.0, "%.1f away" % near)
+	game.focus_camera(away)
+	plain.button.pressed.emit()
+	check("... a chip without a vehicle leaves the camera alone", chips.text_panel.visible and game.cam_target == away)
+	plain.button.pressed.emit()
 
 	# A problem stays until it is solved, then goes; one solved at once can still be read.
 	hud.clear_callouts()
