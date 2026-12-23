@@ -2073,7 +2073,7 @@ msgstr "Legt Schlauch"
 
 #. en: Done, can go home
 msgid "status.may_go_home"
-msgstr "Fertig, darf heim"
+msgstr "Einsatz beendet"
 
 #. en: Moving hose
 msgid "status.moving_hose"
