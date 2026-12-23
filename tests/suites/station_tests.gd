@@ -1,6 +1,8 @@
 extends "res://tests/test_base.gd"
 ## Fire station, practice yard, save slots, career stars and debug.
 
+const Settings = preload("res://scripts/core/settings.gd")
+
 
 func _station_tests() -> void:
 	game.station_mgr.reset_station()
@@ -1482,17 +1484,7 @@ func _save_tests() -> void:
 	game.camera.global_position += Vector3(500, 0, 500)
 	game.hud.fire_indicators._process(0.1)
 	var arrows_on: int = game.hud.fire_indicators.sites.size()
-	check("radio messages stay off the screen unless switched on", not bool(st.DEFAULTS.radio_log))
-	st.set_value("radio_log", true)
-	game.hud.add_callout("radio check")
-	var popped: bool = game.hud.log_panel.visible
-	st.set_value("radio_log", false)
-	game.hud.add_callout("radio check")
-	check("radio messages can be switched off", popped and not game.hud.log_panel.visible)
-	game.hud.toggle_log()
-	check("... the log still opens by hand", game.hud.log_panel.visible)
-	game.hud.toggle_log()
-	check("... and closes again", not game.hud.log_panel.visible)
+	await _radio_log_tests(st)
 	st.set_value("arrows", false)
 	game.hud.fire_indicators._process(0.1)
 	check("arrows to fires can be switched off", arrows_on > 0 and game.hud.fire_indicators.sites.is_empty(), "on: %d" % arrows_on)
@@ -1608,6 +1600,68 @@ func _star_badge_tests(c) -> void:
 	c.lifetime = was[0]
 	c.spent = was[1]
 	c.nodes = was[2]
+
+
+## The radio log setting, in a running shift: hidden, in the menu only, new messages only.
+func _radio_log_tests(st) -> void:
+	var L = Settings.RadioLog
+	var hud = game.hud
+	check("radio log: a fresh install shows it from the menu only", st.DEFAULTS.radio_log == L.MENU)
+	var tiles: Array = hud.settings_card.log_tiles
+	check("... Settings has a picture tile per way, big enough to tap", tiles.size() == L.size()
+		and tiles.all(func(b: Button) -> bool: return b.icon != null and b.text != "" and b.custom_minimum_size.y >= hud.TOUCH_MIN))
+	(tiles[L.MENU] as Button).pressed.emit()
+	hud.clear_callouts()
+	hud.add_callout("radio check")
+	check("... in the menu: a new message stays off the screen", not hud.log_panel.visible and hud.log_button.visible)
+	hud.log_button.pressed.emit()
+	check("... the menu row opens it", hud.log_panel.visible and hud.log_label.text.contains("radio check"))
+	hud.toggle_log()
+	check("... key L closes it again", not hud.log_panel.visible)
+	(tiles[L.NEW] as Button).pressed.emit()
+	hud.callout_ms[0] = Time.get_ticks_msec() - 60000
+	hud.add_callout("fresh news")
+	check("... only new: the new message shows, the old one does not", hud.log_panel.visible
+		and hud.log_label.text == "fresh news", hud.log_label.text)
+	hud.toggle_log()
+	check("... only new: the whole log still opens by hand", hud.log_label.text.contains("radio check"))
+	var sheet_h: float = hud.hud_menu.size.y
+	(tiles[L.HIDDEN] as Button).pressed.emit()
+	check("... hidden: an open log closes and its menu row goes, without a gap", not hud.log_panel.visible
+		and not hud.log_button.visible and hud.hud_menu.size.y < sheet_h, "%.0f / %.0f" % [hud.hud_menu.size.y, sheet_h])
+	hud.add_callout("while hidden")
+	hud.toggle_log()
+	hud.refresh()
+	check("... hidden: neither a new message nor key L shows anything", not hud.log_panel.visible and not hud.log_expanded)
+	# Saved for the next start; a language switch in the middle of the shift keeps it.
+	st.set_value("language", "en")
+	var again := Settings.new()
+	again.setup(game)
+	check("... the pick is saved", again.get_value("radio_log") == L.HIDDEN, str(again.get_value("radio_log")))
+	game.set_language("de")
+	for i in 2:
+		await runner.process_frame
+	hud = game.hud
+	hud.refresh()
+	check("... hidden stays hidden in another language", not hud.log_button.visible and not hud.log_panel.visible
+		and (hud.settings_card.log_tiles[L.HIDDEN] as Button).button_pressed
+		and hud.settings_card.log_tiles[L.HIDDEN].text == "Aus" and hud.callouts.has("while hidden"))
+	game.set_language("en")
+	for i in 2:
+		await runner.process_frame
+	hud = game.hud
+	hud.close_cards()
+	(hud.settings_card.log_tiles[L.MENU] as Button).pressed.emit()
+	hud.toggle_log()
+	check("... out of hiding: the row is back and the log holds what came in meanwhile", hud.log_button.visible
+		and hud.log_label.text.contains("while hidden"))
+	hud.close_log()
+	# Saves from before the three ways hold a bool.
+	for old in [[true, L.NEW], [false, L.MENU]]:
+		game.saves.set_global("settings", "radio_log", old[0])
+		again.setup(game)
+		check("... an older save's %s is carried over" % old[0], again.get_value("radio_log") == old[1], str(again.get_value("radio_log")))
+	st.set_value("radio_log", L.MENU)
 
 
 func _career_tests() -> void:

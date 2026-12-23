@@ -15,6 +15,7 @@ var layer: Control             # full screen, holds the dimmer and the card
 var dim: ColorRect             # over the shift behind the card: takes its clicks
 var sliders: Dictionary = {}   # setting key -> HSlider
 var switches: Dictionary = {}  # setting key -> its switch Button
+var log_tiles: Array[Button] = []  # one tile per Settings.RadioLog value, in order
 var help_button: Button        # opens the help card in place of this one
 var language_buttons: Array[Button] = []  # one flag tile per Settings.LANGUAGES entry, in order
 var _was_paused := false       # the shift was paused before the card opened
@@ -37,7 +38,7 @@ func build() -> void:
 	dim.visible = false
 	layer.add_child(dim)
 	hud.place(dim, 0, 0, 1, 1, 0, 0, 0, 0)
-	var made: Array = hud.menu_card(tr("settings.title"), "gear", 1180, 600, layer)
+	var made: Array = hud.menu_card(tr("settings.title"), "gear", 1180, 660, layer)
 	hud.settings_panel = made[0]
 	var v: VBoxContainer = made[1]
 	var head: HBoxContainer = v.get_child(0)
@@ -73,7 +74,11 @@ func build() -> void:
 	var hlp := _column(cols, "hand", tr("settings.helpers.title"))
 	_switch_row(hlp, "arrows", tr("settings.helpers.arrows.name"), tr("settings.helpers.arrows.note"))
 	_switch_row(hlp, "labels", tr("settings.helpers.labels.name"), tr("settings.helpers.labels.note"))
-	_switch_row(hlp, "radio_log", tr("settings.helpers.radio_log.name"), tr("settings.helpers.radio_log.note"))
+	_text(hlp, tr("settings.helpers.radio_log.name"), tr("settings.helpers.radio_log.note"))
+	log_tiles = _tile_row(hlp, [["log_hidden", tr("settings.helpers.radio_log.hidden"), 15],
+			["log_menu", tr("settings.helpers.radio_log.menu"), 15],
+			["log_new", tr("settings.helpers.radio_log.new"), 15]],
+		int(st.get_value("radio_log")), _pick_log)
 	_switch_row(hlp, "info", tr("settings.helpers.info.name"), tr("settings.helpers.info.note"))
 	_switch_row(hlp, "read_aloud", tr("settings.helpers.read_aloud.name"), tr("settings.helpers.read_aloud.note"))
 	help_button = Button.new()
@@ -134,8 +139,15 @@ func _text(parent: Control, title: String, note: String) -> VBoxContainer:
 	return v
 
 
-## A row of equal tiles (picture and/or text), one picked at a time.
-func _tile_row(parent: Control, items: Array, selected: int, cb: Callable) -> void:
+## Another way to show the radio messages; a log left open closes.
+func _pick_log(k: int) -> void:
+	game.settings.set_value("radio_log", k)
+	hud.close_log()
+
+
+## A row of equal tiles (picture and/or text), one picked at a time. Returns the tiles.
+func _tile_row(parent: Control, items: Array, selected: int, cb: Callable) -> Array[Button]:
+	var out: Array[Button] = []
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
 	parent.add_child(row)
@@ -158,6 +170,8 @@ func _tile_row(parent: Control, items: Array, selected: int, cb: Callable) -> vo
 		_tile_look(b)
 		b.pressed.connect(cb.bind(k))
 		row.add_child(b)
+		out.append(b)
+	return out
 
 
 ## White tile, red frame while picked (_tile_row and the language flags).

@@ -271,7 +271,7 @@ func build_menu_sheet() -> void:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 8)
 	hud.hud_menu.add_child(v)
-	_sheet_row(v, "radio", tr("sheet.radio_log"), hud.toggle_log)
+	hud.log_button = _sheet_row(v, "radio", tr("sheet.radio_log"), hud.toggle_log)
 	hud.menu_trees_button = _sheet_row(v, "tree", tr("shift_done.skill_trees"), func(): hud.skill_trees.open())
 	hud.star_badge(hud.menu_trees_button, Vector2(38, 26))
 	_sheet_row(v, "gear", tr("settings.title"), hud.settings_card.open)

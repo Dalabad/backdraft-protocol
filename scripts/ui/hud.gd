@@ -20,6 +20,7 @@ const LadderDemoScript = preload("res://scripts/ui/ladder_demo.gd")
 const SetupCardScript = preload("res://scripts/ui/setup_card.gd")
 const SavesCardScript = preload("res://scripts/ui/saves_card.gd")
 const SettingsCardScript = preload("res://scripts/ui/settings_card.gd")
+const Settings = preload("res://scripts/core/settings.gd")
 const PumpGameScript = preload("res://scripts/ui/pump_game.gd")
 const StarBadgeScript = preload("res://scripts/ui/star_badge.gd")
 const PlayControlsScript = preload("res://scripts/ui/play_controls.gd")
@@ -134,6 +135,7 @@ var callouts: Array[String] = []
 var info_expanded: bool:         # I, or Settings: full details (unit hints, tile fuel, legend)
 	get: return bool(game.settings.get_value("info"))
 var callout_ms: Array[int] = []  # real time each callout arrived
+var log_button: Button           # on the menu sheet: opens the log (away while it is hidden)
 var log_expanded := false        # L: show the full history instead of just the latest
 const LOG_SHOW_SECS := 8.0       # a callout stays on screen this long (real time)
 const LOG_FADE_SECS := 1.5       # then fades out over this long
@@ -811,7 +813,7 @@ func _set_game_ui(v: bool) -> void:
 	shop_panel.visible = false
 	job_bar.dirty()
 	info_panel.visible = v
-	log_panel.visible = v
+	log_panel.visible = false  # _refresh_log shows it once there is something to read
 	controls.visible = v
 	top_bar.visible = v
 	hud_menu.visible = false
@@ -1034,21 +1036,35 @@ func toggle_info() -> void:
 	game.settings.set_value("info", not info_expanded)
 
 
+## Key L and the menu sheet's row. Does nothing with the log hidden in Settings.
 func toggle_log() -> void:
 	log_expanded = not log_expanded
 	_refresh_log()
 
 
+func close_log() -> void:
+	log_expanded = false
+	_refresh_log()
+
+
 ## Collapsed: only the latest few callouts, each fading out after a few seconds;
-## the panel disappears when there is nothing new, and stays away with the radio_log
-## setting off. Expanded (L): full history.
+## the panel disappears when there is nothing new. Expanded (L): full history.
+## The radio_log setting (Settings.RadioLog) says which of the two there are; hidden also
+## takes the row off the menu sheet.
 func _refresh_log() -> void:
 	if not toolbar.visible:
 		return
+	var mode := int(game.settings.get_value("radio_log"))
+	var hidden := mode == Settings.RadioLog.HIDDEN
+	if hidden:
+		log_expanded = false
+	if log_button.visible == hidden:
+		log_button.visible = not hidden
+		hud_menu.reset_size()  # the sheet closes the gap
 	var lines: Array[String] = []
 	var newest_age := 9999.0
 	var now := Time.get_ticks_msec()
-	var pops_up := bool(game.settings.get_value("radio_log"))
+	var pops_up := mode == Settings.RadioLog.NEW
 	for k in callouts.size():
 		var age := (now - callout_ms[k]) / 1000.0
 		if log_expanded or (pops_up and age < LOG_SHOW_SECS + LOG_FADE_SECS):

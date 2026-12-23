@@ -1699,13 +1699,25 @@ msgstr "Namen auf der Karte"
 msgid "settings.helpers.labels.note"
 msgstr "Nummern über Häusern und Fahrzeugen"
 
+#. en: Off
+msgid "settings.helpers.radio_log.hidden"
+msgstr "Aus"
+
+#. en: In menu
+msgid "settings.helpers.radio_log.menu"
+msgstr "Im Menü"
+
 #. en: Radio messages
 msgid "settings.helpers.radio_log.name"
 msgstr "Funksprüche"
 
-#. en: Show new messages on screen
+#. en: New only
+msgid "settings.helpers.radio_log.new"
+msgstr "Nur neue"
+
+#. en: How much of them you see
 msgid "settings.helpers.radio_log.note"
-msgstr "Neue Funksprüche einblenden"
+msgstr "Was du davon siehst"
 
 #. en: Read out loud
 msgid "settings.helpers.read_aloud.name"

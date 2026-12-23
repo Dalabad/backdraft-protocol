@@ -11,8 +11,8 @@ extends RefCounted
 ##   ui_size                      0 small, 1 normal, 2 big (scales every 2D control)
 ##   arrows                       arrows at the screen edge to fires out of view
 ##   labels                       names over buildings, vehicles and people
-##   radio_log                    new radio messages pop up on screen (off, the default: only
-##                                when the player opens the log)
+##   radio_log                    a RadioLog value: how much of the radio messages a shift shows
+##                                (older saves hold a bool: see radio_log_from)
 ##   info                         the info box shows full details (key I): unit hints, fuel, legend
 ##   read_aloud                   radio messages spoken by the system voice
 ##   language                     locale code from LANGUAGES (German on a fresh install);
@@ -36,7 +36,11 @@ const LANGUAGES := [
 	{"code": "en", "icon": "flag_en", "name": "EN"},
 ]
 const DEFAULTS := {"vol_all": 1.0, "vol_fx": 1.0, "vol_music": 0.8, "fullscreen": false, "quality": 2, "ui_size": 1,
-	"arrows": true, "labels": true, "radio_log": false, "info": false, "read_aloud": false, "language": "de"}
+	"arrows": true, "labels": true, "radio_log": RadioLog.MENU, "info": false, "read_aloud": false, "language": "de"}
+
+## radio_log. HIDDEN: nothing at all, no menu row and no key. MENU: only while the player has the
+## log open (menu row or key L). NEW: also the latest messages, for a few seconds each.
+enum RadioLog {HIDDEN, MENU, NEW}
 
 var game: Node
 var values := DEFAULTS.duplicate()
@@ -51,6 +55,7 @@ func setup(g: Node) -> void:
 		values.quality = saved_q + 1  # saved before ultra low came in below Low
 	values.quality = clampi(int(values.quality), 0, QUALITY.size() - 1)
 	values.ui_size = clampi(int(values.ui_size), 0, UI_SIZES.size() - 1)
+	values.radio_log = radio_log_from(values.radio_log)
 	if language_index(str(values.language)) < 0:
 		values.language = DEFAULTS.language
 	if AudioServer.get_bus_index(MUSIC_BUS) < 0:
@@ -72,6 +77,14 @@ func set_value(key: String, v: Variant) -> void:
 	if key == "quality":
 		game.saves.set_global("settings", "quality_levels", QUALITY.size())
 	apply()
+
+
+## The RadioLog for a saved value. It used to be a bool, "new messages pop up": on is NEW, off
+## (the log opened by hand only) is MENU.
+static func radio_log_from(saved: Variant) -> int:
+	if saved is bool:
+		return RadioLog.NEW if saved else RadioLog.MENU
+	return clampi(int(saved), RadioLog.HIDDEN, RadioLog.NEW)
 
 
 ## Index of locale `code` in LANGUAGES, -1 if it is not offered.

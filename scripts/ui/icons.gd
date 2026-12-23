@@ -28,7 +28,7 @@ const MENU := ["badge", "play", "new", "station", "help", "sound", "muted", "qui
 	"sun", "sunset", "moon", "day_night", "mission", "endless", "diff_1", "diff_2", "diff_3",
 	"saves", "trophy", "trash", "dice", "gear", "note", "window", "fullscreen",
 	"quality_0", "quality_1", "quality_2", "quality_3", "size_1", "size_2", "size_3", "picture", "knob", "hand", "hydrant", "person", "keys", "slot_1", "slot_2", "slot_3",
-	"pause", "slow", "fast", "coin", "radio", "info", "menu", "hospital", "wrench", "bay",
+	"pause", "slow", "fast", "coin", "radio", "log_hidden", "log_menu", "log_new", "info", "menu", "hospital", "wrench", "bay",
 	"retry", "lost", "saved", "house", "burnt", "fires_out", "star", "star_empty", "bug",
 	"heart", "clock", "hourglass", "next", "tree", "map", "ladder", "mode_rescue", "mode_attack", "pipe", "pipe_dry", "ladder_legs", "ladder_board", "check", "cross", "lock",
 	"t_cat", "t_bin", "t_fallen", "t_grass", "t_gas", "cone", "valve", "t_flood", "w_valve", "pump", "t_storm", "cloud", "t_hose", "t_pump", "t_flag", "t_paint", "t_flower", "t_dog", "t_uniform", "t_bbq", "t_hydrant", "t_statue", "t_lights", "t_fireworks", "back", "tree_incidents", "tree_crew", "tree_decoration",
@@ -1049,6 +1049,25 @@ static func _shapes(name: String) -> Array:
 				["seg", _v(0.38, 0.66), _v(0.62, 0.66), 0.025, ink],
 				["seg", _v(0.38, 0.76), _v(0.62, 0.76), 0.025, ink],
 			]
+		"log_hidden":  # the radio crossed out
+			return _shapes("radio") + [["seg", _v(0.16, 0.16), _v(0.84, 0.88), 0.09, white],
+				["seg", _v(0.16, 0.16), _v(0.84, 0.88), 0.055, Color(0.9, 0.15, 0.12)]]
+		"log_menu":  # the round menu button of a shift, with the radio beside it
+			var ink := Color(0.1, 0.06, 0.12)
+			return [["circle", _v(0.32, 0.5), 0.29, Color(1.0, 0.76, 0.1)],
+				["seg", _v(0.2, 0.39), _v(0.44, 0.39), 0.035, ink], ["seg", _v(0.2, 0.5), _v(0.44, 0.5), 0.035, ink],
+				["seg", _v(0.2, 0.61), _v(0.44, 0.61), 0.035, ink],
+				["seg", _v(0.88, 0.36), _v(0.88, 0.14), 0.03, ink],
+				["box", _v(0.8, 0.6), _v(0.14, 0.25), 0.05, Color(1.0, 0.81, 0.23)],
+				["box", _v(0.8, 0.5), _v(0.08, 0.06), 0.01, Color(0.12, 0.17, 0.35)]]
+		"log_new":  # the radio with a speech bubble
+			var ink := Color(0.1, 0.06, 0.12)
+			return [["seg", _v(0.32, 0.4), _v(0.32, 0.18), 0.035, ink],
+				["box", _v(0.23, 0.65), _v(0.16, 0.27), 0.05, Color(1.0, 0.81, 0.23)],
+				["box", _v(0.23, 0.54), _v(0.09, 0.06), 0.01, Color(0.12, 0.17, 0.35)],
+				["box", _v(0.68, 0.34), _v(0.26, 0.22), 0.08, white],
+				["poly", _pts([0.5, 0.5, 0.68, 0.5, 0.46, 0.68]), white],
+				["seg", _v(0.54, 0.27), _v(0.82, 0.27), 0.03, ink], ["seg", _v(0.54, 0.41), _v(0.72, 0.41), 0.03, ink]]
 		"info":
 			return [["circle", _v(0.5, 0.5), 0.42, Color(0.18, 0.49, 0.88)], ["circle", _v(0.5, 0.3), 0.065, white],
 				["seg", _v(0.5, 0.46), _v(0.5, 0.72), 0.06, white]]
