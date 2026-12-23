@@ -1074,6 +1074,119 @@ func _bin_tests() -> void:
 	game.career.nodes = nodes0
 
 
+## A bin burns in front of a burning house (its tile `depth` tiles behind the front one, fire type `hazard`, it
+## neither spreads nor burns down) and a vehicle of type `type` is sent to the bin. Once the bin is out:
+## {v: the vehicle, house: the tile, out: the bin was put out}; {} if there is no such spot.
+func _bin_then_house(type: String, hazard: int, depth: int) -> Dictionary:
+	_quiet_start()
+	var g: FireGrid = game.grid
+	var f := _new_bin()
+	if f == null:
+		return {}
+	var house: Vector2i = f.house + (f.house - f.tile) * depth
+	var b: int = g.bld[g.idx(f.house)]
+	if g.bld[g.idx(house)] != b:
+		return {}
+	g.spread_mult = 0.0
+	g.building_hazard[b] = hazard
+	g.pinned[house] = true
+	g.ignite(house, -1, 0.6, false, false, true)
+	var v: Node3D = game.station_mgr.spawn_vehicle(type)
+	if type == "carrier":
+		game.station_mgr.set_carrier_role(v, "attack")
+	game.hud.radio_chips.clear()
+	v.order_move(f.tile)
+	_run_held(f, func(): return f.st != f.St.BURNING, 240.0)
+	return {"v": v, "house": house, "out": f.put_out}
+
+
+## FIREGAME-233: with the bin out, every crew with a hose goes on to the house behind it, or says that its
+## agent does not help there.
+func _bin_house_tests() -> void:
+	game.station_mgr.reset_station()
+	var nodes0: Array = game.career.nodes.duplicate()
+	game.career.nodes.append("bin")
+	var log_was = game.settings.get_value("radio_log")
+	game.settings.set_value("radio_log", 2)  # only problems as chips
+	game.hud.show_game()
+	var chips = game.hud.radio_chips
+	var wrong := func() -> Array:
+		return chips.items.filter(func(it): return it.problem and it.pic == "co2")
+	for type: String in ["engine", "engine_lf8", "engine_lf16", "engine_horse", "carrier"]:
+		for depth in 2:
+			var what := "%s, house fire %s" % [type, "right behind the bin" if depth == 0 else "further in"]
+			var s := _bin_then_house(type, D.Fire.NORMAL, depth)
+			var ok: bool = not s.is_empty() and s.out
+			check(what + ": the bin is put out", ok)
+			if not ok:
+				continue
+			var crews: Array = s.v.attack_crews() if type != "carrier" else [s.v.dropped]
+			check("... then its hand line takes on the house by itself", run_until(func():
+				return crews.any(func(c): return c.target == s.house), 40.0),
+				"house %s crews at %s" % [s.house, crews.map(func(c): return c.cell)])
+			check("... without a wrong-agent chip", wrong.call().is_empty())
+			s = _bin_then_house(type, D.Fire.ELECTRIC, depth)
+			if s.is_empty():
+				continue
+			check("... an electrical fire there: water makes a wrong-agent chip", run_until(func():
+				return not wrong.call().is_empty(), 40.0))
+			run_until(func(): return false, 40.0)
+			chips.advance(40.0)
+			check("... one that stays, said once", wrong.call().size() == 1 and wrong.call()[0].count == 1,
+				str(wrong.call().map(func(it): return it.count)))
+			if type == "engine_horse":  # water is all it has
+				game.grid.pinned.clear()
+				game.grid.intensity[game.grid.idx(s.house)] = 0.0
+				game.step(1.0)
+				chips.advance(3.0)
+				check("... and goes with the fire", wrong.call().is_empty())
+				continue
+			(s.v if type != "carrier" else s.v.dropped).set_agent(D.Agent.CO2)
+			chips.advance(3.0)
+			check("... and goes with the right agent", wrong.call().is_empty())
+			var streams: Array = ([s.v] + s.v.attack_crews()) if type != "carrier" else [s.v.dropped]
+			check("... which is then used on the house", run_until(func():
+				return streams.any(func(u): return u.target == s.house), 40.0))
+
+	print("  --- a crew sent back aboard stays there")
+	var held := _bin_then_house("engine_lf8", D.Fire.NORMAL, 0)
+	if not held.is_empty():
+		for a in held.v.attack_crews():
+			a.order_return()
+		check("held back by the player, they leave the house alone", not run_until(func():
+			return held.v.attack_crews().any(func(a): return a.target.x >= 0), 40.0)
+			and not held.v.attack_crews().any(func(a): return a.is_out()))
+
+	print("  --- the ladder truck's gun")
+	var level: int = game.difficulty
+	var says_wrong := func() -> bool:
+		return chips.items.any(func(it): return it.problem and it.text == game.tr("radio.ladder.wrong_agent"))
+	for easy in [true, false]:
+		var s := _bin_then_house("ladder", D.Fire.ELECTRIC, 0)
+		if s.is_empty():
+			continue
+		game.difficulty = 0 if easy else 1  # (a new shift sets it)
+		s.v.ladder.set_mode(s.v.ladder.Mode.ATTACK)
+		run_until(func(): return s.v.is_parked() and s.v.job._is_settled, 240.0)  # the bin may burn out before it is there
+		var hydrant = load("res://scripts/world/water_point.gd").new()
+		game.world.add_child(hydrant)
+		hydrant.setup(game, s.v.cell, D.Src.HYDRANT)
+		game.water_points.append(hydrant)
+		check("%s, an electrical fire: water makes its wrong-agent chip" % ("Easy" if easy else "Normal"),
+			run_until(says_wrong, 60.0), "job %d, %.1f tiles off" % [s.v.job.job, s.v.job.from_truck(s.house)])
+		s.v.job.set_agent(D.Agent.CO2)
+		game.step(3.0)
+		chips.advance(3.0)
+		check("... it goes with the right agent", not says_wrong.call())
+		if easy:
+			check("... and the gun takes on the house", run_until(func(): return s.v.job.target == s.house, 240.0),
+				"job %d water %s target %s" % [s.v.job.job, s.v.job.water_state(), s.v.job.target])
+	game.difficulty = level
+	game.settings.set_value("radio_log", log_was)
+	game.hud.show_game()
+	game.career.nodes = nodes0
+
+
 # ------------------------------------------------------------------ fallen tree
 
 ## A fallen tree call started now (Incidents node 3 on), already lying across the road; null if no tree fits.

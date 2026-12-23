@@ -25,6 +25,7 @@ var hose_offset := 0.0
 var _holding_said := -100.0
 var _placed := false     # standing where the player sent them, nothing sprayed from there yet
 var _idle_for := 0.0     # seconds out with nothing to spray at (see _seek)
+var _beyond := Vector2i(-1, -1)  # a fire they could walk the line to, but that the agent would make worse (see _seek)
 
 
 func _init() -> void:
@@ -84,6 +85,7 @@ func agent_changed() -> void:
 	spray_fx = game.make_spray_fx(self, _agent())
 	target = Vector2i(-1, -1)
 	holding = false
+	_beyond = Vector2i(-1, -1)
 	_idle_for = D.CREW_SEEK_TIME  # another fire may be theirs now
 	_update_label()
 
@@ -169,8 +171,8 @@ func _pick_spot() -> Vector2i:
 
 
 ## The best tile of `reach` to spray from (see _pick_spot), no more than `limit` tiles from where they
-## stand; (-1, -1) if no fire can be hit.
-func _fire_spot(reach: Dictionary, limit := INF) -> Vector2i:
+## stand; (-1, -1) if no fire can be hit. `a`: the agent that has to help there, -1 for any fire.
+func _fire_spot(reach: Dictionary, limit := INF, a := _agent()) -> Vector2i:
 	var taken := _sibling_spots()
 	var best := Vector2i(-1, -1)
 	var best_score := INF
@@ -179,7 +181,7 @@ func _fire_spot(reach: Dictionary, limit := INF) -> Vector2i:
 		if c == engine.cell or taken.has(c) or Vector2(c - cell).length() > limit \
 				or game.fire_close(c) or game.vehicle_on(c) or game.crew_on(c, self):
 			continue
-		var t: Vector2i = g.find_target(c, D.HANDLINE_RANGE - 0.5, _agent(), fire_first)
+		var t: Vector2i = g.find_target(c, D.HANDLINE_RANGE - 0.5, a, fire_first)
 		if t.x < 0:
 			continue
 		var score := Vector2(t - c).length() * 2.0 + float(reach[c]) * 0.5
@@ -353,9 +355,11 @@ func on_sim_tick() -> void:
 
 ## Out with nothing to spray at for D.CREW_SEEK_TIME, or fire on their tile: on to a spot in hose reach
 ## that has fire in range. Where the player put them, only a few tiles' shift, until they have sprayed there.
+## With only fire in reach that the agent would make worse they stay and hold (_beyond).
 func _seek() -> void:
 	if st != St.OUT or not path.is_empty() or engine.is_packing() or not engine.path.is_empty():
 		_idle_for = 0.0
+		_beyond = Vector2i(-1, -1)
 		return
 	var hot: bool = game.grid.is_burning(cell)
 	if not hot:
@@ -366,7 +370,14 @@ func _seek() -> void:
 		if _idle_for < D.CREW_SEEK_TIME:
 			return
 		_idle_for = 0.0
-	var spot := _fire_spot(_reach(), float(D.CREW_ADJUST_TILES) if _placed and not hot else INF)
+	var reach := _reach()
+	var limit := float(D.CREW_ADJUST_TILES) if _placed and not hot else INF
+	var spot := _fire_spot(reach, limit)
+	_beyond = Vector2i(-1, -1)
+	if spot.x < 0 and not hot:
+		var near := _fire_spot(reach, limit, -1)
+		if near.x >= 0:
+			_beyond = game.grid.find_target(near, D.HANDLINE_RANGE - 0.5, -1, fire_first)
 	if (spot.x < 0 or not _path_to({spot: true}, true)) and hot:
 		_step_clear()
 
@@ -418,7 +429,7 @@ func _fire(delta: float) -> void:
 		retarget = D.RETARGET_TIME
 		target = game.grid.find_target(cell, _range(), a, fire_first)
 		if target.x < 0:
-			_set_holding(game.grid.find_target(cell, D.HANDLINE_RANGE).x >= 0)
+			_set_holding(_wrong_fire().x >= 0)
 			return
 	_set_holding(false)
 	_placed = false
@@ -429,6 +440,24 @@ func _fire(delta: float) -> void:
 	game.spray(nozzle, target, a, D.HANDLINE_FLOW * engine.hand_flow() * game.career.mult("pump") * delta)
 	if not engine.wet:
 		engine.tank = maxf(engine.tank - delta, 0.0)
+
+
+## With nothing to spray at: a fire in range, or one they could walk the line to, that the agent would make
+## worse; (-1, -1) if there is none.
+func _wrong_fire() -> Vector2i:
+	var near: Vector2i = game.grid.find_target(cell, D.HANDLINE_RANGE)
+	if near.x >= 0:
+		return near
+	if _beyond.x >= 0 and game.grid.is_burning(_beyond) and not game.grid.agent_helps(_beyond, _agent()):
+		return _beyond
+	return Vector2i(-1, -1)
+
+
+## The fire they hold back from because of the agent, for the engine's message; (-1, -1) if there is none.
+func held_fire() -> Vector2i:
+	if st != St.OUT or not path.is_empty() or not holding or target.x >= 0:
+		return Vector2i(-1, -1)
+	return _wrong_fire()
 
 
 func _set_holding(v: bool) -> void:

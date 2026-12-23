@@ -79,6 +79,11 @@ var attack_held := false
 var pending: Callable = Callable()
 var _clear_for := 0.0  # seconds parked on scene with no incident left nearby
 var _hold_said := -100.0
+var _hold_agent := -1  # the agent its wrong-agent message stands for, -1 while there is none
+var _held_for := 0.0   # seconds its hand lines have held back for the agent, with nothing else to spray at
+
+const HOLD_AGAIN := 15.0  # seconds at least between two wrong-agent messages
+const CREW_HOLD_TIME := 1.0  # a hand line changing from one fire to the next is no problem yet
 
 
 func _init() -> void:
@@ -240,6 +245,8 @@ func set_agent(a: int) -> void:
 	agent = a
 	if changed:
 		_hold_said = -100.0  # wrong again: say so at once
+		_hold_agent = -1
+		_held_for = 0.0
 		if spray_fx:
 			spray_fx.queue_free()
 		spray_fx = game.make_spray_fx(self, a)
@@ -249,11 +256,54 @@ func set_agent(a: int) -> void:
 	_update_label()
 
 
-## The engine no longer stands at a fire with `was`, the agent that does not help there.
+## The engine and its hand lines no longer stand at a fire with `was`, the agent that does not help there.
 func _agent_fits(was: int) -> bool:
 	if agent != was or at_home or not path.is_empty() or target.x >= 0:
 		return true
-	return game.grid.find_target(cell, gun_range()).x < 0 and game.grid.find_target(cell, gun_range(), D.Agent.FOAM).x < 0
+	if has_deck_gun() and (game.grid.find_target(cell, gun_range()).x >= 0
+			or game.grid.find_target(cell, gun_range(), D.Agent.FOAM).x >= 0):
+		return false
+	return _crew_held_fire().x < 0
+
+
+## The fire a hand line holds back from because of the agent while no stream of this engine has anything to
+## spray at; (-1, -1) if there is none.
+func _crew_held_fire() -> Vector2i:
+	var crews := attack_crews()
+	if target.x >= 0 or crews.any(func(a): return a.target.x >= 0):
+		return Vector2i(-1, -1)
+	for a in crews:
+		var fire: Vector2i = a.held_fire()
+		if fire.x >= 0:
+			return fire
+	return Vector2i(-1, -1)
+
+
+## Every sim tick: take the wrong-agent message back once it is over, and give it for the hand lines, which
+## reach fires that the deck gun does not (or the engine has none).
+func _check_agent() -> void:
+	if _hold_agent >= 0 and _agent_fits(_hold_agent):
+		_hold_agent = -1
+	var fire := _crew_held_fire()
+	_held_for = _held_for + game.SIM_TICK if fire.x >= 0 else 0.0
+	if _held_for >= CREW_HOLD_TIME:
+		_say_holding(fire)
+
+
+## The agent does not help on tile `fire`: say so once, until that is over (its chip stays as long).
+func _say_holding(fire: Vector2i) -> void:
+	if _hold_agent == agent or game.mission_time - _hold_said <= HOLD_AGAIN:
+		return
+	_hold_said = game.mission_time
+	_hold_agent = agent
+	var was := agent
+	var ft: int = game.grid.ftype[game.grid.idx(fire)] if game.grid.is_burning(fire) else D.Fire.OIL  # spilt fuel
+	game.callout(holding_text(ft), Icons.agent(ft), self, null, false, func() -> bool: return _hold_agent != was)
+
+
+## The wrong-agent message for a fire of type ft.
+func holding_text(ft: int) -> String:
+	return tr("radio.engine.holding") % [tr(D.AGENT_NAMES[agent]), tr(D.FIRE_NAMES[ft]), tr(D.AGENT_NAMES[ft])]
 
 
 ## Player: next agent (Water -> Foam -> CO2).
@@ -669,6 +719,7 @@ func repick_stop() -> void:
 
 func on_sim_tick() -> void:
 	super()
+	_check_agent()
 	if not alive or is_queued_for_deletion() or at_home or backing > 0 or run == Run.PACKING:
 		return
 	if path.is_empty() and not returning and run == Run.NONE and supply == null \
@@ -1064,12 +1115,8 @@ func _fire(delta: float) -> bool:
 			var any: Vector2i = game.grid.find_target(cell, gun_range())
 			if any.x < 0:
 				any = game.grid.find_target(cell, gun_range(), D.Agent.FOAM)  # spilt fuel: only foam covers it
-			if any.x >= 0 and game.mission_time - _hold_said > 15.0:
-				_hold_said = game.mission_time
-				var ft: int = game.grid.ftype[game.grid.idx(any)] if game.grid.is_burning(any) else D.Fire.OIL
-				game.callout(tr("radio.engine.holding") % [
-					tr(D.AGENT_NAMES[agent]), tr(D.FIRE_NAMES[ft]), tr(D.AGENT_NAMES[ft])], Icons.agent(ft), self,
-					null, false, _agent_fits.bind(agent))
+			if any.x >= 0:
+				_say_holding(any)
 			return false
 	var impact: Vector3 = game.impact_point(target, cell)
 	if not _aim_gun(game.cell_to_world(target), delta):
