@@ -536,6 +536,8 @@ const MAX_PARKED := 16         # cars standing at the kerb at most (more go into
 const MIN_PARKED_SHARE := 0.4  # parked cars only pull away while more than this share of MAX_PARKED stay
 ## Render layer of world labels and unit icons: the main menu camera leaves it out.
 const LABEL_LAYER := 1 << 19
+## Render layer of the incident badges: left out by the main menu camera too, but not by the names setting.
+const BADGE_LAYER := 1 << 18
 const CAR_GLIDE_PACE := 0.45    # speed factor easing in / out of garages and over the map edge
 const MAX_LIT_CARS := 10        # cars with headlight beams at once (2 spot lights each)
 const CAR_LIGHT_MARGIN := 0.15  # beams on this far (fraction of screen width) outside the view
