@@ -814,6 +814,8 @@ func sources_in_reach() -> Array:
 
 ## Parked with no hose: the nearest hydrant in reach hooks up by itself. Under manual control only
 ## while the legs are down, so a truck packed up with Legs stays ready to drive off at once.
+## With no hydrant in reach, an engine beside it that has water feeds it, but only once the gun is
+## ready at a fire: until then the engine keeps its water to itself.
 func _auto_hook() -> void:
 	if hose_st != Hose.NONE or not van.path.is_empty() or van.backing > 0 or job == Job.LEAVING:
 		return
@@ -824,6 +826,11 @@ func _auto_hook() -> void:
 	for s in sources_in_reach():
 		if s.src is WaterPointScript:
 			_hook(s.src, _reach_of(s.src).side)
+			return
+	for s in sources_in_reach():
+		if not (s.src is WaterPointScript) and _source_ok(s.src) and (s.src.wet or s.src.tank > 0.0):
+			if next_step() == "pipe_dry":
+				_hook(s.src, _reach_of(s.src).side)
 			return
 
 

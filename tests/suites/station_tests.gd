@@ -3244,7 +3244,23 @@ func _ladder_job_tests() -> void:
 	# An engine parked nearby feeds the gun from its tank; it can't spray meanwhile.
 	var eng: Node3D = _engine_to(van.cell)
 	run_until(func(): return eng != null and eng.path.is_empty() and eng.backing == 0, 120.0)
-	var fed: bool = eng != null and job.in_reach(eng) and job.pick_source(eng)
+	var fed: bool = eng != null and job.in_reach(eng)
+	# FIREGAME-230: with no hydrant in reach the hose goes to the engine by itself.
+	if fed and fire.x >= 0:
+		check("ladder job: with a hydrant in reach an engine beside it stays free", job.source == hyd and eng.feeding == null)
+		var points: Array = game.water_points.duplicate()
+		for s in job.sources_in_reach():
+			game.water_points.erase(s.src)
+		job._drop_source()
+		eng.tank = eng.tank_max()
+		g.pinned[fire] = true
+		g.ignite(fire, D.Fire.NORMAL, 0.8, false, true, true)
+		ok = run_until(func(): return job.source == eng and job.wet(), 60.0)
+		check("ladder job: with no hydrant in reach it hooks up to the engine by itself", ok and eng.feeding == van,
+			"hose %d source %s step '%s' tank %.1f" % [job.hose_st, job.source, job.next_step(), eng.tank])
+		g.pinned.erase(fire)
+		game.water_points.assign(points)
+	fed = fed and job.pick_source(eng)
 	run_until(func(): return job.hose_st == LJ.Hose.ON and job.source == eng, 10.0)
 	check("ladder job: an engine in reach feeds it (its own gun held)", fed and job.source == eng and eng.feeding == van
 		and not eng._fire(0.1), "reach %s" % (job.in_reach(eng) if eng else false))
