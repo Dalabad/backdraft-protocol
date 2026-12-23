@@ -349,7 +349,7 @@ func order_move(c: Vector2i) -> bool:
 	if riding != null:
 		# Still on board: the transport takes them nearer the new spot instead.
 		if not game.can_deploy_crew(c, self) or game.find_supply(c, self).is_empty():
-			game.callout(tr("radio.hose_crew.need_source"))
+			game.callout(tr("radio.hose_crew.need_source"), "hydrant", self)
 			return false
 		dest = c
 		riding.retarget(c)
@@ -363,17 +363,17 @@ func order_move(c: Vector2i) -> bool:
 	if c == cell and st == St.DEPLOYED:
 		return false
 	if not game.can_deploy_crew(c, self):
-		game.callout(tr("radio.hose_crew.not_burning"))
+		game.callout(tr("radio.hose_crew.not_burning"), "let_go", self)
 		return false
 	if game.grid.bfs_path(cell, {c: true}, passable).is_empty():
-		game.callout(tr("radio.no_safe_route") % display_name())
+		game.callout(tr("radio.no_safe_route") % display_name(), "let_go", self)
 		return false
 	if _can_drag_to(c):
 		_placed = true
 		_drag_to(c)
 		return true
 	if game.find_supply(c, self).is_empty():
-		game.callout(tr("radio.hose_crew.no_source") % game.hose_reach())
+		game.callout(tr("radio.hose_crew.no_source") % game.hose_reach(), "hydrant", self)
 		return false
 	_placed = true
 	_pack_for(c)
@@ -432,7 +432,7 @@ func _head_out() -> void:
 			returning = false
 			dest = cell
 			_plan_route()
-			game.callout(tr("radio.no_route_home") % display_name())
+			game.callout(tr("radio.no_route_home") % display_name(), "let_go", self)
 		_update_label()
 		return
 	if _ride_if_far(dest):
@@ -462,7 +462,7 @@ func order_return() -> bool:
 	returning = true
 	var v: Node3D = van if van != null and is_instance_valid(van) and van.call_to_board(self, true) else null
 	_pack_and_go(v)
-	game.callout(tr("radio.hose_crew.going_home") % [tr(D.AGENT_NAMES[agent]), tr("radio.hose_crew.by_van") if v else ""])
+	game.callout(tr("radio.hose_crew.going_home") % [tr(D.AGENT_NAMES[agent]), tr("radio.hose_crew.by_van") if v else ""], "st_back", self)
 	return true
 
 
@@ -566,7 +566,7 @@ func on_sim_tick() -> void:
 					break
 			_plan_route()
 			if path.is_empty() and st == St.MOVING:
-				game.callout(tr("radio.hose_crew.route_blocked"))
+				game.callout(tr("radio.hose_crew.route_blocked"), "let_go", self)
 			break
 
 
@@ -763,7 +763,7 @@ func _set_holding(v: bool) -> void:
 	if v:
 		var ft: int = game.grid.ftype[game.grid.idx(game.grid.find_target(cell, D.HANDLINE_RANGE))]
 		game.callout(tr("radio.hose_crew.holding") % [
-			tr(D.AGENT_NAMES[agent]), tr(D.AGENT_NAMES[agent]), tr(D.FIRE_NAMES[ft]), tr(D.AGENT_NAMES[ft])])
+			tr(D.AGENT_NAMES[agent]), tr(D.AGENT_NAMES[agent]), tr(D.FIRE_NAMES[ft]), tr(D.AGENT_NAMES[ft])], Icons.agent(ft), self)
 	_update_label()
 
 

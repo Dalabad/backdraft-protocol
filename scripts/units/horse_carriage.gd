@@ -114,7 +114,7 @@ func hand_range() -> float:
 
 
 func say_laying(tiles: int) -> void:
-	game.callout(tr("radio.horse.laying") % [tiles, _supply_name()])
+	game.callout(tr("radio.horse.laying") % [tiles, _supply_name()], "t_hose", self)
 
 
 func own_text(id: String) -> String:
@@ -140,7 +140,7 @@ func set_agent(_a: int) -> void:
 
 
 func cycle_agent() -> void:
-	game.callout(tr("radio.horse.water_only"))
+	game.callout(tr("radio.horse.water_only"), "let_go", self)
 
 
 func order_hint() -> String:
@@ -293,14 +293,14 @@ func order_move(c: Vector2i, fire := Vector2i(-1, -1), flood = null) -> bool:
 		return super(cell, first)
 	var spot := _pick_park(c, flood == null)
 	if spot.x < 0:
-		game.callout(tr("radio.engine.no_room"))
+		game.callout(tr("radio.engine.no_room"), "let_go", self)
 		return false
 	_brave = false
 	if game.grid.bfs_path(cell, {spot: true}, passable, Callable(), false).is_empty():
 		_brave = true
 	if _flames_near(c, SHY_TILES) and game.mission_time - _shy_said > 15.0:
 		_shy_said = game.mission_time
-		game.callout(tr("radio.horse.shy"))
+		game.callout(tr("radio.horse.shy"), "let_go", self)
 	return super(spot, first, flood)
 
 

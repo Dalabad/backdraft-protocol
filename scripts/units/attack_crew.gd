@@ -251,7 +251,7 @@ func order_move(c: Vector2i) -> bool:
 	if not _engine_ok():
 		return _path_to({c: true})
 	if engine.is_packing() or engine.path.size() > 0:
-		game.callout(tr("radio.attack_crew.engine_moving"))
+		game.callout(tr("radio.attack_crew.engine_moving"), "hourglass", self)
 		return false
 	if game.grid.is_burning(c):
 		if st == St.ABOARD:
@@ -265,12 +265,12 @@ func order_move(c: Vector2i) -> bool:
 			engine.attack_held = false
 			return true
 		st = was
-		game.callout(tr("radio.attack_crew.hose_reach") % _hose_tiles())
+		game.callout(tr("radio.attack_crew.hose_reach") % _hose_tiles(), "t_hose", self)
 		return false
 	fire_first = Vector2i(-1, -1)
 	var reach := _reach()
 	if not reach.has(c):
-		game.callout(tr("radio.attack_crew.hose_reach") % _hose_tiles())
+		game.callout(tr("radio.attack_crew.hose_reach") % _hose_tiles(), "t_hose", self)
 		return false
 	if st == St.ABOARD:
 		_get_out()

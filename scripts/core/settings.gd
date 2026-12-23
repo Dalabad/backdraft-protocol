@@ -39,7 +39,8 @@ const DEFAULTS := {"vol_all": 1.0, "vol_fx": 1.0, "vol_music": 0.8, "fullscreen"
 	"arrows": true, "labels": true, "radio_log": RadioLog.MENU, "info": false, "read_aloud": false, "language": "de"}
 
 ## radio_log. HIDDEN: nothing at all, no menu row and no key. MENU: only while the player has the
-## log open (menu row or key L). NEW: also the latest messages, for a few seconds each.
+## log open (menu row or key L). NEW: also every new message as a
+## picture chip at the left edge for a while (radio_chips.gd).
 enum RadioLog {HIDDEN, MENU, NEW}
 
 var game: Node

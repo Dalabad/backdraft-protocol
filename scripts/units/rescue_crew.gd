@@ -156,7 +156,7 @@ func order_move(c: Vector2i) -> bool:
 	searching = null
 	scene = {}
 	if not _may_enter(game.grid.bld[game.grid.idx(c)]):
-		game.callout(tr("radio.rescue_crew.only_for_victims"))
+		game.callout(tr("radio.rescue_crew.only_for_victims"), "let_go", self)
 		return false
 	if riding != null:
 		ride_dest = c
@@ -173,7 +173,7 @@ func order_rescue(v: Node3D) -> bool:
 	if carrying:
 		return false
 	if v.needs_ladder():
-		game.callout(tr("radio.rescue_crew.floor_too_high") % v.storey)
+		game.callout(tr("radio.rescue_crew.floor_too_high") % v.storey, "ladder", self)
 		return false
 	returning = false
 	if cutting != v:
@@ -214,7 +214,7 @@ func order_board(v: Node3D) -> bool:
 ## R: back to the station, by van if it is parked and free, else on foot.
 func order_return() -> bool:
 	if carrying:
-		game.callout(tr("radio.rescue_crew.victim_first"))
+		game.callout(tr("radio.rescue_crew.victim_first"), "rescue", self)
 		return false
 	if riding != null:
 		return riding.order_return()
@@ -229,10 +229,10 @@ func order_return() -> bool:
 		boarding = van
 		if not _path_to({van.cell: true}, true):
 			path.clear()
-		game.callout(tr("radio.rescue_crew.home_by_van"))
+		game.callout(tr("radio.rescue_crew.home_by_van"), "st_back", self)
 		return true
 	if _go_to_station():
-		game.callout(tr("radio.rescue_crew.walking_home"))
+		game.callout(tr("radio.rescue_crew.walking_home"), "st_back", self)
 		return true
 	return false
 
@@ -372,7 +372,7 @@ func _arrived() -> void:
 		game.on_victim_out(v)
 		# More people at the same crash or building: straight back in for the next one.
 		if _next_at_scene():
-			game.callout(tr("radio.crew.next_person"))
+			game.callout(tr("radio.crew.next_person"), "rescue", self)
 		else:
 			scene = {}
 		return
@@ -381,7 +381,7 @@ func _arrived() -> void:
 	if target_victim and is_instance_valid(target_victim) and target_victim.is_active() and target_victim.cell == cell:
 		if target_victim.pinned > 0.0:
 			cutting = target_victim
-			game.callout(tr("radio.crew.cutting_free") % int(ceil(target_victim.pinned)))
+			game.callout(tr("radio.crew.cutting_free") % int(ceil(target_victim.pinned)), "do_cut", self)
 			return
 		if game.grid.bld[game.grid.idx(cell)] >= 0 and searched != target_victim:
 			searching = target_victim  # inside: find them first
@@ -393,9 +393,9 @@ func _arrived() -> void:
 		target_victim = null
 		_set_crew_model(true)
 		carrying.pick_up(self)
-		game.callout(tr("radio.crew.stretcher"))
+		game.callout(tr("radio.crew.stretcher"), "do_carry", self)
 		if not _path_to(game.drop_tiles()):
-			game.callout(tr("radio.crew.boxed_in"))
+			game.callout(tr("radio.crew.boxed_in"), "let_go", self, null, true)
 
 
 ## Cutting a victim free from a wreck: work on the spot until they come loose, then lift them out.

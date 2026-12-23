@@ -452,7 +452,7 @@ func _go_to_station() -> bool:
 	if bay >= 0 and drives():
 		path = home_route()
 		if path.is_empty() and not at_back_in_spot():
-			game.callout(tr("radio.no_safe_route") % display_name())
+			game.callout(tr("radio.no_safe_route") % display_name(), "let_go", self)
 			goal = Vector2i(-1, -1)
 			return false
 		goal = path[path.size() - 1] if not path.is_empty() else cell
@@ -977,7 +977,7 @@ func _path_to(goals: Dictionary, quiet := false) -> bool:
 	path = _route(goals)
 	if path.is_empty():
 		if not quiet:
-			game.callout(tr("radio.no_safe_route") % display_name())
+			game.callout(tr("radio.no_safe_route") % display_name(), "let_go", self)
 		goal = Vector2i(-1, -1)
 		return false
 	goal = path[path.size() - 1]

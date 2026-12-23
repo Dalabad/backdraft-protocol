@@ -1623,12 +1623,14 @@ func _radio_log_tests(st) -> void:
 	hud.toggle_log()
 	check("... key L closes it again", not hud.log_panel.visible)
 	(tiles[L.NEW] as Button).pressed.emit()
-	hud.callout_ms[0] = Time.get_ticks_msec() - 60000
 	hud.add_callout("fresh news")
-	check("... only new: the new message shows, the old one does not", hud.log_panel.visible
-		and hud.log_label.text == "fresh news", hud.log_label.text)
+	hud.radio_chips.advance(0.0)
+	check("... only new: the new message is a chip at the edge, the old one is not, and no bubble opens", not hud.log_panel.visible
+		and hud.radio_chips.visible and hud.radio_chips.items.map(func(i): return i.text) == ["fresh news"])
 	hud.toggle_log()
 	check("... only new: the whole log still opens by hand", hud.log_label.text.contains("radio check"))
+	hud.radio_chips.advance(0.0)
+	check("... only new: the open log takes the chips' place", not hud.radio_chips.visible)
 	var sheet_h: float = hud.hud_menu.size.y
 	(tiles[L.HIDDEN] as Button).pressed.emit()
 	check("... hidden: an open log closes and its menu row goes, without a gap", not hud.log_panel.visible
@@ -1636,7 +1638,8 @@ func _radio_log_tests(st) -> void:
 	hud.add_callout("while hidden")
 	hud.toggle_log()
 	hud.refresh()
-	check("... hidden: neither a new message nor key L shows anything", not hud.log_panel.visible and not hud.log_expanded)
+	check("... hidden: neither a new message nor key L shows anything", not hud.log_panel.visible and not hud.log_expanded
+		and hud.radio_chips.items.is_empty())
 	# Saved for the next start; a language switch in the middle of the shift keeps it.
 	st.set_value("language", "en")
 	var again := Settings.new()

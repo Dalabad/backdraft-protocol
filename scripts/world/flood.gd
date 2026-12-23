@@ -376,11 +376,11 @@ func _task_done(tk: SiteTasks.Task) -> void:
 		if hydrant and is_instance_valid(hydrant):
 			hydrant.broken = false
 		game.callout(tr("radio.flood.shut_pump_now") if pumps_running() < D.FLOOD_PUMPS
-			else tr("radio.flood.shut_pumps_winning"))
+			else tr("radio.flood.shut_pumps_winning"), "w_valve", null, tk.cell)
 		game.audio.play_at("hookup", game.cell_to_world(tk.cell))
 	else:
 		if pumps_running() == 1:
-			game.callout(tr("radio.flood.pump_running") + ("" if shut else tr("radio.flood.still_pouring")))
+			game.callout(tr("radio.flood.pump_running") + ("" if shut else tr("radio.flood.still_pouring")), "pump", null, tk.cell)
 		game.audio.play_at("hookup", game.cell_to_world(tk.cell))
 
 
