@@ -41,6 +41,7 @@ var wet := false                     # water reaches the nozzle (set by game.upd
 var hose_offset := 0.0
 var _placed := false    # standing where the player sent them, nothing sprayed from there yet
 var _idle_for := 0.0    # seconds set up with nothing to spray at (see _seek)
+var _beyond := Vector2i(-1, -1)  # a fire they could move to, but that the agent would make worse (see _seek)
 var board_pending := false  # packing up to walk to `boarding` and get in
 var supply_line: MeshInstance3D
 
@@ -117,7 +118,8 @@ func start_job() -> void:
 
 ## The nearest tile, at most `limit` steps away, with fire in range that the agent knocks down: one the
 ## coupled line reaches if there is any, else one with a source in reach. (-1, -1) if there is none.
-func _fire_spot(limit: int) -> Vector2i:
+## `a`: the agent that has to help there, -1 for any fire.
+func _fire_spot(limit: int, a := agent) -> Vector2i:
 	var g = game.grid
 	var steps := {cell: 0}
 	var q: Array[Vector2i] = [cell]
@@ -127,7 +129,7 @@ func _fire_spot(limit: int) -> Vector2i:
 		var c := q[head]
 		head += 1
 		if game.can_deploy_crew(c, self) and not game.fire_close(c) and not game.vehicle_on(c) and not game.crew_on(c, self) \
-				and g.find_target(c, D.HANDLINE_RANGE - 0.5, agent).x >= 0:
+				and g.find_target(c, D.HANDLINE_RANGE - 0.5, a).x >= 0:
 			spots.append(c)
 		if steps[c] >= limit:
 			continue
@@ -178,6 +180,7 @@ func set_agent(a: int) -> void:
 	spray_fx = game.make_spray_fx(self, a)
 	target = Vector2i(-1, -1)
 	holding = false
+	_beyond = Vector2i(-1, -1)
 	_idle_for = D.CREW_SEEK_TIME  # another fire may be theirs now
 	_update_label()
 
@@ -230,6 +233,7 @@ func _plan_route() -> void:
 	if dest.x < 0:
 		dest = cell
 	_drop_line()
+	_beyond = Vector2i(-1, -1)
 	hose.scale = Vector3.ONE * 0.01
 	var r: Dictionary = game.find_supply(dest, self)
 	if not r.is_empty():
@@ -256,6 +260,7 @@ func _walk_to_dest() -> void:
 		path = p
 	st = St.MOVING
 	holding = false  # wrong agent at the next place too: say so again
+	_beyond = Vector2i(-1, -1)
 	_update_label()
 
 
@@ -573,6 +578,7 @@ func on_sim_tick() -> void:
 
 ## Set up with nothing to spray at for D.CREW_SEEK_TIME, or fire on their tile: on to a better spot, with
 ## the line if it reaches. Where the player put them, only a few tiles' shift, until they have sprayed there.
+## With only fire in reach that the agent would make worse they stay and hold (_beyond).
 func _seek() -> void:
 	if st != St.DEPLOYED:
 		_idle_for = 0.0
@@ -590,7 +596,13 @@ func _seek() -> void:
 		_idle_for += game.SIM_TICK
 		if _idle_for < D.CREW_SEEK_TIME:
 			return
-		spot = _fire_spot(D.CREW_ADJUST_TILES if _placed else D.CREW_JOB_NEAR)
+		var limit: int = D.CREW_ADJUST_TILES if _placed else D.CREW_JOB_NEAR
+		spot = _fire_spot(limit)
+		_beyond = Vector2i(-1, -1)
+		if spot.x < 0 and _wrong_fire().x < 0:
+			var near := _fire_spot(limit, -1)
+			if near.x >= 0:
+				_beyond = game.grid.find_target(near, D.HANDLINE_RANGE - 0.5)
 	_idle_for = 0.0
 	if spot.x < 0 or spot == cell:
 		return
@@ -740,7 +752,7 @@ func _fire(delta: float) -> void:
 		retarget = D.RETARGET_TIME
 		target = game.grid.find_target(cell, D.HANDLINE_RANGE, agent, fire_first)
 		if target.x < 0:
-			_set_holding(game.grid.find_target(cell, D.HANDLINE_RANGE).x >= 0)
+			_set_holding(_wrong_fire().x >= 0)
 			_idle(delta)
 			return
 	_set_holding(false)
@@ -756,19 +768,30 @@ func _fire(delta: float) -> void:
 	game.spray(nozzle, target, agent, D.HANDLINE_FLOW * game.career.mult("pump") * delta)
 
 
+## With nothing to spray at: a fire in range, or one they could move to, that the agent would make worse;
+## (-1, -1) if there is none.
+func _wrong_fire() -> Vector2i:
+	var near: Vector2i = game.grid.find_target(cell, D.HANDLINE_RANGE)
+	if near.x >= 0:
+		return near
+	if _beyond.x >= 0 and game.grid.is_burning(_beyond) and not game.grid.agent_helps(_beyond, agent):
+		return _beyond
+	return Vector2i(-1, -1)
+
+
 ## The crew no longer stands at a fire with `was`, the agent that would make it worse.
 func _agent_fits(was: int) -> bool:
 	return agent != was or not holding or not is_deployed() \
-		or game.grid.find_target(cell, D.HANDLINE_RANGE).x < 0
+		or _wrong_fire().x < 0
 
 
-## Fire in range that this agent would make worse: hold, and say so once.
+## Fire in reach that this agent would make worse: hold, and say so once.
 func _set_holding(v: bool) -> void:
 	if v == holding:
 		return
 	holding = v
 	if v:
-		var ft: int = game.grid.ftype[game.grid.idx(game.grid.find_target(cell, D.HANDLINE_RANGE))]
+		var ft: int = game.grid.ftype[game.grid.idx(_wrong_fire())]
 		game.callout(tr("radio.hose_crew.holding") % [
 			tr(D.AGENT_NAMES[agent]), tr(D.AGENT_NAMES[agent]), tr(D.FIRE_NAMES[ft]), tr(D.AGENT_NAMES[ft])], Icons.agent(ft), self,
 			null, false, _agent_fits.bind(agent))

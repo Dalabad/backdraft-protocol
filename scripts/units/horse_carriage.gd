@@ -143,6 +143,12 @@ func cycle_agent() -> void:
 	game.callout(tr("radio.horse.water_only"), "let_go", self)
 
 
+## Water is all it carries: another vehicle has to bring the right agent.
+func holding_text(ft: int) -> String:
+	return tr("radio.hose_crew.holding") % [tr(D.AGENT_NAMES[agent]), tr(D.AGENT_NAMES[agent]), tr(D.FIRE_NAMES[ft]),
+		tr(D.AGENT_NAMES[ft])]
+
+
 func order_hint() -> String:
 	return tr("hint.horse")
 

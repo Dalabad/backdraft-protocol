@@ -1309,8 +1309,8 @@ func _needs_no_water() -> bool:
 	return wet() or not _stands() or job == Job.LEAVING or _fire_to_reach().x < 0
 
 
-## Normal and harder: parked with something to do here, a callout says that the truck waits for its legs, or
-## that the ladder does not reach the person from here.
+## Normal and harder: parked with something to do here, a callout says that the truck waits for its legs, that
+## the ladder does not reach the person from here, or that the agent does not help on the fire here.
 func _say_parked(delta: float) -> void:
 	_look -= delta
 	if _look > 0.0:
@@ -1325,6 +1325,8 @@ func _say_parked(delta: float) -> void:
 			or _nearest_in_reach() != null:
 		_needed = true
 		_tell("radio.ladder.parked")
+	elif _fire_to_reach(true).x >= 0:
+		_tell("radio.ladder.wrong_agent")
 
 
 ## Sent to a person whom the ladder does not reach from here, with nobody else and no fire in reach either.
@@ -1709,12 +1711,18 @@ func _take_person_here(delta: float) -> bool:
 
 
 ## Easy: a building on fire in reach with water at the truck is a job too, also when it was sent to the road
-## beside it. True when there is one. Without water it says so and stays folded, free to move.
+## beside it. True when there is one. Without water, or with an agent that does not help there, it says so and
+## stays folded, free to move.
 func _take_fire_here() -> bool:
 	if game.demo or _look < LOOK_TIME:  # once per look (_take_person_here)
 		return false
 	var fire := _fire_to_reach()
-	if fire.x < 0 or game.grid.bld[game.grid.idx(fire)] < 0:
+	if fire.x < 0:
+		var other := _fire_to_reach(true)
+		if other.x >= 0 and game.grid.bld[game.grid.idx(other)] >= 0:
+			_tell("radio.ladder.wrong_agent")
+		return false
+	if game.grid.bld[game.grid.idx(fire)] < 0:
 		return false
 	if hose_st == Hose.OUT:
 		return false
