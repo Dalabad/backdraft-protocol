@@ -991,7 +991,8 @@ func on_sim_tick() -> void:
 		game.on_unit_lost(self)
 
 
-## On foot, standing where the crew should not stay (fire on the tile, or another crew on it): walk to
+## On foot, standing where the crew should not stay (fire on the tile, another crew on it, or a tow truck
+## coming there, main.tow_room): walk to
 ## the nearest free tile outdoors, away from the fire if that is what they leave. False if there is none.
 func _step_clear() -> bool:
 	var g = game.grid
@@ -1013,6 +1014,7 @@ func _step_clear() -> bool:
 			q.append(n)
 			if game.outside_scene(n) and not g.is_burning(n) and not g.lot_set.has(n) and not g.water_at.has(n) \
 					and not (hot and game.fire_close(n)) and not game.vehicle_on(n) and not game.crew_on(n, self) \
+					and not game.tow_room(n) \
 					and _path_to({n: true}, true):
 				found = true
 				break

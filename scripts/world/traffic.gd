@@ -495,10 +495,23 @@ func plan_exit(car: Node3D) -> void:
 
 func _route_service(car: Node3D, goals: Dictionary, how: String) -> bool:
 	# Round the fire service vehicles standing in the road, if there is a way (see plan_trip).
+	# Crews standing on the road count too: it stops where nobody stands, if it can.
 	var held: Dictionary = game.standing_tiles(car)
+	for n in game.units + game.crews:
+		if is_instance_valid(n) and n.alive and not n.drives() and n.riding == null and not n.at_home and n.path.is_empty():
+			held[n.cell] = true
+	held.erase(car.cell)
 	var ok := func(c: Vector2i) -> bool: return (grid.is_street(c) or grid.park_set.has(c)) and not fire_near(c) \
 		and not grid.blocked_set.has(c) and not grid.flood_set.has(c) and not held.has(c)
-	var p: Array[Vector2i] = car_path(car.cell, goals, ok)
+	var free := {}
+	for c: Vector2i in goals:
+		if not held.has(c) and not game.vehicle_parked_at(c, car, true):
+			free[c] = true
+	var p: Array[Vector2i] = []
+	if not free.is_empty():
+		p = car_path(car.cell, free, ok)
+	if p.is_empty() and how == "tow" and not car.tow_wreck.has_method("tow_goals"):
+		p = car_path(car.cell, _tow_further_off(car, held), ok)
 	if p.is_empty() and not held.is_empty():
 		held.clear()
 		p = car_path(car.cell, goals, ok)
@@ -507,6 +520,20 @@ func _route_service(car: Node3D, goals: Dictionary, how: String) -> bool:
 	p.remove_at(0)
 	car.start_trip(p, how)
 	return true
+
+
+## The road tiles within D.TOW_ROOM tiles of its wreck that tow truck `car` can hook up from when the ones right
+## beside it are all taken (`held`).
+func _tow_further_off(car: Node3D, held: Dictionary) -> Dictionary:
+	var out := {}
+	var t: Vector2i = car.tow_wreck.tile_of(car.tow_k)
+	for y in range(-D.TOW_ROOM, D.TOW_ROOM + 1):
+		for x in range(-D.TOW_ROOM, D.TOW_ROOM + 1):
+			var c := t + Vector2i(x, y)
+			if grid.in_bounds(c) and grid.is_street(c) and not grid.blocked_set.has(c) and not grid.lot_set.has(c) \
+					and not held.has(c) and not game.vehicle_parked_at(c, car, true) and c != car.cell:
+				out[c] = true
+	return out
 
 
 ## Fallen tree f left too long: the nearest ambient car on the move within FALLEN_CAR_REACH tiles of road
@@ -551,7 +578,12 @@ func clear_tile(c: Vector2i) -> void:
 			car.queue_free()
 
 
-## A tow truck drives in over the map edge for car k of crash w.
+## A tow truck is on its way to car k of crash w, or at work on it.
+func tow_coming(w: Node3D, k: int) -> bool:
+	return cars.any(func(c) -> bool: return c.service and c.tow_wreck == w and c.tow_k == k)
+
+
+## A tow truck drives in over the map edge for car k of crash w, by the nearest road that is free there.
 func send_tow(w: Node3D, k: int) -> void:
 	var t: Vector2i = w.tile_of(k)
 	var goals := {}
@@ -565,6 +597,8 @@ func send_tow(w: Node3D, k: int) -> void:
 		return
 	var order := entries.duplicate()
 	order.shuffle()
+	order.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+		return absi(a.x - t.x) + absi(a.y - t.y) < absi(b.x - t.x) + absi(b.y - t.y))
 	for e in order:
 		if not _free_road(e):
 			continue

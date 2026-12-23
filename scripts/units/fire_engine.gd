@@ -725,7 +725,7 @@ func on_sim_tick() -> void:
 		game.callout(tr("radio.engine.filling_here"), "hydrant", self)
 		_update_label()
 		return
-	if path.is_empty() and not returning and not game.incident_near(cell):
+	if path.is_empty() and not returning and not game.incident_near(cell, false, true):
 		_stand_down()
 		_check_route_ahead()
 		return

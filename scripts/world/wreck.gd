@@ -26,7 +26,7 @@ var label: Label3D
 var tape: Node3D = null       # cones and police tape round the scene, until a tow truck hooks up
 var _spills_shown := -1       # spills drawn (the ground shader's oil pool) at the last check
 var _charred := false
-var _tows_sent := false
+var _tow_calls := 0   # times tow trucks were called
 var _tow_wait := 0.0
 var _rng := RandomNumberGenerator.new()
 
@@ -229,10 +229,11 @@ func on_sim_tick(dt: float) -> void:
 		st = St.TOWING
 		game.callout(tr("radio.crash.safe"), "tow_truck", null, centre())
 	if st == St.TOWING:
-		if not _tows_sent and game.traffic:
-			_tows_sent = true
+		if game.traffic and int(_tow_wait / D.TOW_RETRY) >= _tow_calls:  # again while none could set off
+			_tow_calls += 1
 			for k in tiles.size():
-				game.traffic.send_tow(self, k)
+				if models[k] != null and not game.traffic.tow_coming(self, k):
+					game.traffic.send_tow(self, k)
 		_tow_wait += dt
 		if _tow_wait > D.TOW_GIVE_UP:
 			for k in models.size():  # no tow got through: the council clears it

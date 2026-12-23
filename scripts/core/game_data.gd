@@ -810,6 +810,8 @@ const WRECK_FUEL := 1.4
 const WRECK_FIRE_DELAY := 50.0
 const TOW_HOOK_TIME := 3.0
 const TOW_GIVE_UP := 60.0
+const TOW_RETRY := 5.0  # seconds between two calls for a tow truck while none could set off
+const TOW_ROOM := 2  # tiles round a crash ready for towing: crews on foot leave the road there
 const MONEY_ACCIDENT_CLEARED := 150
 const ACCIDENT_COLOR := Color(1.0, 0.62, 0.1)
 

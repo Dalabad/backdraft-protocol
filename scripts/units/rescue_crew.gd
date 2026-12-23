@@ -361,7 +361,7 @@ func on_sim_tick() -> void:
 			order_rescue(target_victim)
 		else:
 			_walk_to_grass()
-			if path.is_empty() and (game.grid.is_burning(cell)
+			if path.is_empty() and (game.grid.is_burning(cell) or (_free() and game.tow_room(cell))
 					or (beating == null and _free() and game.crew_on(cell, self, false))):
 				_step_clear()
 	_check_route_ahead()

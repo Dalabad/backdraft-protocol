@@ -584,9 +584,9 @@ func _seek() -> void:
 		_idle_for = 0.0
 		return
 	var spot := Vector2i(-1, -1)
-	if game.grid.is_burning(cell):
+	if game.grid.is_burning(cell) or (target.x < 0 and game.tow_room(cell)):
 		spot = game.safe_spot(cell, func(n: Vector2i) -> bool:
-			return game.can_deploy_crew(n, self) and not game.crew_on(n, self))
+			return game.can_deploy_crew(n, self) and not game.crew_on(n, self) and not game.tow_room(n))
 		if spot.x >= 0 and game.grid.bfs_path(cell, {spot: true}, passable).is_empty():
 			return
 	else:

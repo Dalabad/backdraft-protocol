@@ -1144,13 +1144,16 @@ func may_squeeze(who: Node, next: Vector2i) -> bool:
 
 ## Something to deal with (fire) within D.INCIDENT_RADIUS tiles of c. `wet_only`: only what a vehicle may
 ## need its water for (fire, crashes and gas leaks, which can catch fire), not cats, fallen trees or floods.
-func incident_near(c: Vector2i, wet_only := false) -> bool:
+## `to_do`: not a crash that only waits for its tow truck.
+func incident_near(c: Vector2i, wet_only := false, to_do := false) -> bool:
 	var r: int = D.INCIDENT_RADIUS
 	for y in range(maxi(c.y - r, 0), mini(c.y + r + 1, grid.h)):
 		for x in range(maxi(c.x - r, 0), mini(c.x + r + 1, grid.w)):
 			if grid.intensity[y * grid.w + x] > 0.0:
 				return true
 	for w in accidents:
+		if to_do and w.st != w.St.ACTIVE:
+			continue
 		for t in w.tiles + w.spills:
 			if maxi(absi(t.x - c.x), absi(t.y - c.y)) <= r:
 				return true
@@ -1894,6 +1897,14 @@ func crew_on(c: Vector2i, who: Node, coming := true) -> bool:
 		if coming and (n.get("dest") == c or (not n.path.is_empty() and n.path.back() == c)):
 			return true
 	return false
+
+
+## Road tile c is where a tow truck has to get to: beside a crash with nothing left to do but tow it away.
+## Crews on foot stay off it.
+func tow_room(c: Vector2i) -> bool:
+	return grid.is_street(c) and accidents.any(func(w) -> bool:
+		return is_instance_valid(w) and w.st == w.St.TOWING and w.tiles.any(func(t: Vector2i) -> bool:
+			return maxi(absi(t.x - c.x), absi(t.y - c.y)) <= D.TOW_ROOM))
 
 
 ## Not inside a building and not on a crash (wreck tiles, grid.blocked_set): only rescue
