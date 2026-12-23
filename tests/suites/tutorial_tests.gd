@@ -53,6 +53,8 @@ func _tutorial_tests() -> void:
 	var big: Vector2 = v.pip.size
 	check("... 22.5 % of the screen wide, in the corner", absf(big.x - vp.x * 0.225) < 2.0 and big.y < vp.y * 0.35
 		and v.pip.position.y < 120.0, str(v.pip.get_rect()))
+	check("... the skip button inside it", v.pip.is_ancestor_of(v.skip_button) and v.pip.get_combined_minimum_size().x <= big.x
+		and not v.full_skip.visible, str(v.pip.get_combined_minimum_size()))
 	check("... the info panel makes room below it", game.hud.info_panel.offset_top >= v.pip.get_rect().end.y)
 	check("while the tour is explained only the house fire is there, no crash and nobody to save",
 		tut.task == "camera_tour" and tut.state.stop.kind == "fire" and not tut.fire_out(tut.state.stop.tiles)
@@ -204,8 +206,8 @@ func _tutorial_tests() -> void:
 	tut.tick(0.1)
 	check("closing the trees goes on", _at("8.3"))
 	tut.skip()
-	check("the outro plays full screen", _at("9.1") and v.full.visible)
-	v.skip_button.pressed.emit()
+	check("the outro plays full screen", _at("9.1") and v.full.visible and v.full_skip.is_visible_in_tree())
+	v.full_skip.pressed.emit()
 	check("the end: back in the menu, the player's own station returns", not tut.active and not game.practice
 		and not v.visible)
 
