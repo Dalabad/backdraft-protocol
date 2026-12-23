@@ -847,6 +847,7 @@ func _mission_tests() -> void:
 
 ## Whole shifts from start to end: unattended, won, endless, and the city behind the menu.
 func _shift_tests() -> void:
+	game.endless = false  # not the mode of the player's save
 	# Unattended: must end, cap must hold, alarms must queue.
 	game.start_mission(1, 42)
 	game.money = 0.0
