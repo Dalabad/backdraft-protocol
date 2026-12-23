@@ -6,7 +6,8 @@ extends Control
 ##
 ## A chip goes after LIFE seconds, an urgent one (red rim and "!") after LIFE_URGENT; real time,
 ## standing still while the shift is paused. The same message from the same unit again counts up on
-## its chip. Every message is in the log too (hud.callouts), so a chip pushed out is not lost.
+## its chip. A problem (main.callout's `solved`) stays until it is solved, then goes within SOLVED_HOLD of
+## its arrival or at once. With no room for it, it waits unseen for a free place. Every message is in the log too (hud.callouts), so a chip pushed out is not lost.
 ## hud.add_callout feeds it with what main.callout was given.
 
 const D = preload("res://scripts/core/game_data.gd")
@@ -18,6 +19,8 @@ const MAX_CHIPS := 4
 const LIFE := 10.0
 const LIFE_URGENT := 25.0
 const LIFE_OPEN := 20.0  # at least this long to read an opened one
+const SOLVED_HOLD := 2.0  # a problem solved at once can still be read
+const SOLVED_LOOK := 0.25  # between two looks whether it is solved
 const FADE := 1.5        # of that, fading out
 const LEFT := 18.0       # in line with the menu button
 const HEIGHT := 62.0
@@ -32,7 +35,8 @@ const FALLBACK := "radio"  # a message with no picture of its own
 var hud: CanvasLayer
 var game: Node
 ## Oldest first: {text, pic, who (icon or ""), bay, unit (WeakRef or null), at (Vector3 or null),
-## urgent, left (seconds), count, button, badge}
+## urgent, solved (Callable, null for no problem), age (seconds), look (until the next look at solved),
+## left (seconds), count, button, badge}
 var items: Array[Dictionary] = []
 var opened = null            # the item whose text is showing, or null
 var text_panel: PanelContainer
@@ -95,6 +99,7 @@ func add(text: String, about := {}) -> void:
 			it.count += 1
 			it.at = at
 			it.left = maxf(it.left, _life(it))
+			it.solved = _solved_of(about)
 			it.badge.text = "x%d" % it.count
 			it.badge.get_parent().visible = true
 			items.erase(it)
@@ -104,11 +109,11 @@ func add(text: String, about := {}) -> void:
 	var who := ["", -1] if ref == null else who_is(unit)
 	var pic: String = about.get("pic", "")
 	var item := {"text": text, "pic": pic if pic in Icons.NAMES else FALLBACK, "who": who[0], "bay": who[1],
-		"unit": ref, "at": at, "urgent": urgent, "count": 1}
+		"unit": ref, "at": at, "urgent": urgent, "count": 1, "solved": _solved_of(about), "age": 0.0, "look": 0.0}
 	item["left"] = _life(item)
 	items.append(item)
 	_make_chip(item)
-	if items.size() > MAX_CHIPS:
+	if items.size() > MAX_CHIPS and _least(items).solved == null:
 		_drop(_least(items))
 	_layout()
 
@@ -145,16 +150,27 @@ func _unit(it: Dictionary) -> Node3D:
 	return it.unit.get_ref() if it.unit != null else null
 
 
+func _solved_of(about: Dictionary) -> Variant:
+	var solved: Callable = about.get("solved", Callable())
+	return solved if solved.is_valid() else null
+
+
+## The problem of `it` is over, or its unit is gone.
+func _is_solved(it: Dictionary) -> bool:
+	return (it.unit != null and _unit(it) == null) or not it.solved.is_valid() or it.solved.call()
+
+
 func _life(it: Dictionary) -> float:
 	return LIFE_URGENT if it.urgent else LIFE
 
 
-## The one that matters least of `list`: the oldest that is neither urgent nor open. With nothing but
-## urgent ones around it, a new ordinary message is that one itself.
+## The one that matters least of `list`: the oldest that is neither a problem, urgent nor open; then the oldest
+## problem that is not urgent. With nothing but urgent ones around it, a new ordinary message is that one itself.
 func _least(list: Array[Dictionary]) -> Dictionary:
-	for it in list:
-		if not it.urgent and not is_same(it, opened):
-			return it
+	for problems in [false, true]:
+		for it in list:
+			if not it.urgent and not is_same(it, opened) and (it.solved != null) == problems:
+				return it
 	return list[1] if is_same(list[0], opened) else list[0]
 
 
@@ -235,12 +251,22 @@ func advance(dt: float) -> void:
 	visible = hud.toolbar.visible and not hud.log_expanded and not hud.full_card_open()
 	if visible and not game.paused:
 		for it in items.duplicate():
+			if it.solved != null:
+				it.age += dt
+				it.look -= dt
+				if it.look > 0.0 or it.age < SOLVED_HOLD:
+					continue
+				it.look = SOLVED_LOOK
+				if not _is_solved(it):
+					continue
+				it.solved = null
+				it.left = FADE if is_same(it, opened) else 0.0
 			it.left -= dt
 			if it.left <= 0.0:
 				_drop(it)
 			else:
 				it.button.modulate.a = minf(1.0, it.left / FADE)
-	text_panel.modulate.a = minf(1.0, opened.left / FADE) if opened != null else 1.0
+	text_panel.modulate.a = minf(1.0, opened.left / FADE) if opened != null and opened.solved == null else 1.0
 	if visible:
 		_layout()
 

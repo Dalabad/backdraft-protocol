@@ -770,7 +770,8 @@ func _idle(delta: float) -> void:
 			if tank <= 0.0 and run == Run.CREW_LAYING:
 				_update_label()  # the line is on its way: wait for it
 			elif tank <= 0.0:
-				game.callout(tr("radio.engine.tank_empty"), "pipe_dry", self)
+				game.callout(tr("radio.engine.tank_empty"), "pipe_dry", self, null, false,
+					func() -> bool: return tank > 0.0 or wet or at_home)
 				_plan_refill()
 			elif int(tank + delta) != int(tank):
 				_update_label()

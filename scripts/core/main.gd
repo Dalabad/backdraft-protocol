@@ -1494,11 +1494,13 @@ func apply_label_layer() -> void:
 ## A radio message: into the log, spoken with Read out loud on, and as a chip at the screen edge
 ## (radio_chips.gd). For the chip: `pic` is the icon of what it is about, `who` the unit that sends it,
 ## `at` the place (Vector2i tile or Vector3; without one it is the unit's), `urgent` a new alarm or
-## someone in danger. Whatever is left out, the chip goes without.
-func callout(text: String, pic := "", who: Node3D = null, at: Variant = null, urgent := false) -> void:
+## someone in danger. A problem has `solved`, a func() -> bool: its chip stays until that is true (or `who` is
+## gone) instead of going after a while. Whatever is left out, the chip goes without.
+func callout(text: String, pic := "", who: Node3D = null, at: Variant = null, urgent := false, solved := Callable()) -> void:
 	var stamp := clock_text()  # the in-game time, as on the clock at the top
 	if hud:
-		hud.add_callout("[%s] %s" % [stamp, text], {"text": text, "pic": pic, "who": who, "at": at, "urgent": urgent})
+		hud.add_callout("[%s] %s" % [stamp, text], {"text": text, "pic": pic, "who": who, "at": at, "urgent": urgent,
+			"solved": solved})
 	if audio and in_mission():
 		audio.radio()
 		settings.speak(text)
@@ -1786,7 +1788,8 @@ func update_water() -> void:
 		if was[n] and not n.wet and n is HoseCrewScript and n.is_deployed():
 			if mission_time >= float(warn_cooldown.get("dry", -100.0)):
 				warn_cooldown["dry"] = mission_time + 6.0
-				callout(tr("radio.water_lost") % n.display_name(), "pipe_dry", n, null, true)
+				callout(tr("radio.water_lost") % n.display_name(), "pipe_dry", n, null, true,
+					func() -> bool: return n.wet or not n.is_deployed())
 
 
 ## Hose stream for a crew or engine (null in tests, where effects are off).

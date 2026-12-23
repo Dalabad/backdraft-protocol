@@ -395,7 +395,8 @@ func _arrived() -> void:
 		carrying.pick_up(self)
 		game.callout(tr("radio.crew.stretcher"), "do_carry", self)
 		if not _path_to(game.drop_tiles()):
-			game.callout(tr("radio.crew.boxed_in"), "let_go", self, null, true)
+			game.callout(tr("radio.crew.boxed_in"), "let_go", self, null, true,
+				func() -> bool: return carrying == null or not path.is_empty())
 
 
 ## Cutting a victim free from a wreck: work on the spot until they come loose, then lift them out.

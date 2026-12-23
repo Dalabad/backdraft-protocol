@@ -381,7 +381,7 @@ func toggle_legs() -> bool:
 		_packed = false
 		_watch = false
 		job = Job.IDLE
-		game.callout(tr("radio.ladder.legs_down"), "ladder_board", van)
+		game.callout(tr("radio.ladder.legs_down"), "ladder_board", van, null, false, _boarded)
 		return true
 	if person != null:
 		game.callout(busy_text(), "hourglass", van)
@@ -397,7 +397,8 @@ func board_crew() -> bool:
 	if crew_aboard() and legs_down():
 		return toggle_legs()
 	if not _stands() or not rig.is_deployed() or rig.busy() or job == Job.LEAVING:
-		game.callout(tr("radio.ladder.legs_first"), "ladder_legs", van)
+		game.callout(tr("radio.ladder.legs_first"), "ladder_legs", van, null, false,
+			func() -> bool: return not rig.is_stowed() or not _stands())
 		return false
 	if crew_aboard():
 		game.callout(tr("radio.ladder.already_boarded"), "ladder_board", van)
@@ -418,7 +419,7 @@ func aim_at(c: Vector2i, person_there: Node3D = null) -> bool:
 		game.callout(tr("radio.ladder.wait_legs"), "hourglass", van)
 		return false
 	if not crew_aboard() or job == Job.BOARD:
-		game.callout(tr("radio.ladder.board_first"), "ladder_board", van)
+		game.callout(tr("radio.ladder.board_first"), "ladder_board", van, null, false, _boarded)
 		return false
 	if job != Job.WORK and job != Job.IDLE:
 		game.callout(tr("radio.ladder.busy_rescue"), "hourglass", van)
@@ -937,6 +938,7 @@ func _spray(delta: float) -> void:
 			_tell("radio.ladder.no_water")
 		target = Vector2i(-1, -1)  # the gun stays locked until the basket crew is aboard
 		return
+	_told.erase("radio.ladder.no_water")  # running dry later is news again
 	_retarget -= delta
 	var g = game.grid
 	if target.x < 0 or not g.is_burning(target) or _retarget <= 0.0:
@@ -1231,7 +1233,23 @@ func _tell(key: String) -> void:
 	if _told.has(key):
 		return
 	_told[key] = true
-	game.callout(tr(key), PICTURES.get(key, ""), van)
+	var solved := Callable()
+	match key:
+		"radio.ladder.parked":
+			solved = func() -> bool: return next_step() != "ladder_legs"
+		"radio.ladder.no_water":
+			solved = _needs_no_water
+	game.callout(tr(key), PICTURES.get(key, ""), van, null, false, solved)
+
+
+## The crew is aboard or on its way there, or the truck packs up: nobody waits for the Board button.
+func _boarded() -> bool:
+	return crew_aboard() or job != Job.IDLE
+
+
+## The gun has water, or nothing to use it on from here.
+func _needs_no_water() -> bool:
+	return wet() or not _stands() or job == Job.LEAVING or _fire_to_reach().x < 0
 
 
 ## Normal and harder: parked with something to do here, a callout says that the truck waits for its legs, or

@@ -966,6 +966,30 @@ func _radio_chip_tests() -> void:
 	it.button.pressed.emit()
 	check("... the same chip again closes it", not chips.text_panel.visible and chips.opened == null)
 
+	# A problem stays until it is solved, then goes; one solved at once can still be read.
+	hud.clear_callouts()
+	var state := {"ok": false}
+	var is_ok := func() -> bool: return state.ok
+	game.callout("dry", "pipe_dry", eng, null, false, is_ok)
+	chips.advance(Chips.LIFE_URGENT * 4.0)
+	check("chips: a problem stays until it is solved", chips.items.size() == 1 and chips.items[0].button.modulate.a == 1.0)
+	for k in 6:
+		game.callout("news %d" % k, "st_ready", eng)
+	check("... news does not push it out", chips.items.size() == Chips.MAX_CHIPS and chips.items[0].text == "dry")
+	for k in Chips.MAX_CHIPS:
+		game.callout("alarm %d" % k, "fire_normal", null, Vector2i(3, 3), true)
+	check("... four alarms take its place for a while", not chips.items.filter(func(i): return i.text == "dry")[0].button.visible)
+	chips.advance(Chips.LIFE_URGENT + 0.1)
+	check("... then it shows again", chips.items.size() == 1 and chips.items[0].button.visible)
+	state.ok = true
+	chips.advance(Chips.SOLVED_LOOK)
+	check("... and is gone once solved", chips.items.is_empty())
+	game.callout("dry", "pipe_dry", eng, null, false, is_ok)
+	chips.advance(Chips.SOLVED_HOLD - 0.5)
+	check("... solved at once, it shows for a moment", chips.items.size() == 1)
+	chips.advance(1.0)
+	check("... and goes", chips.items.is_empty())
+
 	# How long they stay, and how many there are.
 	hud.clear_callouts()
 	game.callout("ordinary", "st_ready", eng)

@@ -3669,6 +3669,13 @@ func _ladder_fire_tests() -> void:
 			return _said("radio.ladder.no_water"), 400.0) and van.job.crew_aboard(), str(game.hud.callouts))
 		van._frame()
 		check("... and the dry pipe shows above the truck", van.world_icon_name.begins_with("pipe_dry"), van.world_icon_name)
+		check("... its chip waits for water", not van.job._needs_no_water())
+		var hydrant = load("res://scripts/world/water_point.gd").new()
+		game.world.add_child(hydrant)
+		hydrant.setup(game, van.cell, D.Src.HYDRANT)
+		game.water_points.append(hydrant)
+		van.job.pick_source(hydrant)
+		check("... and goes once the gun has it", run_until(func(): return van.job.wet(), 60.0) and van.job._needs_no_water())
 	game.career.lifetime = stars
 
 
@@ -3696,6 +3703,10 @@ func _set_up_by_hand(van: Node3D) -> void:
 	check("ladder by hand: its chips show the step and the truck", not said.is_empty()
 		and said.all(func(it): return it.who != ""), str(said.map(func(it): return [it.pic, it.who])))
 	game.settings.set_value("radio_log", log_was)
+	game.hud.show_game()
+	game.hud.radio_chips.advance(3.0)
+	check("ladder by hand: once done, the chips asking for legs and crew are gone", not game.hud.radio_chips.items.any(func(it):
+		return it.solved != null and it.pic in ["ladder_legs", "ladder_board"]), str(game.hud.radio_chips.items.map(func(it): return it.text)))
 	check("ladder by hand: set up, it asks for neither", not job.next_step().begins_with("ladder"), job.next_step())
 
 
