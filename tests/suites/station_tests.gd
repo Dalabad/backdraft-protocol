@@ -3030,6 +3030,7 @@ func _ladder_truck_tests() -> void:
 		and not rig.blocks_driving())
 	check("ladder: stowing, the basket crew walked back into the cab", rig.crew_in_basket == 0 and not rig.crew_out
 		and rig._crew_nodes.is_empty() and not rig.crew_walking())
+	_ladder_speed_tests(rig)
 	van.sync_helmets()
 	check("ladder: ... and their helmets show in the cab again", van.helmets.visible)
 	check("ladder: rear roof beacons on the ladder truck, flashing with the bar", van.light_bar.rear.size() == 2)
@@ -3123,6 +3124,57 @@ func _bay_beam_tests(eng: Node3D, car: Node3D) -> void:
 			shut and half > 0.0 and half < full and full > 1.0 and outside and not beam.visible,
 			"shut %s, half %.2f, full %.2f, outside %s" % [shut, half, full, outside])
 	dl.update(game.mission_time)
+
+
+## The setup multiplier (D.LADDER_SETUP_SPEED, the rig's speed_scale) scales legs, boarding and ladder
+## moves alike, and leaves the deck gun and the carry to the kerb alone. Takes a stowed rig.
+func _ladder_speed_tests(rig: Node3D) -> void:
+	var LT = load("res://scripts/units/ladder_truck.gd")
+	check("ladder speed: the rig takes the multiplier from the game data", is_equal_approx(rig.speed_scale, D.LADDER_SETUP_SPEED))
+	var times := {}
+	for s: float in [1.0, 0.5, 3.0]:
+		rig.speed_scale = s
+		rig.set_mode(LT.Mode.RESCUE)
+		_fin(rig)
+		var t := {}
+		rig.deploy()
+		t["legs"] = _rig_secs(rig, func() -> bool: return rig.leg_d >= 1.0)
+		_fin(rig)
+		rig.move_to(90.0, LT.READY_ELEV, 0.0)
+		t["turn"] = _rig_secs(rig, func() -> bool: return not rig.busy())
+		rig.go_ground()
+		t["board"] = _rig_secs(rig, func() -> bool: return not rig.busy())
+		rig.crew_carry([], rig.to_global(LT.ground_flap_spot() + Vector3(0.0, 0.0, 3.0)))
+		t["carry"] = _rig_secs(rig, func() -> bool: return rig.carry_arrived())
+		rig.crew_carry_back()
+		t["carry back"] = _rig_secs(rig, func() -> bool: return not rig.crew_walking())
+		rig.stow()
+		t["stow"] = _rig_secs(rig, func() -> bool: return rig.is_stowed())
+		rig.set_mode(LT.Mode.ATTACK)
+		rig.deploy()
+		_rig_secs(rig, func() -> bool: return rig.leg_d >= 1.0)
+		t["gun"] = _rig_secs(rig, func() -> bool: return rig.gun_ready())
+		_fin(rig)
+		rig.stow()
+		_fin(rig)
+		times[s] = t
+	for s: float in [0.5, 3.0]:
+		var ok := true
+		for k: String in times[s]:
+			var want: float = times[1.0][k] / (1.0 if k in ["carry", "carry back", "gun"] else s)
+			ok = ok and absf(times[s][k] - want) < 0.15
+		check("ladder speed: x%.1f scales legs, turn, boarding and stowing, not the carry or the gun" % s, ok,
+			"%s, normal %s" % [times[s], times[1.0]])
+	rig.speed_scale = D.LADDER_SETUP_SPEED
+
+
+## Seconds a rig runs until `done` holds (at most 300).
+func _rig_secs(rig: Node3D, done: Callable) -> float:
+	var t := 0.0
+	while t < 300.0 and not done.call():
+		rig.advance(0.02)
+		t += 0.02
+	return t
 
 
 ## Runs a rig's queued moves to their end; true so it can sit inside a check.

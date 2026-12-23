@@ -201,6 +201,11 @@ const TALL_MIN_GAP := 12.0
 ## parking place needs this much free width; the legs stand 5.2 m apart along the truck.
 const LADDER_OUTRIGGER_WIDTH := 3.0
 const LADDER_OUTRIGGER_LENGTH := 3.5
+## Speed of the ladder truck's setup, one multiplier for all of it: the legs going out and in, the crew
+## walking between cab and basket, and every ladder and basket move (turn, lift, extend, rails, flap).
+## 1.0 = normal, 2.0 = twice as fast, 0.5 = half as fast; must be above 0. Hose, deck gun, driving and
+## carrying a rescued person to the kerb keep their own pace.
+const LADDER_SETUP_SPEED := 1.0
 ## Real-scale size of every vehicle, [length, width, height] in game units
 ## (1 u = 1.67 real m; people and lanes already match this scale). Keyed by the player's
 ## vehicle type (VEHICLE_INFO id) or, for the others, by their model name.

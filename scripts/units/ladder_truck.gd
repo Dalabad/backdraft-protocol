@@ -91,7 +91,7 @@ const GUN_PITCH_MAX := 45.0
 const GUN_PITCH_READY := 12.0   # tilt when raised: nozzle tip 1.5 m above the floor
 const CREW := 2                 # firefighters who work from the basket (the two in the crew cab)
 ## Their pace between the cab and the basket, tiles per second: the brisk walk of every crew on foot,
-## above the rescue crew's stretcher pace, both boarding and getting off.
+## above the rescue crew's stretcher pace, both boarding and getting off (times speed_scale).
 const CREW_WALK := D.CREW_WALK_SPEED
 const CREW_DOOR_A := 8.3        # where they climb out: the crew door, from the tail
 const CREW_PATH_L := 2.9        # they walk round the outside of the outrigger pads
@@ -109,7 +109,9 @@ const SPEEDS := {"beam": 0.5, "leg": 0.9, "unfold": 1.0, "flap": 1.2, "ext": 0.1
 ## The deck gun's channels (riser 0..1, head yaw and pitch in degrees), driven apart from the sequences.
 const GUN_SPEEDS := {"gun": 0.8, "gun_yaw": 45.0, "gun_pitch": 30.0}
 
-var speed_scale := 1.0   ## 1.0 = the speeds above
+## Multiplies SPEEDS and the crew's walk between cab and basket; the gun and the carry to the kerb
+## (crew_carry) keep their own pace.
+var speed_scale := D.LADDER_SETUP_SPEED
 ## Lowest elevation (degrees) at which the retracted ladder may turn from heading `from` to `to` (dir as
 ## in move_to) clear of the trees round the truck: func(from, to, dir) -> float. Set by the truck's job
 ## (ladder_job.gd); unset, every turn happens at READY_ELEV.
@@ -709,9 +711,9 @@ func _set_state(s: int) -> void:
 func advance(delta: float) -> void:
 	if delta <= 0.0 or turntable == null:
 		return
+	_move_gun(delta)
+	_move_walkers(delta)
 	var budget := delta * speed_scale
-	_move_gun(budget)
-	_move_walkers(budget)
 	while budget > 0.0:
 		if _cur.is_empty():
 			if _steps.is_empty():
@@ -938,6 +940,8 @@ func _move_walkers(delta: float) -> void:
 			w.gate = false
 			w.path.append_array(_basket_way_in(w.slot))
 		var mps := CREW_WALK * D.TILE_M
+		if not w.has("hold"):  # boarding or getting off, not carrying someone (crew_carry)
+			mps *= speed_scale
 		var step := mps * delta
 		while step > 0.0 and w.i < w.path.size():
 			var to: Vector3 = w.path[w.i]
