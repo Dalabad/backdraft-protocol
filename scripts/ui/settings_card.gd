@@ -83,7 +83,6 @@ func build() -> void:
 			["log_problems", tr("settings.helpers.radio_log.problems"), 15]],
 		int(st.get_value("radio_log")), _pick_log)
 	_switch_row(hlp, "info", tr("settings.helpers.info.name"), tr("settings.helpers.info.note"))
-	_switch_row(hlp, "read_aloud", tr("settings.helpers.read_aloud.name"), tr("settings.helpers.read_aloud.note"))
 	help_button = Button.new()
 	help_button.text = tr("settings.helpers.help")
 	help_button.icon = Icons.tex("help", 32)

@@ -1719,14 +1719,6 @@ msgstr "Probleme"
 msgid "settings.helpers.radio_log.note"
 msgstr "Was du davon siehst"
 
-#. en: Read out loud
-msgid "settings.helpers.read_aloud.name"
-msgstr "Vorlesen"
-
-#. en: Say the radio messages
-msgid "settings.helpers.read_aloud.note"
-msgstr "Funksprüche vorlesen"
-
 #. en: Helpers
 msgid "settings.helpers.title"
 msgstr "Hilfe"

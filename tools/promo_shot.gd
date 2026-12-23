@@ -60,7 +60,7 @@ func _setup() -> void:
 		for nd in t.nodes:
 			game.career.nodes.append(nd.id)
 	game.settings.values.merge({"language": "en", "quality": 3, "fullscreen": false, "labels": false,
-		"arrows": false, "read_aloud": false}, true)
+		"arrows": false}, true)
 	game.settings.apply()
 	game._rebuild_hud(false)
 

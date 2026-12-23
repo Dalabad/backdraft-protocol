@@ -13,7 +13,6 @@ extends RefCounted
 ##   radio_log                    a RadioLog value: how much of the radio messages a shift shows
 ##                                (older saves hold a bool: see radio_log_from)
 ##   info                         the info box shows full details (key I): unit hints, fuel, legend
-##   read_aloud                   radio messages spoken by the system voice
 ##   language                     locale code from LANGUAGES (German on a fresh install);
 ##                                the text itself lives in locale/<code>.po
 ## apply() pushes them all to the engine; each setter saves and applies its own.
@@ -34,7 +33,7 @@ const LANGUAGES := [
 	{"code": "en", "icon": "flag_en", "name": "EN"},
 ]
 const DEFAULTS := {"vol_all": 1.0, "vol_fx": 1.0, "vol_music": 0.8, "fullscreen": false, "quality": 2,
-	"arrows": true, "labels": true, "radio_log": RadioLog.PROBLEMS, "info": false, "read_aloud": false, "language": "de"}
+	"arrows": true, "labels": true, "radio_log": RadioLog.PROBLEMS, "info": false, "language": "de"}
 
 ## radio_log. HIDDEN: nothing at all, no menu row and no key. MENU: only while the player has the
 ## log open (menu row or key L). NEW: also every new message as a
@@ -115,8 +114,6 @@ func apply() -> void:
 		game.set_simple_fire(bool(q.get("simple_fire", false)))
 	if game.has_method("apply_label_layer"):
 		game.apply_label_layer()
-	if not bool(values.read_aloud) and DisplayServer.tts_is_speaking():
-		DisplayServer.tts_stop()
 	if not game.manual_step and DisplayServer.get_name() != "headless":
 		var full := bool(values.fullscreen)
 		var mode := DisplayServer.window_get_mode()
@@ -130,18 +127,3 @@ static func _volume(bus: String, v: float) -> void:
 	if i < 0:
 		return
 	AudioServer.set_bus_volume_db(i, linear_to_db(maxf(v, 0.0001)))  # 0 is -80 dB: silent
-
-
-## Speak a radio message (Read out loud) in the picked language. The sender prefix
-## ("Dispatch:", "Radio:") is left out.
-func speak(text: String) -> void:
-	if not bool(values.read_aloud) or game.manual_step or DisplayServer.get_name() == "headless":
-		return
-	var voices := DisplayServer.tts_get_voices_for_language(str(values.language))
-	if voices.is_empty():
-		return
-	var t := text
-	var colon := t.find(": ")
-	if colon >= 0 and colon < 16:
-		t = t.substr(colon + 2)
-	DisplayServer.tts_speak(t, voices[0], int(float(values.vol_all) * 100.0))
