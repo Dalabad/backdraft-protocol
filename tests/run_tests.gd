@@ -19,6 +19,7 @@ const AccidentTests = preload("res://tests/suites/accident_tests.gd")
 const MissionTests = preload("res://tests/suites/mission_tests.gd")
 const BalanceTests = preload("res://tests/suites/balance_tests.gd")
 const LanguageTests = preload("res://tests/suites/language_tests.gd")
+const LoadingTests = preload("res://tests/suites/loading_tests.gd")
 const TutorialTests = preload("res://tests/suites/tutorial_tests.gd")
 
 var game: Node
@@ -45,7 +46,7 @@ func _process(_delta: float) -> bool:
 
 
 func _run_all() -> void:
-	var suites: PackedStringArray = ["grid", "station", "touch", "city", "accident", "mission", "language", "tutorial"]
+	var suites: PackedStringArray = ["grid", "station", "touch", "city", "accident", "mission", "language", "tutorial", "loading"]
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--suite="):
 			suites = a.trim_prefix("--suite=").split(",")
@@ -129,6 +130,8 @@ func _run_all() -> void:
 		await _suite("whole shifts", MissionTests.new(self)._shift_tests)
 	if "language" in suites:
 		await _suite("languages", LanguageTests.new(self)._language_tests)
+	if "loading" in suites:  # after the others: it starts a second game
+		await _suite("loading screen", LoadingTests.new(self)._loading_tests)
 	if "balance" in suites:
 		await _suite("balance bot", BalanceTests.new(self)._balance_tests)
 	print("RESULT: %d passed, %d failed in %.1fs" % [passed, failed, (Time.get_ticks_msec() - t0) / 1000.0])
