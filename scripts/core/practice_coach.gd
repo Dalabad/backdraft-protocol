@@ -59,8 +59,6 @@ func practice_opening() -> void:
 
 func set_practice_step(k: int) -> void:
 	game.practice_step = k
-	if k > 0:
-		game.settings.speak(tr(game.PRACTICE_STEPS[k]))
 	if game.hud:
 		game.hud.refresh_guide()
 

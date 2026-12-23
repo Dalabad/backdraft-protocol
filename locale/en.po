@@ -1294,12 +1294,6 @@ msgstr "Problems"
 msgid "settings.helpers.radio_log.note"
 msgstr "How much of them you see"
 
-msgid "settings.helpers.read_aloud.name"
-msgstr "Read out loud"
-
-msgid "settings.helpers.read_aloud.note"
-msgstr "Say the radio messages"
-
 msgid "settings.helpers.title"
 msgstr "Helpers"
 

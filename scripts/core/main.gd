@@ -1540,7 +1540,7 @@ func apply_label_layer() -> void:
 	camera.cull_mask = 0xFFFFF if show else 0xFFFFF & ~D.LABEL_LAYER
 
 
-## A radio message: into the log, spoken with Read out loud on, and as a chip at the screen edge
+## A radio message: into the log and as a chip at the screen edge
 ## (radio_chips.gd). For the chip: `pic` is the icon of what it is about, `who` the unit that sends it,
 ## `at` the place (Vector2i tile or Vector3; without one it is the unit's), `urgent` a new alarm or
 ## someone in danger. A problem has `solved`, a func() -> bool: its chip stays until that is true (or `who` is
@@ -1552,7 +1552,6 @@ func callout(text: String, pic := "", who: Node3D = null, at: Variant = null, ur
 			"solved": solved})
 	if audio and in_mission():
 		audio.radio()
-		settings.speak(text)
 	if manual_step and verbose_callouts:
 		print("  callout [%s] %s" % [stamp, text])
 

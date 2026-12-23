@@ -109,7 +109,7 @@ Engines start on their tank, except the oldtimer and the carriage, which have no
 
 - PC with mouse and keyboard, and tablets with touch. Every action has an on-screen button and nothing depends on hovering.
 - Pause, slow motion and fast forward for planning and quiet times.
-- German and English. Radio messages can be read out loud.
+- German and English.
 - A tutorial told as interviews with the crew, short how-to lessons and a practice shift.
 
 ---
