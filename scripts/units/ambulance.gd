@@ -186,7 +186,7 @@ func _arrived() -> void:
 	load_from = victim.position
 	victim.begin_loading()
 	light_bar.active = false
-	game.callout(tr("radio.ambulance.on_scene"))
+	game.callout(tr("radio.ambulance.on_scene"), "do_carry", self)
 
 
 ## The patient is carried to the rear doors and in; then they count as saved.

@@ -416,7 +416,7 @@ func explode(why: String) -> void:
 		msg += tr("radio.gas.fire_trapped") % trapped
 	if not valve_shut:
 		msg += tr("radio.gas.shut_valve")
-	game.callout(msg)
+	game.callout(msg, "fire_normal", null, centre(), true)
 	game.visuals_dirty = true
 
 
@@ -441,7 +441,7 @@ func _burn_step(dt: float) -> void:
 					burning = true
 					game.visuals_dirty = true
 	if valve_shut and not burning and t > 1.0:
-		game.callout(tr("radio.gas.fire_out") % grid.building_names[b])
+		game.callout(tr("radio.gas.fire_out") % grid.building_names[b], "fires_out", null, centre())
 		_finish()
 
 
@@ -452,7 +452,7 @@ func _all_done() -> void:
 	if st == St.BURNING:
 		tasks.show_icons(false)
 	elif level * D.GAS_FALL_TIME >= AIR_LINE_FROM:
-		game.callout(tr("radio.gas.airing"))
+		game.callout(tr("radio.gas.airing"), "hourglass", null, centre())
 
 
 func _task_done(tk: SiteTasks.Task) -> void:
@@ -462,16 +462,16 @@ func _task_done(tk: SiteTasks.Task) -> void:
 				if is_instance_valid(v) and v.st == v.St.ALIVE and v.stay_in:
 					v.stay_in = false  # they walk out through the door the crew is at, then on to safety (victim.gd)
 					v.exit_via = tk.cell
-			game.callout(tr("radio.gas.residents_leaving"))
+			game.callout(tr("radio.gas.residents_leaving"), "saved", null, centre())
 		"valve":
 			valve_shut = true
 			_relight.clear()
-			game.callout(tr("radio.gas.valve_shut") % grid.building_names[b])
+			game.callout(tr("radio.gas.valve_shut") % grid.building_names[b], "valve", null, tk.cell)
 		"cone_a", "cone_b":
 			if tasks.is_done("cone_a") and tasks.is_done("cone_b"):
 				_close_road()
 			else:
-				game.callout(tr("radio.gas.cones_one_side"))
+				game.callout(tr("radio.gas.cones_one_side"), "cone", null, centre())
 
 
 func _close_road() -> void:
@@ -481,7 +481,7 @@ func _close_road() -> void:
 		grid.foot_set[c] = true  # only cones: crews on foot walk through
 		if game.traffic:
 			game.traffic.clear_tile(c)
-	game.callout(tr("radio.gas.cones_done"))
+	game.callout(tr("radio.gas.cones_done"), "cone", null, centre())
 	game.visuals_dirty = true
 
 

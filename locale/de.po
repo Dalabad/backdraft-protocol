@@ -3291,9 +3291,9 @@ msgstr "Zeigt oder versteckt die Details mit Tipps zum Feld oder Fahrzeug."
 msgid "keys.log.title"
 msgstr "Funkprotokoll"
 
-#. en: Shows or hides the list of radio messages.
+#. en: Shows or hides the list of radio messages. Not while Radio messages is set to Off in Settings.
 msgid "keys.log.text"
-msgstr "Zeigt oder versteckt die Liste der Funksprüche."
+msgstr "Zeigt oder versteckt die Liste der Funksprüche. Nicht, wenn Funksprüche in den Einstellungen auf Aus steht."
 
 #. en: Sound
 msgid "keys.mute.title"
@@ -3306,3 +3306,8 @@ msgstr "Schaltet den Ton an oder aus."
 #. en: Pump in the green areas [E]
 msgid "pump.tooltip"
 msgstr "Pumpen in den grünen Feldern [E]"
+
+# ---- radio chips
+#. en: Show me where
+msgid "radio_chip.show_place"
+msgstr "Zeig mir, wo"

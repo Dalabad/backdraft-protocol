@@ -21,6 +21,7 @@ const SetupCardScript = preload("res://scripts/ui/setup_card.gd")
 const SavesCardScript = preload("res://scripts/ui/saves_card.gd")
 const SettingsCardScript = preload("res://scripts/ui/settings_card.gd")
 const Settings = preload("res://scripts/core/settings.gd")
+const RadioChipsScript = preload("res://scripts/ui/radio_chips.gd")
 const PumpGameScript = preload("res://scripts/ui/pump_game.gd")
 const StarBadgeScript = preload("res://scripts/ui/star_badge.gd")
 const PlayControlsScript = preload("res://scripts/ui/play_controls.gd")
@@ -61,6 +62,7 @@ var job_bar: PanelContainer
 var shop_panel: PanelContainer    # opens from the bar's Shop button: buy vehicles, build bays
 var info_panel: PanelContainer
 var log_panel: PanelContainer
+var radio_chips: Control          # new radio messages as pictures at the left edge
 var menu_panel: Control           # main menu over the running city (kids' "badge" look)
 var menu_badge: Control           # bobs gently
 var menu_pill: Button             # save panel: active save slot and its station (opens Saves)
@@ -134,12 +136,8 @@ var end_shift_button: Button  # on the menu sheet in every shift
 var callouts: Array[String] = []
 var info_expanded: bool:         # I, or Settings: full details (unit hints, tile fuel, legend)
 	get: return bool(game.settings.get_value("info"))
-var callout_ms: Array[int] = []  # real time each callout arrived
 var log_button: Button           # on the menu sheet: opens the log (away while it is hidden)
-var log_expanded := false        # L: show the full history instead of just the latest
-const LOG_SHOW_SECS := 8.0       # a callout stays on screen this long (real time)
-const LOG_FADE_SECS := 1.5       # then fades out over this long
-const LOG_RECENT := 4            # at most this many lines while collapsed
+var log_expanded := false        # L: the log is open
 const LOG_HISTORY := 10
 
 
@@ -220,7 +218,12 @@ func setup(g: Node) -> void:
 	root.add_child(pump_game)
 	pump_game.setup(self, game)
 
-	# Radio messages: a cream speech bubble with a walkie-talkie, bottom left above the bar.
+	# New radio messages at the left edge; the log is drawn over them.
+	radio_chips = RadioChipsScript.new()
+	root.add_child(radio_chips)
+	radio_chips.setup(self, game)
+
+	# The radio log: a cream speech bubble with a walkie-talkie, bottom left above the bar.
 	log_panel = PanelContainer.new()
 	var lsb := menu_box(HUD_CREAM, 18, HUD_INK, 3, HUD_DEEP, 5)
 	lsb.corner_radius_bottom_left = 4
@@ -907,6 +910,11 @@ func pill_button(parent: Control, icon: String, text: String, col: Color, shade:
 ## panel, the tutorial's video and task card ...): a fire behind one of these counts as
 ## out of view and gets an arrow, and the arrows keep clear of them.
 func blocking_rects() -> Array[Rect2]:
+	return panel_rects() + radio_chips.rects()
+
+
+## The same without the radio chips, which find their own place clear of these.
+func panel_rects() -> Array[Rect2]:
 	var out: Array[Rect2] = []
 	for p: Control in [top_bar, toolbar, shop_panel, menu_button, hud_menu, log_panel, action_panel,
 			info_panel, pump_game, guide_panel, ladder_demo, debug_button]:
@@ -1011,7 +1019,7 @@ func toggle_help() -> void:
 ## log, the practice guide and the tutorial's scene.
 func take_over(old: CanvasLayer) -> void:
 	callouts.assign(old.callouts)
-	callout_ms.assign(old.callout_ms)
+	radio_chips.take_over(old.radio_chips)
 	log_expanded = old.log_expanded
 	refresh_guide()
 	tutorial_view.take_over(old.tutorial_view)
@@ -1019,16 +1027,18 @@ func take_over(old: CanvasLayer) -> void:
 
 func clear_callouts() -> void:
 	callouts.clear()
-	callout_ms.clear()
+	radio_chips.clear()
 	log_label.text = ""
 
 
-func add_callout(text: String) -> void:
+## `text` with its clock time goes into the log. `about`: the bare text and what main.callout knows
+## about it, for its chip (radio_chips.add).
+func add_callout(text: String, about := {}) -> void:
 	callouts.append(text)
-	callout_ms.append(Time.get_ticks_msec())
 	while callouts.size() > LOG_HISTORY:
 		callouts.pop_front()
-		callout_ms.pop_front()
+	if int(game.settings.get_value("radio_log")) == Settings.RadioLog.NEW:
+		radio_chips.add(about.get("text", text), about)
 	_refresh_log()
 
 
@@ -1047,10 +1057,9 @@ func close_log() -> void:
 	_refresh_log()
 
 
-## Collapsed: only the latest few callouts, each fading out after a few seconds;
-## the panel disappears when there is nothing new. Expanded (L): full history.
-## The radio_log setting (Settings.RadioLog) says which of the two there are; hidden also
-## takes the row off the menu sheet.
+## The log: every callout of the shift, while the player has it open. The radio_log setting
+## (Settings.RadioLog): hidden closes it and takes its row off the menu sheet, and only with new
+## messages on are there chips at the edge.
 func _refresh_log() -> void:
 	if not toolbar.visible:
 		return
@@ -1058,34 +1067,18 @@ func _refresh_log() -> void:
 	var hidden := mode == Settings.RadioLog.HIDDEN
 	if hidden:
 		log_expanded = false
+	if mode != Settings.RadioLog.NEW:
+		radio_chips.clear()
 	if log_button.visible == hidden:
 		log_button.visible = not hidden
 		hud_menu.reset_size()  # the sheet closes the gap
-	var lines: Array[String] = []
-	var newest_age := 9999.0
-	var now := Time.get_ticks_msec()
-	var pops_up := mode == Settings.RadioLog.NEW
-	for k in callouts.size():
-		var age := (now - callout_ms[k]) / 1000.0
-		if log_expanded or (pops_up and age < LOG_SHOW_SECS + LOG_FADE_SECS):
-			lines.append(callouts[k])
-			newest_age = minf(newest_age, age)
-	if not log_expanded:
-		lines = lines.slice(maxi(0, lines.size() - LOG_RECENT))
-	if lines.is_empty():
-		log_panel.visible = false
+	log_panel.visible = log_expanded and not callouts.is_empty()
+	if not log_panel.visible:
 		return
-	log_panel.visible = true
-	var txt := "\n".join(lines)
-	if log_expanded:
-		txt += tr("log.hide_history")
+	var txt := "\n".join(callouts) + tr("log.hide_history")
 	if log_label.text != txt:
 		log_label.text = txt
 		log_panel.offset_top = log_panel.offset_bottom  # shrink back; grows upward to fit the text
-	var fade := 1.0
-	if not log_expanded:
-		fade = clampf(1.0 - (newest_age - LOG_SHOW_SECS) / LOG_FADE_SECS, 0.0, 1.0)
-	log_panel.modulate.a = fade
 
 
 func refresh() -> void:

@@ -5,6 +5,7 @@ extends RefCounted
 ## fire_station.gd; bank and station_vehicles stay on main (saved, read everywhere).
 
 const D = preload("res://scripts/core/game_data.gd")
+const Icons = preload("res://scripts/ui/icons.gd")
 const FireGrid = preload("res://scripts/core/fire_grid.gd")
 const HoseCrewScript = preload("res://scripts/units/hose_crew.gd")
 const MobileUnitScript = preload("res://scripts/units/mobile_unit.gd")
@@ -84,13 +85,13 @@ func build_bay() -> bool:
 	if cost < 0:
 		return false
 	if _cash() < cost:
-		game.callout(tr("radio.station.no_money_bay") % D.num(cost))
+		game.callout(tr("radio.station.no_money_bay") % D.num(cost), "coin")
 		return false
 	_spend(cost)
 	var k := bays_built()
 	if game.in_mission() and game.station:
 		game.station.start_construction(k)
-		game.callout(tr("radio.station.bay_construction") % [k + 1, int(D.BAY_BUILD_TIME)])
+		game.callout(tr("radio.station.bay_construction") % [k + 1, int(D.BAY_BUILD_TIME)], "bay")
 	else:
 		game.station_vehicles.append("")
 		save_station()
@@ -102,7 +103,7 @@ func _on_bay_built(k: int) -> void:
 	while game.station_vehicles.size() <= k:
 		game.station_vehicles.append("")
 	game.incident_dir.refresh_fire_cap()
-	game.callout(tr("radio.station.bay_ready") % (k + 1))
+	game.callout(tr("radio.station.bay_ready") % (k + 1), "bay")
 
 
 ## Stars still needed before vehicle type t is in the shop (0: it is).
@@ -122,13 +123,13 @@ func buy_vehicle(k: int, kind: String) -> bool:
 		return false
 	var cost := int(D.VEHICLE_INFO[kind].cost)
 	if _cash() < cost:
-		game.callout(tr("radio.station.no_money_vehicle") % [tr(D.VEHICLE_INFO[kind].name), D.num(cost)])
+		game.callout(tr("radio.station.no_money_vehicle") % [tr(D.VEHICLE_INFO[kind].name), D.num(cost)], "coin")
 		return false
 	_spend(cost)
 	game.station_vehicles[k] = kind
 	if game.in_mission():
 		spawn_vehicle(kind, k)
-		game.callout(tr("radio.station.vehicle_delivered") % [tr(D.VEHICLE_INFO[kind].name), k + 1])
+		game.callout(tr("radio.station.vehicle_delivered") % [tr(D.VEHICLE_INFO[kind].name), k + 1], "bay", bay_vehicle(k))
 	else:
 		save_station()
 	return true
@@ -392,7 +393,7 @@ func cycle_agent() -> void:
 	var crew := _carrier_crew(s)
 	if crew is HoseCrewScript:
 		crew.set_agent(game.next_agent(crew.agent))
-		game.callout(tr("radio.carrier.switched_agent") % tr(D.AGENT_NAMES[crew.agent]))
+		game.callout(tr("radio.carrier.switched_agent") % tr(D.AGENT_NAMES[crew.agent]), Icons.agent(crew.agent), crew)
 
 
 ## What the action bar offers for the selection: {kind: "engine" | "carrier" | "crew" | "",
@@ -444,7 +445,7 @@ func set_selected_agent(a: int) -> void:
 	if s.kind == MobileUnitScript.Kind.ENGINE:
 		if s.agent != a and s.carries(a):
 			s.set_agent(a)
-			game.callout(tr("radio.engine.switched_agent") % tr(D.AGENT_NAMES[a]))
+			game.callout(tr("radio.engine.switched_agent") % tr(D.AGENT_NAMES[a]), Icons.agent(a), s)
 		return
 	if s.get("ladder") != null:
 		s.job.set_agent(a)
@@ -455,7 +456,7 @@ func set_selected_agent(a: int) -> void:
 	if crew is HoseCrewScript and wanted_role(crew.van) == "attack":
 		if crew.agent != a:
 			crew.set_agent(a)
-			game.callout(tr("radio.carrier.switched_agent") % tr(D.AGENT_NAMES[a]))
+			game.callout(tr("radio.carrier.switched_agent") % tr(D.AGENT_NAMES[a]), Icons.agent(a), crew)
 	else:
 		request_role(crew.van, "attack", a)
 
@@ -519,7 +520,7 @@ func request_role(van: Node3D, role: String, a := D.Agent.WATER) -> void:
 	if _role_wait(van.dropped) != "":
 		van.wanted_role = role
 		van.wanted_agent = a
-		game.callout(tr("radio.carrier.role_soon"))
+		game.callout(tr("radio.carrier.role_soon"), "hourglass", van)
 		return
 	set_carrier_role(van, role, a)
 
@@ -555,7 +556,7 @@ func set_carrier_role(van: Node3D, role: String, a := D.Agent.WATER) -> bool:
 		return false
 	var wait := _role_wait(old)
 	if wait != "":
-		game.callout(tr(wait))
+		game.callout(tr(wait), "hourglass", van)
 		return false
 	van.wanted_role = ""
 	var aboard: bool = old.riding == van
@@ -606,7 +607,7 @@ func set_carrier_role(van: Node3D, role: String, a := D.Agent.WATER) -> bool:
 		n.order_return()
 	elif not home_wait:
 		n.start_job()
-	game.callout(tr("radio.carrier.role") % (tr("radio.carrier.role_attack") % tr(D.AGENT_NAMES[a]) if role == "attack" else tr("radio.carrier.role_rescue")))
+	game.callout(tr("radio.carrier.role") % (tr("radio.carrier.role_attack") % tr(D.AGENT_NAMES[a]) if role == "attack" else tr("radio.carrier.role_rescue")), role, van)
 	return true
 
 
@@ -641,6 +642,6 @@ func ladder_board() -> void:
 func _set_ladder_mode(van: Node3D, role: String) -> void:
 	var rig = van.ladder
 	if not rig.set_mode(rig.Mode.ATTACK if role == "attack" else rig.Mode.RESCUE):
-		game.callout(tr("radio.ladder.basket_busy_mode"))
+		game.callout(tr("radio.ladder.basket_busy_mode"), "hourglass", van)
 		return
-	game.callout(tr("radio.ladder.mode") % (tr("radio.ladder.mode_attack") if role == "attack" else tr("radio.ladder.mode_rescue")))
+	game.callout(tr("radio.ladder.mode") % (tr("radio.ladder.mode_attack") if role == "attack" else tr("radio.ladder.mode_rescue")), "mode_" + role, van)

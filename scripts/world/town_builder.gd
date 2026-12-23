@@ -352,10 +352,10 @@ func update_power() -> void:
 					out[n] = true
 	for b in hit:
 		if not outage_buildings.has(b):
-			game.callout(tr("radio.power_out") % grid.building_names[b])
+			game.callout(tr("radio.power_out") % grid.building_names[b], "fire_electric", null, grid.building_tiles[b][0])
 	for b in outage_buildings:
 		if not hit.has(b):
-			game.callout(tr("radio.power_back") % grid.building_names[b])
+			game.callout(tr("radio.power_back") % grid.building_names[b], "st_ready", null, grid.building_tiles[b][0])
 	outage_buildings = hit
 	# Windows: only touch tiles whose state changed.
 	for i in game.block_meshes.size():

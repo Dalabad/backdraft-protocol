@@ -2480,7 +2480,7 @@ msgid "keys.log.title"
 msgstr "Radio log"
 
 msgid "keys.log.text"
-msgstr "Shows or hides the list of radio messages."
+msgstr "Shows or hides the list of radio messages. Not while Radio messages is set to Off in Settings."
 
 msgid "keys.mute.title"
 msgstr "Sound"
@@ -2490,3 +2490,6 @@ msgstr "Turns the sound on or off."
 
 msgid "pump.tooltip"
 msgstr "Pump in the green areas [E]"
+
+msgid "radio_chip.show_place"
+msgstr "Show me where"

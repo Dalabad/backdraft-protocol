@@ -2,6 +2,7 @@ extends Node3D
 ## Backdraft Protocol prototype: mission controller, world view and input.
 
 const D = preload("res://scripts/core/game_data.gd")
+const Icons = preload("res://scripts/ui/icons.gd")
 const FireGrid = preload("res://scripts/core/fire_grid.gd")
 const HoseCrewScript = preload("res://scripts/units/hose_crew.gd")
 const MobileUnitScript = preload("res://scripts/units/mobile_unit.gd")
@@ -698,7 +699,7 @@ func on_victim_saved(v: Node3D, rescued: bool) -> void:
 	audio.play_ui("saved")
 	var reward := D.MONEY_RESCUE if rescued else D.MONEY_ESCAPE
 	money += reward
-	callout(tr("radio.victim_safe") % [tr("radio.victim_safe.crew") if rescued else tr("radio.victim_safe.civilian"), D.num(int(reward))])
+	callout(tr("radio.victim_safe") % [tr("radio.victim_safe.crew") if rescued else tr("radio.victim_safe.civilian"), D.num(int(reward))], "saved", null, v.position)
 	victims.erase(v)
 	v.queue_free()
 
@@ -716,7 +717,7 @@ func on_victim_out(v: Node3D, at := Vector2i(-1, -1)) -> void:
 	a.dispatch(self, hospital_bay(), v)
 	ambulances.append(a)
 	refresh_hospital_parking()
-	callout(tr("radio.victim_out_ambulance"))
+	callout(tr("radio.victim_out_ambulance"), "ambulance", null, v.position)
 
 
 ## Hitboxes: every crew, engine and ambulance takes up its tile and the tile it is
@@ -1236,13 +1237,13 @@ func on_victim_lost(v: Node3D, why: String) -> void:
 	v.st = VictimScript.St.LOST
 	victims_lost += 1
 	audio.play_ui("lost")
-	callout(tr("radio.victim_lost") % why)
+	callout(tr("radio.victim_lost") % why, "lost", null, v.position, true)
 	victims.erase(v)
 	v.queue_free()
 
 
 func on_unit_lost(u: Node3D) -> void:
-	callout(tr("radio.unit_lost") % u.display_name())
+	callout(tr("radio.unit_lost") % u.display_name(), "lost", u, u.position, true)
 	units.erase(u)
 	if selected == u:
 		selected = null
@@ -1490,10 +1491,14 @@ func apply_label_layer() -> void:
 	camera.cull_mask = 0xFFFFF if show else 0xFFFFF & ~D.LABEL_LAYER
 
 
-func callout(text: String) -> void:
+## A radio message: into the log, spoken with Read out loud on, and as a chip at the screen edge
+## (radio_chips.gd). For the chip: `pic` is the icon of what it is about, `who` the unit that sends it,
+## `at` the place (Vector2i tile or Vector3; without one it is the unit's), `urgent` a new alarm or
+## someone in danger. Whatever is left out, the chip goes without.
+func callout(text: String, pic := "", who: Node3D = null, at: Variant = null, urgent := false) -> void:
 	var stamp := clock_text()  # the in-game time, as on the clock at the top
 	if hud:
-		hud.add_callout("[%s] %s" % [stamp, text])
+		hud.add_callout("[%s] %s" % [stamp, text], {"text": text, "pic": pic, "who": who, "at": at, "urgent": urgent})
 	if audio and in_mission():
 		audio.radio()
 		settings.speak(text)
@@ -1532,7 +1537,7 @@ func spray(from: Vector3, target: Vector2i, agent: int, power: float, soak := tr
 			var msg := tr("radio.agent_worse") % [tr(D.AGENT_NAMES[agent]), where]
 			if (r.spread as Array).size() > 0:
 				msg += tr("radio.agent_worse.splash")
-			callout(msg)
+			callout(msg, Icons.fire(grid.ftype[grid.idx(target)]), null, target, true)
 
 
 ## Where a stream aimed at tile c lands. For a building tile seen from outside,
@@ -1781,7 +1786,7 @@ func update_water() -> void:
 		if was[n] and not n.wet and n is HoseCrewScript and n.is_deployed():
 			if mission_time >= float(warn_cooldown.get("dry", -100.0)):
 				warn_cooldown["dry"] = mission_time + 6.0
-				callout(tr("radio.water_lost") % n.display_name())
+				callout(tr("radio.water_lost") % n.display_name(), "pipe_dry", n, null, true)
 
 
 ## Hose stream for a crew or engine (null in tests, where effects are off).
@@ -1949,7 +1954,7 @@ func on_unit_returned(u: Node3D) -> void:
 					c.order_return()  # back without its crew: they walk home and get in there
 		else:
 			u._update_label()
-		callout(tr("radio.back_in_bay") % [tr(D.VEHICLE_INFO[u.vtype if D.VEHICLE_INFO.has(u.vtype) else ("engine" if u.kind == MobileUnitScript.Kind.ENGINE else "carrier")].name), u.bay + 1])
+		callout(tr("radio.back_in_bay") % [tr(D.VEHICLE_INFO[u.vtype if D.VEHICLE_INFO.has(u.vtype) else ("engine" if u.kind == MobileUnitScript.Kind.ENGINE else "carrier")].name), u.bay + 1], "st_ready", u)
 		return
 	if u.bay >= 0:
 		# A carrier's crew on foot: wait in the station for their carrier (or get straight in).
@@ -1967,7 +1972,7 @@ func on_unit_returned(u: Node3D) -> void:
 		_set_selected(null)
 	u.alive = false
 	u.queue_free()
-	callout(tr("radio.back_at_station") % u.display_name())
+	callout(tr("radio.back_at_station") % u.display_name(), "st_back", u)
 
 
 func _board_at_home(c: Node3D, van: Node3D) -> void:
@@ -2333,7 +2338,7 @@ func _tick_mission(delta: float) -> void:
 		var r := grid.tick()
 		for b in r.destroyed:
 			buildings_lost += 1
-			callout(tr("radio.building_collapsed") % grid.building_names[b])
+			callout(tr("radio.building_collapsed") % grid.building_names[b], "burnt", null, grid.building_tiles[b][0], true)
 		for v in victims.duplicate():
 			if is_instance_valid(v):
 				v.on_sim_tick()
@@ -2363,7 +2368,7 @@ func _tick_mission(delta: float) -> void:
 					_set_selected(null)
 				crews.erase(t)
 				t.queue_free()
-				callout(tr("radio.hose_crew_overrun"))
+				callout(tr("radio.hose_crew_overrun"), "lost", t, t.position, true)
 		update_water()
 		visuals_dirty = true
 	_check_end()

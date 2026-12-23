@@ -453,10 +453,10 @@ func _price_pill(parent: Control, t: String, lock: int, cost: int, in_bay: bool,
 func _tap(t: String) -> void:
 	var st := str(cards[t].get_meta("state")) if cards.has(t) else ""
 	if st == "locked":
-		game.callout(tr("radio.shop.vehicle_locked") % [tr(D.VEHICLE_INFO[t].name), game.station_mgr.vehicle_lock(t)])
+		game.callout(tr("radio.shop.vehicle_locked") % [tr(D.VEHICLE_INFO[t].name), game.station_mgr.vehicle_lock(t)], "lock")
 		return
 	if st == "money":
-		game.callout(tr("radio.shop.no_money_for") % tr(D.VEHICLE_INFO[t].name))
+		game.callout(tr("radio.shop.no_money_for") % tr(D.VEHICLE_INFO[t].name), "coin")
 		return
 	if st != "ok":
 		return

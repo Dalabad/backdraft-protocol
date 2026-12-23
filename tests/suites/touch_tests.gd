@@ -918,3 +918,160 @@ func _fire_ladder_tests() -> void:
 		check("... and set up, a tap on flames in reach aims the ladder at them", job.aim_cell == fire or not job.can_reach(fire),
 			"aim %s fire %s reach %s job %d" % [job.aim_cell, fire, job.can_reach(fire), job.job])
 	game.difficulty = 1
+
+
+# ------------------------------------------------------------------ radio chips (FIREGAME-225)
+
+## New radio messages as picture chips at the left edge (radio_chips.gd), with radio_log on NEW.
+func _radio_chip_tests() -> void:
+	var Icons = load("res://scripts/ui/icons.gd")
+	var Chips = load("res://scripts/ui/radio_chips.gd")
+	var st = game.settings
+	var old: int = st.get_value("radio_log")
+	game.station_mgr.reset_station()
+	_quiet_start()
+	game.hud.show_game()
+	st.set_value("radio_log", st.RadioLog.NEW)
+	var hud = game.hud
+	var chips = hud.radio_chips
+	hud.clear_callouts()
+	game.paused = false
+	var eng: Node3D = game.station_mgr.bay_vehicle(0)
+	var car: Node3D = game.station_mgr.bay_vehicle(1)
+
+	game.callout("tank empty", "pipe_dry", eng)
+	var it: Dictionary = chips.items[0]
+	check("chips: a unit's message shows its picture, bay number and what it is about", it.who == "engine" and it.bay == 0
+		and it.pic == "pipe_dry" and it.button.visible and it.button.custom_minimum_size.y >= hud.TOUCH_MIN)
+	check("... a crew on foot goes by its job and its vehicle's number", Chips.who_is(car.dropped) == ["rescue", 1], str(Chips.who_is(car.dropped)))
+	var log_n: int = hud.callouts.size()
+	game.callout("tank empty", "pipe_dry", eng)
+	check("... the same message again counts up on its chip, the log keeps both", chips.items.size() == 1 and it.count == 2
+		and it.badge.text == "x2" and hud.callouts.size() == log_n + 1)
+	game.callout("tank empty", "pipe_dry", car)
+	check("... from another unit it is a chip of its own", chips.items.size() == 2)
+	game.callout("no picture for this")
+	var plain: Dictionary = chips.items.back()
+	check("... without a picture it gets the radio, without a place no pin", plain.pic == "radio" and plain.who == "" and chips.place_of(plain) == null)
+	plain.button.pressed.emit()
+	check("... a tap opens the text, with no pin button", chips.text_panel.visible and chips.text_label.text == "no picture for this"
+		and not chips.pin_button.visible)
+	it.button.pressed.emit()
+	check("... a tap on another one opens that one, with a pin", chips.text_label.text == "tank empty" and chips.pin_button.visible)
+	game.focus_camera(eng.global_position + Vector3(20, 0, 20))
+	var far: float = Vector2(game.cam_target.x - eng.global_position.x, game.cam_target.z - eng.global_position.z).length()
+	chips.pin_button.pressed.emit()
+	var near: float = Vector2(game.cam_target.x - eng.global_position.x, game.cam_target.z - eng.global_position.z).length()
+	check("... the pin moves the camera there", near < 1.0 and far > 5.0, "%.1f to %.1f" % [far, near])
+	it.button.pressed.emit()
+	check("... the same chip again closes it", not chips.text_panel.visible and chips.opened == null)
+
+	# How long they stay, and how many there are.
+	hud.clear_callouts()
+	game.callout("ordinary", "st_ready", eng)
+	game.callout("alarm", "fire_normal", null, Vector2i(3, 3), true)
+	game.paused = true
+	chips.advance(60.0)
+	check("... they wait while the shift is paused", chips.items.size() == 2)
+	game.paused = false
+	chips.advance(Chips.LIFE + 0.1)
+	check("... an urgent one stays longer", chips.items.map(func(i): return i.text) == ["alarm"])
+	chips.advance(Chips.LIFE_URGENT)
+	check("... and goes too", chips.items.is_empty() and chips.rects().is_empty())
+	game.callout("alarm", "fire_normal", null, Vector2i(3, 3), true)
+	for k in 9:
+		game.callout("message %d" % k + (" with a text so long that it takes more than two lines to say all of it to the player" if k == 8 else ""),
+			"st_ready", eng)
+	check("... never more than %d, the alarm among them and the newest last" % Chips.MAX_CHIPS, chips.items.size() == Chips.MAX_CHIPS
+		and chips.items[0].text == "alarm" and chips.items.back().text.begins_with("message 8"), str(chips.items.map(func(i): return i.text)))
+
+	# Clear of every panel, in each screen shape and UI size, and the map between them stays free.
+	var win: Window = game.get_window()
+	var size_were: Vector2i = win.size
+	var bad: Array[String] = []
+	var seen := {}
+	game._set_selected(eng)
+	for shape in [Vector2i(1600, 900), Vector2i(1440, 900), Vector2i(1200, 900), Vector2i(2400, 1080)]:
+		for ui in 3:
+			win.size = shape
+			st.values.ui_size = ui
+			st.apply()
+			for sheet in [false, true]:
+				hud.hud_menu.visible = sheet
+				hud.refresh()
+				for i in 3:
+					await runner.process_frame
+				chips.open_text(chips.items.back())
+				for i in 2:
+					await runner.process_frame
+				var vp: Rect2 = Rect2(Vector2.ZERO, chips.size)
+				seen[vp.size] = true
+				var at := "%s ui %d sheet %s" % [shape, ui, sheet]
+				var n: int = chips.items.filter(func(i): return i.button.visible).size()
+				if n < 2 or not chips.text_panel.visible:
+					bad.append("%s: %d chips, text %s" % [at, n, chips.text_panel.visible])
+				var own: Array[Rect2] = []
+				for i in chips.items:
+					if i.button.visible:
+						own.append(i.button.get_global_rect())
+				own.append(chips.text_panel.get_global_rect())
+				var l: Label = chips.text_label
+				if l.get_line_count() * l.get_line_height() > l.size.y + 1.0 or l.get_line_count() < 2:
+					bad.append("%s: %d lines in %s" % [at, l.get_line_count(), l.size])
+				for k in own.size() - 1:
+					if own[k].intersects(own.back()):
+						bad.append("%s: the text covers a chip" % at)
+				for r in own:
+					if not vp.encloses(r):
+						bad.append("%s: %s off screen" % [at, r])
+					for p in hud.panel_rects():
+						if p.intersects(r):
+							bad.append("%s: %s under %s" % [at, r, p])
+	check("... clear of every panel in 16:9, 16:10, 4:3 and 20:9 at every UI size (%d screens)" % seen.size(), bad.is_empty() and seen.size() >= 6,
+		"; ".join(bad.slice(0, 6)))
+	win.size = size_were
+	st.values.ui_size = 1
+	st.apply()
+	hud.hud_menu.visible = false
+	check("... only the chips and the open text take taps", chips.mouse_filter == Control.MOUSE_FILTER_IGNORE)
+	check("... arrows and other marks keep clear of them", chips.rects().all(func(r): return hud.blocking_rects().has(r)) and chips.rects().size() >= 2)
+
+	# Another language in the middle of the shift, an open chip included.
+	var text: String = chips.opened.text
+	game.set_language("de")
+	for i in 2:
+		await runner.process_frame
+	hud = game.hud
+	hud.close_cards()
+	chips = hud.radio_chips
+	check("... a language switch keeps the chips and the open one", chips.items.size() == Chips.MAX_CHIPS and chips.opened != null
+		and chips.opened.text == text and chips.items[0].urgent and chips.pin_button.tooltip_text == "Zeig mir, wo", str(chips.items.size()))
+	game.set_language("en")
+	for i in 2:
+		await runner.process_frame
+	hud = game.hud
+	hud.close_cards()
+
+	# What the game itself sends along: every picture a script names is there, an alarm knows its place.
+	var none: Array = []
+	var named := RegEx.create_from_string("(?m)callout\\(.*\\)?, \"([a-z0-9_]+)\"(, |\\)$)")
+	var used := {}
+	for dir in ["core", "units", "world", "ui"]:
+		for f in DirAccess.get_files_at("res://scripts/" + dir):
+			if f.ends_with(".gd"):
+				for m in named.search_all(FileAccess.get_file_as_string("res://scripts/%s/%s" % [dir, f]).replace("\r", "")):
+					used[m.get_string(1)] = true
+	for n in used:
+		if not n in Icons.NAMES:
+			none.append(n)
+	check("... every picture the callouts name exists (%d)" % used.size(), none.is_empty(), str(none))
+	hud.clear_callouts()
+	game.incident_dir.outbreak(0, 0)
+	var alarm: Dictionary = hud.radio_chips.items.back()
+	check("... a new fire is an urgent chip with its place", alarm.urgent and alarm.pic == "fire_normal" and hud.radio_chips.place_of(alarm) != null)
+	st.set_value("radio_log", st.RadioLog.MENU)
+	hud.refresh()
+	game.callout("not shown")
+	check("... in the menu only: no chips", hud.radio_chips.items.is_empty())
+	st.set_value("radio_log", old)
+	game._set_selected(null)

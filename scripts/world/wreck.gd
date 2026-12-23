@@ -202,19 +202,19 @@ func on_sim_tick(dt: float) -> void:
 				covered = false
 		if covered:
 			leak_left = -1.0
-			game.callout(tr("radio.crash.foamed"))
+			game.callout(tr("radio.crash.foamed"), "foam", null, centre())
 		else:
 			leak_left -= dt
 			if leak_left <= 0.0:
 				leak_left = -1.0
 				grid.ignite(tiles[0], D.Fire.OIL, 0.3, true, true, true)
-				game.callout(tr("radio.crash.car_on_fire"))
+				game.callout(tr("radio.crash.car_on_fire"), "car_fire", null, centre(), true)
 				game.visuals_dirty = true
 	# Sparks: anything driving through spilt fuel may light it.
 	for c in spills:
 		if grid.spill_set.has(c) and not grid.is_burning(c) and _vehicle_on(c) and _rng.randf() < D.SPILL_SPARK_CHANCE:
 			grid.ignite(c, D.Fire.OIL, 0.3, true, true, true)
-			game.callout(tr("radio.crash.spill_lit"))
+			game.callout(tr("radio.crash.spill_lit"), "fire_oil", null, c, true)
 			game.visuals_dirty = true
 	var left := spills_left()
 	if left != _spills_shown:  # a spill was foamed or burnt off: redraw the pools
@@ -227,7 +227,7 @@ func on_sim_tick(dt: float) -> void:
 				break
 	if st == St.ACTIVE and trapped_left() == 0 and not burning() and spills_left() == 0:
 		st = St.TOWING
-		game.callout(tr("radio.crash.safe"))
+		game.callout(tr("radio.crash.safe"), "tow_truck", null, centre())
 	if st == St.TOWING:
 		if not _tows_sent and game.traffic:
 			_tows_sent = true
