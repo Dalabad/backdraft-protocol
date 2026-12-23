@@ -31,7 +31,8 @@ func build() -> void:
 	setup_box = VBoxContainer.new()
 	setup_box.add_theme_constant_override("separation", 12)
 	(made[1] as VBoxContainer).add_child(setup_box)
-	game.restore_picks()
+	if not game.in_mission():  # a shift keeps its own (another language builds the HUD again)
+		game.restore_picks()
 	fill()
 
 

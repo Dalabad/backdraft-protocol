@@ -2,11 +2,13 @@ extends RefCounted
 ## The Settings card for hud.gd, opened from the main menu and from a shift's menu sheet:
 ## for this device, the same in every save. A shift pauses and dims while it is open.
 ## Three columns (Sound, Screen, Helpers), each row with a name and one line saying what
-## it does; a note at the bottom points to New game for the picks that belong to a save.
+## it does. The strip at the bottom is about the picks that belong to a save: the difficulty (also in
+## a running shift), and a note that points to New game for the others.
 ## The language flags sit in the header, beside the close button.
 ## Seven taps on its logo switch debug on or off (hud.on_settings_logo).
 ## Holds hud as `hud` (its panel, menu colours and widget helpers) and main as `game`.
 
+const D = preload("res://scripts/core/game_data.gd")
 const Icons = preload("res://scripts/ui/icons.gd")
 
 var hud: CanvasLayer
@@ -16,6 +18,9 @@ var dim: ColorRect             # over the shift behind the card: takes its click
 var sliders: Dictionary = {}   # setting key -> HSlider
 var switches: Dictionary = {}  # setting key -> its switch Button
 var log_tiles: Array[Button] = []  # one tile per Settings.RadioLog value, in order
+var difficulty_tiles: Array[Button] = []  # one tile per D.DIFFICULTY entry, in order
+var difficulty_box: Control    # ... with their name and note; hidden while there is nothing to pick for
+var save_note: Control         # in its place then: where the picks of a save are made
 var help_button: Button        # opens the help card in place of this one
 var language_buttons: Array[Button] = []  # one flag tile per Settings.LANGUAGES entry, in order
 var _was_paused := false       # the shift was paused before the card opened
@@ -38,7 +43,7 @@ func build() -> void:
 	dim.visible = false
 	layer.add_child(dim)
 	hud.place(dim, 0, 0, 1, 1, 0, 0, 0, 0)
-	var made: Array = hud.menu_card(tr("settings.title"), "gear", 1180, 660, layer)
+	var made: Array = hud.menu_card(tr("settings.title"), "gear", 1180, 710, layer)
 	hud.settings_panel = made[0]
 	var v: VBoxContainer = made[1]
 	var head: HBoxContainer = v.get_child(0)
@@ -91,7 +96,7 @@ func build() -> void:
 		hud.close_cards()
 		hud.toggle_help())
 	hlp.add_child(help_button)
-	# Where the other picks live.
+	# The picks that belong to a save.
 	var foot := PanelContainer.new()
 	var fs: StyleBoxFlat = hud.menu_box(Color(0.92, 0.95, 1.0), 14, Color.WHITE, 0, Color(0, 0, 0, 0), 0)
 	fs.content_margin_left = 14
@@ -100,13 +105,42 @@ func build() -> void:
 	fs.content_margin_bottom = 6
 	foot.add_theme_stylebox_override("panel", fs)
 	v.add_child(foot)
+	var strip := VBoxContainer.new()
+	foot.add_child(strip)
+	_difficulty_row(strip)
 	var fh := HBoxContainer.new()
+	save_note = fh
 	fh.add_theme_constant_override("separation", 10)
-	foot.add_child(fh)
+	strip.add_child(fh)
 	hud.icon_rect(fh, "help", 26)
 	var fl: Label = hud.label(fh, 16)
 	fl.text = tr("settings.note.per_save")
 	fl.add_theme_color_override("font_color", Color(0.11, 0.31, 0.58))
+	_refresh_difficulty()
+
+
+## The difficulty of the active save: name and note on the left, a flame tile per level on the right.
+func _difficulty_row(parent: Control) -> void:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 16)
+	parent.add_child(h)
+	difficulty_box = h
+	var text := _text(h, tr("settings.difficulty.name"), tr("settings.difficulty.note"))
+	text.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var levels: Array = []
+	for k in D.DIFFICULTY.size():
+		levels.append(["diff_%d" % mini(k + 1, 3), tr(D.DIFFICULTY[k].name), 15])
+	difficulty_tiles = _tile_row(h, levels, game.picked_difficulty(), game.change_difficulty)
+	for b in difficulty_tiles:
+		b.custom_minimum_size.x = 130
+
+
+## The picker shows the save's difficulty as it is now, or makes room for the note where none can be picked
+## (main.can_change_difficulty).
+func _refresh_difficulty() -> void:
+	difficulty_box.visible = game.can_change_difficulty()
+	save_note.visible = not difficulty_box.visible
+	difficulty_tiles[game.picked_difficulty()].button_pressed = true
 
 
 func _column(parent: Control, icon: String, title: String) -> VBoxContainer:
@@ -292,6 +326,7 @@ func open() -> void:
 		dim.visible = true
 	for key in switches:  # a key (I) may have changed one since
 		switches[key].button_pressed = bool(game.settings.get_value(key))
+	_refresh_difficulty()
 	hud.settings_panel.visible = true
 	hud.card_shown(true)
 
