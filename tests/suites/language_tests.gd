@@ -101,6 +101,7 @@ func _language_tests() -> void:
 		game.settings.apply()
 		game._rebuild_hud(false)
 		hud = game.hud
+		hud.show_menu()  # after a suite that ends in a shift the menu is hidden, and hidden cards are not laid out
 		var words: Array = []
 		for l in hud.menu_nav.find_children("*", "Label", true, false):
 			words.append((l as Label).text)

@@ -1332,6 +1332,7 @@ func _fleet_warning_tests() -> void:
 	sv.dir = was_dir
 	sv.active = was_active
 	sm.reset_station()
+	_open_all_marks()  # (the test map loaded the scratch slot's career)
 
 
 ## The map on the slot cards (FIREGAME-234), in _slot_difficulty_tests' scratch folder: slots 1 and 2 used
