@@ -10,7 +10,11 @@ extends "res://scripts/units/mobile_unit.gd"
 ## A crew just switched to rescue goes for the people close by without being told (`eager`), any other crew
 ## once it has stood idle for D.CREW_SEEK_TIME. Someone only the ladder truck reaches they leave where they
 ## are, and show the ladder truck above them (_ladder_needed).
+## They have no hose: idle at a burning building that nobody fights, they ask to be switched to attack
+## (_check_unfought).
 
+const ASK_AGAIN := 15.0  # seconds at least between two requests to be switched to attack
+const HELP_NEAR := 9.0  # tiles from a fire within which a hose standing or heading there counts as fighting it
 const BADGE := "st_rescue"  # the rescue crew's badge on its status picture (crew_status)
 
 var target_victim: Node3D = null:
@@ -34,6 +38,8 @@ var idle_for := 0.0  # seconds stood on foot with nothing to do
 var beating: Node3D = null  # the grass fire they are beating out
 var beaters: Array[Node3D] = []  # the fire beaters in their hands while they use them
 var _beat_t := 0.0
+var wants_attack := false  # idle at a burning building nobody fights: its chip shows as long
+var _asked := -100.0  # mission_time of the last request
 var ride_dest := Vector2i(-1, -1)  # where to go once the transport drops them off  # rescue_crew, or rescue_carry while carrying the stretcher
 
 
@@ -331,6 +337,7 @@ func _next_at_scene() -> bool:
 func on_sim_tick() -> void:
 	super()
 	if not alive or is_queued_for_deletion() or riding != null or boarding != null:
+		wants_attack = false
 		return
 	if target_victim and (not is_instance_valid(target_victim) or not target_victim.is_active()):
 		target_victim = null
@@ -340,6 +347,7 @@ func on_sim_tick() -> void:
 	var idle: bool = path.is_empty() and carrying == null and target_victim == null and cutting == null \
 		and beating == null and _free()
 	idle_for = idle_for + game.SIM_TICK if idle else 0.0
+	_check_unfought()
 	# Retry stalled jobs, follow moving victims.
 	if carrying and path.is_empty() and not game.is_drop_tile(cell):
 		_path_to(game.drop_tiles(), true)
@@ -512,6 +520,47 @@ func _beat(delta: float) -> bool:
 	for k in mini(2, ts.size()):  # each of the two beats a tile of their own
 		game.spray(global_position + Vector3(0.0, 0.3, 0.0), ts[k], D.Agent.WATER, D.GRASS_BEATER_FLOW * delta, false)
 	return true
+
+
+## Idle with a burning building close by that nobody fights: only the player can switch the crew to attack,
+## so it asks for that once, until it is switched, has something to do or the fire is taken care of.
+func _check_unfought() -> void:
+	var was := wants_attack
+	wants_attack = idle_for >= D.CREW_SEEK_TIME and van != null and is_instance_valid(van) and _unfought_fire()
+	if wants_attack and not was:
+		if game.mission_time - _asked < ASK_AGAIN:
+			wants_attack = false
+			return
+		_asked = game.mission_time
+		game.callout(tr("radio.rescue_crew.switch_to_attack"), "attack", self, null, false,
+			func() -> bool: return not alive or not wants_attack)  # (switched: another crew takes its place)
+
+
+## A building burns within D.CREW_JOB_NEAR tiles, as near as an attack crew takes on a fire by itself, and no
+## hose is at it or on its way.
+func _unfought_fire() -> bool:
+	var g = game.grid
+	for y in range(cell.y - D.CREW_JOB_NEAR, cell.y + D.CREW_JOB_NEAR + 1):
+		for x in range(cell.x - D.CREW_JOB_NEAR, cell.x + D.CREW_JOB_NEAR + 1):
+			var c := Vector2i(x, y)
+			if g.in_bounds(c) and g.bld[g.idx(c)] >= 0 and g.is_burning(c) \
+					and Vector2(c - cell).length() <= D.CREW_JOB_NEAR:
+				return not _hose_near(c)
+	return false
+
+
+## An engine, an attack crew or a ladder truck in attack mode stands near tile c or is heading there.
+func _hose_near(c: Vector2i) -> bool:
+	for u in game.units + game.crews + game.transports:
+		if not is_instance_valid(u) or not u.alive or u.at_home or u.returning or u.kind == Kind.CREW:
+			continue
+		if u.kind == Kind.TRANSPORT and (u.ladder == null or u.ladder.mode != u.ladder.Mode.ATTACK):
+			continue
+		var by: Node3D = u if u.riding == null or not is_instance_valid(u.riding) else u.riding
+		var to: Vector2i = by.cell if by.path.is_empty() else by.path.back()
+		if Vector2(to - c).length() <= HELP_NEAR:
+			return true
+	return false
 
 
 ## The nearest burning bin in the extinguisher's reach, or null.

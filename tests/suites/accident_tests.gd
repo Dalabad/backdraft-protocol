@@ -1077,7 +1077,7 @@ func _bin_tests() -> void:
 ## A bin burns in front of a burning house (its tile `depth` tiles behind the front one, fire type `hazard`, it
 ## neither spreads nor burns down) and a vehicle of type `type` is sent to the bin. Once the bin is out:
 ## {v: the vehicle, house: the tile, out: the bin was put out}; {} if there is no such spot.
-func _bin_then_house(type: String, hazard: int, depth: int) -> Dictionary:
+func _bin_then_house(type: String, hazard: int, depth: int, role := "attack") -> Dictionary:
 	_quiet_start()
 	var g: FireGrid = game.grid
 	var f := _new_bin()
@@ -1093,9 +1093,13 @@ func _bin_then_house(type: String, hazard: int, depth: int) -> Dictionary:
 	g.ignite(house, -1, 0.6, false, false, true)
 	var v: Node3D = game.station_mgr.spawn_vehicle(type)
 	if type == "carrier":
-		game.station_mgr.set_carrier_role(v, "attack")
+		game.station_mgr.set_carrier_role(v, role)
 	game.hud.radio_chips.clear()
-	v.order_move(f.tile)
+	if role == "rescue":
+		game.focus_camera(game.cell_to_world(f.tile))
+		game.view.send_to_bin(v, game.camera.unproject_position(game.cell_to_world(f.tile)))
+	else:
+		v.order_move(f.tile)
 	_run_held(f, func(): return f.st != f.St.BURNING, 240.0)
 	return {"v": v, "house": house, "out": f.put_out}
 
@@ -1149,6 +1153,30 @@ func _bin_house_tests() -> void:
 		check("held back by the player, they leave the house alone", not run_until(func():
 			return held.v.attack_crews().any(func(a): return a.target.x >= 0), 40.0)
 			and not held.v.attack_crews().any(func(a): return a.is_out()))
+
+	print("  --- a rescue crew has no hose for the house")
+	var asks := func() -> Array:
+		return chips.items.filter(func(it): return it.problem and it.text == game.tr("radio.rescue_crew.switch_to_attack"))
+	var r := _bin_then_house("carrier", D.Fire.NORMAL, 0, "rescue")
+	check("a rescue crew puts the bin out", not r.is_empty() and r.out)
+	if not r.is_empty():
+		check("... then a chip asks to switch it to attack", run_until(func(): return asks.call().size() == 1, 40.0),
+			"idle %.1f at %s, house %s" % [r.v.dropped.idle_for, r.v.dropped.cell, r.house])
+		run_until(func(): return false, 40.0)
+		chips.advance(40.0)
+		check("... one that stays, said once, and the crew does not switch by itself", asks.call().size() == 1
+			and asks.call()[0].count == 1 and game.station_mgr.carrier_role(r.v) == "rescue")
+		var eng: Node3D = game.station_mgr.spawn_vehicle("engine")
+		eng.order_move(r.house)
+		run_until(func(): return false, 2.0)
+		chips.advance(3.0)
+		check("... it goes while an engine is on its way there", asks.call().is_empty())
+		eng.order_return()
+		check("... and comes back when the engine is sent home", run_until(func(): return asks.call().size() == 1, 60.0))
+		game.station_mgr.request_role(r.v, "attack")
+		chips.advance(3.0)
+		check("... switched to attack the chip is gone", asks.call().is_empty())
+		check("... and the crew fights the house", run_until(func(): return r.v.dropped.target == r.house, 60.0))
 
 	print("  --- the ladder truck's gun")
 	var level: int = game.difficulty

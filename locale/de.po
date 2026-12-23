@@ -1456,6 +1456,10 @@ msgstr "Rettungstrupp fährt mit dem Wagen zurück zur Wache."
 msgid "radio.rescue_crew.only_for_victims"
 msgstr "Rettungstrupps betreten ein Gebäude nur, um ein Opfer zu erreichen. Tippe (Rechtsklick) das Opfer an."
 
+#. en: Rescue crew: a building is burning here! Switch this crew to Attack (T).
+msgid "radio.rescue_crew.switch_to_attack"
+msgstr "Rettungstrupp: Hier brennt es! Stell den Trupp auf Angriff um (T)."
+
 #. en: Rescue Crew: get the victim out first.
 msgid "radio.rescue_crew.victim_first"
 msgstr "Rettungstrupp: Erst das Opfer hinausbringen."

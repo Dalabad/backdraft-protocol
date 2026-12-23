@@ -1096,6 +1096,9 @@ msgstr "Rescue Crew heading back to the station by van."
 msgid "radio.rescue_crew.only_for_victims"
 msgstr "Rescue crews only enter a building to reach a victim. Tap (right-click) the victim."
 
+msgid "radio.rescue_crew.switch_to_attack"
+msgstr "Rescue crew: a building is burning here! Switch this crew to Attack (T)."
+
 msgid "radio.rescue_crew.victim_first"
 msgstr "Rescue Crew: get the victim out first."
 
