@@ -23,7 +23,7 @@ const SHY_TILES := 3
 const NERVOUS_TILES := 5                     # flames this near make the horses toss their heads
 const SHY_HEAT := 0.15                       # flames smaller than this do not bother the horses
 const PARK_SEARCH := 12                      # tiles round the order in which it looks for a place to stand
-const SUPPLY_TRIES := 40                     # places checked for water in hose reach
+const SUPPLY_TRIES := 80                     # places checked for water in hose reach
 const TURN_COST := 3                         # off-road route: a turn costs as much as this many tiles
 const TYRE_CLEAR := 0.012                    # u above the ground, so the thin tyres show on dark asphalt
 const FLOOR_CLEAR := 0.034                   # ... and on the station's floor with the stable's straw
@@ -291,7 +291,7 @@ func order_move(c: Vector2i, fire := Vector2i(-1, -1), flood = null) -> bool:
 
 
 ## Where to stand for an order to tile c (or the building there): the nearest place that suits the
-## horses, has water in hose reach and, with a fire there, the fire in reach of the hand line.
+## horses, has water in hose reach and, with a fire or spilt fuel there, that in reach of the hand line.
 ## Without such a place, or if it is not to fight fire there (`to_fight`), the nearest one the horses
 ## accept; (-1, -1) if there is none.
 func _pick_park(c: Vector2i, to_fight := true) -> Vector2i:
@@ -299,8 +299,8 @@ func _pick_park(c: Vector2i, to_fight := true) -> Vector2i:
 	var b: int = g.bld[g.idx(c)]
 	var fires: Array[Vector2i] = []
 	for i in g.intensity.size():
-		if g.intensity[i] > 0.0:
-			var f: Vector2i = g.cell_of(i)
+		var f: Vector2i = g.cell_of(i)
+		if g.is_target(f):
 			if (b >= 0 and g.bld[i] == b) or maxi(absi(f.x - c.x), absi(f.y - c.y)) <= D.ATTACK_HOSE_REACH:
 				fires.append(f)
 	var near: Array[Vector2i] = []

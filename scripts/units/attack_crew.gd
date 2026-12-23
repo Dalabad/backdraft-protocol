@@ -376,8 +376,10 @@ func _seek() -> void:
 	_beyond = Vector2i(-1, -1)
 	if spot.x < 0 and not hot:
 		var near := _fire_spot(reach, limit, -1)
+		if near.x < 0:
+			near = _fire_spot(reach, limit, D.Agent.FOAM)  # no fire, but spilt fuel
 		if near.x >= 0:
-			_beyond = game.grid.find_target(near, D.HANDLINE_RANGE - 0.5, -1, fire_first)
+			_beyond = game.grid.find_any_target(near, D.HANDLINE_RANGE - 0.5, fire_first)
 	if (spot.x < 0 or not _path_to({spot: true}, true)) and hot:
 		_step_clear()
 
@@ -442,13 +444,13 @@ func _fire(delta: float) -> void:
 		engine.tank = maxf(engine.tank - delta, 0.0)
 
 
-## With nothing to spray at: a fire in range, or one they could walk the line to, that the agent would make
-## worse; (-1, -1) if there is none.
+## With nothing to spray at: a fire or spilt fuel in range, or where they could walk the line to, that the
+## agent does not help against; (-1, -1) if there is none.
 func _wrong_fire() -> Vector2i:
-	var near: Vector2i = game.grid.find_target(cell, D.HANDLINE_RANGE)
+	var near: Vector2i = game.grid.find_any_target(cell, D.HANDLINE_RANGE)
 	if near.x >= 0:
 		return near
-	if _beyond.x >= 0 and game.grid.is_burning(_beyond) and not game.grid.agent_helps(_beyond, _agent()):
+	if _beyond.x >= 0 and game.grid.is_target(_beyond) and not game.grid.agent_helps(_beyond, _agent()):
 		return _beyond
 	return Vector2i(-1, -1)
 
