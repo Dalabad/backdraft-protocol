@@ -1255,6 +1255,12 @@ msgid "saves.when.yesterday"
 msgstr "Yesterday"
 
 # ---- settings
+msgid "settings.difficulty.name"
+msgstr "How hard"
+
+msgid "settings.difficulty.note"
+msgstr "Only for this save. Pick town, day or night on New game."
+
 msgid "settings.helpers.arrows.name"
 msgstr "Arrows to fires"
 

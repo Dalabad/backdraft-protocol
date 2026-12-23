@@ -54,6 +54,8 @@ var tile_size := TILE
 var state: int = State.MENU
 var grid: FireGrid
 var difficulty := 1
+var easiest_difficulty := 1  # the easiest level this shift was played on: its best score counts there
+var spare_losses := Vector2i.ZERO  # people, buildings: lowest fail limits after a change of difficulty (_apply_difficulty)
 var money := 0.0
 var mission_time := 0.0
 ## Real seconds played this shift: the same at any game speed, and still while paused. Endless
@@ -478,6 +480,46 @@ func load_difficulty() -> int:
 	return saves.difficulty_of(saves.get_value("settings", "difficulty", 1))
 
 
+## The Settings card may change the difficulty: in a shift of the player's own save, or in the menu
+## with a save in the active slot. Practice, tutorial and test map are always Easy.
+func can_change_difficulty() -> bool:
+	return not practice if in_mission() else saves.slot_used(saves.active)
+
+
+## The active save's difficulty (the menu city always runs on Easy, whatever is saved).
+func picked_difficulty() -> int:
+	return difficulty if in_mission() else load_difficulty()
+
+
+## Difficulty picked on the Settings card: saved in the active slot. A running shift goes on with it at once.
+func change_difficulty(k: int) -> void:
+	if not can_change_difficulty():
+		return
+	set_difficulty(k)
+	if in_mission():
+		_apply_difficulty()
+	elif demo:
+		difficulty = 0
+
+
+## Bring what a shift took from its difficulty when it started up to date. Fires over a smaller cap keep
+## burning but stop spreading. Losses already at a lower limit do not end the shift: the next one does.
+func _apply_difficulty() -> void:
+	easiest_difficulty = mini(easiest_difficulty, difficulty)
+	spare_losses = Vector2i(victims_lost + 1, buildings_lost + 1)
+	grid.spread_mult = float(D.DIFFICULTY[difficulty].spread)
+	incident_dir.refresh_fire_cap()
+	for t in transports:
+		if is_instance_valid(t) and t.job != null:
+			t.job.difficulty_changed()
+
+
+## People and buildings that may be lost before the shift fails.
+func loss_limits() -> Vector2i:
+	var cfg: Dictionary = D.DIFFICULTY[difficulty]
+	return Vector2i(int(cfg.max_victims_lost), int(cfg.max_buildings_lost)).max(spare_losses)
+
+
 func set_district(id: String, save := true) -> void:
 	district = Districts.info(id).id
 	if save:
@@ -506,6 +548,8 @@ func start_mission(diff: int, seed_value := -1, demo_run := false) -> void:
 		diff = 0  # the menu city is always an Easy shift
 	demo_dir.reset()
 	difficulty = diff
+	easiest_difficulty = diff
+	spare_losses = Vector2i.ZERO
 	var cfg: Dictionary = D.DIFFICULTY[diff]
 	if seed_value < 0:
 		seed_value = randi()
@@ -2397,10 +2441,10 @@ func all_clear() -> bool:
 func _check_end() -> void:
 	if demo or test_map:  # neither has a result or fail limits
 		return
-	var cfg: Dictionary = D.DIFFICULTY[difficulty]
-	if victims_lost >= int(cfg.max_victims_lost):
+	var limits := loss_limits()
+	if victims_lost >= limits.x:
 		_end_mission(false, "Too many victims lost.")
-	elif buildings_lost >= int(cfg.max_buildings_lost):
+	elif buildings_lost >= limits.y:
 		_end_mission(false, "Too many buildings destroyed.")
 	elif not endless and schedule.is_empty() and all_clear():
 		# All clear: anyone still inside walks out, anyone outside gets to hospital.
@@ -2498,7 +2542,7 @@ func _bank_built_bays() -> void:
 func _save_best(score: int) -> int:
 	if practice:
 		return 0
-	var key := _best_key(difficulty, endless)
+	var key := _best_key(easiest_difficulty, endless)
 	var best := int(saves.get_value("best", key, 0))
 	if score > best and not career.debug_used:  # a debug-changed slot keeps no best scores
 		best = score

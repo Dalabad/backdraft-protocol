@@ -86,15 +86,15 @@ func build() -> void:
 
 
 ## Fills and shows the mission failed card: people lost and buildings lost against the
-## difficulty's limits (the one that ran out glows red with a "!"), then saved, fires
+## shift's limits (the one that ran out glows red with a "!"), then saved, fires
 ## out and the score.
 func show(score: int) -> void:
-	var cfg: Dictionary = D.DIFFICULTY[game.difficulty]
+	var limits: Vector2i = game.loss_limits()
 	for c in tiles.get_children() + stats.get_children():
 		c.queue_free()
 		c.get_parent().remove_child(c)
-	_tile(game.victims_lost, int(cfg.max_victims_lost), "lost", "person")
-	_tile(game.buildings_lost, int(cfg.max_buildings_lost), "burnt", "house")
+	_tile(game.victims_lost, limits.x, "lost", "person")
+	_tile(game.buildings_lost, limits.y, "burnt", "house")
 	for st in [["saved", game.victims_saved], ["fires_out", game.tiles_extinguished], ["trophy", score]]:
 		var h := HBoxContainer.new()
 		h.add_theme_constant_override("separation", 8)

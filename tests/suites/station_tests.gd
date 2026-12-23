@@ -225,6 +225,7 @@ func _ladder_tests() -> void:
 	_ladder_spot_tests()
 	_ladder_fire_tests()
 	_ladder_manual_tests()
+	_ladder_difficulty_tests()
 
 
 ## Synthesised sound: every sound renders, nothing plays with fx off, loops follow state.
@@ -1195,6 +1196,7 @@ func _slot_difficulty_tests() -> void:
 	card.refresh()
 	got = shown.call()
 	check("... a value this build doesn't know shows the nearest one", got[1] == ["diff_3", "Hard"], str(got))
+	await _difficulty_picker_tests()
 	game.hud.close_cards()
 	for f in DirAccess.get_files_at(tdir):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(tdir.path_join(f)))
@@ -1202,6 +1204,88 @@ func _slot_difficulty_tests() -> void:
 	sv.dir = was_dir
 	sv.active = was_active
 	game.difficulty = was_difficulty
+
+
+## The Settings card's difficulty picker (FIREGAME-228), in _slot_difficulty_tests' scratch folder: slot 1
+## Easy, slot 2 Hard, slot 3 empty.
+func _difficulty_picker_tests() -> void:
+	var sv = game.saves
+	var hud = game.hud
+	var sc = hud.settings_card
+	var picked := func() -> Array:  # the tiles that look picked
+		return range(3).filter(func(k): return (game.hud.settings_card.difficulty_tiles[k] as Button).button_pressed)
+	game.set_menu_state()
+	sc.open()
+	check("Settings in the menu: three difficulty tiles with picture and word, touch size, the save's one picked",
+		sc.difficulty_box.visible and not sc.save_note.visible and picked.call() == [0]
+		and sc.difficulty_tiles.map(func(b): return b.text) == ["Easy", "Normal", "Hard"]
+		and sc.difficulty_tiles.all(func(b): return b.icon != null and b.custom_minimum_size.y >= hud.TOUCH_MIN))
+	(sc.difficulty_tiles[2] as Button).pressed.emit()
+	check("... a pick is saved in the active slot only, and the next shift starts with it",
+		int(sv.get_slot_value(1, "settings", "difficulty", -1)) == 2 and game.load_difficulty() == 2)
+	sv.active = 3
+	sc.open()
+	game.change_difficulty(0)
+	check("... an empty slot has no picker and gets no file", not sc.difficulty_box.visible and sc.save_note.visible
+		and not sv.slot_used(3))
+	sv.active = 1
+	game.set_difficulty(1)  # picked elsewhere
+	sc.open()
+	check("... it shows what was picked elsewhere", picked.call() == [1])
+	game.demo = true
+	game.difficulty = 0
+	game.change_difficulty(2)
+	check("... the city behind the menu stays on Easy", game.difficulty == 0 and game.load_difficulty() == 2)
+	game.demo = false
+	hud.close_cards()
+
+	# A running shift.
+	game.endless = false
+	game.start_mission(0, 5)
+	var g: FireGrid = game.grid
+	sc.open()
+	check("Settings in a shift: the shift's difficulty is picked", sc.difficulty_box.visible and picked.call() == [0])
+	game.victims_lost = 4
+	game.buildings_lost = 2
+	var money: float = game.money
+	(sc.difficulty_tiles[2] as Button).pressed.emit()
+	var hard: Dictionary = D.DIFFICULTY[2]
+	check("... Hard acts at once: spread, burning tiles, saved", game.difficulty == 2 and g.spread_mult == float(hard.spread)
+		and g.max_burning >= int(hard.max_tiles) and game.load_difficulty() == 2 and game.money == money)
+	game._check_end()
+	check("... losses over Hard's limit don't fail the shift", game.in_mission() and game.loss_limits() == Vector2i(5, 3))
+	game._rebuild_hud()
+	check("... another language keeps the pick", game.difficulty == 2 and picked.call() == [2])
+	hud = game.hud
+	hud.close_cards()
+	var hard_best: int = game.best_score(2)
+	game.victims_lost = 5
+	game._check_end()
+	check("... the next loss does, and the fail card shows that limit", game.state == game.State.ENDED and hud.fail_panel.visible
+		and hud.fail_card.tiles.get_child(0).get_meta("full") and not hud.fail_card.tiles.get_child(1).get_meta("full"))
+	game.start_mission(2, 5)
+	check("a new shift starts with the plain limits", game.loss_limits() == Vector2i(int(hard.max_victims_lost), int(hard.max_buildings_lost)))
+	game.change_difficulty(0)
+	game.change_difficulty(2)
+	var easy_best: int = game.best_score(0)
+	var debug_was: bool = game.career.debug_used
+	game.career.debug_used = false
+	game._save_best(easy_best + 1000)
+	check("a Hard shift played on Easy for a while counts as Easy's best", game.best_score(0) == easy_best + 1000
+		and game.best_score(2) == hard_best)
+	game.career.debug_used = debug_was
+	# Practice is always Easy.
+	game.practice = true
+	hud.settings_card.open()
+	game.change_difficulty(1)
+	check("practice: no picker, nothing changes", not hud.settings_card.difficulty_box.visible and game.difficulty == 2
+		and game.load_difficulty() == 2)
+	hud.close_cards()
+	game.difficulty = 0
+	game._rebuild_hud(false)
+	check("... and another language leaves it on Easy", game.difficulty == 0)
+	game.practice = false
+	game.set_menu_state()
 
 
 ## Save slots, in a scratch folder (the player's own saves are never touched).
@@ -3830,6 +3914,52 @@ func _ladder_both_tests() -> void:
 				if g.intensity[i] > 0.0:
 					g.intensity[i] = 0.0
 			check("... and once it is out, the person", run_until(saved, 300.0), "job %d mode %d" % [job.job, rig.mode])
+
+
+## FIREGAME-228: the difficulty changes while a ladder truck is at a job. Whatever step it is at, it goes on:
+## by itself on Easy, with the player's Legs and Board on Normal.
+func _ladder_difficulty_tests() -> void:
+	var LJ = load("res://scripts/units/ladder_job.gd")
+	var stars: int = game.career.lifetime
+	game.career.lifetime = 16
+	for step in ["parked", "legs going down", "legs down"]:
+		var s := _ladder_beside(1)
+		if s.is_empty():
+			continue
+		var van: Node3D = s.van
+		var job: Node3D = van.job
+		var v: Node3D = s.people[0]
+		game.change_difficulty(1)
+		van.order_move(s.cell, v)
+		run_until(func(): return van.is_parked() and job._is_settled, 300.0)
+		if step != "parked":
+			job.toggle_legs()
+			run_until(func(): return van.ladder.is_deployed() and not van.ladder.busy(), 60.0 if step == "legs down" else 0.2)
+		game.change_difficulty(0)
+		var ok := run_until(func(): return not is_instance_valid(v) or v.is_out() or v.st == VictimScript.St.SAVED, 300.0)
+		check("ladder, Normal to Easy, %s: it goes on by itself and fetches the person" % step, ok, "job %d" % job.job)
+	var s := _ladder_beside(1)
+	if not s.is_empty():
+		var van: Node3D = s.van
+		var job: Node3D = van.job
+		van.order_move(s.cell, s.people[0])
+		run_until(func(): return job.job == LJ.Job.SETUP, 300.0)
+		game.change_difficulty(1)
+		run_until(func(): return false, 5.0)
+		check("ladder, Easy to Normal before the legs: it waits for the player", van.ladder.is_stowed()
+			and job.next_step() == "ladder_legs", "job %d" % job.job)
+		_set_up_by_hand(van)
+	s = _ladder_beside(1)
+	if not s.is_empty():
+		var van: Node3D = s.van
+		var job: Node3D = van.job
+		var v: Node3D = s.people[0]
+		van.order_move(s.cell, v)
+		run_until(func(): return job.legs_down(), 300.0)
+		game.change_difficulty(1)
+		var ok := run_until(func(): return not is_instance_valid(v) or v.is_out() or v.st == VictimScript.St.SAVED, 300.0)
+		check("ladder, Easy to Normal with the legs going down: the job begun is finished", ok, "job %d" % job.job)
+	game.career.lifetime = stars
 
 
 ## Normal and harder (P12d): the truck only parks; the player puts the legs down, boards the crew and

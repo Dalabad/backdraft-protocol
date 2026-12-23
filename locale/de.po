@@ -1667,6 +1667,14 @@ msgid "saves.when.yesterday"
 msgstr "Gestern"
 
 # ---- settings
+#. en: How hard
+msgid "settings.difficulty.name"
+msgstr "Wie schwer"
+
+#. en: Only for this save. Pick town, day or night on New game.
+msgid "settings.difficulty.note"
+msgstr "Nur für diesen Speicherstand. Stadt, Tag oder Nacht wählst du bei Neues Spiel."
+
 #. en: Arrows to fires
 msgid "settings.helpers.arrows.name"
 msgstr "Pfeile zu Feuern"

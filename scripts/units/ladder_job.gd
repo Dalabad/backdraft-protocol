@@ -212,6 +212,24 @@ func manual() -> bool:
 	return game.difficulty > 0 and not game.demo
 
 
+## The player changed the difficulty during the shift. A truck on its way decides when it parks (on_parked);
+## one with its crew aboard, packing up or still deploying goes on as it is.
+func difficulty_changed() -> void:
+	if not _stands():
+		return
+	if not manual():
+		# The steps it waited for come by themselves now: boarding once the legs are down, or the whole set-up.
+		if job == Job.IDLE and (legs_down() or (not _packed and (work_bld >= 0 or work_victim != null or work_fallen != null))):
+			job = Job.SETUP
+		return
+	if job == Job.SETUP and rig.is_stowed() and not rig.busy():
+		job = Job.IDLE  # not begun yet: the legs are the player's part now
+	if _watch:  # packed up by itself: waits like any parked truck
+		_packed = false
+		_watch = false
+	_look = 0.0
+
+
 ## What the truck waits for, as the icon that shows it: "ladder_legs" and "ladder_board" (Normal and harder,
 ## the player's part), "pipe_dry" (set up at a fire without water), or "".
 func next_step() -> String:
