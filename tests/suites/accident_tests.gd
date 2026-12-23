@@ -1095,6 +1095,35 @@ func _run_fallen(f: Node3D, cond: Callable, max_seconds: float) -> bool:
 		return cond.call(), max_seconds)
 
 
+## A carrier's crew climbs over the tree to get from one side to the other, however the houses stand: here
+## they line the road, and the way round the tree leads round the block.
+func _fallen_walk_tests() -> void:
+	print("  --- the crew's walk to a tree between houses")
+	_quiet_start(7)
+	var g: FireGrid = game.grid
+	var f := _new_fallen(Vector2i(39, 46))
+	check("the tree between the houses falls", f != null and f.tile == Vector2i(39, 46), "%s" % [f.tile if f else null])
+	if f == null:
+		return
+	check("its closed tiles are open to people on foot, not to vehicles",
+		f.blocked.all(func(c): return not g.closed_to(c, true) and g.closed_to(c, false)))
+	var van: Node3D = game.station_mgr.spawn_vehicle("carrier")
+	game.view.send_to_fallen(van, game.camera.unproject_position(f.centre()))
+	var crew: Node3D = van.dropped
+	var walk: Array[Vector2i] = []  # the tiles the crew stood on, from where it got out
+	var ok := _run_fallen(f, func():
+		if crew.riding == null and (walk.is_empty() or walk.back() != crew.cell):
+			walk.append(crew.cell)
+		return f.crew != null, 240.0)
+	check("the crew gets out beside the tree, not on it", ok and not f.blocked.has(walk[0]), "%s" % [walk])
+	check("... and puts both cone rows out without walking round the block", ok and f.coned() and walk.size() <= 13,
+		"%d tiles: %s" % [walk.size(), walk])
+	f.saw_through()
+	ok = _run_fallen(f, func(): return f.st == f.St.OPEN, 120.0)
+	check("... once the road is open nothing of it stays closed", ok and f.blocked.all(func(c):
+		return not g.blocked_set.has(c) and not g.foot_set.has(c)))
+
+
 func _fallen_tests() -> void:
 	game.station_mgr.reset_station()
 	var nodes0: Array = game.career.nodes.duplicate()
@@ -1337,6 +1366,8 @@ func _fallen_tests() -> void:
 		ok = ok and lad6.job.board_crew()
 		ok = ok and _run_fallen(f6, func(): return f6.st == f6.St.OPEN, 400.0)
 		check("... and lifts them once its crew is aboard", ok, "st %d" % f6.st)
+
+	_fallen_walk_tests()
 
 	print("  --- the shift waits for the tree")
 	_quiet_start()
@@ -1620,6 +1651,8 @@ func _gas_tests() -> void:
 		f.tasks.is_done("evac"), f.valve_shut, f.road_closed, f.level])
 	check("... the residents left the house", f.residents.all(func(v): return not is_instance_valid(v) or not v.stay_in))
 	check("... the road in front is closed", f.closed.all(func(c): return g.blocked_set.has(c)))
+	check("... to vehicles, crews on foot walk through", f.closed.all(func(c):
+		return g.closed_to(c, false) and not g.closed_to(c, true)))
 	check("... the cones stand", f.cones.cone_a.all(func(c): return c.visible) and f.cones.cone_b.all(func(c): return c.visible))
 	check("no victory while the gas leak is open", game.is_playing())
 	_gas_airing_tests(f, crew)

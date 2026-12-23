@@ -296,7 +296,7 @@ func order_move(c: Vector2i, fire := Vector2i(-1, -1)) -> bool:
 		game.callout(tr("radio.engine.no_room"))
 		return false
 	_brave = false
-	if game.grid.bfs_path(cell, {spot: true}, passable).is_empty():
+	if game.grid.bfs_path(cell, {spot: true}, passable, Callable(), false).is_empty():
 		_brave = true
 	if _flames_near(c, SHY_TILES) and game.mission_time - _shy_said > 15.0:
 		_shy_said = game.mission_time

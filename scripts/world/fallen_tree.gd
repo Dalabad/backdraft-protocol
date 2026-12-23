@@ -1,7 +1,8 @@
 extends Node3D
 ## Fallen tree (a "fallen" alarm, Incidents node 3; see D.FALLEN_SAW_TIME and on). A roadside tree snaps
 ## in the wind and falls across the street; a stump stays where it grew (vegetation.fell). The road
-## tiles under it are closed (grid.blocked_set: traffic and units go round, as at a wreck).
+## tiles under it are closed (grid.blocked_set: traffic and vehicles go round, as at a wreck); crews on foot
+## climb over it (grid.foot_set), else houses beside the road could send them round the block.
 ## - A troop carrier's rescue crew sent to the tree (camera_input.send_to_fallen): once they stand still
 ##   on or next to the tree, they get to work. Their own model hides meanwhile; two ladder_hand figures
 ##   do the work: one saws the trunk through at each cut, from the stump end (the other stands by); each
@@ -131,6 +132,7 @@ func setup(g: Node, c: Vector2i, tr: MeshInstance3D, road_c: Vector2i, closed: A
 	saw_need = game.train_time(D.FALLEN_SAW_TIME, "cutting")
 	for b in blocked:
 		grid.blocked_set[b] = true
+		grid.foot_set[b] = true  # crews climb over the tree
 		if game.traffic:
 			game.traffic.clear_tile(b)
 	for k in PIECES.size() - 1:  # one cut between each two pieces, from the stump end
@@ -740,6 +742,7 @@ func _check_open() -> void:
 			return
 	for b in blocked:
 		grid.blocked_set.erase(b)
+		grid.foot_set.erase(b)
 	st = St.OPEN
 	t = 0.0
 	paid = true
