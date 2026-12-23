@@ -239,6 +239,7 @@ func set_agent(a: int) -> void:
 	var changed := a != agent or spray_fx == null
 	agent = a
 	if changed:
+		_hold_said = -100.0  # wrong again: say so at once
 		if spray_fx:
 			spray_fx.queue_free()
 		spray_fx = game.make_spray_fx(self, a)
@@ -246,6 +247,13 @@ func set_agent(a: int) -> void:
 	for crew in attack_crews():
 		crew.agent_changed()
 	_update_label()
+
+
+## The engine no longer stands at a fire with `was`, the agent that does not help there.
+func _agent_fits(was: int) -> bool:
+	if agent != was or at_home or not path.is_empty() or target.x >= 0:
+		return true
+	return game.grid.find_target(cell, gun_range()).x < 0 and game.grid.find_target(cell, gun_range(), D.Agent.FOAM).x < 0
 
 
 ## Player: next agent (Water -> Foam -> CO2).
@@ -1050,7 +1058,8 @@ func _fire(delta: float) -> bool:
 				_hold_said = game.mission_time
 				var ft: int = game.grid.ftype[game.grid.idx(any)] if game.grid.is_burning(any) else D.Fire.OIL
 				game.callout(tr("radio.engine.holding") % [
-					tr(D.AGENT_NAMES[agent]), tr(D.FIRE_NAMES[ft]), tr(D.AGENT_NAMES[ft])], Icons.agent(ft), self)
+					tr(D.AGENT_NAMES[agent]), tr(D.FIRE_NAMES[ft]), tr(D.AGENT_NAMES[ft])], Icons.agent(ft), self,
+					null, false, _agent_fits.bind(agent))
 			return false
 	var impact: Vector3 = game.impact_point(target, cell)
 	if not _aim_gun(game.cell_to_world(target), delta):

@@ -3676,6 +3676,23 @@ func _ladder_fire_tests() -> void:
 		game.water_points.append(hydrant)
 		van.job.pick_source(hydrant)
 		check("... and goes once the gun has it", run_until(func(): return van.job.wet(), 60.0) and van.job._needs_no_water())
+		# The wrong agent: its chip stays until the player picks one that helps.
+		var log_was = game.settings.get_value("radio_log")
+		game.settings.set_value("radio_log", 2)
+		game.hud.show_game()
+		var chips = game.hud.radio_chips
+		chips.clear()
+		var wrong := func() -> bool: return chips.items.any(func(it): return it.text == game.tr("radio.ladder.wrong_agent"))
+		for i in game.grid.intensity.size():  # water on burning oil
+			if game.grid.intensity[i] > 0.0:
+				game.grid.ftype[i] = D.Fire.OIL
+		check("ladder fire: the wrong agent makes a chip", run_until(wrong, 60.0), "job %d agent %d" % [van.job.job, van.job.agent])
+		chips.advance(60.0)
+		check("... that stays while it is the wrong one", wrong.call())
+		van.job.set_agent(D.Agent.FOAM)
+		chips.advance(3.0)
+		check("... and goes with the right one", not wrong.call())
+		game.settings.set_value("radio_log", log_was)
 	game.career.lifetime = stars
 
 

@@ -1508,6 +1508,9 @@ func callout(text: String, pic := "", who: Node3D = null, at: Variant = null, ur
 		print("  callout [%s] %s" % [stamp, text])
 
 
+const WORSE_OVER := 1.5  # seconds without a stream making a fire worse until its message is over
+var worse_at := {}       # agent -> mission_time it last made a fire worse
+
 ## Called by crews and engines.
 ## `soak`: the stream wets what it hits (a hose; not a crew's fire beater): water on burning grass of a
 ## grass fire (grid.lawn_set) knocks it down D.GRASS_WATER_MULT times as fast and leaves it wet, so it
@@ -1532,6 +1535,7 @@ func spray(from: Vector3, target: Vector2i, agent: int, power: float, soak := tr
 		visuals_dirty = true
 	if r.worse:
 		var key := "%d" % agent
+		worse_at[agent] = mission_time
 		if mission_time >= float(warn_cooldown.get(key, -100.0)):
 			warn_cooldown[key] = mission_time + 8.0
 			var b := grid.bld[grid.idx(target)]
@@ -1539,7 +1543,8 @@ func spray(from: Vector3, target: Vector2i, agent: int, power: float, soak := tr
 			var msg := tr("radio.agent_worse") % [tr(D.AGENT_NAMES[agent]), where]
 			if (r.spread as Array).size() > 0:
 				msg += tr("radio.agent_worse.splash")
-			callout(msg, Icons.fire(grid.ftype[grid.idx(target)]), null, target, true)
+			callout(msg, Icons.fire(grid.ftype[grid.idx(target)]), null, target, true,
+				func() -> bool: return absf(mission_time - float(worse_at.get(agent, -100.0))) > WORSE_OVER)
 
 
 ## Where a stream aimed at tile c lands. For a building tile seen from outside,

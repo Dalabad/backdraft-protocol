@@ -255,6 +255,7 @@ func _walk_to_dest() -> void:
 		p.remove_at(0)
 		path = p
 	st = St.MOVING
+	holding = false  # wrong agent at the next place too: say so again
 	_update_label()
 
 
@@ -755,6 +756,12 @@ func _fire(delta: float) -> void:
 	game.spray(nozzle, target, agent, D.HANDLINE_FLOW * game.career.mult("pump") * delta)
 
 
+## The crew no longer stands at a fire with `was`, the agent that would make it worse.
+func _agent_fits(was: int) -> bool:
+	return agent != was or not holding or not is_deployed() \
+		or game.grid.find_target(cell, D.HANDLINE_RANGE).x < 0
+
+
 ## Fire in range that this agent would make worse: hold, and say so once.
 func _set_holding(v: bool) -> void:
 	if v == holding:
@@ -763,7 +770,8 @@ func _set_holding(v: bool) -> void:
 	if v:
 		var ft: int = game.grid.ftype[game.grid.idx(game.grid.find_target(cell, D.HANDLINE_RANGE))]
 		game.callout(tr("radio.hose_crew.holding") % [
-			tr(D.AGENT_NAMES[agent]), tr(D.AGENT_NAMES[agent]), tr(D.FIRE_NAMES[ft]), tr(D.AGENT_NAMES[ft])], Icons.agent(ft), self)
+			tr(D.AGENT_NAMES[agent]), tr(D.AGENT_NAMES[agent]), tr(D.FIRE_NAMES[ft]), tr(D.AGENT_NAMES[ft])], Icons.agent(ft), self,
+			null, false, _agent_fits.bind(agent))
 	_update_label()
 
 

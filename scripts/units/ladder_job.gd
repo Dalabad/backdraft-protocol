@@ -1135,6 +1135,9 @@ func _gun_work(delta: float) -> void:
 	if aim_cell.x >= 0:
 		if game.grid.is_burning(aim_cell):
 			_aim_burnt = true
+			if not _told.has("radio.ladder.wrong_agent") and not game.grid.agent_helps(aim_cell, agent) \
+					and _fire_to_reach().x < 0:
+				_tell("radio.ladder.wrong_agent")
 			return
 		_aim_left -= delta
 		if manual() and not _aim_burnt and _aim_left > 0.0:
@@ -1148,6 +1151,7 @@ func _gun_work(delta: float) -> void:
 	_repos = REPOSITION
 	var fire := _fire_to_reach()
 	if fire.x >= 0:
+		_told.erase("radio.ladder.wrong_agent")
 		_no_swing.clear()
 		_reach_toward(fire)
 	elif _fire_to_reach(true).x >= 0:
@@ -1239,12 +1243,19 @@ func _tell(key: String) -> void:
 			solved = func() -> bool: return next_step() != "ladder_legs"
 		"radio.ladder.no_water":
 			solved = _needs_no_water
+		"radio.ladder.wrong_agent":
+			solved = _agent_fits.bind(agent)
 	game.callout(tr(key), PICTURES.get(key, ""), van, null, false, solved)
 
 
 ## The crew is aboard or on its way there, or the truck packs up: nobody waits for the Board button.
 func _boarded() -> bool:
 	return crew_aboard() or job != Job.IDLE
+
+
+## The gun's agent is no longer `was`, or helps against a fire in reach, or none burns there.
+func _agent_fits(was: int) -> bool:
+	return agent != was or not _stands() or job == Job.LEAVING or _fire_to_reach().x >= 0 or _fire_to_reach(true).x < 0
 
 
 ## The gun has water, or nothing to use it on from here.

@@ -1108,7 +1108,9 @@ func _water_hose_crew() -> void:
 		a.advance(0.1)  # spray logic only; no fire growth in between
 	check("water crew holds fire on oil instead of making it worse", a.target.x < 0 and a.holding
 		and g.intensity[g.idx(oil_c)] <= oil0 and g.burning_count() == burning0, "target %s holding %s" % [a.target, a.holding])
+	check("... its chip stays until another agent or no such fire", not a._agent_fits(D.Agent.WATER) and a._agent_fits(D.Agent.FOAM))
 	g.intensity[g.idx(oil_c)] = 0.0
+	check("... and goes with the fire", a._agent_fits(D.Agent.WATER))
 
 	# Moving within hose reach of the same source: take the line along, no new trip.
 	run_until(func(): return a.wet, 40.0)
