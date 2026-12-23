@@ -16,6 +16,7 @@ var shop_box: VBoxContainer       # the shop's buttons
 var bay_sig := ""                 # rebuild the shop only when something changed
 var station_box: VBoxContainer    # the Station card's rows
 var station_sig := ""
+var station_warning: PanelContainer  # the Station card's missing vehicle strip (fill_warning)
 
 
 func _init(h: CanvasLayer) -> void:
@@ -150,6 +151,7 @@ func refresh_station() -> void:
 	station_sig = sig
 	for ch in station_box.get_children():
 		ch.queue_free()
+	fill_warning(station_warning)
 	var bank: Label = hud.label(station_box, 22)
 	bank.text = tr("station.bank") % D.num(game.bank)
 	var built: int = game.station_mgr.bays_built()
@@ -225,6 +227,7 @@ func build_station() -> void:
 	# Header: the bays belong to the active save only (chip before the close button).
 	var head: HBoxContainer = (made[1] as VBoxContainer).get_child(0)
 	head.move_child(hud.save_chip(head), head.get_child_count() - 2)
+	station_warning = warning_strip(made[1])
 	var sc := ScrollContainer.new()
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -233,6 +236,48 @@ func build_station() -> void:
 	station_box.add_theme_constant_override("separation", 8)
 	station_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sc.add_child(station_box)
+
+
+## An empty strip for fill_warning.
+func warning_strip(parent: Control) -> PanelContainer:
+	var strip := PanelContainer.new()
+	var sb: StyleBoxFlat = hud.menu_box(Color(1.0, 0.93, 0.7), 16, Icons.MENU_ORANGE, 3, Color.TRANSPARENT, 0)
+	sb.set_content_margin_all(10)
+	strip.add_theme_stylebox_override("panel", sb)
+	strip.visible = false
+	parent.add_child(strip)
+	return strip
+
+
+## Shows in `strip` which vehicle kinds the station lacks (station_manager.gd missing_kinds): a warning sign,
+## a picture of each and a sentence, with a button to the Station card if `to_station`. Hidden if none is
+## missing. It only informs: a shift can be started all the same.
+func fill_warning(strip: PanelContainer, to_station := false) -> void:
+	for ch in strip.get_children():
+		strip.remove_child(ch)
+		ch.queue_free()
+	var missing: Array[String] = game.station_mgr.missing_kinds()
+	strip.visible = not missing.is_empty()
+	if missing.is_empty():
+		return
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	strip.add_child(row)
+	hud.icon_rect(row, "warning", 48)
+	for kind in missing:
+		hud.icon_rect(row, kind, 56)
+	var l: Label = hud.label(row, 17)
+	l.text = tr("station.missing_both" if missing.size() > 1 else
+		("station.missing_engine" if missing[0] == "engine" else "station.missing_carrier"))
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	if to_station:
+		var b := _station_button(row, tr("menu.station"))
+		hud.set_icon(b, Icons.tex("station", 36))
+		_color_button(b, Color(0.18, 0.49, 0.88))  # as the main menu's Station button
+		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		b.pressed.connect(hud._open_station)
 
 
 ## A buy / build / sell button that needs a second tap: the first turns it into

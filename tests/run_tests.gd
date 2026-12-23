@@ -75,6 +75,7 @@ func _run_all() -> void:
 		await _suite("difficulty on the save slots", st._slot_difficulty_tests)
 		await _suite("career stars and debug", st._career_tests)
 		await _suite("debug test map", st._test_map_tests)
+		await _suite("warning about a missing vehicle", st._fleet_warning_tests)
 	if whole_station or "station2" in suites:
 		await _suite("ladder truck", StationTests.new(self)._ladder_tests)
 	if "tutorial" in suites:

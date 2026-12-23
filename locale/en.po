@@ -1546,6 +1546,15 @@ msgstr "Buy"
 msgid "station.hint"
 msgstr "Every vehicle lives in its own bay. Earn money on missions (put out fires, rescue victims) to grow the station. During a mission, bays take %ds to build."
 
+msgid "station.missing_both"
+msgstr "Without these vehicles you can't solve every incident."
+
+msgid "station.missing_carrier"
+msgstr "Without a troop carrier you can't solve every incident."
+
+msgid "station.missing_engine"
+msgstr "Without a fire engine you can't solve every incident."
+
 msgid "station.sell"
 msgstr "Sell +$%s"
 

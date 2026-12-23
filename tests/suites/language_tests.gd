@@ -123,6 +123,18 @@ func _language_tests() -> void:
 			"%d %s" % [named, wide])
 		hud.saves_card.ask_mode(game.saves.active)
 		_fits(lang.name + ": Mission or Endless card", hud.saves_card.mode_panel)
+		game.station_vehicles.assign(["", ""])  # both kinds missing: the longest warning
+		hud.bay_shop.fill_warning(hud.saves_card.mode_warning, true)
+		for i in 3:  # the text wraps once the containers are laid out
+			await runner.process_frame
+		_fits(lang.name + ": ... with the missing vehicle warning", hud.saves_card.mode_panel)
+		hud._open_station()
+		for i in 3:
+			await runner.process_frame
+		var with_warning: Vector2 = hud.station_panel.get_combined_minimum_size()
+		hud.bay_shop.station_warning.visible = false
+		check(lang.name + ": the warning makes the Station card no wider, and it fits its height",
+			with_warning.x <= hud.station_panel.get_combined_minimum_size().x and with_warning.y <= 640.0, str(with_warning))
 		hud.settings_card.open()
 		_fits(lang.name + ": Settings card", hud.settings_panel)
 		hud.close_cards()

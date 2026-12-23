@@ -1207,6 +1207,93 @@ func _slot_difficulty_tests() -> void:
 	game.difficulty = was_difficulty
 
 
+## No engine or no carrier in the bays: the card before a shift and the Station card warn with a picture of
+## the missing kind. The shift can be started all the same; practice, tutorial and test map never warn.
+func _fleet_warning_tests() -> void:
+	var sv = game.saves
+	var sm = game.station_mgr
+	var hud = game.hud
+	var Icons = load("res://scripts/ui/icons.gd")
+	var was_dir: String = sv.dir
+	var was_active: int = sv.active
+	var tdir := "user://_test_fleet_warning"
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(tdir))
+	for f in DirAccess.get_files_at(tdir):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(tdir.path_join(f)))
+	sv.dir = tdir
+	sv.active = 1
+	hud.show_menu()
+	# What a strip shows: [] while hidden, else "warning" and the vehicle pictures.
+	var shown := func(strip: Control) -> Array:
+		var out := []
+		if strip.is_visible_in_tree():
+			for pic: TextureRect in strip.find_children("*", "TextureRect", true, false):
+				for n in [["warning", 48], ["engine", 56], ["carrier", 56]]:
+					if pic.texture == Icons.tex(n[0], n[1]):
+						out.append(n[0])
+		return out
+	for c in [[["engine", "carrier"], []], [["engine_horse", "carrier_mtf", ""], []], [["ladder", "carrier"], ["engine"]],
+			[["engine_lf8", ""], ["carrier"]], [["", "ladder"], ["engine", "carrier"]], [["", ""], ["engine", "carrier"]]]:
+		game.station_vehicles.assign(c[0])
+		sm.save_station()
+		var want: Array = [] if c[1].is_empty() else ["warning"] + c[1]
+		hud.saves_card.ask_mode(1)
+		var before: Array = shown.call(hud.saves_card.mode_warning)
+		hud._open_station()
+		var station: Array = shown.call(hud.bay_shop.station_warning)
+		hud.close_cards()
+		check("bays %s: missing %s, shown before the shift and in the Station card" % [c[0], c[1]],
+			sm.missing_kinds() == c[1] and before == want and station == want, "%s %s %s" % [sm.missing_kinds(), before, station])
+	# Selling, buying and swapping with the Station card open.
+	game.bank = 5000
+	game.station_vehicles.assign(["engine", "carrier"])
+	sm.save_station()
+	hud._open_station()
+	var strip_now := func() -> Array:
+		hud.bay_shop.refresh_station()
+		return shown.call(hud.bay_shop.station_warning)
+	var steps := [strip_now.call()]
+	sm.sell_vehicle(0)
+	steps.append(strip_now.call())
+	sm.buy_vehicle(0, "engine")
+	steps.append(strip_now.call())
+	sm.swap_vehicle(1, "engine")
+	steps.append(strip_now.call())
+	check("the Station card's warning comes with the last one sold or swapped and goes with a new one",
+		steps == [[], ["warning", "engine"], [], ["warning", "carrier"]], str(steps))
+	# The card before a shift: its button leads to the Station card, Play starts anyway.
+	hud.saves_card.ask_mode(1)
+	var to_station: Array = hud.saves_card.mode_warning.find_children("*", "Button", true, false)
+	check("the warning before a shift has a button to the Station card, touch size", to_station.size() == 1
+		and to_station[0].custom_minimum_size.y >= hud.TOUCH_MIN)
+	to_station[0].pressed.emit()
+	check("... it opens that card", hud.station_panel.visible and not hud.saves_card.mode_panel.visible)
+	hud.saves_card.ask_mode(1)
+	hud.saves_card.mode_play.pressed.emit()
+	check("... and Play starts the shift all the same", game.is_playing() and sm.missing_kinds() == ["carrier"])
+	game.set_menu_state()
+	# Shifts that bring their own vehicles.
+	game.practice = true
+	game.station_vehicles.assign(["", ""])
+	check("nothing is missing in practice", sm.missing_kinds().is_empty())
+	game.set_menu_state()
+	game.tutorial.start()
+	check("... nor in the tutorial", game.practice and sm.missing_kinds().is_empty()
+		and not hud.saves_card.mode_warning.is_visible_in_tree() and not hud.bay_shop.station_warning.is_visible_in_tree())
+	game.tutorial.stop()
+	game.set_menu_state()
+	game.tmap.start()
+	check("... nor on the test map", game.test_map and sm.missing_kinds().is_empty())
+	game.set_menu_state()
+	check("... and the save's own station counts again afterwards", sm.missing_kinds() == ["carrier"])
+	for f in DirAccess.get_files_at(tdir):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(tdir.path_join(f)))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(tdir))
+	sv.dir = was_dir
+	sv.active = was_active
+	sm.reset_station()
+
+
 ## The map on the slot cards (FIREGAME-234), in _slot_difficulty_tests' scratch folder: slots 1 and 2 used
 ## (no district stored), slot 3 empty. Leaves the slots' files as they were.
 func _slot_map_tests() -> void:

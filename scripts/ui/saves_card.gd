@@ -19,6 +19,7 @@ var sig_seen := ""         # slots as last drawn: rebuild only when they change
 var mode_panel: PanelContainer  # Play on a slot: time of day, Mission or Endless
 var mode_buttons: Array[Button] = []  # [Mission, Endless], one pressed
 var mode_ticks: Array[Panel] = []  # the green tick on the picked one
+var mode_warning: PanelContainer  # a vehicle kind is missing (bay_shop.gd fill_warning)
 var mode_play: Button      # starts the shift with the picks
 var time_buttons: Array[Button] = []  # one per D.TIME_OF_DAY entry
 
@@ -41,10 +42,10 @@ func build() -> void:
 
 
 ## The mode card: a row of time of day picks (as on the New card), then two big picture
-## tiles, Mission and Endless, and Play. Taps on the picks only select; Play saves them
-## for the slot and starts the shift.
+## tiles, Mission and Endless, a warning if the station lacks a vehicle kind, and Play. Taps
+## on the picks only select; Play saves them for the slot and starts the shift.
 func _build_mode() -> void:
-	var made: Array = hud.menu_card(tr("saves.mode_title"), "play", 720, 620)
+	var made: Array = hud.menu_card(tr("saves.mode_title"), "play", 720, 640)
 	mode_panel = made[0]
 	var tr_row := HBoxContainer.new()
 	tr_row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -77,6 +78,7 @@ func _build_mode() -> void:
 		r.add_child(b)
 		mode_buttons.append(b)
 		mode_ticks.append(_tick(b))
+	mode_warning = hud.bay_shop.warning_strip(made[1])
 	mode_play = hud.pill_button(made[1], "play", tr("menu.play"), hud.MENU_RED, hud.MENU_RED_DARK, 340, start)
 	mode_play.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 
@@ -101,6 +103,7 @@ func ask_mode(k: int) -> void:
 	for i in time_buttons.size():
 		time_buttons[i].set_pressed_no_signal(i == game.time_of_day)
 	pick_mode(game.endless)
+	hud.bay_shop.fill_warning(mode_warning, true)
 	mode_panel.visible = true
 	hud.card_shown(true)
 

@@ -2053,6 +2053,18 @@ msgstr "Kaufen"
 msgid "station.hint"
 msgstr "Jedes Fahrzeug hat seine eigene Garage. Verdiene Geld bei Einsätzen (Feuer löschen, Opfer retten), damit die Wache wächst. Während eines Einsatzes dauert der Bau einer Garage %d Sekunden."
 
+#. en: Without these vehicles you can't solve every incident.
+msgid "station.missing_both"
+msgstr "Ohne diese Fahrzeuge schaffst du nicht jeden Einsatz."
+
+#. en: Without a troop carrier you can't solve every incident.
+msgid "station.missing_carrier"
+msgstr "Ohne Mannschaftswagen schaffst du nicht jeden Einsatz."
+
+#. en: Without a fire engine you can't solve every incident.
+msgid "station.missing_engine"
+msgstr "Ohne Löschfahrzeug schaffst du nicht jeden Einsatz."
+
 #. en: Sell +$%s
 msgid "station.sell"
 msgstr "Verkaufen +$%s"

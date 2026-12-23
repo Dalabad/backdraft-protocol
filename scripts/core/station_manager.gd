@@ -28,6 +28,19 @@ func bays_built() -> int:
 	return game.station_vehicles.size()
 
 
+## Vehicle kinds the station needs to handle every incident and has none of: "engine", "carrier" (who does
+## what: unit_help.gd HELPERS; people only a ladder truck reaches need one in the station to turn up).
+## Nothing is missing in practice, the tutorial or on the test map, which bring their own vehicles.
+func missing_kinds() -> Array[String]:
+	var out: Array[String] = []
+	if game.practice:
+		return out
+	for kind: String in ["engine", "carrier"]:
+		if not game.station_vehicles.any(func(t: String): return D.vehicle_kind(t) == kind):
+			out.append(kind)
+	return out
+
+
 ## Bay k is under construction (mid-mission).
 func bay_building(k: int) -> bool:
 	return game.station != null and game.station.is_building(k)
