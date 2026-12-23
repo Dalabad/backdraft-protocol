@@ -278,8 +278,9 @@ func _audio_tests() -> void:
 	au.update(0.0)
 	check("engine quiet in its bay", not ("diesel" in au.active_loops()))
 	au.played.clear()  # (the log is capped: once full it does not grow)
+	au._radio_ms = -100000  # the blip is due
 	game.on_victim_saved(game.spawn_victim(0, game.grid.station_bays[0] + Vector2i(3, 0)), false)
-	check("a saved victim plays the chime", not au.played.is_empty() and au.played.back() == "saved")
+	check("a saved victim plays the chime", "saved" in au.played, str(au.played))  # (the radio blip may follow it)
 	var m0: bool = au.muted
 	game.toggle_mute()
 	game.hud.refresh()
