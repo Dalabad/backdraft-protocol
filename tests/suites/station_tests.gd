@@ -3674,6 +3674,7 @@ func _ladder_fire_tests() -> void:
 		van._frame()
 		check("... and the dry pipe shows above the truck", van.world_icon_name.begins_with("pipe_dry"), van.world_icon_name)
 		check("... its chip waits for water", not van.job._needs_no_water())
+		_ladder_dry_again_tests(van)
 		var hydrant = load("res://scripts/world/water_point.gd").new()
 		game.world.add_child(hydrant)
 		hydrant.setup(game, van.cell, D.Src.HYDRANT)
@@ -3698,6 +3699,52 @@ func _ladder_fire_tests() -> void:
 		check("... and goes with the right one", not wrong.call())
 		game.settings.set_value("radio_log", log_was)
 	game.career.lifetime = stars
+
+
+## FIREGAME-227: `van`, set up at a fire without water, has its chip each time water is what it waits for, not
+## only the first time since the order: another agent in between, the fire out and back.
+func _ladder_dry_again_tests(van: Node3D) -> void:
+	var g = game.grid
+	var job: Node3D = van.job
+	var log_was = game.settings.get_value("radio_log")
+	game.settings.set_value("radio_log", Settings.RadioLog.NEW)
+	game.hud.show_game()
+	var chips = game.hud.radio_chips
+	chips.clear()
+	var text: String = game.tr("radio.ladder.no_water")
+	# Whether its chip shows after `secs` of the shift.
+	var chip := func(secs: float) -> bool:
+		for i in int(secs * 4.0):
+			run_until(func(): return false, 0.25)
+			chips.advance(0.25)
+		return chips.items.any(func(it): return it.text == text)
+	var fire: Vector2i = job._fire_to_reach()
+	var burn := func(kind: int, heat: float) -> void:
+		for i in g.intensity.size():
+			if g.intensity[i] > 0.0 or i == g.idx(fire):
+				g.ftype[i] = kind
+				g.intensity[i] = heat
+	# An electrical fire: water does not help, CO2 does.
+	burn.call(D.Fire.ELECTRIC, 0.6)
+	chip.call(4.0)
+	job.set_agent(D.Agent.CO2)
+	check("ladder dry: the agent that helps has no water, a chip says so", chip.call(4.0), str(game.hud.callouts))
+	check("... for as long as it lasts", chip.call(30.0))
+	game.hud.callouts.clear()
+	for a in [D.Agent.WATER, D.Agent.CO2, D.Agent.WATER, D.Agent.CO2]:
+		job.set_agent(a)
+		chip.call(0.5)
+	check("... trying the agents quickly neither drops nor repeats it", chip.call(0.25) and not _said("radio.ladder.no_water"),
+		str(game.hud.callouts))
+	burn.call(D.Fire.ELECTRIC, 0.0)
+	check("... with the fire out it goes", not chip.call(5.0))
+	burn.call(D.Fire.ELECTRIC, 0.6)
+	check("... and comes back with the next fire", chip.call(5.0), "next %s" % job.next_step())
+	burn.call(D.Fire.NORMAL, 0.6)
+	job.set_agent(D.Agent.WATER)
+	check("... the same with water picked again", chip.call(5.0), "next %s" % job.next_step())
+	game.settings.set_value("radio_log", log_was)
+	game.hud.show_game()
 
 
 ## Legs, then crew, each once the picture above the parked truck and the button ask for it.
