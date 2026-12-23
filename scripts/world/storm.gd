@@ -153,8 +153,10 @@ func _start_call() -> bool:
 		if kinds.size() > 1:
 			kinds.erase(kinds_started.back())
 	kinds.shuffle()
+	var par: float = game.par_time
 	for k in kinds:
 		if _start(k):
+			game.par_time = par + (game.par_time - par) * D.PAR_STORM_SHARE
 			kinds_started.append(k)
 			return true
 	return false
