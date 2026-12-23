@@ -36,7 +36,7 @@ const LANGUAGES := [
 	{"code": "en", "icon": "flag_en", "name": "EN"},
 ]
 const DEFAULTS := {"vol_all": 1.0, "vol_fx": 1.0, "vol_music": 0.8, "fullscreen": false, "quality": 2, "ui_size": 1,
-	"arrows": true, "labels": true, "radio_log": RadioLog.MENU, "info": false, "read_aloud": false, "language": "de"}
+	"arrows": true, "labels": true, "radio_log": RadioLog.PROBLEMS, "info": false, "read_aloud": false, "language": "de"}
 
 ## radio_log. HIDDEN: nothing at all, no menu row and no key. MENU: only while the player has the
 ## log open (menu row or key L). NEW: also every new message as a

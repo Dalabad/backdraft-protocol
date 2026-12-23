@@ -1694,7 +1694,7 @@ func _star_badge_tests(c) -> void:
 func _radio_log_tests(st) -> void:
 	var L = Settings.RadioLog
 	var hud = game.hud
-	check("radio log: a fresh install shows it from the menu only", st.DEFAULTS.radio_log == L.MENU)
+	check("radio log: a fresh install shows only problems as chips", st.DEFAULTS.radio_log == L.PROBLEMS)
 	var tiles: Array = hud.settings_card.log_tiles
 	check("... Settings has a picture tile per way, big enough to tap", tiles.size() == L.size()
 		and tiles.all(func(b: Button) -> bool: return b.icon != null and b.text != "" and b.custom_minimum_size.y >= hud.TOUCH_MIN))
