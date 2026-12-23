@@ -228,6 +228,7 @@ func _audio_tests() -> void:
 		if w == null or w.data.size() < 200:
 			bad.append(n)
 	check("every synthesised sound renders", bad.is_empty(), str(bad))
+	check("the rain recording loops", game.audio.RAIN.loop and game.audio.RAIN.get_length() > 30.0)
 	check("loops loop", Synth.make("siren").loop_mode == AudioStreamWAV.LOOP_FORWARD and Synth.make("crash").loop_mode == AudioStreamWAV.LOOP_DISABLED)
 	var au = game.audio
 	check("with fx off no players are made", au.pool.is_empty() and au.get_child_count() == 0 and not au.enabled)
