@@ -1727,6 +1727,9 @@ func supply_alive(src) -> bool:  # untyped: may be a freed node
 
 
 ## Nearest source a supply line from tile c can reach: {"src", "path"} or {}.
+## Nearest is the shortest line in tiles, walked round buildings: a street in between or
+## vehicles parked in the way don't count. Only the way the line then takes to that source
+## (and the choice between equally near ones) goes by hose_cost.
 ## path runs from c to the source tile. Sources: hydrants and ponds, a hooked-up
 ## engine (relay), or a tap on a charged crew's line. for_engine: an engine is
 ## asking, so no line taps (it relays from hydrants, ponds or other engines only).
@@ -1748,16 +1751,19 @@ func find_supply(c: Vector2i, requester = null, for_engine := false) -> Dictiona
 				for hc in t.hose_path:
 					if not goals.has(hc):
 						goals[hc] = t
-	if goals.is_empty():
+	var near := grid.nearest_goals(c, goals, hose_passable, hose_reach(requester))
+	if near.is_empty():
 		return {}
-	var path := hose_route(c, goals, requester)
+	var path := hose_route(c, near, requester)
 	if path.is_empty():
 		return {}
 	var out := {"src": goals[path[path.size() - 1]], "path": path}
 	if for_engine:
 		# An engine that drives its line back lays it along the road: that route in
 		# "drive" (for that, see drive_supply), the crew's sidewalk route in "path".
-		var drive := grid.road_path(c, goals, hose_passable)
+		var drive := grid.road_path(c, near, hose_passable)
+		if drive.is_empty():
+			drive = grid.road_path(c, goals, hose_passable)  # no way to drive to the nearest: another one
 		if not drive.is_empty() and drive.size() - 1 <= hose_reach(requester):
 			out["drive"] = {"src": goals[drive[drive.size() - 1]], "path": drive}
 	return out

@@ -1297,6 +1297,34 @@ func find_target(center: Vector2i, radius: float, agent := -1, first := Vector2i
 	return best
 
 
+## The goals fewest tiles away from `from` (several when equally near), counted along bfs_path's
+## ways and at most `reach` tiles; {} if there is none. One search for all goals.
+func nearest_goals(from: Vector2i, goals: Dictionary, passable: Callable, reach: int) -> Dictionary:
+	var near := {}
+	if goals.has(from):
+		near[from] = goals[from]
+		return near
+	var seen := {from: true}
+	var ring: Array[Vector2i] = [from]
+	for k in reach:
+		var next: Array[Vector2i] = []
+		for c in ring:
+			for d in DIRS:
+				var n: Vector2i = c + d
+				if not in_bounds(n) or seen.has(n) or not step_ok(c, n):
+					continue
+				if goals.has(n):
+					near[n] = goals[n]
+				elif lake_set.has(n) or closed_to(n, true) or not passable.call(n):
+					continue
+				seen[n] = true
+				next.append(n)
+		if not near.is_empty():
+			return near
+		ring = next
+	return near
+
+
 ## Breadth-first path. Returns [from, ..., goal] or [] when unreachable.
 ## Goal tiles are always enterable; other tiles must pass `passable`.
 ## Cheapest path from `from` to any goal tile, where stepping onto tile n costs cost.call(n)

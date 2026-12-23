@@ -826,9 +826,19 @@ func _plan_refill() -> void:
 		park = cell
 	if goals.has(cell):
 		run = Run.FILLING
-	elif _path_to(goals, true):
+	elif _path_to(_nearest_source(goals), true) or _path_to(goals, true):
 		run = Run.TO_REFILL
 	_update_label()
+
+
+## The one of `goals` with the shortest drive. The side of the street it is on doesn't count
+## (the route there still keeps to the lanes).
+func _nearest_source(goals: Dictionary) -> Dictionary:
+	var g = game.grid
+	var way: Array[Vector2i] = g.cheap_path(cell, goals, passable, func(c: Vector2i) -> int:
+		return 1 if g.mat[g.idx(c)] == D.Mat.ROAD else D.YARD_DRIVE_COST)
+	return goals if way.is_empty() else {way.back(): true}
+
 
 ## Fetch water for parking spot `park`: drive to the nearest hydrant, pond or hooked-up engine in
 ## hose reach, then back laying the line. No source in reach, or only a flood there: just drive there.
