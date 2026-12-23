@@ -240,8 +240,8 @@ func retarget(dest: Vector2i) -> void:
 		_plan()
 
 
-## Kerbside road tile nearest (on foot) to `dest`: not the station or hospital, a hydrant or a
-## junction, nothing burning there. One that keeps its whole body off the junction is taken over a
+## Kerbside road tile nearest (on foot) to `dest`: not the station or hospital, the aisle of a
+## parking lot, a hydrant or a junction, nothing burning there. One that keeps its whole body off the junction is taken over a
 ## nearer one if it is close by (main.junction_leeway). (-1, -1) if there is none.
 func _drop_tile(dest: Vector2i) -> Vector2i:
 	var g = game.grid
@@ -250,7 +250,7 @@ func _drop_tile(dest: Vector2i) -> Vector2i:
 	for i in g.mat.size():
 		var c: Vector2i = g.cell_of(i)
 		if g.mat[i] != D.Mat.ROAD or g.lot_set.has(c) or g.water_at.has(c) or g.intensity[i] >= D.ENGINE_MAX_HEAT \
-				or not game.park_clear(c, self, claimed):
+				or not game.lot_ok(c, self) or not game.park_clear(c, self, claimed):
 			continue
 		if _kerb_of(c) != Vector2i.ZERO:
 			goals[c] = true
@@ -268,12 +268,27 @@ func _drop_tile(dest: Vector2i) -> Vector2i:
 		if front.x >= 0:
 			return front
 	var near := _nearest_kerb(dest, goals, free)
+	if near.x >= 0 and game.vehicle_claims(near, self, claimed, true):
+		# Room there only if it comes down the lane: one with room either way, if it is close by.
+		var roomy := func(c: Vector2i) -> bool: return not game.vehicle_claims(c, self, claimed, true)
+		var other := _nearest_kerb(dest, _only(goals, roomy), _only(free, roomy))
+		if other.x >= 0 and maxi(absi(other.x - near.x), absi(other.y - near.y)) <= D.PARK_JUNCTION_SEARCH:
+			near = other
 	if ladder != null:  # ... and sent to a fire, where it finds water too
 		for from in [free, goals]:
 			var wet: Vector2i = job.water_park(from, dest, near)
 			if wet.x >= 0:
 				return wet
 	return near
+
+
+## The keys of `from` that `ok` accepts, as keys.
+func _only(from: Dictionary, ok: Callable) -> Dictionary:
+	var out := {}
+	for c in from:
+		if ok.call(c):
+			out[c] = true
+	return out
 
 
 ## Of the kerb tiles `goals` the nearest to `dest` on foot, one of `free` (off the junctions) if it is close by.

@@ -2093,7 +2093,8 @@ func crew_near(p: Vector3) -> Node3D:
 ## Fire vehicles keep a bit away from people and wrecks (D.PARK_CLEARANCE tiles), so a
 ## victim is never hidden under one (and stays easy to right-click), and off supply lines.
 ## `claimed`: claimed_tiles(who), when the caller checks many tiles.
-func park_clear(c: Vector2i, who: Node = null, claimed: Variant = null) -> bool:
+## `either_way`: see vehicle_claims.
+func park_clear(c: Vector2i, who: Node = null, claimed: Variant = null, either_way := false) -> bool:
 	if grid.blocked_set.has(c) or grid.spill_set.has(c):
 		return false
 	if fire_close(c):
@@ -2115,7 +2116,7 @@ func park_clear(c: Vector2i, who: Node = null, claimed: Variant = null) -> bool:
 				and u.cell != c and u.hose_path.has(c):
 			return false
 	# Room for its whole body between the vehicles that stand there or are on their way to park there.
-	return who == null or not vehicle_claims(c, who, claimed)
+	return who == null or not vehicle_claims(c, who, claimed, either_way)
 
 
 ## Fire burns on tile c or closer to it than D.FIRE_KEEP_OFF tiles (also diagonally):
@@ -2176,6 +2177,13 @@ func stand_tiles(who: Node, c: Vector2i) -> Array[Vector2i]:
 		fwd = who.heading()
 	if fwd == Vector2i.ZERO:
 		return out  # no telling yet which way it will come: checked again on arrival (_moves_stop)
+	out.append_array(_tail_from(c, fwd, n))
+	return out
+
+
+## The up to n tiles straight behind c, heading `fwd`, that a body standing there reaches over.
+func _tail_from(c: Vector2i, fwd: Vector2i, n: int) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
 	for k in n:
 		var t: Vector2i = c - fwd * (k + 1)
 		if not grid.in_bounds(t) or grid.lot_set.has(t) or grid.mat[grid.idx(t)] == D.Mat.BUILDING:
@@ -2221,9 +2229,17 @@ func claimed_tiles(who: Node, standing := false) -> Dictionary:
 
 ## `who` parked on tile c would stand on a tile another vehicle has (`claimed`, else
 ## claimed_tiles(who)). Two vehicles never park on top of each other.
-func vehicle_claims(c: Vector2i, who: Node, claimed: Variant = null) -> bool:
+## `either_way`: also when its body would lie on one coming the other way, up the wrong lane, or from
+## any side onto a junction or off the road (as long as its route does not end at c there is no telling which way it will come).
+func vehicle_claims(c: Vector2i, who: Node, claimed: Variant = null, either_way := false) -> bool:
 	var taken: Dictionary = claimed if claimed != null else claimed_tiles(who)
-	return stand_tiles(who, c).any(func(t: Vector2i) -> bool: return taken.has(t))
+	var body := stand_tiles(who, c)
+	if either_way and c != who.cell and (who.path.is_empty() or who.path.back() != c) \
+			and not grid.lot_set.has(c) and not grid.park_set.has(c):
+		var ld: Vector2i = grid.lane_dir(c) if grid.is_street(c) else Vector2i.ZERO
+		for d: Vector2i in (FireGrid.DIRS if ld == Vector2i.ZERO or grid.is_junction(c) else [-ld]):
+			body.append_array(_tail_from(c, d, D.trail_tiles(who.body_length())))
+	return body.any(func(t: Vector2i) -> bool: return taken.has(t))
 
 
 ## Parked on road tile c, some of `who` would stand on a junction, in the way of the traffic across it.
@@ -2241,15 +2257,19 @@ func junction_leeway(c: Vector2i) -> int:
 ## nearest clear tile `ok` accepts (within a few tiles), else c. With `who`, tiles where its
 ## body would stand on another vehicle or on one's parking spot don't count as clear, and a
 ## spot that keeps the junction free is taken over a nearer one if it is close by
-## (junction_leeway).
+## (junction_leeway). One with room whichever way it comes is taken over a nearer one without
+## (at most D.PARK_JUNCTION_SEARCH tiles further).
 func park_spot(c: Vector2i, ok: Callable, who: Node = null) -> Vector2i:
 	var claimed: Variant = claimed_tiles(who) if who != null else null
 	var nearest := Vector2i(-1, -1)  # clear, but on a junction
+	var tight := Vector2i(-1, -1)  # clear only if it comes down the lane
 	var leeway := junction_leeway(c)
-	if park_clear(c, who, claimed):
+	if park_clear(c, who, claimed, true):
 		if who == null or not blocks_junction(c, who):
 			return c
 		nearest = c
+	elif park_clear(c, who, claimed):
+		tight = c
 	var seen := {c: true}
 	var q: Array[Vector2i] = [c]
 	var head := 0
@@ -2266,13 +2286,19 @@ func park_spot(c: Vector2i, ok: Callable, who: Node = null) -> Vector2i:
 			q.append(n)
 			if nearest.x >= 0 and maxi(absi(n.x - nearest.x), absi(n.y - nearest.y)) > leeway:
 				continue
-			if not park_clear(n, who, claimed) or (nearest.x >= 0 and not grid.is_street(n)):
+			if tight.x >= 0 and maxi(absi(n.x - tight.x), absi(n.y - tight.y)) > D.PARK_JUNCTION_SEARCH:
+				continue
+			if not park_clear(n, who, claimed, true) or (nearest.x >= 0 and not grid.is_street(n)):
+				if tight.x < 0 and nearest.x < 0 and park_clear(n, who, claimed):
+					tight = n
 				continue
 			if who == null or not blocks_junction(n, who):
 				return n
 			if nearest.x < 0:
 				nearest = n
-	return nearest if nearest.x >= 0 else c
+	if nearest.x >= 0:
+		return nearest
+	return tight if tight.x >= 0 else c
 
 
 func victim_near(c: Vector2i) -> Node3D:

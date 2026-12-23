@@ -36,7 +36,7 @@ func _crash_spot(w: Node3D) -> Vector2i:
 ## parked at the kerb there.
 func _crash_parking_tests() -> void:
 	print("  --- vehicles at a crash never park on top of each other")
-	for sd in [2, 5, 9]:
+	for sd in [2, 4, 5, 9, 13, 22, 31, 38]:
 		game.station_mgr.reset_station()
 		_quiet_start(sd)
 		game.incident_dir.accident(1, true)
