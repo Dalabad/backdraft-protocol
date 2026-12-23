@@ -186,7 +186,7 @@ var fire_fx: Array = []       # fire_fx.gd effect per burning tile (or null)
 var fire_fx_keys: Array[String] = []
 var side_fx: Array = []       # flames on exterior walls: 4 slots per tile (one per DIRS face)
 var side_fx_keys: Array[String] = []
-var audio: Node  # audio.gd: every sound but the fire (synthesised), mute
+var audio: Node  # audio.gd: every sound but the fire, mute
 var fire_sound: AudioStreamPlayer  # fire_sound.gd: the roar and crackle of the fires in view
 var fire_labels: Array = []
 var building_labels: Array = []
@@ -2403,7 +2403,7 @@ func _process(delta: float) -> void:
 	fire_vis.flicker_sparks()
 	audio.update(delta)
 	if fire_sound and grid:
-		fire_sound.set_level(fire_vis.loudness() if state == State.PLAYING else 0.0)
+		fire_sound.set_level(fire_vis.loudness() * audio.closeness() if state == State.PLAYING else 0.0)
 	if visuals_dirty and grid:
 		_refresh_tiles()
 		visuals_dirty = false

@@ -117,7 +117,7 @@ func run_schedule() -> void:
 	var ev: Dictionary = game.schedule.pop_front()
 	normal_speed()
 	game.alarms_run += 1
-	game.audio.play_ui("alarm", -2.0)
+	game.audio.play_ui(D.STATION_STYLES[game.station_style()].alarm, -2.0)
 	if game.alarms_run == 1 and not game.demo:
 		# Dispatch reports a fire here, so this comes with the first alarm and not with the shift's start.
 		game.callout(tr("radio.mission_start")

@@ -734,6 +734,24 @@ func _test_poles_off_walk(label: String) -> void:
 		poles.size() > 20 and bad.is_empty(), "%d in the way: %s" % [bad.size(), ", ".join(bad.slice(0, 6))])
 
 
+## The street is louder the more cars drive in view; parked cars make no sound.
+func _traffic_sound_check(tr: Node3D) -> void:
+	var car: Node3D = tr._new_car(tr.kerbs[0].road)
+	if not tr.cars.has(car):
+		tr.cars.append(car)
+	var cam0: Vector3 = game.cam_target
+	game.cam_target = car.global_position
+	car.st = car.St.DRIVING
+	var on_move: Dictionary = game.audio.traffic_near()
+	car.st = car.St.PARKED
+	var parked: Dictionary = game.audio.traffic_near()
+	check("a driving car in view is heard, a parked one is not", on_move.level > parked.level and on_move.car == car and parked.car != car,
+		"%s %s" % [on_move, parked])
+	tr.cars.erase(car)
+	car.queue_free()
+	game.cam_target = cam0
+
+
 ## Traffic over a few minutes in Elm Park, Maple Hill and a random city: no kerb spot
 ## in a garage's way, no car standing crosswise on a road for long, no two cars inside
 ## each other on the road.
@@ -752,6 +770,8 @@ func _traffic_flow_tests() -> void:
 		_quiet_start()
 		var g: FireGrid = game.grid
 		var tr = game.traffic
+		if r[0] == "elm":
+			_traffic_sound_check(tr)
 		var bad := []
 		for gg in tr.garages:
 			var ld: Vector2i = g.lane_dir(gg.road)

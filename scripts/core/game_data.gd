@@ -178,11 +178,11 @@ const KIND_JOBS := {
 }
 
 ## Lights and sirens by vehicle age: today's vehicles carry the LED light bar (red/blue double flash)
-## and the two-tone siren; the 1990s engine two turning blue domes and a deeper, slower air horn; the
-## oldtimers one slower turning blue dome, a ringing bell and a wind-up siren (scripts/fx/beacons.gd,
-## scripts/audio/synth.gd); the horse carriage has no lights and a hand bell. Vehicle types not listed here are "modern".
+## and an electronic two-tone siren; the 1990s engine two turning blue domes and deeper air horns; the
+## oldtimers one slower turning blue dome and a brass bell (scripts/fx/beacons.gd,
+## scripts/audio/sounds.gd); the horse carriage has no lights and a hand bell. Vehicle types not listed here are "modern".
 const VEHICLE_ERA := {"engine_lf8": "1990s", "engine_lf16": "oldtimer", "carrier_mtf": "oldtimer", "engine_horse": "horse"}
-## The siren loop (synth.gd LOOPS) of each era.
+## The siren loop (sounds.gd LOOPS) of each era.
 const ERA_SIREN := {"modern": "siren", "1990s": "siren_horn", "oldtimer": "siren_bell", "horse": "hand_bell"}
 
 ## Tall buildings (real scale, 3 m storeys): from LADDER_STOREYS up, people on the upper
@@ -688,20 +688,20 @@ const BAR_MARKS := [
 ## "Soon!" and can't be bought.
 const TREE_COSTS := [1, 1, 2, 2, 2, 3, 3, 3, 4, 4]
 ## Station styles (Decoration node 2 "paint"): the models each style builds
-## the station from. door: "roller" (slides up) or "barn" (two wings on hinges).
+## the station from. door: "roller" (slides up) or "barn" (two wings on hinges). alarm: the sound of a new call.
 const STATION_STYLES := {
-	"today": {"name": "common.todays", "bay": "station_bay", "office": "station_office", "tower": "station_tower", "door": "roller",
+	"today": {"name": "common.todays", "alarm": "alarm_gong", "bay": "station_bay", "office": "station_office", "tower": "station_tower", "door": "roller",
 		"wall": "bay_wall", "column": "bay_column"},
-	"old_brick": {"name": "station_style.old_brick", "bay": "station_bay_old", "office": "station_office_old", "tower": "station_tower_old", "door": "barn", "wing": "barn_wing",
+	"old_brick": {"name": "station_style.old_brick", "alarm": "alarm_bell", "bay": "station_bay_old", "office": "station_office_old", "tower": "station_tower_old", "door": "barn", "wing": "barn_wing",
 		"wall": "bay_wall_old", "column": "bay_column_old"},
 	# No hose tower: the bell sits in a roof house; the flag has its own pole in the yard
 	# (flag_at: from the middle of the first two bays, z towards the later bays).
-	"village": {"name": "station_style.village", "bay": "station_bay_village", "office": "station_office_village", "tower": "", "door": "barn", "wing": "barn_wing_red",
+	"village": {"name": "station_style.village", "alarm": "alarm_bell", "bay": "station_bay_village", "office": "station_office_village", "tower": "", "door": "barn", "wing": "barn_wing_red",
 		"wall": "bay_wall_village", "column": "bay_column_village",
 		"flag_at": Vector3(4.85, 0, 0.0)},
 	# Glass doors roll up like today's (door_model); the flag on a tall pole by the doors;
 	# sign: letters on the office's red roof edge.
-	"modern": {"name": "station_style.modern", "bay": "station_bay_modern", "office": "station_office_modern", "tower": "station_tower_modern",
+	"modern": {"name": "station_style.modern", "alarm": "alarm_gong", "bay": "station_bay_modern", "office": "station_office_modern", "tower": "station_tower_modern",
 		"door": "roller", "door_model": "glass_door", "wall": "bay_wall_modern", "column": "bay_column_modern",
 		"flag_at": Vector3(5.3, 0, 0.0), "sign": "world.sign.fire_station"},
 }

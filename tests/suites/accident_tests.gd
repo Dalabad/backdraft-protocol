@@ -1449,9 +1449,12 @@ func _fallen_tests() -> void:
 	check("the crew gets out, walks to the tree and gets to work", ok and not crew.model.visible and f.sawyer != null,
 		"st %d crew at %s tree %s" % [f.st, crew.cell, f.tile])
 	var sawing := [false]
+	var heard := [false]
 	ok = _run_fallen(f, func():
 		if f.saw != null and is_instance_valid(f.saw) and f.saw.visible:
 			sawing[0] = true
+			game.audio.update(0.0)
+			heard[0] = heard[0] or "chainsaw" in game.audio.active_loops()
 		return f.st == f.St.CUT, 60.0)
 	check("... its status shows the saw", crew.crew_status()[0] == "do_saw", "%s" % [crew.crew_status()])
 	check("one saws it through, the tree turns into logs and brush", ok and sawing[0] and f.tree == null
@@ -1462,6 +1465,8 @@ func _fallen_tests() -> void:
 		if f._carry != null and f._phase == 2:
 			carried[0] = true
 		return f.st == f.St.OPEN, 120.0)
+	game.audio.update(0.0)
+	check("... the chainsaw is heard while it cuts and stops after", heard[0] and not "chainsaw" in game.audio.active_loops())
 	check("both carry the pieces to the sidewalk, the road opens", ok and carried[0]
 		and f.blocked.all(func(c): return not g.blocked_set.has(c)), "st %d" % f.st)
 	check("... the pieces lie off the road", f.pieces.all(func(p): return not g.is_street(game.world_to_cell(p.node.global_position))))

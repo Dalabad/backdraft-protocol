@@ -118,7 +118,7 @@ Engines start on their tank, except the oldtimer and the carriage, which have no
 
 - Solo project, built with AI (Claude Code) working directly in the project files.
 - Vehicles, buildings, plants and decoration come from Blender scripts in the repository.
-- Fire, smoke, water and spray are own shaders and particles; the sound effects are synthesised in code.
+- Fire, smoke, water and spray are own shaders and particles; the sound effects are recordings (CC0) and synthesis, built by `tools/sounds`.
 - Headless test suites cover the simulation, station, traffic, incidents, touch controls, texts and tutorial.
 
 ---

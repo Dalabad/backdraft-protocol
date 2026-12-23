@@ -228,17 +228,20 @@ func _ladder_tests() -> void:
 	_ladder_difficulty_tests()
 
 
-## Synthesised sound: every sound renders, nothing plays with fx off, loops follow state.
+## Sound: every sound has its files, nothing plays with fx off, loops follow state.
 func _audio_tests() -> void:
-	var Synth = load("res://scripts/audio/synth.gd")
+	var Sounds = load("res://scripts/audio/sounds.gd")
 	var bad: Array[String] = []
-	for n in Synth.NAMES:
-		var w: AudioStreamWAV = Synth.make(n)
-		if w == null or w.data.size() < 200:
+	for n in Sounds.GAIN:
+		var takes: Array = Sounds.takes(n)
+		if takes.size() != Sounds.VARIANTS.get(n, 1) or takes.any(func(s): return s == null or s.get_length() < 0.03 or s.loop != (n in Sounds.LOOPS)):
 			bad.append(n)
-	check("every synthesised sound renders", bad.is_empty(), str(bad))
+	check("every sound has all its takes; the loops loop and the rest play once", bad.is_empty(), str(bad))
+	var named: Array = Sounds.LOOPS + Sounds.VARIANTS.keys() + D.ERA_SIREN.values() + D.STATION_STYLES.values().map(func(s): return s.alarm)
+	check("every sound named in the game data exists", named.all(func(n): return Sounds.GAIN.has(n)), str(named))
+	check("old stations ring a bell for a call, modern ones sound a gong", D.STATION_STYLES.old_brick.alarm == "alarm_bell"
+		and D.STATION_STYLES.village.alarm == "alarm_bell" and D.STATION_STYLES.today.alarm == "alarm_gong" and D.STATION_STYLES.modern.alarm == "alarm_gong")
 	check("the rain recording loops", game.audio.RAIN.loop and game.audio.RAIN.get_length() > 30.0)
-	check("loops loop", Synth.make("siren").loop_mode == AudioStreamWAV.LOOP_FORWARD and Synth.make("crash").loop_mode == AudioStreamWAV.LOOP_DISABLED)
 	var au = game.audio
 	check("with fx off no players are made", au.pool.is_empty() and au.get_children() == [au.music]
 		and au.music.get_child_count() == 0 and not au.enabled)
@@ -251,7 +254,7 @@ func _audio_tests() -> void:
 	eng.light_bar.active = false
 	au.update(0.0)
 	check("siren stops with the beacons", not ("siren" in au.active_loops()))
-	# Each vehicle age has its own siren: the 1990s engine an air horn, the oldtimers bell and wind-up siren.
+	# Each vehicle age has its own siren: the 1990s engine air horns, the oldtimers a bell.
 	var vt0: String = eng.vtype
 	eng.light_bar.active = true
 	var by_age := {}
@@ -260,12 +263,9 @@ func _audio_tests() -> void:
 		au.update(0.0)
 		var on: Array = au.active_loops().filter(func(n): return n in D.ERA_SIREN.values())
 		by_age[vt] = str(on[0]) if on.size() == 1 else str(on)  # exactly one siren, the vehicle's own
-	check("siren by age: two-tone today, air horn on the 1990s engine, bell and wail on the oldtimers",
+	check("siren by age: electronic today, air horns on the 1990s engine, a bell on the oldtimers",
 		by_age["engine"] == "siren" and by_age["engine_lf8"] == "siren_horn" and by_age["engine_lf16"] == "siren_bell"
 		and by_age["carrier_mtf"] == "siren_bell" and by_age["engine_horse"] == "hand_bell", str(by_age))
-	check("the older sirens are slower: horn notes and the wind-up cycle outlast the two-tone",
-		Synth.length("siren_horn") > Synth.length("siren") and Synth.length("siren_bell") > Synth.length("siren_horn")
-		and Synth.make("siren_horn").loop_mode == AudioStreamWAV.LOOP_FORWARD and Synth.make("siren_bell").loop_mode == AudioStreamWAV.LOOP_FORWARD)
 	eng.vtype = vt0
 	var demo0: bool = game.demo
 	game.demo = true
@@ -278,6 +278,13 @@ func _audio_tests() -> void:
 	eng.light_bar.active = was
 	au.update(0.0)
 	check("engine quiet in its bay", not ("diesel" in au.active_loops()))
+	var zoom0: float = game.cam_zoom
+	game.cam_zoom = game.view.CAM_ZOOM_MIN
+	var close_up: float = au.closeness()
+	game.cam_zoom = game.view.CAM_ZOOM_MAX
+	check("zoomed out the street and the fires are far quieter than close up", is_equal_approx(close_up, 1.0) and au.closeness() < 0.3,
+		"%.2f %.2f" % [close_up, au.closeness()])
+	game.cam_zoom = zoom0
 	au.played.clear()  # (the log is capped: once full it does not grow)
 	au._radio_ms = -100000  # the blip is due
 	game.on_victim_saved(game.spawn_victim(0, game.grid.station_bays[0] + Vector2i(3, 0)), false)

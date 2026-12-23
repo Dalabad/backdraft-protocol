@@ -10,9 +10,9 @@ extends "res://scripts/units/fire_engine.gd"
 ##     (hand_pump.gd; the player can help them, pump_game.gd).
 
 const HorseTeam = preload("res://scripts/units/horse_team.gd")
+const Sounds = preload("res://scripts/audio/sounds.gd")
 const HandPump = preload("res://scripts/units/hand_pump.gd")
 
-const Synth = preload("res://scripts/audio/synth.gd")
 
 const PUMP_AT := Vector3(0.0, 0.92, 1.66)    # pivot of the pump's beam (make_units_kit.py HC_PUMP)
 const PUMPER_AT := Vector3(0.78, 0.0, 2.22)  # beside the rear handle, facing it; the other man mirrored
@@ -29,8 +29,8 @@ const TYRE_CLEAR := 0.012                    # u above the ground, so the thin t
 const FLOOR_CLEAR := 0.034                   # ... and on the station's floor with the stable's straw
 const RISE_RATE := 0.1                       # u/s from one to the other
 const CALL_GAP := Vector2(30.0, 80.0)        # seconds between two sounds of the horses
-const CALLS := {"snort_a": 3.0, "snort_b": 3.0, "nicker": 2.5, "whinny": 1.0}          # sound -> how often
-const CALLS_NERVOUS := {"snort_a": 2.0, "snort_b": 2.0, "whinny": 3.0}   # ... with flames close
+const CALLS := {"snort": 6.0, "nicker": 2.5, "whinny": 1.0}          # sound -> how often
+const CALLS_NERVOUS := {"snort": 4.0, "whinny": 3.0}   # ... with flames close
 const HOOF_GAP_MS := 22                      # hoofbeats closer together than this count as one
 const HEAD_TURN := 8.0                       # u: people on the pavement this near stop and look
 
@@ -62,11 +62,9 @@ func _setup_extra() -> void:
 	team = HorseTeam.new()
 	model.add_child(team)
 	if game.audio and game.audio.enabled:
-		_paved = game.audio.make_strikes(team, Synth.HOOF_PAVED)
-		_soft = game.audio.make_strikes(team, Synth.HOOF_SOFT)
+		_paved = game.audio.make_strikes(team, "hoof_paved")
+		_soft = game.audio.make_strikes(team, "hoof_soft")
 		team.hoof_down.connect(_on_hoof_down)
-		for n in CALLS:
-			Synth.make(n)  # rendered now, not in the middle of a drive
 	beam = UnitKit.make("engine_horse_pump", game.make_mat(D.GEAR_COLOR))
 	beam.position = PUMP_AT
 	model.add_child(beam)
@@ -206,7 +204,7 @@ func _on_hoof_down() -> void:
 	_hoof_ms = now
 	var hard: bool = game.grid.is_street(cell) or game.grid.station_set.has(cell)
 	var p := _paved if hard else _soft
-	p.volume_db = -1.0 if hard else -7.0
+	p.volume_db = (-1.0 if hard else -7.0) + Sounds.gain("hoof_paved" if hard else "hoof_soft")
 	p.play()
 
 
