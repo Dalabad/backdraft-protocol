@@ -629,7 +629,7 @@ func order_move(c: Vector2i, fire := Vector2i(-1, -1), flood = null) -> bool:
 			game.callout(tr("radio.engine.lot_full"), "let_go", self)
 			return false
 		c = sp
-	c = game.park_spot(c, _park_ok, self)
+	c = _free_spot(c)
 	if c == cell and supply != null and path.is_empty() and not returning and crews_ready():
 		attack_held = false
 		_fight_first(first)
@@ -696,12 +696,17 @@ func _park_ok(n: Vector2i) -> bool:
 		and not game.grid.lake_set.has(n) and game.lot_ok(n, self)
 
 
+## Tile c to park on, or the nearest free one if it is taken (main.park_spot).
+func _free_spot(c: Vector2i) -> Vector2i:
+	return game.park_spot(c, _park_ok, self)
+
+
 ## The parking spot turned out taken (another vehicle stands there): drive to the
 ## nearest free one instead. Only on a plain drive; a hose run keeps its spot and waits.
 func repick_stop() -> void:
 	if returning or run != Run.NONE or path.size() != 1 or path[0] != park:
 		return
-	var c: Vector2i = game.park_spot(park, _park_ok, self)
+	var c := _free_spot(park)
 	if c == park:
 		return
 	park = c

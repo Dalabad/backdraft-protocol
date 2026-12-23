@@ -46,6 +46,8 @@ var _paved: AudioStreamPlayer3D = null   # hoofbeats on roads and paving ...
 var _soft: AudioStreamPlayer3D = null    # ... and on grass; both null while sound is off
 var _hoof_ms := 0
 var _brave := false          # no way round trees and flames: take the direct one
+var _sent_to := Vector2i(-1, -1)  # the tile of the last order (the spot is picked for it, _pick_park)
+var _to_fight := false  # that order was to a place where it may need water
 var _shy_said := -100.0
 var _last_at := Vector3.INF
 
@@ -269,6 +271,16 @@ func _can_stay() -> bool:
 	return super() and not _flames_near(cell, SHY_TILES)
 
 
+## With water in hose reach at c, another spot has some too: without a tank it is of no use elsewhere.
+func _free_spot(c: Vector2i) -> Vector2i:
+	var spot := super(c)
+	if spot == c or not _to_fight or not game.find_supply(spot, self, true).is_empty() \
+			or game.find_supply(c, self, true).is_empty():
+		return spot
+	var wet := _pick_park(_sent_to)
+	return wet if wet.x >= 0 else spot
+
+
 func order_move(c: Vector2i, fire := Vector2i(-1, -1), flood = null) -> bool:
 	if not game.grid.in_bounds(c) or game.grid.station_set.has(c):
 		return super(c)
@@ -277,7 +289,9 @@ func order_move(c: Vector2i, fire := Vector2i(-1, -1), flood = null) -> bool:
 		first = Vector2i(-1, -1)
 	if first.x >= 0 and _can_stay() and _reaches_from(cell, first):
 		return super(cell, first)
-	var spot := _pick_park(c, flood == null)
+	_sent_to = c
+	_to_fight = flood == null
+	var spot := _pick_park(c, _to_fight)
 	if spot.x < 0:
 		game.callout(tr("radio.engine.no_room"), "let_go", self)
 		return false

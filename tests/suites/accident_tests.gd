@@ -813,6 +813,48 @@ func _crash_fuel_tests() -> void:
 	check("... and the fuel in reach of its hand line", far.is_empty(), "%s" % [far])
 	check("... foams the fuel, and the crash is cleared", left.is_empty(), "%s" % [left])
 
+	print("  --- the horse carriage finds its spot taken")
+	_quiet_start(5)
+	var horse: Node3D = game.station_mgr.bay_vehicle(0)
+	var asked := 0
+	var no_water := []
+	for b in game.grid.building_names.size():
+		var c: Vector2i = game.grid.building_tiles[b][0]
+		if game.grid.station_set.has(c):
+			continue
+		_put_out()
+		game.grid.ignite(c, D.Fire.NORMAL, 0.8, false, true, true)
+		if not horse.order_move(c) or not game.grid.is_street(horse.park):
+			continue
+		var was: Vector2i = horse.park
+		var parked: Node3D = game.traffic._new_car(was)
+		parked.park_now(was, game.grid.lane_dir(was))
+		asked += 1
+		var other: Vector2i = horse._free_spot(was)
+		if other == was or game.find_supply(other, horse, true).is_empty():
+			no_water.append([c, was, other])
+		game.traffic.cars.erase(parked)
+		parked.free()
+	check("the spot it takes instead has water in hose reach too", asked >= 10 and no_water.is_empty(), "%d asked, %s" % [asked, no_water])
+
+	print("  --- crews and a tow truck")
+	for sd in [0, 8, 16, 26]:
+		game.station_mgr.reset_station()
+		_quiet_start(sd)
+		game.incident_dir.accident(1, true)
+		var w: Node3D = game.accidents[0]
+		for id in ["engine", "carrier"]:
+			var v: Node3D = game.station_mgr.spawn_vehicle(id)
+			if id == "engine":
+				v.set_agent(D.Agent.FOAM)
+			v.order_move(w.tiles[0])
+		check("crash %d is made safe" % sd, run_until(func(): return w.st == w.St.TOWING, 200.0))
+		var from: float = game.mission_time
+		check("... and towed away, not just gone", run_until(func(): return game.accidents.is_empty(), D.TOW_GIVE_UP - 5.0),
+			"%.0f s, crews at %s" % [game.mission_time - from, (game.units + game.crews).filter(func(u): return is_instance_valid(u) \
+				and not u.drives() and not u.at_home).map(func(u): return u.cell)])
+	game.station_mgr.reset_station()
+
 	print("  --- the wrong agent at spilt fuel")
 	var log_was = game.settings.get_value("radio_log")
 	game.settings.set_value("radio_log", 2)  # only problems as chips
