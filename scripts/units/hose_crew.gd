@@ -601,8 +601,10 @@ func _seek() -> void:
 		_beyond = Vector2i(-1, -1)
 		if spot.x < 0 and _wrong_fire().x < 0:
 			var near := _fire_spot(limit, -1)
+			if near.x < 0:
+				near = _fire_spot(limit, D.Agent.FOAM)  # no fire, but spilt fuel
 			if near.x >= 0:
-				_beyond = game.grid.find_target(near, D.HANDLINE_RANGE - 0.5)
+				_beyond = game.grid.find_any_target(near, D.HANDLINE_RANGE - 0.5)
 	_idle_for = 0.0
 	if spot.x < 0 or spot == cell:
 		return
@@ -768,13 +770,13 @@ func _fire(delta: float) -> void:
 	game.spray(nozzle, target, agent, D.HANDLINE_FLOW * game.career.mult("pump") * delta)
 
 
-## With nothing to spray at: a fire in range, or one they could move to, that the agent would make worse;
-## (-1, -1) if there is none.
+## With nothing to spray at: a fire or spilt fuel in range, or where they could move to, that the agent does
+## not help against; (-1, -1) if there is none.
 func _wrong_fire() -> Vector2i:
-	var near: Vector2i = game.grid.find_target(cell, D.HANDLINE_RANGE)
+	var near: Vector2i = game.grid.find_any_target(cell, D.HANDLINE_RANGE)
 	if near.x >= 0:
 		return near
-	if _beyond.x >= 0 and game.grid.is_burning(_beyond) and not game.grid.agent_helps(_beyond, agent):
+	if _beyond.x >= 0 and game.grid.is_target(_beyond) and not game.grid.agent_helps(_beyond, agent):
 		return _beyond
 	return Vector2i(-1, -1)
 
@@ -791,7 +793,8 @@ func _set_holding(v: bool) -> void:
 		return
 	holding = v
 	if v:
-		var ft: int = game.grid.ftype[game.grid.idx(_wrong_fire())]
+		var fire := _wrong_fire()
+		var ft: int = game.grid.ftype[game.grid.idx(fire)] if game.grid.is_burning(fire) else D.Fire.OIL  # spilt fuel
 		game.callout(tr("radio.hose_crew.holding") % [
 			tr(D.AGENT_NAMES[agent]), tr(D.AGENT_NAMES[agent]), tr(D.FIRE_NAMES[ft]), tr(D.AGENT_NAMES[ft])], Icons.agent(ft), self,
 			null, false, _agent_fits.bind(agent))

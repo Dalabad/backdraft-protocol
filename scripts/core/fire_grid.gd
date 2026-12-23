@@ -1297,6 +1297,12 @@ func find_target(center: Vector2i, radius: float, agent := -1, first := Vector2i
 	return best
 
 
+## Something to put out within radius, whatever agent it takes: a fire (see find_target), else spilt fuel.
+func find_any_target(center: Vector2i, radius: float, first := Vector2i(-1, -1)) -> Vector2i:
+	var fire := find_target(center, radius, -1, first)
+	return fire if fire.x >= 0 else find_target(center, radius, D.Agent.FOAM)
+
+
 ## The goals fewest tiles away from `from` (several when equally near), counted along bfs_path's
 ## ways and at most `reach` tiles; {} if there is none. One search for all goals.
 func nearest_goals(from: Vector2i, goals: Dictionary, passable: Callable, reach: int) -> Dictionary:

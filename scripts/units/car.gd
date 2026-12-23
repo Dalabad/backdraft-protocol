@@ -238,8 +238,10 @@ func _drive(dt: float) -> void:
 			_yield_left -= dt
 			if mgr.emergency_near(self):
 				_yield_left = D.CAR_YIELD_HOLD
-			if _yield_left <= 0.0 and lane_free():
-				st = St.DRIVING  # back into the lane once nobody is passing on it
+			# Back into the lane once nobody is passing on it. A vehicle parked there or a crew at work may
+			# not leave: a tow truck waits only so long for those.
+			if _yield_left <= 0.0 and (lane_free() or (service and _yield_left <= -D.LIT_QUEUE_TIME)):
+				st = St.DRIVING
 			return
 	if mgr.emergency_near(self):
 		st = St.YIELDING

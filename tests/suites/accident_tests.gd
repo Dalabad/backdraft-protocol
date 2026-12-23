@@ -343,6 +343,19 @@ func _stall_tests() -> void:
 	var gone := run_until(func(): return not is_instance_valid(tow) or tow.done or not game.traffic.cars.has(tow), 120.0)
 	check("a tow truck gets past it in the end", way.size() > 6 and gone, "%d tiles, at %s" % [way.size(), tow.cell if is_instance_valid(tow) else null])
 
+	print("  --- a tow truck pulled over beside a parked fire engine")
+	_quiet_start()
+	tow = game.traffic._new_car(Vector2i(30, 21), "tow_truck")
+	tow.service = true
+	game.traffic.plan_exit(tow)
+	parked = game.station_mgr.bay_vehicle(0)
+	parked._leave_home()
+	parked.cell = tow.cell
+	parked.position = game.cell_to_world(tow.cell)
+	tow.st = tow.St.YIELDING
+	check("it does not wait there for good", run_until(func():
+		return not is_instance_valid(tow) or tow.cell != Vector2i(30, 21), 60.0))
+
 	print("  --- an order while the crew carries someone")
 	game.district = "elm"
 	game.station_mgr.reset_station()
@@ -769,6 +782,69 @@ func _accident_tests() -> void:
 	game.incident_dir.accident(1, false)
 	game.step(1.0)
 	check("no victory while a crash is open", game.is_playing())
+
+
+## FIREGAME-239: spilt fuel that is not covered keeps a crash open for good. The horse carriage parks where it
+## can cover it, and a crew with an agent that does nothing to fuel says so.
+func _crash_fuel_tests() -> void:
+	print("  --- the horse carriage at a crash has water in hose reach")
+	game.station_mgr.reset_station()
+	game.station_vehicles.assign(["engine_horse"])
+	var dry := []
+	var far := []
+	var left := []
+	var sent := 0
+	for sd in range(1, 9):
+		_quiet_start(sd)
+		if not game.incident_dir.accident(0, false):
+			continue
+		sent += 1
+		var w: Node3D = game.accidents[0]
+		var car: Node3D = game.station_mgr.bay_vehicle(0)
+		car.set_agent(D.Agent.FOAM)
+		car.order_move(w.tiles[0])
+		if game.find_supply(car.park, car, true).is_empty():
+			dry.append([sd, w.tiles[0], car.park])
+		if not w.spills.any(func(c): return absi(c.x - car.park.x) + absi(c.y - car.park.y) <= car.hand_reach() + 1):
+			far.append([sd, w.spills, car.park])
+		if sd in [1, 6] and not run_until(func(): return game.accidents.is_empty(), 200.0):
+			left.append([sd, w.spills, car.cell, car.wet])
+	check("sent to a crash, it parks with water in hose reach", sent >= 6 and dry.is_empty(), "%d sent, dry %s" % [sent, dry])
+	check("... and the fuel in reach of its hand line", far.is_empty(), "%s" % [far])
+	check("... foams the fuel, and the crash is cleared", left.is_empty(), "%s" % [left])
+
+	print("  --- the wrong agent at spilt fuel")
+	var log_was = game.settings.get_value("radio_log")
+	game.settings.set_value("radio_log", 2)  # only problems as chips
+	game.hud.show_game()
+	var chips = game.hud.radio_chips
+	var wrong := func() -> Array:
+		return chips.items.filter(func(it): return it.problem and it.pic == "foam")
+	for type: String in ["engine_horse", "carrier"]:
+		for a: int in [D.Agent.WATER, D.Agent.CO2]:
+			var what := "%s with %s" % [type, D.AGENT_NAMES[a]]
+			game.station_mgr.reset_station()
+			game.station_vehicles.assign([type])
+			_quiet_start(6)
+			game.incident_dir.accident(0, false)
+			var w: Node3D = game.accidents[0]
+			var v: Node3D = game.station_mgr.bay_vehicle(0)
+			if type == "carrier":
+				game.station_mgr.set_carrier_role(v, "attack")
+			var hose: Node3D = v if type != "carrier" else v.dropped
+			hose.set_agent(a)
+			chips.clear()
+			v.order_move(w.tiles[0] if type != "carrier" else _crash_spot(w))
+			check(what + " at unlit fuel: a chip asks for foam", run_until(func(): return not wrong.call().is_empty(), 150.0),
+				"at %s, spills %s" % [v.cell, w.spills])
+			hose.set_agent(D.Agent.FOAM)
+			chips.advance(3.0)
+			check("... it goes with foam", wrong.call().is_empty())
+			check("... which covers the fuel, and the crash is cleared", run_until(func(): return game.accidents.is_empty(), 200.0),
+				"left %s" % [w.spills_left() if is_instance_valid(w) else 0])
+	game.settings.set_value("radio_log", log_was)
+	game.hud.show_game()
+	game.station_mgr.reset_station()
 
 
 # ------------------------------------------------------------------ cat in a tree
