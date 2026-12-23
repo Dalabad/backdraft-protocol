@@ -84,10 +84,9 @@ const MENU_INK := Color(0.17, 0.1, 0.07)
 const MENU_CREAM := Color(1.0, 0.97, 0.92)
 const MENU_SHADE := Color(0.79, 0.73, 0.64)
 ## Main menu logo: helmet emblem, BACKDRAFT title in Lilita One, PROTOCOL ribbon.
-const LOGO_HELMET := preload("res://assets/ui/logo_helmet.svg")
-const TITLE_RIBBON := preload("res://assets/ui/title_ribbon.svg")
-const LOGO_FONT := preload("res://assets/fonts/LilitaOne-Regular.ttf")
-const MENU_LOGO_H := 330  # helmet + title + ribbon, px
+const Logo = preload("res://scripts/ui/logo.gd")
+const LOGO_HELMET := Logo.HELMET
+const LOGO_FONT := Logo.FONT
 ## In-game HUD: navy panels with a gold rim, dark outlines, cream bubbles.
 const HUD_NAVY := Color(0.11, 0.16, 0.33)
 const HUD_NAVY_LIGHT := Color(0.2, 0.28, 0.52)
@@ -142,6 +141,7 @@ const LOG_RECENT := 4            # at most this many lines while collapsed
 const LOG_HISTORY := 10
 
 
+## Pauses between its parts while the loading screen is up (main.start_step), else runs in one go.
 func setup(g: Node) -> void:
 	game = g
 	setup_card.game = g
@@ -163,6 +163,7 @@ func setup(g: Node) -> void:
 	help_signal.setup(game)
 
 	play_controls.build_top_bar()
+	await game.start_step(0.26)
 
 	job_bar = JobBarScript.new()
 	root.add_child(job_bar)
@@ -171,6 +172,7 @@ func setup(g: Node) -> void:
 	job_bar.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	toolbar = job_bar
 	bay_shop.build_shop()
+	await game.start_step(0.27)
 
 	info_panel = _panel(root)
 	place(info_panel, 1, 0, 1, 0, -8, 54, -8, 54)
@@ -209,7 +211,9 @@ func setup(g: Node) -> void:
 	legend.visible = false
 
 	play_controls.build_menu_sheet()
+	await game.start_step(0.29)
 	play_controls.build_action_panel()
+	await game.start_step(0.3)
 	pump_game = PumpGameScript.new()
 	root.add_child(pump_game)
 	pump_game.setup(self, game)
@@ -241,23 +245,27 @@ func setup(g: Node) -> void:
 	log_label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	log_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
-	_build_menu()
+	await _build_menu()
+	await game.start_step(0.36)
 
 	end_panel = ShiftDoneScript.new()
 	root.add_child(end_panel)
 	end_panel.setup(self, game)
 	fail_card.build()
+	await game.start_step(0.38)
 
 	_build_guide()
 	help_panel = HelpCardScript.new()
 	root.add_child(help_panel)
 	help_panel.setup(self, game)
+	await game.start_step(0.4)
 	place(help_panel, 0.5, 0.5, 0.5, 0.5, -570, -295, 570, 295)
 	help_panel.visible = false
 	_build_star_toast()
 	skill_trees = SkillTreesScript.new()
 	root.add_child(skill_trees)
 	skill_trees.setup(self, game)
+	await game.start_step(0.41)
 	looks = LooksScript.new()
 	root.add_child(looks)
 	looks.setup(self, game)
@@ -270,7 +278,9 @@ func setup(g: Node) -> void:
 	unlock_card = UnlockCardScript.new()
 	root.add_child(unlock_card)
 	unlock_card.setup(self, game)
+	await game.start_step(0.42)
 	_build_debug()
+	await game.start_step(0.44)
 	tutorial_view = TutorialViewScript.new()
 	root.add_child(tutorial_view)
 	tutorial_view.setup(self, game, game.tutorial)
@@ -317,52 +327,7 @@ func _build_menu() -> void:
 	place(fade, 0, 0.5, 1, 1, 0, 0, 0, 0)
 
 	# Badge and name.
-	var top := VBoxContainer.new()
-	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	top.alignment = BoxContainer.ALIGNMENT_BEGIN
-	top.add_theme_constant_override("separation", -10)
-	menu_panel.add_child(top)
-	place(top, 0.5, 0, 0.5, 0, -400, 28, 400, 28 + MENU_LOGO_H)
-	menu_badge = top
-	var badge := TextureRect.new()
-	badge.texture = LOGO_HELMET
-	badge.custom_minimum_size = Vector2(190, 190)
-	badge.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	badge.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	top.add_child(badge)
-	# Title: white BACKDRAFT with a red outline and a dark 3D edge, PROTOCOL on a red ribbon.
-	var title := label(top, 76)
-	title.text = "BACKDRAFT"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_override("font", LOGO_FONT)
-	title.add_theme_color_override("font_color", Color(1.0, 0.98, 0.95))
-	title.add_theme_color_override("font_outline_color", MENU_RED)
-	title.add_theme_color_override("font_shadow_color", Color(0.29, 0.03, 0.02))
-	title.add_theme_constant_override("outline_size", 16)
-	title.add_theme_constant_override("shadow_outline_size", 18)
-	title.add_theme_constant_override("shadow_offset_x", 0)
-	title.add_theme_constant_override("shadow_offset_y", 8)
-	var ribbon := TextureRect.new()
-	ribbon.texture = TITLE_RIBBON
-	ribbon.custom_minimum_size = Vector2(240, 48)
-	ribbon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	ribbon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	ribbon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	ribbon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	top.add_child(ribbon)
-	var sub := Label.new()
-	sub.text = "PROTOCOL"
-	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sub.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	var spaced := FontVariation.new()
-	spaced.base_font = LOGO_FONT
-	spaced.spacing_glyph = 6
-	sub.add_theme_font_override("font", spaced)
-	sub.add_theme_font_size_override("font_size", 25)
-	sub.add_theme_color_override("font_color", Color(1.0, 0.82, 0.25))
-	ribbon.add_child(sub)
-	place(sub, 0, 0, 1, 1, 0, 0, 0, -5)
+	menu_badge = Logo.build(menu_panel)
 
 	# The three big buttons.
 	var nav := HBoxContainer.new()
@@ -421,8 +386,10 @@ func _build_menu() -> void:
 	var quit := square_button(menu_panel, "quit", func(): get_tree().quit())
 	place(quit, 1, 1, 1, 1, -108, -108, -40, -40)
 
+	await game.start_step(0.32)
 	setup_card.build()
 	bay_shop.build_station()
+	await game.start_step(0.34)
 	saves_card.build()
 	settings_card.build()
 
@@ -712,8 +679,7 @@ func play_quick() -> void:
 ## Badge bob and the station summary.
 func _refresh_menu() -> void:
 	var t := Time.get_ticks_msec() / 1000.0
-	menu_badge.offset_top = 28 + sin(t * 2.1) * 6.0
-	menu_badge.offset_bottom = menu_badge.offset_top + MENU_LOGO_H
+	Logo.bob(menu_badge, t)
 	menu_pill.icon = Icons.tex("slot_%d" % game.saves.active, 44)
 	menu_pill.text = tr("menu.station_pill") % [D.num(game.bank), game.station_mgr.bays_built()]
 	refresh_slot_badges()

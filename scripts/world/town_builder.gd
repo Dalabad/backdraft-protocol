@@ -33,6 +33,7 @@ const NoiseTex = preload("res://scripts/fx/noise_tex.gd")
 
 const TILE := D.TILE_M
 const LAMP_SPACING := 4
+const STEP_TILES := 150  # tiles built per frame behind the loading screen
 
 var game: Node  # main.gd
 ## Power cuts from electrical fires.
@@ -45,6 +46,7 @@ func _init(g: Node) -> void:
 	game = g
 
 
+## Pauses between its parts while the loading screen is up (main.start_step), else runs in one go.
 func build() -> void:
 	var grid: FireGrid = game.grid
 	game.world = Node3D.new()
@@ -76,6 +78,7 @@ func build() -> void:
 	game.ground = GroundLayerScript.new()
 	game.world.add_child(game.ground)
 	game.ground.build(grid.w, grid.h, TILE, PackedInt32Array(grid.mat), game.ground_mats)
+	await game.start_step(0.5)
 	_round_corners()
 	for i in grid.mat.size():
 		var c := grid.cell_of(i)
@@ -113,6 +116,8 @@ func build() -> void:
 		l.visible = false
 		game.world.add_child(l)
 		game.fire_labels.append(l)
+		if game.loading and i % STEP_TILES == STEP_TILES - 1:
+			await game.start_step(lerpf(0.5, 0.7, float(i) / grid.mat.size()))
 	for b in grid.building_names.size():
 		var center := Vector3.ZERO
 		for c in grid.building_tiles[b]:
@@ -132,6 +137,7 @@ func build() -> void:
 	_clear_hospital_entrance(avoid)
 	_build_building_meshes()
 	_build_station()
+	await game.start_step(0.74)
 	_build_hospital()
 	_build_street_lamps()
 	for wp_info in grid.water_points:
@@ -149,6 +155,7 @@ func build() -> void:
 	game.vegetation = VegetationScript.new()
 	game.world.add_child(game.vegetation)
 	game.vegetation.setup(game, avoid)
+	await game.start_step(0.8)
 	if game.test_map:  # the debug test map has traffic but no people about
 		game.pedestrians = null
 	else:
@@ -158,6 +165,7 @@ func build() -> void:
 	game.traffic = TrafficScript.new()
 	game.world.add_child(game.traffic)
 	game.traffic.setup(game)
+	await game.start_step(0.85)
 	game.world.add_child(game.traffic_lights)
 	game.traffic_lights.setup(game)
 	game.street_props = StreetPropsScript.new()
@@ -166,6 +174,7 @@ func build() -> void:
 	game.practice_yard = PracticeYardScript.new()
 	game.world.add_child(game.practice_yard)
 	game.practice_yard.setup(game)
+	await game.start_step(0.9)
 	if not game.manual_step:  # scenery only: tests skip it
 		var outskirts := OutskirtsScript.new()
 		game.world.add_child(outskirts)
@@ -181,6 +190,7 @@ func build() -> void:
 	game.site_markers = SiteMarkersScript.new()
 	game.world.add_child(game.site_markers)
 	game.site_markers.setup(game)
+	await game.start_step(0.95)
 	game.hover_mesh = MeshInstance3D.new()
 	var hb := BoxMesh.new()
 	hb.size = Vector3(TILE, 0.15, TILE)

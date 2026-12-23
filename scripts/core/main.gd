@@ -221,6 +221,17 @@ var _last_real_ms := 0
 var _app_paused := false  # a tablet put the app in the background
 
 
+## The loading screen (loading_screen.gd) while the game starts behind it, else null. The start then
+## pauses between its steps so the screen keeps moving; without it everything runs in one go.
+var loading: Node = null
+
+
+## A step of the start is finished: `done` (0..1) of it all. Lets the loading screen draw a frame.
+func start_step(done: float) -> void:
+	if loading:
+		await loading.step(done)
+
+
 func _ready() -> void:
 	preload("res://scripts/fx/cloud_fx.gd").init_globals()
 	if "--perf-log" in OS.get_cmdline_args():
@@ -233,19 +244,25 @@ func _ready() -> void:
 	new_city_seed()
 	_setup_input()
 	_setup_scene()
+	await start_step(0.1)
 	audio = AudioScript.new()
 	add_child(audio)
 	audio.setup(self)
+	await start_step(0.25)
 	settings.setup(self)
 	hud = HudScript.new()
 	add_child(hud)
-	hud.setup(self)
+	await hud.setup(self)  # opens the menu, with the city behind it unless the loading screen is up
+	if loading:
+		await start_step(0.45)
+		await start_mission(0, -1, true)
 	if not manual_step:
-		hud.show_menu()
 		fire_sound = FireSoundScript.new()
 		fire_sound.bus = AudioScript.BUS
 		add_child(fire_sound)
 	_last_real_ms = Time.get_ticks_msec()
+	if loading:
+		loading.game_ready()
 
 
 ## The app may never run again after any of these: the play time goes into the save now.
@@ -377,7 +394,7 @@ func set_menu_state() -> void:
 ## Main menu: the city runs on behind it (tests and fx-off runs get the empty menu).
 func enter_menu() -> void:
 	coach.end_practice()
-	if manual_step or not fx_enabled:
+	if manual_step or not fx_enabled or loading:  # (_ready builds the city step by step then)
 		set_menu_state()
 	else:
 		start_demo()
@@ -533,7 +550,7 @@ func start_mission(diff: int, seed_value := -1, demo_run := false) -> void:
 	last_fire_b = -1
 	par_time = 0.0
 	daylight.update(light_time())
-	town.build()
+	await town.build()
 	station_mgr.roll_in_vehicles()
 	state = State.PLAYING
 	hud.clear_callouts()
