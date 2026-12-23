@@ -1691,6 +1691,14 @@ func _career_tests() -> void:
 			plus5 = b
 	plus5.pressed.emit()
 	check("+5 adds five stars and marks the slot debug", c.lifetime == before + 5 and c.debug_used)
+	var plus1000: Button = null
+	for b in m.find_children("*", "Button", true, false):
+		if (b as Button).text == "+$%s" % D.num(1000):
+			plus1000 = b
+	var purse: float = game.money
+	var bank_before: int = game.bank
+	plus1000.pressed.emit()
+	check("+$1000 during a shift goes into its purse", game.money == purse + 1000.0 and game.bank == bank_before)
 	m._act(c.debug_empty_wallet)
 	check("wallet to 0 keeps the lifetime stars", c.wallet() == 0 and c.lifetime == before + 5)
 	m.set_field.value = 3
@@ -1711,6 +1719,10 @@ func _career_tests() -> void:
 	check("win now ends the shift with stars", game.state == game.State.ENDED and game.won and not m.visible
 		and c.lifetime == game.last_stars.size())
 	check("a debug slot keeps no best scores", game.best_score(1) == best_before)
+	bank_before = game.bank
+	plus1000.pressed.emit()
+	check("+$1000 outside a shift goes into the bank and is saved", game.bank == bank_before + 1000
+		and int(game.saves.get_value("station", "bank", 0)) == game.bank)
 	# Shift done card: goal tiles, stars, big bar.
 	var sd = game.hud.end_panel
 	sd.finish()
