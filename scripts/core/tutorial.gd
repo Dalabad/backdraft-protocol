@@ -430,7 +430,11 @@ func _make_stop(kind: String) -> Dictionary:
 	var gate: Vector2i = game.station_gate()
 	match kind:
 		"fire":
-			var tiles := _light_house(_house_near(gate, 5.0, 9.0), D.Fire.NORMAL)
+			# The view already looks at the station: a house the player still has to move to, if there is one.
+			var in_reach: Array = range(game.grid.building_names.size()).filter(func(k: int) -> bool:
+				return _reached(_fire_point(game.grid.building_tiles[k])))
+			var b := _house_near(gate, 5.0, 9.0, in_reach)
+			var tiles := _light_house(b if b >= 0 else _house_near(gate, 5.0, 9.0), D.Fire.NORMAL)
 			if not tiles.is_empty():
 				return {"kind": kind, "tiles": tiles, "pos": _fire_point(tiles)}
 		"victim":
@@ -445,14 +449,19 @@ func _make_stop(kind: String) -> Dictionary:
 	return {}
 
 
+## World point `at` lies in the circle round the middle of the screen where a stop counts as reached.
+func _reached(at: Vector3) -> bool:
+	var p: Vector2 = game.camera.unproject_position(at)
+	var vp: Vector2 = game.get_viewport().get_visible_rect().size
+	return p.distance_to(vp * 0.5) <= REACH_FRACTION * minf(vp.x, vp.y) * 2.0
+
+
 func _check_tour() -> void:
 	var stop: Dictionary = state.stop
 	if stop.is_empty():
 		_done()
 		return
-	var p: Vector2 = game.camera.unproject_position(stop.pos)
-	var vp: Vector2 = game.get_viewport().get_visible_rect().size
-	if p.distance_to(vp * 0.5) <= REACH_FRACTION * minf(vp.x, vp.y) * 2.0:
+	if _reached(stop.pos):
 		var scenes: Array = state.scenes
 		var k: int = state.k
 		if k < scenes.size() and Steps.SUB_SCENES.has(scenes[k]):

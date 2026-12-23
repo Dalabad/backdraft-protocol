@@ -167,6 +167,7 @@ var cam_target := Vector3.ZERO
 ## View angle below the horizon, in degrees. -35.264 is true isometric; steeper
 ## (towards -90) looks more top-down, so buildings hide less of the streets behind them.
 const CAM_PITCH := -35.264
+const CAM_YAW := 45.0         # starting turn, in degrees: north-west is up, the station's doors face the viewer
 const CAM_SIZE := 30.0       # starting zoom: metres of map visible top to bottom
 const WINDOW_MIN_SIZE := Vector2i(1280, 720)
 var cam_zoom := CAM_SIZE
@@ -305,7 +306,7 @@ func _setup_scene() -> void:
 	if DisplayServer.get_name() != "headless":
 		DisplayServer.window_set_min_size(WINDOW_MIN_SIZE)
 	camera.far = 300.0
-	camera.rotation = Vector3(deg_to_rad(CAM_PITCH), deg_to_rad(45.0), 0)
+	camera.rotation = Vector3(deg_to_rad(CAM_PITCH), deg_to_rad(CAM_YAW), 0)
 	add_child(camera)
 	camera.current = true
 	cam_target = Vector3(FireGrid.MAP[0].length() * TILE * 0.5, 0, FireGrid.MAP.size() * TILE * 0.5)
@@ -542,9 +543,8 @@ func start_mission(diff: int, seed_value := -1, demo_run := false) -> void:
 		demo_dir.begin()
 		visuals_dirty = true
 		return
-	cam_zoom = CAM_SIZE
-	view.apply_zoom()
 	hud.show_game()
+	view.frame_station()
 	if practice:
 		visuals_dirty = true
 		return  # practice_coach.gd practice_opening sets the scene; the alarms wait for the guide

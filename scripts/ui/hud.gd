@@ -731,6 +731,17 @@ func bar_top() -> float:
 	return -BAR_H - 14 - (job_bar.extra_bottom if job_bar != null else 0.0)
 
 
+## Pixels the top bar covers at the top of the screen (from its contents, so it is right
+## before the first layout too).
+func top_cover() -> float:
+	return top_bar.offset_top + top_bar.get_combined_minimum_size().y
+
+
+## Pixels the job bar covers at the bottom of the screen.
+func bottom_cover() -> float:
+	return BAR_H + job_bar.extra_bottom
+
+
 ## The job bar changed height: move the panels resting on it.
 func bar_moved() -> void:
 	for p in [log_panel, action_panel, shop_panel]:

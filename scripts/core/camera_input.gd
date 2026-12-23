@@ -11,6 +11,7 @@ const CrewTransportScript = preload("res://scripts/units/crew_transport.gd")
 const RescueCrewScript = preload("res://scripts/units/rescue_crew.gd")
 const AttackCrewScript = preload("res://scripts/units/attack_crew.gd")
 const VictimScript = preload("res://scripts/units/victim.gd")
+const FireStation = preload("res://scripts/world/fire_station.gd")
 const UnitHelp = preload("res://scripts/core/unit_help.gd")
 const TILE := D.TILE_M
 
@@ -50,6 +51,33 @@ func _init(g: Node) -> void:
 func focus_camera(p: Vector3) -> void:
 	game.cam_target = Vector3(p.x, 0.0, p.z)
 	update_camera()
+
+
+## The view a shift starts with: default zoom and turn (the menu city, or the player in the
+## last shift, may have changed both), the station building in the middle of the free area.
+func frame_station() -> void:
+	game.cam_zoom = game.CAM_SIZE
+	game.camera.rotation.y = deg_to_rad(game.CAM_YAW)
+	apply_zoom()
+	if game.station == null:
+		return
+	var mid := Vector3.ZERO
+	var built := 0
+	for k in game.station.bays.size():
+		if game.station.is_built(k):
+			mid += game.station.bay_center(k)
+			built += 1
+	if built > 0:
+		focus_free_area(mid / built + Vector3.UP * FireStation.OFFICE_ROOF * 0.5)
+
+
+## Move the view until world point `p`, at its height, lies in the middle of the area the
+## top bar and the job bar leave free.
+func focus_free_area(p: Vector3) -> void:
+	var up: Vector3 = game.camera.basis.y
+	var ahead := Vector3(up.x, 0.0, up.z)  # along the ground, up the screen
+	var above_mid: float = (game.hud.bottom_cover() - game.hud.top_cover()) * 0.5 * game.cam_zoom / CAM_BASE_HEIGHT
+	focus_camera(p + ahead.normalized() * (p.y * up.y - above_mid) / ahead.length())
 
 
 func zoom(step_size: float) -> void:

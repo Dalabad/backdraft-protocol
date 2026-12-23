@@ -2579,6 +2579,8 @@ func _test_map_tests() -> void:
 	btn.pressed.emit()
 	var g: FireGrid = game.grid
 	var kinds: Array[String] = game.tmap.vehicle_types()
+	var vp: Vector2 = game.get_viewport().get_visible_rect().size
+	check("it starts with all its bays in the middle of the view", absf(_station_on_screen(kinds.size()).get_center().x - vp.x * 0.5) < 2.0)
 	check("the button starts the test map as a practice shift", game.test_map and game.practice and game.in_mission() and not dm.visible)
 	check("the map is the fixed layout", g.map == game.tmap.layout() and game.tmap.layout() == game.tmap.layout())
 	check("one bay per vehicle type", g.station_bays.size() == kinds.size() and kinds.size() == D.VEHICLE_INFO.size()
@@ -3709,3 +3711,62 @@ func _shift_settings_tests() -> void:
 	for k in kept:
 		st.set_value(k, kept[k])
 	game._rebuild_hud(false)
+
+
+## Every shift starts with the station building in the middle of the area the HUD leaves
+## free, at the default zoom and turn, whatever the last view was.
+func _start_view_tests() -> void:
+	var district: String = game.district
+	var city: int = game.city_seed
+	var fleet: Array = game.station_vehicles.duplicate()
+	var vp: Vector2 = game.get_viewport().get_visible_rect().size
+	var free_mid := Vector2(vp.x * 0.5, (game.hud.top_cover() + vp.y - game.hud.bottom_cover()) * 0.5)
+	var off: Array = []
+	var pushed: Array = []
+	for town in [["elm", 0], ["maple", 0], ["random", 1], ["random", 74], ["random", 4711]]:
+		for bays in [2, D.MAX_BAYS]:
+			game.district = town[0]
+			game.city_seed = town[1]
+			game.station_vehicles.assign(["engine", "carrier"])
+			while game.station_vehicles.size() < bays:
+				game.station_vehicles.append("")
+			_leave_view_turned()
+			game.start_mission(1, 5)
+			var miss := _station_on_screen(bays).get_center().distance_to(free_mid)
+			if miss > 2.0 or game.cam_zoom != game.CAM_SIZE or not is_equal_approx(game.camera.rotation.y, deg_to_rad(game.CAM_YAW)):
+				off.append("%s, %d bays: %.1f px off" % [town, bays, miss])
+			var at: Vector3 = game.cam_target
+			game.view.clamp_camera()
+			if not at.is_equal_approx(game.cam_target):
+				pushed.append(town)
+	check("a shift starts with the whole station in the middle of the free view, in every district", off.is_empty(), str(off))
+	check("... well inside the map: the first pan does not jump", pushed.is_empty(), str(pushed))
+	game.district = district
+	game.city_seed = city
+	game.station_vehicles.assign(fleet)
+	game.endless = true
+	_leave_view_turned()
+	game.start_mission(1, 5)
+	check("... an endless shift too", _station_on_screen(fleet.size()).get_center().distance_to(free_mid) < 2.0)
+	game.endless = false
+	var before: Vector3 = game.cam_target
+	game.view.pan_screen(Vector2(80, 0))
+	game.step(DT)
+	check("... and the player can move the view at once", game.cam_target.distance_to(before) > 0.5)
+
+
+func _leave_view_turned() -> void:
+	game.view.turn_camera(2.0)
+	game.view.zoom(9.0)
+	game.focus_camera(Vector3.ZERO)
+
+
+## Screen rect around the centres of the first `bays` bays, from the ground up to the office roof.
+func _station_on_screen(bays: int) -> Rect2:
+	var box := AABB(game.station.bay_center(0), Vector3(0, game.station.OFFICE_ROOF, 0))
+	for k in bays:
+		box = box.merge(AABB(game.station.bay_center(k), Vector3.ZERO))
+	var out := Rect2(game.camera.unproject_position(box.get_endpoint(0)), Vector2.ZERO)
+	for k in range(1, 8):
+		out = out.expand(game.camera.unproject_position(box.get_endpoint(k)))
+	return out
