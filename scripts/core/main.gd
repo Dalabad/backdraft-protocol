@@ -527,7 +527,12 @@ func set_district(id: String, save := true) -> void:
 
 
 func load_district() -> String:
-	var id: String = Districts.info(str(saves.get_value("settings", "district", "elm"))).id
+	return slot_district(saves.active)
+
+
+## The district slot k starts its shifts in (any slot: a town is open for all slots or for none).
+func slot_district(k: int) -> String:
+	var id: String = Districts.info(str(saves.get_slot_value(k, "settings", "district", "elm"))).id
 	return "elm" if station_mgr.district_lock(id) > 0 else id  # (a locked town falls back to Elm Park)
 
 

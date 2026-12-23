@@ -1,7 +1,7 @@
 extends RefCounted
 ## The main menu's Saves card for hud.gd: one card per save slot, side by side (number
-## badge, difficulty, vehicles, money, stars earned, time played, when last played); Play and Delete (tap twice) on
-## a used slot, New on an empty one (opens the New game card for that slot). Play asks
+## badge, difficulty, vehicles, map, money, stars earned, time played, when last played); Play and Delete (tap twice)
+## on a used slot, New on an empty one (opens the New game card for that slot). Play asks
 ## first which shift to run (mode card: time of day, Mission or Endless, then its own Play
 ## button), every time a save is loaded;
 ## the main menu's Play opens the same card for the active slot.
@@ -9,6 +9,7 @@ extends RefCounted
 ## main as `game`.
 
 const D = preload("res://scripts/core/game_data.gd")
+const Districts = preload("res://scripts/core/districts.gd")
 const Icons = preload("res://scripts/ui/icons.gd")
 
 var hud: CanvasLayer
@@ -139,7 +140,7 @@ func open() -> void:
 	refresh()
 
 
-## One card per slot: number badge, difficulty, vehicles, money, stars earned, time played, when last played;
+## One card per slot: number badge, difficulty, vehicles, map, money, stars earned, time played, when last played;
 ## Play and Delete (tap twice) on a used slot, New on an empty one.
 func refresh() -> void:
 	if hud.saves_panel == null or not hud.saves_panel.visible:
@@ -210,13 +211,14 @@ func _slot_card(k: int, info: Dictionary, on: bool) -> void:
 	body.add_child(bv)
 	var vr := HFlowContainer.new()
 	vr.alignment = FlowContainer.ALIGNMENT_CENTER
-	vr.add_theme_constant_override("h_separation", 6)
+	vr.add_theme_constant_override("h_separation", 4)
 	vr.add_theme_constant_override("v_separation", 4)
 	bv.add_child(vr)
+	# At this size a full station (D.MAX_BAYS) fits in one row: a second one has no height left.
 	for kind in info.bays:
 		if str(kind) != "":
-			hud.icon_rect(vr, str(kind), 48)
-	# Stats box: money, stars earned, time played, when last played, each with its picture.
+			hud.icon_rect(vr, str(kind), 46)
+	# Stats box: the map it plays on, money, stars earned, time played, when last played, each with its picture.
 	var stats := PanelContainer.new()
 	var ss: StyleBoxFlat = hud.menu_box(Color(1.0, 0.96, 0.9), 14, Color(0.93, 0.87, 0.78), 2, Color.TRANSPARENT, 0)
 	ss.set_content_margin_all(10)
@@ -225,6 +227,8 @@ func _slot_card(k: int, info: Dictionary, on: bool) -> void:
 	var sv := VBoxContainer.new()
 	sv.add_theme_constant_override("separation", 6)
 	stats.add_child(sv)
+	var town: Dictionary = Districts.info(game.slot_district(k))
+	_stat(sv, town.icon, tr(town.name), 20)
 	_stat(sv, "coin", "$%s" % D.num(int(info.bank)), 24)
 	_stat(sv, "star", D.num(int(info.stars)), 22)
 	_stat(sv, "hourglass", game.saves.play_text(info.play_time), 17)

@@ -136,7 +136,8 @@ func slot_used(k: int) -> bool:
 ## What the Saves screen shows for slot k: {used, bank, bays (Array of kinds),
 ## stars (lifetime stars earned, as career.load_slot reads them: a slot from before stars
 ## counts one per shift played), last_played (unix, 0 = never), shifts,
-## play_time (real seconds), difficulty (index into D.DIFFICULTY, Normal in a save without one)}.
+## play_time (real seconds), difficulty (index into D.DIFFICULTY, Normal in a save without one),
+## district (id as stored, Elm Park in a save without one; main.gd slot_district says which one it plays)}.
 func slot_info(k: int) -> Dictionary:
 	var cfg := _load(slot_path(k))
 	var shifts := int(cfg.get_value("meta", "shifts", 0))
@@ -149,6 +150,7 @@ func slot_info(k: int) -> Dictionary:
 		"shifts": shifts,
 		"play_time": _play_time(cfg),
 		"difficulty": difficulty_of(cfg.get_value("settings", "difficulty", 1)),
+		"district": str(cfg.get_value("settings", "district", "elm")),
 	}
 
 

@@ -1196,6 +1196,7 @@ func _slot_difficulty_tests() -> void:
 	card.refresh()
 	got = shown.call()
 	check("... a value this build doesn't know shows the nearest one", got[1] == ["diff_3", "Hard"], str(got))
+	_slot_map_tests()
 	await _difficulty_picker_tests()
 	game.hud.close_cards()
 	for f in DirAccess.get_files_at(tdir):
@@ -1204,6 +1205,90 @@ func _slot_difficulty_tests() -> void:
 	sv.dir = was_dir
 	sv.active = was_active
 	game.difficulty = was_difficulty
+
+
+## The map on the slot cards (FIREGAME-234), in _slot_difficulty_tests' scratch folder: slots 1 and 2 used
+## (no district stored), slot 3 empty. Leaves the slots' files as they were.
+func _slot_map_tests() -> void:
+	var sv = game.saves
+	var career = game.career
+	var Icons = load("res://scripts/ui/icons.gd")
+	var card = game.hud.saves_card
+	var was_lifetime: int = career.lifetime
+	var was_kept: Array = career.kept.duplicate()
+	var was_district: String = game.district
+	var files := {}
+	for k in [1, 2]:
+		files[k] = FileAccess.get_file_as_string(sv.slot_path(k))
+	# [picture, name] of each slot card's map, [] on a card without one.
+	var shown := func() -> Array:
+		var out := []
+		for c: Control in card.row.get_children():
+			if c.is_queued_for_deletion():
+				continue
+			var found := []
+			for pic: TextureRect in c.find_children("*", "TextureRect", true, false):
+				for n in ["map", "dice"]:
+					if pic.texture == Icons.tex(n, 32):
+						found += [n, (pic.get_parent().get_child(pic.get_index() + 1) as Label).text]
+			out.append(found)
+		return out
+	var store := func(k: int, values: Dictionary) -> void:
+		var cfg := ConfigFile.new()
+		cfg.load(sv.slot_path(k))
+		for key: String in values:
+			cfg.set_value(key.get_slice("/", 0), key.get_slice("/", 1), values[key])
+		cfg.save(sv.slot_path(k))
+	career.kept.clear()
+	career.lifetime = 0
+	card.open()
+	var got: Array = shown.call()
+	check("Saves card: a save without a map shows Elm Park, an empty slot no map",
+		got == [["map", "Elm Park"], ["map", "Elm Park"], []], str(got))
+	store.call(2, {"settings/district": "maple", "career/lifetime": 0})
+	card.open()
+	got = shown.call()
+	check("... a locked town shows Elm Park, where the slot would start", got[1] == ["map", "Elm Park"], str(got))
+	store.call(2, {"settings/district": "random", "career/lifetime": 60})
+	game.set_district("maple")
+	card.open()
+	got = shown.call()
+	check("... each slot shows its own map, a changed one when the card opens again",
+		got == [["map", "Maple Hill"], ["dice", "Random city"], []], str(got))
+	check("... and it is the one the slot starts in", game.load_district() == "maple" and game.slot_district(2) == "random")
+	store.call(2, {"settings/district": "atlantis"})
+	card.refresh()
+	got = shown.call()
+	check("... a map this build doesn't know shows Elm Park", got[1] == ["map", "Elm Park"], str(got))
+	# A full station and every line: the slot cards still fit the Saves card.
+	for k in [1, 2]:  # (the active slot's thicker border leaves less width)
+		store.call(k, {"station/bays": ["engine", "carrier", "engine", "carrier", "engine"], "settings/district": "random"})
+	card.open()
+	# The menu is not laid out here: compare the vehicle row's width with the room inside its slot card.
+	var one_row := true
+	var widths := []
+	for r: HFlowContainer in card.row.find_children("*", "HFlowContainer", true, false):
+		var margin := r.get_parent().get_parent() as MarginContainer
+		var slot := margin.get_parent().get_parent() as PanelContainer
+		if slot.is_queued_for_deletion():
+			continue
+		var room: float = slot.custom_minimum_size.x - slot.get_theme_stylebox("panel").get_minimum_size().x \
+			- margin.get_theme_constant("margin_left") - margin.get_theme_constant("margin_right")
+		var wide: float = r.get_theme_constant("h_separation") * (r.get_child_count() - 1)
+		for pic: Control in r.get_children():
+			wide += pic.get_combined_minimum_size().x
+		widths.append("%d of %d" % [int(wide), int(room)])
+		one_row = one_row and r.get_child_count() == 5 and wide <= room
+	var need: float = game.hud.saves_panel.get_combined_minimum_size().y
+	check("... five vehicles stand in one row and all lines fit the card's height",
+		one_row and widths.size() == 2 and need <= 620.0, "%s, %d px" % [widths, int(need)])
+	for k in files:
+		var f := FileAccess.open(sv.slot_path(k), FileAccess.WRITE)
+		f.store_string(files[k])
+		f.close()
+	career.lifetime = was_lifetime
+	career.kept = was_kept
+	game.district = was_district
 
 
 ## The Settings card's difficulty picker (FIREGAME-228), in _slot_difficulty_tests' scratch folder: slot 1

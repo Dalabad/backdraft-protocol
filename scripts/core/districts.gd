@@ -11,9 +11,9 @@ extends RefCounted
 const FireGrid = preload("res://scripts/core/fire_grid.gd")
 
 const LIST := [
-	{"id": "elm", "name": "district.elm"},
-	{"id": "maple", "name": "district.maple", "seed": 7331},
-	{"id": "random", "name": "district.random"},
+	{"id": "elm", "name": "district.elm", "icon": "map"},
+	{"id": "maple", "name": "district.maple", "icon": "map", "seed": 7331},
+	{"id": "random", "name": "district.random", "icon": "dice"},
 ]
 ## Block grid of the MAP: 6 x 6 tile blocks between two-lane roads.
 const BLOCK_X := [2, 10, 18, 26, 34, 42]
