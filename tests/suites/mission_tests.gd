@@ -53,6 +53,24 @@ func _fire_load_tests() -> void:
 		g.intensity[g.idx(c)] = 0.0
 	game._refresh_tiles()
 	check("lights go out with the fire", game.fire_light_count() == 0)
+	# A refresh only goes over tiles that burn or changed.
+	game._refresh_tiles()
+	check("nothing burns, nothing changed: no tile is refreshed", game.fire_vis._tiles_to_refresh().is_empty())
+	var ri := g.idx(row[0])
+	var fuel0 := g.fuel[ri]
+	var burned0 := g.ever_burned[ri]
+	g.fuel[ri] = fuel0 * 0.5
+	g.ever_burned[ri] = 1
+	g.spill_set[row[1]] = true
+	game._refresh_tiles()
+	check("a tile that lost fuel looks charred", float(game.ground.get_tile(ri, "char_amount")) > 0.1)
+	check("a tile with spilt fuel shows oil", float(game.ground.get_tile(g.idx(row[1]), "oil")) > 0.9)
+	g.fuel[ri] = fuel0
+	g.ever_burned[ri] = burned0
+	g.spill_set.erase(row[1])
+	game._refresh_tiles()
+	check("both look clean again once that is undone", float(game.ground.get_tile(ri, "char_amount")) == 0.0
+		and float(game.ground.get_tile(g.idx(row[1]), "oil")) == 0.0)
 	_incident_cap_tests()
 	_quiet_start()
 	g = game.grid

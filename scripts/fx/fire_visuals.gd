@@ -12,6 +12,14 @@ const FireFxScript = preload("res://scripts/fx/fire_fx.gd")
 const TILE := D.TILE_M
 
 var game: Node  # main.gd
+## The grid as the last refresh showed it: tiles without fire that are still the same are skipped.
+var _shown_world := 0  # instance id of the world it was shown in
+var _shown_heat := PackedFloat32Array()
+var _shown_fuel := PackedFloat32Array()
+var _shown_burned := PackedByteArray()
+var _shown_spill := {}
+var _hot: Array[int] = []  # tiles burning at the last refresh
+var _lit: Array[int] = []  # tiles whose fire light was put on by the last refresh
 
 
 func _init(g: Node) -> void:
@@ -23,7 +31,9 @@ func refresh() -> void:
 	if game.world == null:
 		return
 	var lit_pos := {}  # burning tile -> flame base position (fire lights)
-	for i in grid.mat.size():
+	_hot.clear()
+	_lit.clear()
+	for i in _tiles_to_refresh():
 		var m := grid.mat[i]
 		var burnt := grid.fuel[i] <= 0.0
 		var charv := 1.0 - clampf(grid.fuel[i] / maxf(0.01, D.START_FUEL[m]), 0.0, 1.0)
@@ -64,6 +74,7 @@ func refresh() -> void:
 		var t := grid.ftype[i]
 		var base_pos: Vector3 = game.cell_to_world(grid.cell_of(i)) + Vector3(0, top, 0) \
 			+ grid.bin_spot.get(grid.cell_of(i), Vector3.ZERO)
+		_hot.append(i)
 		# The fire type is read from the effect itself, no labels:
 		#   normal = clean flames, oil = heavy black smoke, electrical = blue sparks.
 		var on_roof := grid.bld[i] >= 0 and not burnt
@@ -89,14 +100,43 @@ func refresh() -> void:
 		l.text = txt
 
 
+## Every tile that burns, burnt at the last refresh, or changed since (all of them in a new
+## world), and remembers the grid as it is now.
+func _tiles_to_refresh() -> PackedInt32Array:
+	var grid: FireGrid = game.grid
+	var heat := grid.intensity
+	var fuel := grid.fuel
+	var burned := grid.ever_burned
+	var world: int = game.world.get_instance_id()
+	var everything := world != _shown_world or _shown_heat.size() != heat.size()
+	var spill := {}  # tiles where fuel was spilt or cleaned up
+	for c: Vector2i in grid.spill_set:
+		if not _shown_spill.has(c):
+			spill[grid.idx(c)] = true
+	for c: Vector2i in _shown_spill:
+		if not grid.spill_set.has(c) and grid.in_bounds(c):
+			spill[grid.idx(c)] = true
+	var out := PackedInt32Array()
+	for i in heat.size():
+		if everything or heat[i] > 0.0 or _shown_heat[i] > 0.0 or fuel[i] != _shown_fuel[i] \
+				or burned[i] != _shown_burned[i] or spill.has(i):
+			out.append(i)
+	_shown_world = world
+	_shown_heat = heat.duplicate()
+	_shown_fuel = fuel.duplicate()
+	_shown_burned = burned.duplicate()
+	_shown_spill = grid.spill_set.duplicate()
+	return out
+
+
 func flicker_sparks() -> void:
 	for l in game.get_tree().get_nodes_in_group("spark_lights"):
 		(l as OmniLight3D).light_energy = 0.15 if randf() < 0.6 else randf_range(0.8, 2.2)
 	# Fire glow flickers around its base energy.
 	var now := Time.get_ticks_msec() / 1000.0
-	for k in game.fire_lights.size():
-		var fl: OmniLight3D = game.fire_lights[k]
-		if fl.visible:
+	for k in _lit:
+		var fl = game.fire_lights[k] if k < game.fire_lights.size() else null
+		if is_instance_valid(fl) and fl.visible:
 			var base: float = fl.get_meta("base", 1.0)
 			fl.light_energy = base * (0.8 + 0.12 * sin(now * 13.0 + k) + 0.08 * sin(now * 31.0 + k * 2.3))
 
@@ -157,6 +197,7 @@ func light_count() -> int:
 func _set_light(i: int, heat: float, base_pos: Vector3, type: int) -> void:
 	var fl: OmniLight3D = game.fire_lights[i]
 	fl.visible = true
+	_lit.append(i)
 	fl.position = base_pos + Vector3(0, 0.9, 0)
 	fl.omni_range = 3.5 + heat * 3.5
 	fl.light_color = Color(0.6, 0.75, 1.0) if type == D.Fire.ELECTRIC else Color(1.0, 0.55, 0.22)
@@ -311,8 +352,8 @@ func loudness() -> float:
 	var sum := 0.0
 	var mid := Vector2(game.cam_target.x, game.cam_target.z)
 	var reach: float = 18.0 + game.camera.size * 0.6
-	for i in grid.intensity.size():
-		var h := grid.intensity[i]
+	for i in _hot:
+		var h := grid.intensity[i] if i < grid.intensity.size() else 0.0
 		if h > 0.0:
 			var p: Vector3 = game.cell_to_world(grid.cell_of(i))
 			var d := Vector2(p.x, p.z).distance_to(mid)
