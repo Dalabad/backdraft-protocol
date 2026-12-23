@@ -1679,6 +1679,18 @@ msgstr "Pfeile zu Feuern"
 msgid "settings.helpers.arrows.note"
 msgstr "Zeigen auf Feuer außerhalb des Bildes"
 
+#. en: How to play
+msgid "settings.helpers.help"
+msgstr "So wird gespielt"
+
+#. en: Info
+msgid "settings.helpers.info.name"
+msgstr "Info"
+
+#. en: Details about the spot you tap
+msgid "settings.helpers.info.note"
+msgstr "Details zur angetippten Stelle"
+
 #. en: Names on the map
 msgid "settings.helpers.labels.name"
 msgstr "Namen auf der Karte"
@@ -1872,14 +1884,6 @@ msgstr "Schicht beenden"
 #. en: Pinch: zoom\nTwist two fingers: turn
 msgid "sheet.gesture_hint"
 msgstr "Zwei Finger zusammen: zoomen\nZwei Finger drehen: drehen"
-
-#. en: Help
-msgid "sheet.help"
-msgstr "Hilfe"
-
-#. en: Info
-msgid "sheet.info"
-msgstr "Info"
 
 #. en: Muted
 msgid "sheet.muted"
@@ -2113,7 +2117,7 @@ msgstr "Legt Schlauch"
 
 #. en: Done, can go home
 msgid "status.may_go_home"
-msgstr "Fertig, darf heim"
+msgstr "Einsatz beendet"
 
 #. en: Moving hose
 msgid "status.moving_hose"
@@ -2640,6 +2644,10 @@ msgstr "geht zurück zum Fahrzeug"
 #. en: walking back to the carriage
 msgid "unit.engine.crew_walking.horse"
 msgstr "geht zurück zur Kutsche"
+
+#. en: , at the flood: needs no hydrant
+msgid "unit.engine.at_flood"
+msgstr ", an der Überschwemmung: braucht keinen Hydranten"
 
 #. en: , driving
 msgid "unit.engine.driving"

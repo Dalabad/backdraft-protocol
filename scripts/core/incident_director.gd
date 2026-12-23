@@ -168,6 +168,12 @@ func dispatch(ev: Dictionary) -> void:
 		flareup()
 
 
+## A call of `kind` (D.PAR_TIMES) starts, with `trapped` people to free: its time goes onto the clock
+## star's target (main.par_time).
+func add_par(kind: String, trapped := 0) -> void:
+	game.par_time += (float(D.PAR_TIMES[kind]) + float(D.PAR_TIMES.trapped) * trapped) * float(D.DIFFICULTY[game.difficulty].par_scale)
+
+
 ## A building catches fire, `mobile` people inside walk out by themselves, `trapped` wait for
 ## a rescue crew. by_size: a bigger building holds more people (occupant_extra). False if every
 ## building is gone.
@@ -219,6 +225,7 @@ func outbreak(mobile: int, trapped: int, by_size := false) -> bool:
 		for k in trapped:
 			_place_high(game.spawn_victim(VictimScript.Kind.TRAPPED, far))
 		extra = tr("radio.outbreak.trapped") % trapped
+	add_par("outbreak", trapped)
 	game.callout(tr("radio.outbreak") % [grid.building_names[b], extra])
 	game.visuals_dirty = true
 	return true
@@ -265,6 +272,7 @@ func accident(trapped: int, fire: bool, msg := "", by_size := false) -> bool:
 	game.audio.play_at("crash", game.cell_to_world(at[0]))
 	w.setup(game, at, trapped, fire)
 	game.accidents.append(w)
+	add_par("accident", trapped)
 	var what := tr("radio.crash.two_cars") if at.size() > 1 else tr("radio.crash.one_car")
 	if msg.is_empty():
 		msg = tr("radio.crash") % what
@@ -337,6 +345,7 @@ func car_fire() -> bool:
 	game.world.add_child(f)
 	f.setup(game, car)
 	game.car_fires.append(f)
+	add_par("car_fire")
 	game.callout(tr("radio.car_fire"))
 	game.visuals_dirty = true
 	return true
@@ -385,6 +394,7 @@ func cat_call() -> bool:
 	game.world.add_child(k)
 	k.setup(game, pick[0], pick[1], pick[2])
 	game.cat_calls.append(k)
+	add_par("cat")
 	game.callout(tr("radio.cat"))
 	return true
 
@@ -433,6 +443,7 @@ func bin_fire(where := "") -> bool:
 	game.world.add_child(f)
 	f.setup(game, pick[0], pick[1], pick[2], pick[3])
 	game.bin_fires.append(f)
+	add_par("bin")
 	game.callout(tr("radio.bin")
 		% (tr("radio.bin.by_bus_stop") if pick[3] != null and pick[3].get_meta("prop", "") == "bus_stop" else
 			(tr("radio.bin.by_bench") if pick[3] != null else tr("radio.bin.by_house"))))
@@ -538,6 +549,7 @@ func grass_fire(msg := "", near := Vector2i(-1, -1)) -> bool:
 	game.world.add_child(f)
 	f.setup(game, start, lawn)
 	game.grass_fires.append(f)
+	add_par("grass")
 	game.callout(msg if not msg.is_empty() else tr("radio.grass"))
 	game.visuals_dirty = true
 	return true
@@ -612,6 +624,7 @@ func fallen_tree(msg := "", near := Vector2i(-1, -1)) -> bool:
 	var tree_node: MeshInstance3D = veg.fell(c)
 	f.setup(game, c, tree_node, pick[2], pick[3])
 	game.fallen_trees.append(f)
+	add_par("fallen")
 	game.callout(msg if not msg.is_empty() else tr("radio.fallen_tree"))
 	game.visuals_dirty = true
 	return true
@@ -750,6 +763,7 @@ func gas_leak() -> bool:
 	game.world.add_child(f)
 	f.setup(game, b, pick[1], people)
 	game.gas_leaks.append(f)
+	add_par("gas")
 	game.callout(tr("radio.gas")
 		% [grid.building_names[b], people.size()])
 	game.visuals_dirty = true
@@ -859,6 +873,7 @@ func _start_flood(k: int, msg := "") -> bool:
 		game.world.add_child(f)
 		f.setup(game, k, cand[0], order, cand[1], cand[2], cand[3])
 		game.floods.append(f)
+		add_par("flood")
 		if msg == "":
 			match k:
 				FloodScript.Kind.PIPE:
@@ -909,6 +924,7 @@ func storm() -> bool:
 	game.world.add_child(s)
 	s.setup(game)
 	game.storm = s
+	game.par_time += D.STORM_RAMP + D.STORM_TIME + D.STORM_CLEAR
 	game.callout(tr("radio.storm"))
 	game.visuals_dirty = true
 	return true
@@ -953,6 +969,7 @@ func lightning_roof() -> int:
 			hit = c
 	if not grid.ignite(hit, -1, D.STORM_BOLT_HEAT, false, false, true):
 		return -1
+	add_par("roof")
 	game.callout(tr("radio.storm.lightning") % grid.building_names[b])
 	game.visuals_dirty = true
 	return b
@@ -1032,6 +1049,7 @@ func flareup() -> void:
 	var c: Vector2i = cand[game.rng.randi_range(0, cand.size() - 1)]
 	game.out_at.erase(c)
 	grid.ignite(c, grid.ftype[grid.idx(c)], 0.4, false, false, true)
+	add_par("flareup")
 	var b := grid.bld[grid.idx(c)]
 	if b >= 0:
 		game.last_fire_b = b

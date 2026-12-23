@@ -180,6 +180,13 @@ func _spend(cost: int) -> void:
 		game.bank -= cost
 
 
+## Debug: n more money to spend: into the shift's purse during one, else into the bank (saved).
+func debug_add_money(n: int) -> void:
+	_spend(-n)
+	if not game.in_mission():
+		save_station()
+
+
 func load_station() -> void:
 	game.bank = int(game.saves.get_value("station", "bank", D.START_BANK))
 	var v: Array = game.saves.get_value("station", "bays", D.START_VEHICLES)

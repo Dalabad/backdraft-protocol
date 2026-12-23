@@ -132,7 +132,8 @@ const CONFIRM_MS := 4000
 const TOUCH_MIN := 52.0
 var end_shift_button: Button  # on the menu sheet in every shift
 var callouts: Array[String] = []
-var info_expanded := false       # I: full details (unit hints, tile fuel, legend)
+var info_expanded: bool:         # I, or Settings: full details (unit hints, tile fuel, legend)
+	get: return bool(game.settings.get_value("info"))
 var callout_ms: Array[int] = []  # real time each callout arrived
 var log_expanded := false        # L: show the full history instead of just the latest
 const LOG_SHOW_SECS := 8.0       # a callout stays on screen this long (real time)
@@ -275,8 +276,12 @@ func setup(g: Node) -> void:
 	tutorial_view.setup(self, game, game.tutorial)
 	game.tutorial.view = tutorial_view
 	# Above every panel; the arrows keep clear of blocking_rects and hide under full_card_open.
+	root.move_child(settings_card.layer, -1)
 	root.move_child(fire_indicators, -1)
-	show_menu()
+	if game.in_mission():  # built again in another language during a shift, which goes on
+		show_game()
+	else:
+		show_menu()
 	Icons.prepare(LooksScript.page_icons() + SkillTreesScript.page_icons() + VehiclePickerScript.page_icons())
 
 
@@ -562,12 +567,12 @@ func square_button(parent: Control, icon: String, cb: Callable) -> Button:
 
 
 ## Cream card in the middle of the screen with a title and a close button.
-func menu_card(title: String, icon: String, w: float, h: float) -> Array:
+func menu_card(title: String, icon: String, w: float, h: float, parent: Control = menu_panel) -> Array:
 	var card := PanelContainer.new()
 	var sb := menu_box(MENU_CREAM, 24, MENU_RED, 4, MENU_RED_DARK, 8)
 	sb.set_content_margin_all(20)
 	card.add_theme_stylebox_override("panel", sb)
-	menu_panel.add_child(card)
+	parent.add_child(card)
 	place(card, 0.5, 0.5, 0.5, 0.5, -w / 2, -h / 2, w / 2, h / 2)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 12)
@@ -663,7 +668,7 @@ func close_cards() -> void:
 			game.restore_picks()  # closed without Play, the same
 		saves_card.mode_panel.visible = false
 	if settings_panel:
-		settings_panel.visible = false
+		settings_card.close()
 	help_panel.visible = false
 	card_shown(false)
 
@@ -724,6 +729,17 @@ func _refresh_menu() -> void:
 ## a mobile safe-area inset).
 func bar_top() -> float:
 	return -BAR_H - 14 - (job_bar.extra_bottom if job_bar != null else 0.0)
+
+
+## Pixels the top bar covers at the top of the screen (from its contents, so it is right
+## before the first layout too).
+func top_cover() -> float:
+	return top_bar.offset_top + top_bar.get_combined_minimum_size().y
+
+
+## Pixels the job bar covers at the bottom of the screen.
+func bottom_cover() -> float:
+	return BAR_H + job_bar.extra_bottom
 
 
 ## The job bar changed height: move the panels resting on it.
@@ -936,7 +952,7 @@ func blocking_rects() -> Array[Rect2]:
 ## A card or page over the whole game is open (menu, end cards, help, skill trees, a
 ## full-screen tutorial scene ...).
 func full_card_open() -> bool:
-	for p: Control in [menu_panel, end_panel, fail_panel, help_panel, skill_trees, looks, picker, unlock_card,
+	for p: Control in [menu_panel, settings_panel, end_panel, fail_panel, help_panel, skill_trees, looks, picker, unlock_card,
 			debug_modal, tutorial_view.full if tutorial_view != null else null]:
 		if p != null and p.is_visible_in_tree():
 			return true
@@ -999,7 +1015,8 @@ func _update_guide() -> void:
 	if guide_hand == null:
 		return
 	var target = game.tutorial.target() if game.tutorial.active else (game.coach.practice_target() if game.practice_step > 0 else null)
-	guide_hand.visible = target != null and game.camera != null and not help_panel.visible
+	guide_hand.visible = target != null and game.camera != null and not help_panel.visible \
+		and not settings_panel.visible
 	if not guide_hand.visible:
 		return
 	# A button on screen (Control) or a spot in the city (Vector3).
@@ -1022,6 +1039,16 @@ func toggle_help() -> void:
 		help_panel.open(menu_panel.visible)
 
 
+## Carry on from the HUD this one replaces during a shift (main._rebuild_hud): the radio
+## log, the practice guide and the tutorial's scene.
+func take_over(old: CanvasLayer) -> void:
+	callouts.assign(old.callouts)
+	callout_ms.assign(old.callout_ms)
+	log_expanded = old.log_expanded
+	refresh_guide()
+	tutorial_view.take_over(old.tutorial_view)
+
+
 func clear_callouts() -> void:
 	callouts.clear()
 	callout_ms.clear()
@@ -1038,8 +1065,7 @@ func add_callout(text: String) -> void:
 
 
 func toggle_info() -> void:
-	info_expanded = not info_expanded
-	info_label.custom_minimum_size.x = 340 if info_expanded else 260
+	game.settings.set_value("info", not info_expanded)
 
 
 func toggle_log() -> void:
@@ -1101,6 +1127,7 @@ func refresh() -> void:
 		mute_button.icon = Icons.tex("muted" if m else "sound", 36)
 	_refresh_log()
 	info_label.text = info_text()
+	info_label.custom_minimum_size.x = 340 if info_expanded else 260
 	legend.visible = info_expanded
 	var c: Vector2i = game.hover
 	var burning: bool = game.grid.in_bounds(c) and game.grid.intensity[game.grid.idx(c)] > 0.0
@@ -1110,7 +1137,7 @@ func refresh() -> void:
 
 
 ## Compact by default: one line for the tile under the cursor / last tap (fire, victim,
-## water). I (or the Info button) shows everything: unit hints, fuel, the agent legend.
+## water). I (or Info in Settings) shows everything: unit hints, fuel, the agent legend.
 func info_text() -> String:
 	if not info_expanded:
 		return _info_short()

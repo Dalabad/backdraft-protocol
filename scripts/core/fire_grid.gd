@@ -166,6 +166,9 @@ var lawn_set := {}
 ## fuel spills: road tiles that catch fire from any flame or spark next to them and burn
 ## as oil. Value: foam still needed to cover the spill (D.SPILL_FOAM when fresh).
 var blocked_set := {}
+## Closed tiles (also in blocked_set) that people on foot still cross: a fallen tree
+## (fallen_tree.gd), a street coned off at a gas leak (gas_leak.gd). Vehicles keep out as of any closed tile.
+var foot_set := {}
 var spill_set := {}
 ## Flooding (flood.gd): road tiles under water deep enough to close them to traffic. Station vehicles
 ## still drive through. Value: the flood node.
@@ -880,6 +883,12 @@ func step_ok(c: Vector2i, n: Vector2i) -> bool:
 	return true
 
 
+## Tile c is closed to someone passing through: any closed tile to a vehicle, all but those in foot_set to
+## people on foot.
+func closed_to(c: Vector2i, on_foot: bool) -> bool:
+	return blocked_set.has(c) and not (on_foot and foot_set.has(c))
+
+
 ## Where a vehicle parks in the bay whose lot starts at back tile `back`: the second
 ## tile from the door (the back tile on a lot only 1-2 tiles deep). Its body sits
 ## D.BAY_PULL_FORWARD ahead of that tile's centre, nose just behind the door.
@@ -1336,7 +1345,8 @@ func cheap_path(from: Vector2i, goals: Dictionary, passable: Callable, cost: Cal
 
 ## Shortest walk from `from` to any tile in `goals` over tiles `passable` accepts. `edge`
 ## (optional, (c, n) -> bool) may forbid single steps, e.g. through a wall instead of a door.
-func bfs_path(from: Vector2i, goals: Dictionary, passable: Callable, edge := Callable()) -> Array[Vector2i]:
+## on_foot false: for a vehicle, which may not cross the closed tiles in foot_set.
+func bfs_path(from: Vector2i, goals: Dictionary, passable: Callable, edge := Callable(), on_foot := true) -> Array[Vector2i]:
 	var path: Array[Vector2i] = []
 	if goals.has(from):
 		path.append(from)
@@ -1359,7 +1369,7 @@ func bfs_path(from: Vector2i, goals: Dictionary, passable: Callable, edge := Cal
 					cur = prev[cur]
 				path.push_front(from)
 				return path
-			if lake_set.has(n) or blocked_set.has(n) or not passable.call(n):
+			if lake_set.has(n) or closed_to(n, on_foot) or not passable.call(n):
 				continue
 			prev[n] = c
 			q.append(n)

@@ -230,6 +230,7 @@ func _audio_tests() -> void:
 		if w == null or w.data.size() < 200:
 			bad.append(n)
 	check("every synthesised sound renders", bad.is_empty(), str(bad))
+	check("the rain recording loops", game.audio.RAIN.loop and game.audio.RAIN.get_length() > 30.0)
 	check("loops loop", Synth.make("siren").loop_mode == AudioStreamWAV.LOOP_FORWARD and Synth.make("crash").loop_mode == AudioStreamWAV.LOOP_DISABLED)
 	var au = game.audio
 	check("with fx off no players are made", au.pool.is_empty() and au.get_child_count() == 0 and not au.enabled)
@@ -1693,6 +1694,14 @@ func _career_tests() -> void:
 			plus5 = b
 	plus5.pressed.emit()
 	check("+5 adds five stars and marks the slot debug", c.lifetime == before + 5 and c.debug_used)
+	var plus1000: Button = null
+	for b in m.find_children("*", "Button", true, false):
+		if (b as Button).text == "+$%s" % D.num(1000):
+			plus1000 = b
+	var purse: float = game.money
+	var bank_before: int = game.bank
+	plus1000.pressed.emit()
+	check("+$1000 during a shift goes into its purse", game.money == purse + 1000.0 and game.bank == bank_before)
 	m._act(c.debug_empty_wallet)
 	check("wallet to 0 keeps the lifetime stars", c.wallet() == 0 and c.lifetime == before + 5)
 	m.set_field.value = 3
@@ -1713,6 +1722,10 @@ func _career_tests() -> void:
 	check("win now ends the shift with stars", game.state == game.State.ENDED and game.won and not m.visible
 		and c.lifetime == game.last_stars.size())
 	check("a debug slot keeps no best scores", game.best_score(1) == best_before)
+	bank_before = game.bank
+	plus1000.pressed.emit()
+	check("+$1000 outside a shift goes into the bank and is saved", game.bank == bank_before + 1000
+		and int(game.saves.get_value("station", "bank", 0)) == game.bank)
 	# Shift done card: goal tiles, stars, big bar.
 	var sd = game.hud.end_panel
 	sd.finish()
@@ -2215,6 +2228,7 @@ func _career_tests() -> void:
 	check("a decoration bought mid-shift stands on the station at once", c.has("dog") and game.station.deco.dog != null)
 	trees_page.close()
 	check("closing the skill trees goes on with the shift", not trees_page.visible and not game.paused)
+	await _shift_settings_tests()
 	c.nodes.clear()
 	# Practice earns nothing.
 	game.practice = true
@@ -2567,6 +2581,8 @@ func _test_map_tests() -> void:
 	btn.pressed.emit()
 	var g: FireGrid = game.grid
 	var kinds: Array[String] = game.tmap.vehicle_types()
+	var vp: Vector2 = game.get_viewport().get_visible_rect().size
+	check("it starts with all its bays in the middle of the view", absf(_station_on_screen(kinds.size()).get_center().x - vp.x * 0.5) < 2.0)
 	check("the button starts the test map as a practice shift", game.test_map and game.practice and game.in_mission() and not dm.visible)
 	check("the map is the fixed layout", g.map == game.tmap.layout() and game.tmap.layout() == game.tmap.layout())
 	check("one bay per vehicle type", g.station_bays.size() == kinds.size() and kinds.size() == D.VEHICLE_INFO.size()
@@ -3791,3 +3807,132 @@ func _click_at(p: Vector2) -> InputEventMouseButton:
 	ev.pressed = true
 	ev.position = p
 	return ev
+
+
+## Settings from the menu sheet: the shift pauses under the card, every pick acts at once,
+## and another language keeps the shift going.
+func _shift_settings_tests() -> void:
+	var st = game.settings
+	var kept: Dictionary = st.values.duplicate()
+	game._rebuild_hud(false)  # its switches show the settings as they are now
+	var fx_were: bool = game.fx_enabled
+	game.fx_enabled = true
+	var rows: Array = game.hud.hud_menu.find_children("*", "Button", true, false) \
+		.filter(func(b): return b.text == tr("settings.title"))
+	check("shift: the menu sheet has a Settings row", rows.size() == 1)
+	rows[0].pressed.emit()
+	var sc = game.hud.settings_card
+	check("... it shows the card over the dimmed shift, paused", game.hud.settings_panel.is_visible_in_tree()
+		and sc.dim.is_visible_in_tree() and game.paused and game.hud.full_card_open())
+	(sc.sliders["vol_music"] as HSlider).value = 0.3
+	check("... the music slider sets its bus", absf(AudioServer.get_bus_volume_db(AudioServer.get_bus_index("Music")) - linear_to_db(0.3)) < 0.01)
+	game.grid.ignite(game.grid.building_tiles[0][0], D.Fire.NORMAL, 0.9)
+	game.fire_vis.refresh()
+	st.set_value("quality", 0)
+	check("... Fastest: burning fires turn simple at once, no shadows", game.simple_fire and not game.daylight.sun.shadow_enabled
+		and Array(game.fire_fx_keys).any(func(k): return str(k).ends_with("|s")))
+	st.set_value("quality", 3)
+	check("... Pretty: full fires and shadows again", not game.simple_fire and game.daylight.sun.shadow_enabled
+		and not Array(game.fire_fx_keys).any(func(k): return str(k).ends_with("|s")))
+	game.fx_enabled = fx_were
+	game.fire_vis.refresh()
+	(sc.switches["labels"] as Button).button_pressed = false
+	check("... names over the map go", (game.camera.cull_mask & D.LABEL_LAYER) == 0)
+	(sc.switches["labels"] as Button).button_pressed = true
+	(sc.switches["info"] as Button).button_pressed = true
+	check("... Info shows the full details", game.hud.info_text().contains(tr("info.hide_details")))
+	game.hud.toggle_info()
+	sc.open()
+	check("... key I turns them off, and the switch follows", not game.hud.info_expanded
+		and not (sc.switches["info"] as Button).button_pressed)
+	check("... Info and Help are no longer in the menu sheet", game.hud.hud_menu.find_children("*", "Button", true, false).size() == 5)
+	sc.help_button.pressed.emit()
+	check("... the help button opens the help card in its place", game.hud.help_panel.is_visible_in_tree()
+		and not game.hud.settings_panel.visible and not game.paused)
+	game.hud.toggle_help()
+	sc.open()
+	game.hud.add_callout("before the switch")
+	var units: Array = game.units.duplicate()
+	var money: float = game.money
+	var grid = game.grid
+	(sc.language_buttons[0] as Button).pressed.emit()
+	await runner.process_frame
+	await runner.process_frame
+	check("another language: the same shift goes on, Settings still open", game.in_mission() and game.grid == grid
+		and game.units == units and game.money == money and game.hud.settings_panel.is_visible_in_tree() and game.paused
+		and not game.hud.menu_panel.visible and game.hud.top_bar.visible)
+	check("... its menu is in that language and the radio log is kept", game.hud.end_shift_button.text == "Schicht beenden"
+		and game.hud.callouts.has("before the switch"), game.hud.end_shift_button.text)
+	var esc := InputEventAction.new()
+	esc.action = "cancel"
+	esc.pressed = true
+	game.view.handle(esc)
+	check("Esc closes Settings and the shift goes on", not game.hud.settings_panel.visible and not game.hud.settings_card.dim.visible
+		and not game.paused and game.in_mission())
+	game.paused = true
+	game.hud.settings_card.open()
+	game.hud.close_cards()
+	check("a shift paused before stays paused", game.paused)
+	game.paused = false
+	for k in kept:
+		st.set_value(k, kept[k])
+	game._rebuild_hud(false)
+
+
+## Every shift starts with the station building in the middle of the area the HUD leaves
+## free, at the default zoom and turn, whatever the last view was.
+func _start_view_tests() -> void:
+	var district: String = game.district
+	var city: int = game.city_seed
+	var fleet: Array = game.station_vehicles.duplicate()
+	var vp: Vector2 = game.get_viewport().get_visible_rect().size
+	var free_mid := Vector2(vp.x * 0.5, (game.hud.top_cover() + vp.y - game.hud.bottom_cover()) * 0.5)
+	var off: Array = []
+	var pushed: Array = []
+	for town in [["elm", 0], ["maple", 0], ["random", 1], ["random", 74], ["random", 4711]]:
+		for bays in [2, D.MAX_BAYS]:
+			game.district = town[0]
+			game.city_seed = town[1]
+			game.station_vehicles.assign(["engine", "carrier"])
+			while game.station_vehicles.size() < bays:
+				game.station_vehicles.append("")
+			_leave_view_turned()
+			game.start_mission(1, 5)
+			var miss := _station_on_screen(bays).get_center().distance_to(free_mid)
+			if miss > 2.0 or game.cam_zoom != game.CAM_SIZE or not is_equal_approx(game.camera.rotation.y, deg_to_rad(game.CAM_YAW)):
+				off.append("%s, %d bays: %.1f px off" % [town, bays, miss])
+			var at: Vector3 = game.cam_target
+			game.view.clamp_camera()
+			if not at.is_equal_approx(game.cam_target):
+				pushed.append(town)
+	check("a shift starts with the whole station in the middle of the free view, in every district", off.is_empty(), str(off))
+	check("... well inside the map: the first pan does not jump", pushed.is_empty(), str(pushed))
+	game.district = district
+	game.city_seed = city
+	game.station_vehicles.assign(fleet)
+	game.endless = true
+	_leave_view_turned()
+	game.start_mission(1, 5)
+	check("... an endless shift too", _station_on_screen(fleet.size()).get_center().distance_to(free_mid) < 2.0)
+	game.endless = false
+	var before: Vector3 = game.cam_target
+	game.view.pan_screen(Vector2(80, 0))
+	game.step(DT)
+	check("... and the player can move the view at once", game.cam_target.distance_to(before) > 0.5)
+
+
+func _leave_view_turned() -> void:
+	game.view.turn_camera(2.0)
+	game.view.zoom(9.0)
+	game.focus_camera(Vector3.ZERO)
+
+
+## Screen rect around the centres of the first `bays` bays, from the ground up to the office roof.
+func _station_on_screen(bays: int) -> Rect2:
+	var box := AABB(game.station.bay_center(0), Vector3(0, game.station.OFFICE_ROOF, 0))
+	for k in bays:
+		box = box.merge(AABB(game.station.bay_center(k), Vector3.ZERO))
+	var out := Rect2(game.camera.unproject_position(box.get_endpoint(0)), Vector2.ZERO)
+	for k in range(1, 8):
+		out = out.expand(game.camera.unproject_position(box.get_endpoint(k)))
+	return out

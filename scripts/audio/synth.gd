@@ -1,12 +1,12 @@
 extends RefCounted
-## Every sound of the game, synthesised in code (no audio files): sirens, engines, spray,
+## The sounds of the game synthesised in code (all but the rain, a recording): sirens, engines, spray,
 ## tools, events, UI chimes and the city's ambience. make(name) renders a mono 16-bit
 ## AudioStreamWAV once and caches it. LOOPS loop seamlessly (the tail is crossfaded
 ## into the head); the rest are one-shots.
 
 const RATE := 22050
 const LOOPS := ["siren", "siren_horn", "siren_bell", "hand_bell", "diesel", "spray_water", "spray_foam", "spray_co2", "cutter", "tow_beeper",
-	"rotor", "amb_day", "amb_night", "rain"]
+	"rotor", "amb_day", "amb_night"]
 const SHOTS := ["door", "crash", "collapse", "steam", "radio", "alarm", "saved", "lost", "ui", "thunder", "thunder_near",
 	"bird_a", "bird_b", "bird_c", "pump_good", "pump_miss",
 	"snort_a", "snort_b", "nicker", "whinny"]
@@ -97,8 +97,6 @@ static func _render(name: String, rng: RandomNumberGenerator) -> PackedFloat32Ar
 			return _ambience(rng, false)
 		"amb_night":
 			return _ambience(rng, true)
-		"rain":  # a steady hiss with soft patters
-			return _noise(2.0, 0.45, 0.7, 0.25, rng, 30.0)
 		"thunder":  # far away: a low rumble rolling on
 			return _thunder(rng, false)
 		"thunder_near":  # close by: a sharp crack, then the rumble

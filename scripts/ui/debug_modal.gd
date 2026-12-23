@@ -1,6 +1,6 @@
 extends Control
 ## Debug modal (F12, or the bug button): change the active slot's career to try features
-## without playing for hours. Sections top to bottom: Stars, Big bar,
+## without playing for hours. Sections top to bottom: Stars, Money, Big bar,
 ## Skill trees, Looks, Shift, Sky, Incidents, Test map, Career. Every change marks the
 ## slot as "debug" (career.debug_used): it keeps no best scores from then on.
 ## The game is paused while the modal is open.
@@ -12,6 +12,7 @@ const CloudFx = preload("res://scripts/fx/cloud_fx.gd")
 var hud: Node
 var game: Node
 var stars_label: Label
+var money_label: Label
 var set_field: SpinBox
 var shift_buttons: Array[Button] = []
 var shift_note: Label
@@ -108,6 +109,11 @@ func setup(h: Node, g: Node) -> void:
 	set_field.get_line_edit().add_theme_font_size_override("font_size", 20)
 	br.add_child(set_field)
 	_button(br, "Set total", "", func(): _act(func(): game.career.debug_set(int(set_field.value))))
+	# Money: the shift's purse during one, else the bank.
+	var mny := _section(br, "coin", "Money")  # on the stars row: the modal must fit the screen
+	for n in [1000, 5000, 20000]:
+		_button(mny, "+$%s" % D.num(n), "coin", func(): _act(func(): game.station_mgr.debug_add_money(n)))
+	money_label = hud.hud_label(mny, 24, Color.WHITE)
 	# Big bar: tap a mark to jump the lifetime stars to it (and see its unlock card).
 	_section(v, "trophy", "Big bar")
 	var mr := _row(v)
@@ -211,6 +217,7 @@ func close() -> void:
 func refresh() -> void:
 	var c = game.career
 	stars_label.text = "%s total · %s to spend" % [D.num(c.lifetime), D.num(c.wallet())]
+	money_label.text = "$%s %s" % [D.num(game.station_mgr._cash()), "this shift" if game.in_mission() else "in the bank"]
 	for id in node_buttons:
 		(node_buttons[id] as Button).set_pressed_no_signal(c.has(id))
 	for sid in style_buttons:

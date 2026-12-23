@@ -96,7 +96,7 @@ func display_name() -> String:
 		_:
 			if not path.is_empty():
 				where = tr("unit.attack_crew.moving")
-			elif not _has_water():
+			elif _is_dry():
 				where = tr("unit.attack_crew.no_water")
 			elif holding:
 				where = tr("unit.attack_crew.holding")
@@ -118,7 +118,7 @@ func _range() -> float:
 
 func passable(c: Vector2i) -> bool:
 	var i: int = game.grid.idx(c)
-	return game.outside_scene(c) and game.grid.intensity[i] < D.CREW_MAX_HEAT \
+	return game.crew_may_cross(c) and game.grid.intensity[i] < D.CREW_MAX_HEAT \
 		and not game.grid.lake_set.has(c) and not game.grid.lot_set.has(c) and not _vehicle_in_way(c)
 
 
@@ -128,6 +128,11 @@ func is_out() -> bool:
 
 func _has_water() -> bool:
 	return _engine_ok() and (engine.wet or engine.tank > 0.0)
+
+
+## Without water where they need some: at a flood the pumps run on their own.
+func _is_dry() -> bool:
+	return not _has_water() and not (_engine_ok() and engine.flood_only(engine.cell))
 
 
 ## Tiles in hose reach of the engine (walked round buildings and fire): tile -> hose length.
@@ -152,9 +157,9 @@ func _reach() -> Dictionary:
 ## the agent knocks down (not on it), the shortest hose to get there.
 func _pick_spot() -> Vector2i:
 	var reach := _reach()
-	var best := _fire_spot(reach)
+	var best := Vector2i(-1, -1) if engine.pumps_first(engine.cell) else _fire_spot(reach)
 	if best.x < 0:
-		# Nothing to hit from here: stand by beside the engine.
+		# Nothing to hit from here, or a flood's pumps to set up first: stand by beside the engine.
 		var taken := _sibling_spots()
 		for dir in game.grid.DIRS:
 			var n: Vector2i = engine.cell + dir
@@ -354,7 +359,7 @@ func _seek() -> void:
 		return
 	var hot: bool = game.grid.is_burning(cell)
 	if not hot:
-		if target.x >= 0 or not _has_water() or not site_job.is_empty():
+		if target.x >= 0 or not _has_water() or engine.pumps_first(engine.cell) or not site_job.is_empty():
 			_idle_for = 0.0
 			return
 		_idle_for += game.SIM_TICK
@@ -399,6 +404,9 @@ func _draw_line() -> void:
 
 ## Continuous stream on the hottest tile in range that the engine's agent knocks down.
 func _fire(delta: float) -> void:
+	if engine.pumps_first(engine.cell):
+		target = Vector2i(-1, -1)  # free for the flood's tasks (site_tasks.gd)
+		return
 	retarget -= delta
 	var a := _agent()
 	var locked: bool = target.x >= 0 and game.grid.is_target(target) \
@@ -447,7 +455,7 @@ func crew_status() -> Array:
 		return status("do_walk", "status.walking", ag)
 	if not site_job.is_empty():
 		return status(site_job[0], site_job[1], ag)
-	if not _has_water():
+	if _is_dry():
 		return status("pipe_dry", "status.no_water", ag, warn)
 	if holding:
 		return status("cross", "status.wrong_agent", ag, warn)

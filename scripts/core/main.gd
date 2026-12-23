@@ -152,7 +152,7 @@ var last_score := -1
 var score_lines: Array[String] = []
 var hover := Vector2i(-1, -1)
 var alarm_waiting := false  # next alarm is held back because the fire cap is reached
-var par_time := 0.0  # clock star: win within this many seconds (set per shift)
+var par_time := 0.0  # clock star: win within this many seconds (grows during the shift: D.PAR_TIMES)
 var last_fire_b := -1  # building of the last fire alarm (a flare-up never hits it next)
 var open_calls := 0  # incidents going on at the last schedule check
 var next_call_at := 0.0  # no alarm before this mission time (D.FIRST_CALL_WAIT, then D.CALL_PAUSE_MIN..MAX after a call ends)
@@ -167,6 +167,7 @@ var cam_target := Vector3.ZERO
 ## View angle below the horizon, in degrees. -35.264 is true isometric; steeper
 ## (towards -90) looks more top-down, so buildings hide less of the streets behind them.
 const CAM_PITCH := -35.264
+const CAM_YAW := 45.0         # starting turn, in degrees: north-west is up, the station's doors face the viewer
 const CAM_SIZE := 30.0       # starting zoom: metres of map visible top to bottom
 const WINDOW_MIN_SIZE := Vector2i(1280, 720)
 var cam_zoom := CAM_SIZE
@@ -305,7 +306,7 @@ func _setup_scene() -> void:
 	if DisplayServer.get_name() != "headless":
 		DisplayServer.window_set_min_size(WINDOW_MIN_SIZE)
 	camera.far = 300.0
-	camera.rotation = Vector3(deg_to_rad(CAM_PITCH), deg_to_rad(45.0), 0)
+	camera.rotation = Vector3(deg_to_rad(CAM_PITCH), deg_to_rad(CAM_YAW), 0)
 	add_child(camera)
 	camera.current = true
 	cam_target = Vector3(FireGrid.MAP[0].length() * TILE * 0.5, 0, FireGrid.MAP.size() * TILE * 0.5)
@@ -530,7 +531,7 @@ func start_mission(diff: int, seed_value := -1, demo_run := false) -> void:
 	open_calls = 0
 	next_call_at = 0.0
 	last_fire_b = -1
-	par_time = D.STAR_PAR_BASE + D.FIRST_CALL_WAIT + float(D.DIFFICULTY[difficulty].par_per_call) * schedule.size()
+	par_time = 0.0
 	daylight.update(light_time())
 	town.build()
 	station_mgr.roll_in_vehicles()
@@ -542,9 +543,8 @@ func start_mission(diff: int, seed_value := -1, demo_run := false) -> void:
 		demo_dir.begin()
 		visuals_dirty = true
 		return
-	cam_zoom = CAM_SIZE
-	view.apply_zoom()
 	hud.show_game()
+	view.frame_station()
 	if practice:
 		visuals_dirty = true
 		return  # practice_coach.gd practice_opening sets the scene; the alarms wait for the guide
@@ -706,7 +706,7 @@ func on_victim_out(v: Node3D, at := Vector2i(-1, -1)) -> void:
 ## stepping into, a long vehicle also the tiles its tail covers (mobile_unit.trail);
 ## no other unit moves in there. The station and hospital lots are exempt (garages).
 func tile_taken(c: Vector2i, who: Node) -> bool:
-	if grid.blocked_set.has(c):
+	if grid.closed_to(c, who != null and not who.drives()):
 		# A wreck: only a rescue crew gets onto it, at the end of its walk (the victim inside).
 		return who == null or who.drives() or not who.enters_scenes() or who.path.size() != 1 or who.path[0] != c
 	if grid.lot_set.has(c):
@@ -1064,7 +1064,7 @@ func _turns_in_lot(who: Node, next: Vector2i) -> bool:
 ## unless the car is waiting for it in turn, is stuck itself (not at a red light: that is no hold-up in
 ## traffic) for D.LIT_QUEUE_TIME, or has not moved for D.BLOCK_QUEUE_TIME.
 func may_squeeze(who: Node, next: Vector2i) -> bool:
-	if not who.can_squeeze() or grid.blocked_set.has(next):
+	if not who.can_squeeze() or grid.closed_to(next, not who.drives()):
 		return false
 	var lb = who.get("light_bar")
 	if lb != null and not lb.active and traffic and traffic.car_blocks(next) and not traffic.car_head_on(next, who.cell) \
@@ -1075,8 +1075,9 @@ func may_squeeze(who: Node, next: Vector2i) -> bool:
 	return true
 
 
-## Something to deal with (fire) within D.INCIDENT_RADIUS tiles of c.
-func incident_near(c: Vector2i) -> bool:
+## Something to deal with (fire) within D.INCIDENT_RADIUS tiles of c. `wet_only`: only what a vehicle may
+## need its water for (fire, crashes and gas leaks, which can catch fire), not cats, fallen trees or floods.
+func incident_near(c: Vector2i, wet_only := false) -> bool:
 	var r: int = D.INCIDENT_RADIUS
 	for y in range(maxi(c.y - r, 0), mini(c.y + r + 1, grid.h)):
 		for x in range(maxi(c.x - r, 0), mini(c.x + r + 1, grid.w)):
@@ -1086,14 +1087,16 @@ func incident_near(c: Vector2i) -> bool:
 		for t in w.tiles + w.spills:
 			if maxi(absi(t.x - c.x), absi(t.y - c.y)) <= r:
 				return true
+	for f in gas_leaks:
+		if f.open() and f.house.any(func(h): return maxi(absi(h.x - c.x), absi(h.y - c.y)) <= r):
+			return true
+	if wet_only:
+		return false
 	for k in cat_calls:
 		if k.open() and maxi(absi(k.tile.x - c.x), absi(k.tile.y - c.y)) <= r:
 			return true
 	for f in fallen_trees:
 		if f.open() and maxi(absi(f.tile.x - c.x), absi(f.tile.y - c.y)) <= r:
-			return true
-	for f in gas_leaks:
-		if f.open() and f.house.any(func(h): return maxi(absi(h.x - c.x), absi(h.y - c.y)) <= r):
 			return true
 	for f in floods:
 		if f.open() and f.dist_to_water(c) <= r:
@@ -1810,6 +1813,11 @@ func outside_scene(c: Vector2i) -> bool:
 	return grid.mat[grid.idx(c)] != D.Mat.BUILDING and not grid.blocked_set.has(c)
 
 
+## An extinguishing crew may walk over tile c: outside_scene, or a closed tile open to people on foot.
+func crew_may_cross(c: Vector2i) -> bool:
+	return outside_scene(c) or grid.foot_set.has(c)
+
+
 func can_deploy_crew(c: Vector2i, ignore: Node3D = null) -> bool:
 	if not grid.in_bounds(c) or not outside_scene(c) or grid.is_burning(c):
 		return false
@@ -2288,6 +2296,8 @@ func _slot_time_runs() -> bool:
 func _tick_mission(delta: float) -> void:
 	coach.practice_tick(delta)
 	mission_time += delta
+	if open_calls == 0 and all_clear():
+		par_time += delta  # waiting for the next call: the player can't shorten that
 	_tick_helicopter(delta)
 	town.tick_power(delta)
 	daylight.update(light_time())
@@ -2521,7 +2531,8 @@ func delete_slot(k: int) -> void:
 
 
 ## Switch the game's text to locale `code` (Settings card). The HUD writes its text when it
-## is built, so it is built again in the new language, with the Settings card open.
+## is built, so it is built again in the new language, with the Settings card open. A shift
+## goes on, its signs and labels in the new language too.
 func set_language(code: String) -> void:
 	if code == str(settings.get_value("language")):
 		return
@@ -2532,13 +2543,20 @@ func set_language(code: String) -> void:
 ## Build the HUD again in the current language; `open_settings` shows the Settings card
 ## (where the language was picked).
 func _rebuild_hud(open_settings := true) -> void:
-	remove_child(hud)
-	hud.queue_free()
+	var old := hud
+	var shift := in_mission()
+	if shift:
+		old.close_cards()  # hands back the pause Settings took
+	remove_child(old)
 	hud = HudScript.new()
 	add_child(hud)
 	hud.setup(self)
-	if not manual_step:
+	if shift:
+		hud.take_over(old)
+		_relabel()
+	elif not manual_step:
 		hud.show_menu()
+	old.queue_free()
 	if open_settings:
 		hud.settings_card.open()
 
@@ -2547,6 +2565,13 @@ func _rebuild_hud(open_settings := true) -> void:
 ## The key uses the difficulty's fixed save id ("best"), never its translated name.
 func _best_key(diff: int, endless_mode: bool) -> String:
 	return str(D.DIFFICULTY[diff].best) + (" Endless" if endless_mode else "")
+
+
+## Write the words over units and wrecks again (fixed signs translate themselves).
+func _relabel() -> void:
+	for n in crews + units + victims + transports + accidents:
+		if is_instance_valid(n) and n.has_method("_update_label"):
+			n._update_label()
 
 
 # ---------------------------------------------------------------- view

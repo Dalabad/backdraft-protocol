@@ -13,6 +13,7 @@ extends RefCounted
 ##   labels                       names over buildings, vehicles and people
 ##   radio_log                    new radio messages pop up on screen (off, the default: only
 ##                                when the player opens the log)
+##   info                         the info box shows full details (key I): unit hints, fuel, legend
 ##   read_aloud                   radio messages spoken by the system voice
 ##   language                     locale code from LANGUAGES (German on a fresh install);
 ##                                the text itself lives in locale/<code>.po
@@ -35,7 +36,7 @@ const LANGUAGES := [
 	{"code": "en", "icon": "flag_en", "name": "EN"},
 ]
 const DEFAULTS := {"vol_all": 1.0, "vol_fx": 1.0, "vol_music": 0.8, "fullscreen": false, "quality": 2, "ui_size": 1,
-	"arrows": true, "labels": true, "radio_log": false, "read_aloud": false, "language": "de"}
+	"arrows": true, "labels": true, "radio_log": false, "info": false, "read_aloud": false, "language": "de"}
 
 var game: Node
 var values := DEFAULTS.duplicate()

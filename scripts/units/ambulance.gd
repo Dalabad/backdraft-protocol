@@ -48,7 +48,7 @@ func _setup_extra() -> void:
 	hl.setup(model as MeshInstance3D, game.daylight, size_id())
 	label.font_size = 40
 	label.position.y = 2.0
-	label.text = tr("label.ambulance")
+	label.text = "label.ambulance"  # Label3D translates it, also when the language changes
 	_plan()
 
 

@@ -326,7 +326,7 @@ func _draw_line() -> void:
 
 func passable(c: Vector2i) -> bool:
 	var i: int = game.grid.idx(c)
-	return game.outside_scene(c) and game.grid.intensity[i] < D.ENGINE_MAX_HEAT and not _vehicle_in_way(c)
+	return game.crew_may_cross(c) and game.grid.intensity[i] < D.ENGINE_MAX_HEAT and not _vehicle_in_way(c)
 
 
 ## Relocate to tile c. Free, but the crew is out of action meanwhile. Sent to a burning tile, they set up

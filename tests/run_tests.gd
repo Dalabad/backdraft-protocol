@@ -55,6 +55,7 @@ func _run_all() -> void:
 	game.time_of_day = 0
 	# Tests check English text: whatever language this machine picked, the HUD is built in English.
 	game.settings.values.language = "en"
+	game.settings.values.info = false  # the short info box
 	game.settings.apply()
 	game._rebuild_hud(false)
 	game.station_mgr.reset_station()  # tests start from a new station (never saved in test runs)
@@ -64,6 +65,7 @@ func _run_all() -> void:
 	if "station" in suites:
 		var st := StationTests.new(self)
 		await _suite("fire station", st._station_tests)
+		await _suite("start of a shift", st._start_view_tests)
 		await _suite("practice yard", st._drill_tests)
 		await _suite("save slots", st._save_tests)
 		await _suite("play time", st._play_time_tests)
@@ -103,6 +105,7 @@ func _run_all() -> void:
 		await _suite("grass fire", at._grass_tests)
 		await _suite("gas leak", at._gas_tests)
 		await _suite("flooding", at._flood_tests)
+		await _suite("floods and water supply", at._flood_supply_tests)
 		await _suite("the wrong vehicle", at._help_tests)
 		await _suite("storm", at._storm_tests)
 		await _suite("incident badges", at._marker_tests)
@@ -112,6 +115,7 @@ func _run_all() -> void:
 		await _suite("gas leak", AccidentTests.new(self)._gas_tests)
 	elif "flood" in suites:  # only the flooding checks (also part of "accident")
 		await _suite("flooding", AccidentTests.new(self)._flood_tests)
+		await _suite("floods and water supply", AccidentTests.new(self)._flood_supply_tests)
 	elif "help" in suites:  # only the checks who can help where (also part of "accident")
 		await _suite("the wrong vehicle", AccidentTests.new(self)._help_tests)
 	elif "storm" in suites:  # only the storm checks (also part of "accident")

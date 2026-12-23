@@ -1,5 +1,5 @@
 extends Node
-## Sound manager. Everything is synthesised (synth.gd). A listener over the middle of
+## Sound manager. All but the rain is synthesised (synth.gd). A listener over the middle of
 ## the view, a pool of 3D players for one-shots (play_at), a 2D player for UI chimes
 ## (play_ui), loops attached to units (set_loop: siren by vehicle age, diesel, spray, cutter, tow
 ## beeper) and the city ambience, day and night crossfaded by the clock.
@@ -16,6 +16,7 @@ extends Node
 
 const Synth = preload("res://scripts/audio/synth.gd")
 const Music = preload("res://scripts/audio/music.gd")
+const RAIN = preload("res://assets/audio/rain.ogg")  # recorded light rain, a seamless 40 s loop
 const MUSIC_BUS := "Music"
 const MUSIC_MENU_DB := -8.0     # background, under the menu (the Music slider sets the bus)
 const MUSIC_SHIFT_DB := -20.0   # under the sirens and the city
@@ -376,7 +377,7 @@ func _process(_delta: float) -> void:
 	if rain_level > 0.0 and _rain == null:
 		_rain = AudioStreamPlayer.new()
 		_rain.bus = BUS
-		_rain.stream = Synth.make("rain")
+		_rain.stream = RAIN
 		add_child(_rain)
 		_rain.play()
 	if _rain != null:

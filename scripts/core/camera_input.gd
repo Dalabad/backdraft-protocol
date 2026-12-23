@@ -11,6 +11,7 @@ const CrewTransportScript = preload("res://scripts/units/crew_transport.gd")
 const RescueCrewScript = preload("res://scripts/units/rescue_crew.gd")
 const AttackCrewScript = preload("res://scripts/units/attack_crew.gd")
 const VictimScript = preload("res://scripts/units/victim.gd")
+const FireStation = preload("res://scripts/world/fire_station.gd")
 const UnitHelp = preload("res://scripts/core/unit_help.gd")
 const TILE := D.TILE_M
 
@@ -50,6 +51,33 @@ func _init(g: Node) -> void:
 func focus_camera(p: Vector3) -> void:
 	game.cam_target = Vector3(p.x, 0.0, p.z)
 	update_camera()
+
+
+## The view a shift starts with: default zoom and turn (the menu city, or the player in the
+## last shift, may have changed both), the station building in the middle of the free area.
+func frame_station() -> void:
+	game.cam_zoom = game.CAM_SIZE
+	game.camera.rotation.y = deg_to_rad(game.CAM_YAW)
+	apply_zoom()
+	if game.station == null:
+		return
+	var mid := Vector3.ZERO
+	var built := 0
+	for k in game.station.bays.size():
+		if game.station.is_built(k):
+			mid += game.station.bay_center(k)
+			built += 1
+	if built > 0:
+		focus_free_area(mid / built + Vector3.UP * FireStation.OFFICE_ROOF * 0.5)
+
+
+## Move the view until world point `p`, at its height, lies in the middle of the area the
+## top bar and the job bar leave free.
+func focus_free_area(p: Vector3) -> void:
+	var up: Vector3 = game.camera.basis.y
+	var ahead := Vector3(up.x, 0.0, up.z)  # along the ground, up the screen
+	var above_mid: float = (game.hud.bottom_cover() - game.hud.top_cover()) * 0.5 * game.cam_zoom / CAM_BASE_HEIGHT
+	focus_camera(p + ahead.normalized() * (p.y * up.y - above_mid) / ahead.length())
 
 
 func zoom(step_size: float) -> void:
@@ -132,6 +160,11 @@ func handle(event: InputEvent) -> void:
 			game.hud.toggle_debug()
 		return
 	if event.is_action_pressed("cancel") and game.hud.close_top_overlay():
+		return
+	if game.hud.settings_panel.visible and game.in_mission():  # Settings over a shift takes every other key
+		cam_orbiting = false
+		_right_down = false
+		touches.clear()
 		return
 	if event.is_action_pressed("help"):
 		game.hud.toggle_help()
@@ -794,11 +827,11 @@ func send_to_gas(sel: Node3D, screen: Vector2) -> bool:
 
 
 ## A tap on a flood (flood.gd) with a unit selected. An engine parks on dry road near the water: its
-## hand-line crew sets up the pumps (only the engines carry them) and can shut the water off. A troop
-## carrier parks near and its crew walks over to shut the water off (an attack crew switches to rescue
-## first); with nothing to shut off it says to send an engine. A crew sent onto a task's tile (the
-## stopcock, the hydrant, a pump's place) takes that task. A ladder truck moves as usual. False when it is
-## not handled.
+## hand-line crew sets up the pumps (only the engines carry them) and can shut the water off; it goes there
+## without fetching water first. A troop carrier parks near and its crew walks over to shut the water off
+## (an attack crew switches to rescue first); with nothing to shut off it says to send an engine. A crew
+## sent onto a task's tile (the stopcock, the hydrant, a pump's place) takes that task. A ladder truck
+## moves as usual. False when it is not handled.
 func send_to_flood(sel: Node3D, screen: Vector2) -> bool:
 	if sel == null:
 		return false
@@ -815,7 +848,7 @@ func send_to_flood(sel: Node3D, screen: Vector2) -> bool:
 			spot = f.park_spot(n)
 			if spot.x < 0 or game.park_clear(spot, sel):
 				break
-		if spot.x >= 0 and sel.order_move(spot):
+		if spot.x >= 0 and sel.order_move(spot, Vector2i(-1, -1), f):
 			game.callout(tr("radio.engine.to_flood"))
 		return true
 	var shut = f.tasks.get_task("shut")

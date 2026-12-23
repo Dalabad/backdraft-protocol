@@ -53,10 +53,28 @@ func _tutorial_tests() -> void:
 	var big: Vector2 = v.pip.size
 	check("... 22.5 % of the screen wide, in the corner", absf(big.x - vp.x * 0.225) < 2.0 and big.y < vp.y * 0.35
 		and v.pip.position.y < 120.0, str(v.pip.get_rect()))
+	check("... the skip button inside it", v.pip.is_ancestor_of(v.skip_button) and v.pip.get_combined_minimum_size().x <= big.x
+		and not v.full_skip.visible, str(v.pip.get_combined_minimum_size()))
 	check("... the info panel makes room below it", game.hud.info_panel.offset_top >= v.pip.get_rect().end.y)
 	check("while the tour is explained only the house fire is there, no crash and nobody to save",
 		tut.task == "camera_tour" and tut.state.stop.kind == "fire" and not tut.fire_out(tut.state.stop.tiles)
 		and game.accidents.is_empty())
+	check("the view starts on the station, the first stop is still to be found", not tut._reached(tut.state.stop.pos)
+		and tut._reached(game.station.bay_center(0)))
+	var window: Vector2i = root.size
+	var tablet_reached: Array = []
+	for size in [Vector2i(1024, 768), Vector2i(1280, 800)]:  # a taller view has a wider circle
+		root.size = size
+		game.view.frame_station()
+		tut._remove_stop(tut.state.stop)
+		tut.state.stop = tut._make_stop("fire")
+		if tut.state.stop.is_empty() or tut._reached(tut.state.stop.pos):
+			tablet_reached.append(root.get_visible_rect().size)
+	root.size = window
+	check("... on a tablet's 4:3 and 16:10 screen too", tablet_reached.is_empty(), str(tablet_reached))
+	game.view.frame_station()
+	tut._remove_stop(tut.state.stop)
+	tut.state.stop = tut._make_stop("fire")
 	var mt: float = game.mission_time
 	for i in 100:
 		game.step(DT)
@@ -204,8 +222,8 @@ func _tutorial_tests() -> void:
 	tut.tick(0.1)
 	check("closing the trees goes on", _at("8.3"))
 	tut.skip()
-	check("the outro plays full screen", _at("9.1") and v.full.visible)
-	v.skip_button.pressed.emit()
+	check("the outro plays full screen", _at("9.1") and v.full.visible and v.full_skip.is_visible_in_tree())
+	v.full_skip.pressed.emit()
 	check("the end: back in the menu, the player's own station returns", not tut.active and not game.practice
 		and not v.visible)
 

@@ -570,18 +570,18 @@ const DIFFICULTY := [
 	# tiles_per_bay: each bay past the first two allows this many more burning tiles.
 	# Optional (missing or 0 = no limit; Hard has none):
 	# max_sites_cap / max_tiles_cap: ceilings on the two caps above, however big the station.
-	# par_per_call: clock star seconds per alarm in the shift (STAR_PAR_BASE; Easy takes its
-	#   calls one at a time, so it gets the most).
+	# par_scale: times the PAR_TIMES seconds each call adds to the clock star's target (Easy takes
+	#   its calls one at a time, so it gets the most).
 	# extra_site_vehicles / extra_site_ready: more than one incident at once only while the
 	#   station owns at least extra_site_vehicles vehicles (bays with one) AND at least
 	#   extra_site_ready of them stand ready in their bay (not out at the first incident).
 	{"name": "difficulty.easy", "best": "Easy", "spread": 0.6, "max_victims_lost": 5, "max_buildings_lost": 3, "max_sites": 1, "max_tiles": 10,
-		"bays_per_site": 0, "tiles_per_bay": 0, "par_per_call": 90.0},
+		"bays_per_site": 0, "tiles_per_bay": 0, "par_scale": 1.25},
 	{"name": "common.normal", "best": "Normal", "spread": 0.85, "max_victims_lost": 3, "max_buildings_lost": 2, "max_sites": 2, "max_tiles": 14,
 		"bays_per_site": 0, "tiles_per_bay": 4, "max_sites_cap": 2, "max_tiles_cap": 22,
-		"extra_site_vehicles": 3, "extra_site_ready": 1, "par_per_call": 55.0},
+		"extra_site_vehicles": 3, "extra_site_ready": 1, "par_scale": 1.0},
 	{"name": "difficulty.hard", "best": "Hard", "spread": 1.0, "max_victims_lost": 2, "max_buildings_lost": 2, "max_sites": 3, "max_tiles": 18,
-		"bays_per_site": 1, "tiles_per_bay": 5, "par_per_call": 50.0},
+		"bays_per_site": 1, "tiles_per_bay": 5, "par_scale": 0.9},
 ]
 
 ## Mission timeline (game seconds). Finite, so "all fires out" can end the mission.
@@ -636,9 +636,19 @@ static func num(n: int) -> String:
 
 
 const STAR_GOALS := ["heart", "house", "clock", "shift"]
-## Clock star: the shift is won within STAR_PAR_BASE seconds plus the calm FIRST_CALL_WAIT and the difficulty's par_per_call
-## for every alarm in its schedule (more unlocked incidents bring more alarms; main.par_time).
-const STAR_PAR_BASE := 60.0
+## Clock star: the shift is won within main.par_time, which grows while the shift runs: by the time
+## that passes with nothing going on (the wait for the first call, the pauses between calls;
+## main._tick_mission), and by PAR_TIMES for each call as it starts, times the difficulty's par_scale
+## (incident_director.add_par). Seconds from the alarm until the call is over: about the upper
+## quartile of simulated calls with two engines and a carrier that set off 6 s after the alarm. "trapped" comes on top for each
+## person trapped in a house or a crashed car.
+const PAR_TIMES := {
+	"outbreak": 45.0, "flareup": 40.0, "roof": 40.0, "car_fire": 70.0, "bin": 40.0, "grass": 45.0,
+	"accident": 85.0, "trapped": 10.0, "cat": 40.0, "fallen": 85.0, "gas": 45.0, "flood": 65.0,
+}
+## A storm adds the time it lasts, unscaled. Its calls run while it lasts, so they add only this share
+## of their own time (storm.gd).
+const PAR_STORM_SHARE := 0.25
 const ENDLESS_STAR_BLOCK := 300.0
 const ENDLESS_STAR_CAP := 8
 ## The big bar: lifetime stars unlock these. Bays and districts stay locked until their
