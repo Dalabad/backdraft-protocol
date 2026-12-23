@@ -1,6 +1,8 @@
 extends "res://tests/test_base.gd"
 ## Missions: fire load and caps, flare-ups, the full mission run, water supply, hose crews, engines and vans.
 
+const WaterPointScript = preload("res://scripts/world/water_point.gd")
+
 
 # ------------------------------------------------------------------ mission
 
@@ -966,6 +968,7 @@ func _shift_tests() -> void:
 ## on a fresh map with no fire, so one scenario's crews never meddle with the next.
 func _water_tests() -> void:
 	_water_reach()
+	_water_closest()
 	_water_hose_crew()
 	_water_tap()
 	_water_engine()
@@ -1066,6 +1069,66 @@ func _water_reach() -> void:
 	game.water_points.clear()
 	check("no source in reach = can't place a hose crew", game.deploy_hose_crew(Vector2i(5, 3), D.Agent.WATER) == null)
 	game.water_points = saved_points
+
+
+## Two hydrants on the street along rows 14 and 15, nothing else: `near` across the street from
+## `at`, `far` a little further along its own side. Returns [near, far].
+func _two_hydrants(near: Vector2i, far: Vector2i) -> Array:
+	var out := []
+	for c in [near, far]:
+		var wp := WaterPointScript.new()
+		game.world.add_child(wp)
+		wp.setup(game, c, D.Src.HYDRANT)
+		out.append(wp)
+	game.water_points.assign(out)
+	return out
+
+
+func _water_closest() -> void:
+	var g := _scenario("the closest hydrant, even across the street")
+	var saved_points: Array = game.water_points.duplicate()
+	# A hose crew on the sidewalk: 6 tiles to the hydrant across, 7 to the one on its side.
+	var at := Vector2i(31, 13)
+	var pts := _two_hydrants(Vector2i(35, 15), Vector2i(37, 14))
+	var tidy: Array[Vector2i] = g.cheap_path(at, {pts[0].cell: true, pts[1].cell: true}, game.hose_passable, game.hose_cost)
+	check("the farther hydrant has the tidier way", not tidy.is_empty() and tidy.back() == pts[1].cell, "%s" % [tidy])
+	var r: Dictionary = game.find_supply(at)
+	check("hose crew: a near hydrant across the street beats a farther one on its side", r.get("src") == pts[0], "%s" % r)
+	var on_road: Array = r.get("path", []).slice(1, -1).filter(func(c): return g.is_street(c))
+	check("... the line keeps to the sidewalk and crosses only once", r.path.size() == 7 and on_road.size() == 1, "%s" % [r.path])
+	var full: Array[Node3D] = []
+	for k in D.OUTLETS_HYDRANT:
+		var e: Node3D = game.station_mgr.spawn_vehicle("engine")
+		e.supply = pts[0]
+		full.append(e)
+	check("... with no outlet left there: the next closest", game.find_supply(at).get("src") == pts[1])
+	for e in full:
+		e.supply = null
+	pts[0].broken = true
+	check("... the same with a broken one", game.find_supply(at).get("src") == pts[1])
+	pts[0].broken = false
+	game.deploy_hose_crew(at, D.Agent.WATER)
+	var crew: Node3D = game.crews.back()
+	check("... a crew sent there couples up across the street", run_until(func(): return crew.riding == null, 90.0)
+		and crew.supply == pts[0], "src %s" % crew.supply)
+	game.dismiss_crew(crew)
+
+	# An engine in the lane along row 15: the near hydrant is on the other lane's side.
+	at = Vector2i(31, 15)
+	game.water_points.clear()
+	var eng: Node3D = _engine_to(at)
+	run_until(func(): return eng.path.is_empty() and eng.cell == at, 90.0)
+	pts = _two_hydrants(Vector2i(34, 14), Vector2i(36, 15))
+	tidy = g.road_path(at, {pts[0].cell: true, pts[1].cell: true}, game.hose_passable)
+	check("the farther hydrant is the easier drive", not tidy.is_empty() and tidy.back() == pts[1].cell, "%s" % [tidy])
+	r = game.find_supply(at, eng, true)
+	check("engine: its crew takes the near hydrant across the street", r.get("src") == pts[0], "%s" % r)
+	check("... and so does an engine that drives its line back", r.has("drive") and game.drive_supply(r).src == pts[0], "%s" % r)
+	eng.tank = 0.0
+	eng._plan_refill()
+	check("... and one that drives off to refill", eng.cell == at and eng.run == FireEngineScript.Run.TO_REFILL and eng.goal == pts[0].cell,
+		"at %s run %d goal %s" % [eng.cell, eng.run, eng.goal])
+	game.water_points.assign(saved_points)
 
 
 func _water_hose_crew() -> void:
