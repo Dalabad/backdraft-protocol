@@ -13,6 +13,7 @@ const AttackCrewScript = preload("res://scripts/units/attack_crew.gd")
 const VictimScript = preload("res://scripts/units/victim.gd")
 const FireStation = preload("res://scripts/world/fire_station.gd")
 const UnitHelp = preload("res://scripts/core/unit_help.gd")
+const SiteTasks = preload("res://scripts/world/site_tasks.gd")
 const TILE := D.TILE_M
 
 const TOUCH_DRAG_PX := 14.0     # a finger moving further than this pans instead of tapping
@@ -1000,6 +1001,27 @@ func beacon_under(screen: Vector2, badge_only := false) -> Node3D:
 	return best
 
 
+## The open task (site_tasks.gd: a gas valve, a pump, cones) whose picture over its call is at screen point
+## `screen`, or null. The place itself can lie hidden behind a house.
+func task_under(screen: Vector2) -> SiteTasks.Task:
+	var side: Vector3 = game.camera.global_transform.basis.x
+	var best: SiteTasks.Task = null
+	var best_d := INF
+	for f in game.gas_leaks + game.floods:
+		if not is_instance_valid(f) or not f.open() or f.tasks == null or f.tasks.icon_spots().is_empty():
+			continue
+		for tk: SiteTasks.Task in f.tasks.tasks:
+			var at: Vector3 = tk.sprite.global_position
+			if not tk.open() or game.camera.is_position_behind(at):
+				continue
+			var sp: Vector2 = game.camera.unproject_position(at)
+			var d := sp.distance_to(screen)
+			if d <= (game.camera.unproject_position(at + side * SiteTasks.ICON_GAP * 0.5) - sp).length() and d < best_d:
+				best_d = d
+				best = tk
+	return best
+
+
 ## The burning tile whose flames are drawn at (or within a finger's width of) screen point `screen`;
 ## (-1, -1) if there is none. pick_cell can't tell: it looks for roofs and the ground, and the line of
 ## sight through flames at a window or above a roof meets the ground behind them.
@@ -1089,7 +1111,8 @@ func ground_point(screen: Vector2) -> Vector3:
 	return hit if hit != null else Vector3(-999, 0, -999)
 
 
-## Picks the tile under the mouse, checking building roofs before the ground.
+## Picks the tile under the mouse, checking building roofs before the ground. What is drawn over everything
+## comes first: a tap on a rescue beacon means the person, one on a task's picture the place of that task.
 func pick_cell(screen: Vector2) -> Vector2i:
 	var grid: FireGrid = game.grid
 	if grid == null:
@@ -1097,6 +1120,9 @@ func pick_cell(screen: Vector2) -> Vector2i:
 	var calling := beacon_under(screen)
 	if calling != null:
 		return calling.cell
+	var tk := task_under(screen)
+	if tk != null:
+		return tk.cell
 	var o: Vector3 = game.camera.project_ray_origin(screen)
 	var n: Vector3 = game.camera.project_ray_normal(screen)
 	for hgt in game.pick_heights:

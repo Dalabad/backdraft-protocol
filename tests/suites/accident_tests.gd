@@ -1741,6 +1741,34 @@ func _gas_airing_tests(f: Node3D, crew: Node3D) -> void:
 	eng.cell = f.closed[0]
 	check("... an engine that can still spark the gas is not \"done\"", not f.airing())
 	eng.cell = was
+## A valve behind its house (FIREGAME-210): its picture over the call is in view and takes the tap.
+func _hidden_valve_tests() -> void:
+	print("  --- a gas valve behind its house")
+	var f: Node3D = null
+	for sd in range(1, 41):
+		_quiet_start(sd)
+		f = _new_gas()
+		if f != null and game.view.pick_cell(_tap_at(f.valve_cell)) != f.valve_cell:
+			break
+		f = null
+	check("a gas leak with its valve hidden", f != null)
+	var van: Node3D = game.station_mgr.spawn_vehicle("carrier")
+	if f == null or van == null:
+		return
+	for tk in f.tasks.tasks:
+		check("a tap on the picture of %s means its place" % tk.id,
+			game.view.pick_cell(game.camera.unproject_position(tk.sprite.global_position)) == tk.cell)
+	game.view.send_to_gas(van, _tap_at(f.house[0]))
+	var crew: Node3D = van.dropped
+	var there := _run_gas(f, func(): return crew.riding == null and crew.path.is_empty() and f.near(crew.cell), 300.0)
+	var vt = f.tasks.get_task("valve")
+	game.focus_camera(f.centre())
+	f.tasks.step(0.0, f.near)  # the pictures turn with the camera
+	check("... the crew tapped onto the valve's picture goes to the valve", there
+		and game.view.send_to_gas(crew, game.camera.unproject_position(vt.sprite.global_position)) and vt.by == crew)
+	check("... and shuts it", _run_gas(f, func(): return vt.done, 60.0))
+
+
 	f.level = D.GAS_SPARK_FROM - 0.05
 	check("... thin gas: the crew may go home", game.incident_dir.done_status(f.door_cell, "rescue")[0] == "home")
 	check("... nothing of it far from the house", game.incident_dir.done_status(Vector2i(-50, -50), "rescue").is_empty())
@@ -1886,7 +1914,7 @@ func _gas_tests() -> void:
 	_gas_helper_tests()
 
 	print("  --- a crew sent onto a task takes it")
-	# A leak whose valve is in view: one behind its house can't be tapped, the tap lands on the house.
+	# A leak whose valve is in view: a tap on one behind its house lands on the house (see _hidden_valve_tests).
 	var f2: Node3D = null
 	for k in 20:
 		_quiet_start(5 + k)
@@ -1949,6 +1977,8 @@ func _gas_tests() -> void:
 func _storm_tests() -> void:
 	game.station_mgr.reset_station()
 	var nodes0: Array = game.career.nodes.duplicate()
+	_hidden_valve_tests()
+
 	print("  --- only with Incidents node 10")
 	game.career.nodes.erase("storm")
 	game.start_mission(1, 5)
