@@ -4,8 +4,8 @@ extends Node3D
 ##  - a building, yard or grass fire only while the camera cannot see its flames for the buildings in
 ##    front: in plain view the flames speak for themselves.
 ## One badge per site, as the edge arrows and the job bar group them (fire_indicators.group_fires), with
-## the same picture as there. None in the menu city, and none in the tutorial, whose scenes point at
-## things themselves.
+## the same picture as there. None in the menu city. Where a badge itself is out of view (it floats metres
+## over its site), an edge arrow stands in for it (fire_indicators._badge_lost).
 ##
 ## The view is orthographic, so what hides a site depends on the camera's heading, never on pan or zoom.
 ## Each site is tested with at most SAMPLES sight lines, CHECK_MS apart; a line only crosses the few
@@ -93,7 +93,7 @@ func refresh() -> void:
 ## The sites that wear a badge: [{key, icon, at}], `at` before it makes room for other badges.
 func _sites() -> Array:
 	var out: Array = []
-	if game.grid == null or game.camera == null or not game.in_mission() or game.tutorial.active:
+	if game.grid == null or game.camera == null or not game.in_mission():
 		return out
 	var crashes: Array = game.accidents.filter(func(w): return is_instance_valid(w) and w.st == w.St.ACTIVE)
 	for w in crashes:
@@ -123,6 +123,14 @@ func _sites() -> Array:
 ## One of `tiles` belongs to crash w.
 func _burns_at(w: Node3D, tiles: Array) -> bool:
 	return tiles.any(func(c): return w.tiles.has(c) or w.spills.has(c))
+
+
+## Buildings hide the site, one of the edge arrows' groups. Someone inside a building or a house smelling of
+## gas (b >= 0 without a fire) is never in view.
+func hides(gr: Dictionary) -> bool:
+	if gr.has("tiles"):
+		return _hidden(gr.tiles)
+	return gr.b >= 0 or behind_building(gr.sum / gr.n + Vector3(0.0, FLAME_MID, 0.0))
 
 
 ## No flame of the site is in view (SAMPLES of its tiles tested, spread evenly over them).

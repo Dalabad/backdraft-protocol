@@ -429,7 +429,7 @@ static var _badges := {}  # icon -> Texture2D, the call badges drawn so far
 ## icon, for an icon too flat to be made out at that size.
 static func call_badge(icon: String, art := "") -> Sprite3D:
 	var s := Sprite3D.new()
-	s.layers = D.LABEL_LAYER
+	s.layers = D.BADGE_LAYER
 	s.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	s.no_depth_test = true
 	s.shaded = false

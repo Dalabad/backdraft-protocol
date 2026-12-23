@@ -156,7 +156,7 @@ func _build_beacon() -> void:
 	beam = _beacon_part(r.beam_mesh, r.beam_mat)
 	marker = _beacon_part(r.ring_mesh, r.ring_mat)
 	badge = Sprite3D.new()
-	badge.layers = D.LABEL_LAYER
+	badge.layers = D.BADGE_LAYER
 	badge.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	badge.no_depth_test = true
 	badge.shaded = false

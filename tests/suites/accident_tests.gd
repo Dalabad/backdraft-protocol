@@ -2570,6 +2570,123 @@ func _marks_apart() -> bool:
 	return true
 
 
+## Move the view until world point `pos` lies at screen point `to`.
+func _view_at(pos: Vector3, to: Vector2) -> void:
+	game.focus_camera(pos)
+	game.view.pan_screen(to - game.camera.unproject_position(pos))
+
+
+## A site of this kind, new on a quiet map: its middle and its own badge (null: site_markers.gd marks it).
+## [] if it found no place.
+func _site_of(kind: String) -> Array:
+	var dir = game.incident_dir
+	var f: Node3D = null
+	match kind:
+		"crash", "spilt fuel":
+			if dir.accident(0 if kind == "spilt fuel" else 1, false):
+				return [game.accidents.back().centre(), null]
+		"car fire":
+			game.step(0.5)  # the lots fill up
+			if dir.car_fire():
+				return [game.car_fires.back().centre(), null]
+		"bin":
+			f = _new_bin()
+			return [f.centre(), null] if f else []
+		"grass":
+			f = _new_grass()
+			return [f.centre(), null] if f else []
+		"cat":
+			f = _new_cat()
+		"fallen tree":
+			f = _new_fallen()
+		"gas leak":
+			f = _new_gas()
+		"flood":
+			f = _new_flood(FloodScript.Kind.HYDRANT)
+		_:
+			var c: Vector2i = _tiles_seen(true)[0]
+			if kind.begins_with("person"):
+				var v: Node3D = game.spawn_victim(VictimScript.Kind.TRAPPED, c)
+				if kind == "person at a high window":
+					v.set_high(D.LADDER_STOREYS, Vector3.RIGHT)
+				return [v.position, v.badge]
+			game.grid.ignite(c, D.Fire.NORMAL, 0.5, true, true, true)
+			if kind == "electrical fire":
+				game.grid.ftype[game.grid.idx(c)] = D.Fire.ELECTRIC
+			return [game.cell_to_world(c), null]
+	return [f.centre(), f.badge] if f else []
+
+
+## The same behind a building: other towns and headings are tried until one hides it.
+func _hidden_site(kind: String) -> Array:
+	for sd in range(5, 25):
+		_quiet_start(sd)
+		game.hud.show_game()
+		for v in game.victims:  # the first alarm's people
+			v.st = VictimScript.St.SAVED
+			v._update_label()
+		for k in 12:  # a view with roofs behind others
+			if not _tiles_seen(true).is_empty():
+				break
+			game.view.turn_camera(1.0)
+		var s := _site_of(kind)
+		if s.is_empty():
+			continue
+		if kind in ["building", "electrical fire", "person", "person at a high window"]:
+			return s
+		for k in 12:
+			if kind == "grass":
+				if game.site_markers._hidden(game.grass_fires.back().burning_tiles()):
+					return s
+			elif game.site_markers.behind_building(Vector3(s[0].x, 0.6, s[0].z)):
+				return s
+			game.view.turn_camera(1.0)
+	return []
+
+
+## Every kind of incident has a badge on the map while a building hides it, an arrow while that badge is
+## off the screen, and an arrow while the site is out of view.
+func _hidden_marker_tests() -> void:
+	print("  --- every kind of incident is found when it is hidden or out of view")
+	var ind = game.hud.fire_indicators
+	var mid: Vector2 = game.get_viewport().get_visible_rect().size * 0.5
+	for kind in ["bin", "building", "electrical fire", "grass", "car fire", "crash", "spilt fuel", "cat", "fallen tree",
+			"gas leak", "flood", "person", "person at a high window"]:
+		var s := _hidden_site(kind)
+		if s.is_empty():
+			check("%s: a place behind a building" % kind, false)
+			continue
+		var ground := Vector3(s[0].x, 0.0, s[0].z)
+		var badge: Node3D = s[1]
+		var marks := _marks()
+		if badge == null and marks.size() == 1:
+			badge = marks.values()[0]
+		check("%s: one badge, drawn through buildings and with the names off" % kind, badge != null and badge.visible
+			and marks.size() == (1 if s[1] == null else 0) and badge.no_depth_test and badge.layers & D.LABEL_LAYER == 0,
+			str(marks.keys()))
+		if badge == null:
+			continue
+		# In the middle of the view and at the usual zoom the badge is in view: no arrow besides it.
+		game.cam_zoom = game.CAM_SIZE
+		game.view.apply_zoom()
+		_view_at(ground, mid)
+		ind._process(0.0)
+		check("%s: no arrow beside the badge" % kind, ind.sites.is_empty(), "%d arrows" % ind.sites.size())
+		# Close up and high in the view, the badge is over the top edge.
+		game.cam_zoom = game.view.CAM_ZOOM_MIN
+		game.view.apply_zoom()
+		_view_at(ground, Vector2(mid.x, ind.INSET_TOP + 90.0))
+		ind._process(0.0)
+		var y: float = game.camera.unproject_position(badge.global_position).y
+		check("%s: hidden with its badge off the screen, it gets an arrow" % kind, y < 0.0 and ind.sites.size() == 1,
+			"badge at y %.0f, %d arrows" % [y, ind.sites.size()])
+		_view_at(ground, Vector2(-600.0, mid.y))
+		ind._process(0.0)
+		check("%s: out of view it gets one arrow" % kind, ind.sites.size() == 1, "%d arrows" % ind.sites.size())
+	game.cam_zoom = game.CAM_SIZE
+	game.view.apply_zoom()
+
+
 func _marker_tests() -> void:
 	var nodes0: Array = game.career.nodes.duplicate()
 	game.career.nodes = ["cat", "bin", "fallen", "grass", "gas", "electric", "car_fire", "fuel_leak", "flood", "storm"]
@@ -2631,7 +2748,7 @@ func _marker_tests() -> void:
 	_marks()
 	check("... clear of the people waiting there", _marks_apart())
 	game.tutorial.active = true
-	check("... none in the tutorial", _marks().is_empty())
+	check("... in the tutorial as well", _marks().size() == 1)
 	game.tutorial.active = false
 	game.demo = true
 	check("... none in the menu city", _marks().is_empty())
@@ -2655,6 +2772,8 @@ func _marker_tests() -> void:
 		shown += int(should)
 		ok = ok and _marks_of("grass") == int(should)
 	check("a grass fire wears one just when it is hidden", ok, "hidden in %d of 12 views" % shown)
+
+	_hidden_marker_tests()
 
 	print("  --- the wrong agent sign")
 	var u: Node3D = game.station_mgr.spawn_vehicle("engine")

@@ -1532,12 +1532,17 @@ func drop_tiles() -> Dictionary:
 	return out
 
 
-## Names over buildings, vehicles and people: never behind the menu, else as in Settings.
+## Names over buildings, vehicles and people: never behind the menu, else as in Settings. The incident
+## badges are only left out behind the menu.
 func apply_label_layer() -> void:
 	if camera == null:
 		return
-	var show := not demo and bool(settings.get_value("labels"))
-	camera.cull_mask = 0xFFFFF if show else 0xFFFFF & ~D.LABEL_LAYER
+	var mask := 0xFFFFF
+	if demo or not bool(settings.get_value("labels")):
+		mask &= ~D.LABEL_LAYER
+	if demo:
+		mask &= ~D.BADGE_LAYER
+	camera.cull_mask = mask
 
 
 ## A radio message: into the log and as a chip at the screen edge
