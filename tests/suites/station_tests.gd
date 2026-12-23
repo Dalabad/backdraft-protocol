@@ -966,6 +966,27 @@ func _horse_carriage_tests() -> void:
 	var weak: float = car.hand_flow()
 	pg.press()
 	check("a well-timed press makes the stream stronger", car.hand_flow() > weak and car.hand_range() > 0.0)
+	# Its key (FIREGAME-238), through the whole input path, with the carriage selected or not.
+	var key_e := InputEventKey.new()
+	key_e.physical_keycode = KEY_E
+	key_e.pressed = true
+	for sel: Node3D in [car, null]:
+		game._set_selected(sel)
+		pg.refresh(0.1)
+		car.pump.pressure = 0.0
+		car.pump.marker = 0.9
+		car.pump._used = false
+		game.get_viewport().push_input(key_e)
+		check("key E pumps, carriage %s" % ("selected" if sel != null else "not selected"), pg.visible and car.pump.pressure > 0.0)
+	game._set_selected(car)
+	var cap: Label = pg.key_cap.get_child(0)
+	check("the pump's button shows its key", pg.key_cap.is_visible_in_tree() and cap.text == "E", cap.text)
+	var JB = game.hud.job_bar.get_script()
+	JB.force_mobile = true
+	pg.refresh(0.1)
+	check("... not on phones and tablets, where the button stays", not pg.key_cap.visible and pg.button.is_visible_in_tree())
+	JB.force_mobile = false
+	pg.refresh(0.1)
 	# Sounds: a hoofbeat per hoof, and a call of the horses now and then.
 	var beats := [0]
 	var on_beat := func() -> void: beats[0] += 1
