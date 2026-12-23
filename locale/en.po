@@ -1963,6 +1963,9 @@ msgstr "walking back to the engine"
 msgid "unit.engine.crew_walking.horse"
 msgstr "walking back to the carriage"
 
+msgid "unit.engine.at_flood"
+msgstr ", at the flood: needs no hydrant"
+
 msgid "unit.engine.driving"
 msgstr ", driving"
 

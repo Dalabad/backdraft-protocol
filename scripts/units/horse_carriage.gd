@@ -96,9 +96,9 @@ func layer_model() -> String:
 	return "attack_crew"
 
 
-## The rear crew takes the nozzle once the supply line is charged.
+## The rear crew takes the nozzle once the supply line is charged; at a flood it sets up the pumps at once.
 func crews_ready() -> bool:
-	return run == Run.NONE and wet
+	return run == Run.NONE and (wet or flood_only(cell))
 
 
 func hand_reach() -> int:
@@ -283,7 +283,7 @@ func _can_stay() -> bool:
 	return super() and not _flames_near(cell, SHY_TILES)
 
 
-func order_move(c: Vector2i, fire := Vector2i(-1, -1)) -> bool:
+func order_move(c: Vector2i, fire := Vector2i(-1, -1), flood = null) -> bool:
 	if not game.grid.in_bounds(c) or game.grid.station_set.has(c):
 		return super(c)
 	var first := fire if fire.x >= 0 else c
@@ -291,7 +291,7 @@ func order_move(c: Vector2i, fire := Vector2i(-1, -1)) -> bool:
 		first = Vector2i(-1, -1)
 	if first.x >= 0 and _can_stay() and _reaches_from(cell, first):
 		return super(cell, first)
-	var spot := _pick_park(c)
+	var spot := _pick_park(c, flood == null)
 	if spot.x < 0:
 		game.callout(tr("radio.engine.no_room"))
 		return false
@@ -301,13 +301,14 @@ func order_move(c: Vector2i, fire := Vector2i(-1, -1)) -> bool:
 	if _flames_near(c, SHY_TILES) and game.mission_time - _shy_said > 15.0:
 		_shy_said = game.mission_time
 		game.callout(tr("radio.horse.shy"))
-	return super(spot, first)
+	return super(spot, first, flood)
 
 
 ## Where to stand for an order to tile c (or the building there): the nearest place that suits the
 ## horses, has water in hose reach and, with a fire there, the fire in reach of the hand line.
-## Without such a place, the nearest one the horses accept; (-1, -1) if there is none.
-func _pick_park(c: Vector2i) -> Vector2i:
+## Without such a place, or if it is not to fight fire there (`to_fight`), the nearest one the horses
+## accept; (-1, -1) if there is none.
+func _pick_park(c: Vector2i, to_fight := true) -> Vector2i:
 	var g = game.grid
 	var b: int = g.bld[g.idx(c)]
 	var fires: Array[Vector2i] = []
@@ -329,7 +330,7 @@ func _pick_park(c: Vector2i) -> Vector2i:
 			continue
 		if fallback.x < 0:
 			fallback = n
-			if fires.is_empty():
+			if fires.is_empty() or not to_fight:
 				return n
 		if not fires.any(func(f: Vector2i) -> bool: return absi(f.x - n.x) + absi(f.y - n.y) <= hand_reach() + 1):
 			continue

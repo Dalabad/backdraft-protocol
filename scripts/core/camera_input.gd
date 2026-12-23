@@ -799,11 +799,11 @@ func send_to_gas(sel: Node3D, screen: Vector2) -> bool:
 
 
 ## A tap on a flood (flood.gd) with a unit selected. An engine parks on dry road near the water: its
-## hand-line crew sets up the pumps (only the engines carry them) and can shut the water off. A troop
-## carrier parks near and its crew walks over to shut the water off (an attack crew switches to rescue
-## first); with nothing to shut off it says to send an engine. A crew sent onto a task's tile (the
-## stopcock, the hydrant, a pump's place) takes that task. A ladder truck moves as usual. False when it is
-## not handled.
+## hand-line crew sets up the pumps (only the engines carry them) and can shut the water off; it goes there
+## without fetching water first. A troop carrier parks near and its crew walks over to shut the water off
+## (an attack crew switches to rescue first); with nothing to shut off it says to send an engine. A crew
+## sent onto a task's tile (the stopcock, the hydrant, a pump's place) takes that task. A ladder truck
+## moves as usual. False when it is not handled.
 func send_to_flood(sel: Node3D, screen: Vector2) -> bool:
 	if sel == null:
 		return false
@@ -820,7 +820,7 @@ func send_to_flood(sel: Node3D, screen: Vector2) -> bool:
 			spot = f.park_spot(n)
 			if spot.x < 0 or game.park_clear(spot, sel):
 				break
-		if spot.x >= 0 and sel.order_move(spot):
+		if spot.x >= 0 and sel.order_move(spot, Vector2i(-1, -1), f):
 			game.callout(tr("radio.engine.to_flood"))
 		return true
 	var shut = f.tasks.get_task("shut")

@@ -1075,8 +1075,9 @@ func may_squeeze(who: Node, next: Vector2i) -> bool:
 	return true
 
 
-## Something to deal with (fire) within D.INCIDENT_RADIUS tiles of c.
-func incident_near(c: Vector2i) -> bool:
+## Something to deal with (fire) within D.INCIDENT_RADIUS tiles of c. `wet_only`: only what a vehicle may
+## need its water for (fire, crashes and gas leaks, which can catch fire), not cats, fallen trees or floods.
+func incident_near(c: Vector2i, wet_only := false) -> bool:
 	var r: int = D.INCIDENT_RADIUS
 	for y in range(maxi(c.y - r, 0), mini(c.y + r + 1, grid.h)):
 		for x in range(maxi(c.x - r, 0), mini(c.x + r + 1, grid.w)):
@@ -1086,14 +1087,16 @@ func incident_near(c: Vector2i) -> bool:
 		for t in w.tiles + w.spills:
 			if maxi(absi(t.x - c.x), absi(t.y - c.y)) <= r:
 				return true
+	for f in gas_leaks:
+		if f.open() and f.house.any(func(h): return maxi(absi(h.x - c.x), absi(h.y - c.y)) <= r):
+			return true
+	if wet_only:
+		return false
 	for k in cat_calls:
 		if k.open() and maxi(absi(k.tile.x - c.x), absi(k.tile.y - c.y)) <= r:
 			return true
 	for f in fallen_trees:
 		if f.open() and maxi(absi(f.tile.x - c.x), absi(f.tile.y - c.y)) <= r:
-			return true
-	for f in gas_leaks:
-		if f.open() and f.house.any(func(h): return maxi(absi(h.x - c.x), absi(h.y - c.y)) <= r):
 			return true
 	for f in floods:
 		if f.open() and f.dist_to_water(c) <= r:
