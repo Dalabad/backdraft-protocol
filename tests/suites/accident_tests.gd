@@ -1134,13 +1134,6 @@ func _bin_house_tests() -> void:
 			chips.advance(40.0)
 			check("... one that stays, said once", wrong.call().size() == 1 and wrong.call()[0].count == 1,
 				str(wrong.call().map(func(it): return it.count)))
-			if type == "engine_horse":  # water is all it has
-				game.grid.pinned.clear()
-				game.grid.intensity[game.grid.idx(s.house)] = 0.0
-				game.step(1.0)
-				chips.advance(3.0)
-				check("... and goes with the fire", wrong.call().is_empty())
-				continue
 			(s.v if type != "carrier" else s.v.dropped).set_agent(D.Agent.CO2)
 			chips.advance(3.0)
 			check("... and goes with the right agent", wrong.call().is_empty())
@@ -2362,11 +2355,12 @@ func _help_tests() -> void:
 	var car_at: Vector3 = game.cell_to_world(w.tiles[0]) + Vector3(0, 0.6, 0)
 	check("people trapped and fuel leaking: engine and carrier both help", _tap_with(eng, car_at).is_empty()
 		and _tap_with(van, car_at).is_empty())
-	a = _tap_with(horse, car_at)
-	check("... the horse carriage has no foam and can't cut", _who(a).begins_with("carrier+rescue") and a.sent.type == "engine_horse", str(a))
+	check("... the horse carriage too: it has foam", _tap_with(horse, car_at).is_empty())
 	for c in w.spills:
 		g.spill_set.erase(c)
 	check("fuel covered, people still trapped: an engine can't help", _who(_tap_with(eng, car_at)) == "carrier+rescue")
+	a = _tap_with(horse, car_at)
+	check("... nor the horse carriage", _who(a) == "carrier+rescue" and a.sent.type == "engine_horse", str(a))
 	mgr.set_carrier_role(van, "attack")
 	a = _tap_with(van, car_at)
 	check("... a carrier on attack needs the rescue role", a.role and _who(a) == "carrier+rescue" and a.sent.badge == "attack", str(a))
@@ -2424,8 +2418,9 @@ func _help_tests() -> void:
 	check("... with someone trapped in it the carrier on rescue helps", _tap_with(van, home).is_empty())
 	check("... and the ladder truck on rescue", _tap_with(lad, home).is_empty())
 	g.ftype[g.idx(fire)] = D.Fire.OIL
-	a = _tap_with(horse, home)
-	check("an oil fire: water makes it worse, people first, then foam", _who(a) == "carrier+rescue, engine+foam", str(a))
+	check("an oil fire: every engine has foam, the horse carriage too", _tap_with(eng, home).is_empty() and _tap_with(horse, home).is_empty())
+	a = {"helpers": UnitHelp._helpers(game, UnitHelp.site_at(game, game.view, game.camera.unproject_position(home)))}
+	check("... shown as helpers: people first, then foam", _who(a) == "carrier+rescue, engine+foam", str(a))
 	g.intensity[g.idx(fire)] = 0.0
 	check("fire out, someone inside: an engine can't help", _who(_tap_with(eng, home)) == "carrier+rescue")
 

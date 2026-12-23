@@ -419,7 +419,7 @@ func selection_actions() -> Dictionary:
 	if s.kind == MobileUnitScript.Kind.ATTACK and s._engine_ok():
 		s = s.engine
 	if s.kind == MobileUnitScript.Kind.ENGINE:
-		out.kind = "engine" if s.carries(D.Agent.FOAM) else "water_only"  # nothing to pick
+		out.kind = "engine"
 		out.agent = s.agent
 		return out
 	if s.get("ladder") != null:  # rescue or attack mode, and whether water reaches the gun
@@ -456,7 +456,7 @@ func set_selected_agent(a: int) -> void:
 	if s.kind == MobileUnitScript.Kind.ATTACK and s._engine_ok():
 		s = s.engine
 	if s.kind == MobileUnitScript.Kind.ENGINE:
-		if s.agent != a and s.carries(a):
+		if s.agent != a:
 			s.set_agent(a)
 			game.callout(tr("radio.engine.switched_agent") % tr(D.AGENT_NAMES[a]), Icons.agent(a), s)
 		return

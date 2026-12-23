@@ -68,7 +68,7 @@ Starts with **2 bays** and grows to 5. Bays and vehicles are bought between shif
 - **Fire engine:** deck gun, water tank and an attack crew on a hand line. Its crew lays the supply line. Later models are a big city engine (large tank), a 1990s engine and an oldtimer (two hand lines each).
 - **Troop carrier:** one crew that rescues or fights fires. Later models differ in price, speed and looks.
 - **Ladder truck:** reaches people on the upper floors of tall buildings, and can fight fires from the basket.
-- **Horse carriage (1898):** pumped by hand, water only, drives across parks and meadows.
+- **Horse carriage (1898):** pumped by hand, drives across parks and meadows.
 - **Ambulances and tow trucks** come by themselves when they are needed.
 
 ### Water

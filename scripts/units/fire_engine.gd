@@ -298,12 +298,8 @@ func _say_holding(fire: Vector2i) -> void:
 	_hold_agent = agent
 	var was := agent
 	var ft: int = game.grid.ftype[game.grid.idx(fire)] if game.grid.is_burning(fire) else D.Fire.OIL  # spilt fuel
-	game.callout(holding_text(ft), Icons.agent(ft), self, null, false, func() -> bool: return _hold_agent != was)
-
-
-## The wrong-agent message for a fire of type ft.
-func holding_text(ft: int) -> String:
-	return tr("radio.engine.holding") % [tr(D.AGENT_NAMES[agent]), tr(D.FIRE_NAMES[ft]), tr(D.AGENT_NAMES[ft])]
+	var text := tr("radio.engine.holding") % [tr(D.AGENT_NAMES[agent]), tr(D.FIRE_NAMES[ft]), tr(D.AGENT_NAMES[ft])]
+	game.callout(text, Icons.agent(ft), self, null, false, func() -> bool: return _hold_agent != was)
 
 
 ## Player: next agent (Water -> Foam -> CO2).
@@ -375,11 +371,6 @@ func hand_flow() -> float:
 
 func hand_range() -> float:
 	return 0.0
-
-
-## Whether it can spray agent a.
-func carries(_a: int) -> bool:
-	return true
 
 
 ## The text id to use for `id` with this vehicle: its own wording where it is not called an engine.

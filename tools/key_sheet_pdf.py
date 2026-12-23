@@ -61,7 +61,7 @@ header {{ display: flex; align-items: center; gap: 8mm; margin-bottom: 2mm; }}
 .ribbon span {{ position: absolute; inset: 0 0 1.2mm 0; display: flex; align-items: center; justify-content: center;
   font-family: Lilita; font-size: 10pt; letter-spacing: 1mm; color: #ffd140; }}
 h1 {{ margin: 0; font-size: 22pt; flex-grow: 1; text-align: right; }}
-.board {{ width: 74%; display: block; margin: 0 auto 3mm; }}
+.board {{ width: 63%; display: block; margin: 0 auto 3mm; }}
 main {{ display: flex; gap: 7mm; }}
 .col {{ flex: 1 1 0; min-width: 0; }}
 section {{ break-inside: avoid; margin-bottom: 2mm; }}
@@ -69,7 +69,7 @@ h2 {{ font-size: 12pt; margin: 0 0 1mm; display: flex; align-items: center; gap:
 .dot {{ width: 4mm; height: 4mm; border-radius: 1mm; display: inline-block; }}
 table {{ border-collapse: collapse; width: 100%; }}
 tr {{ break-inside: avoid; }}
-td {{ vertical-align: top; padding: 1mm 0; font-size: 8.5pt; line-height: 1.25; border-top: 0.2mm solid #e6dccd; }}
+td {{ vertical-align: top; padding: 0.5mm 0; font-size: 8.5pt; line-height: 1.25; border-top: 0.2mm solid #e6dccd; }}
 td.keys {{ width: 21mm; padding-right: 2mm; }}
 .cap {{ display: inline-block; min-width: 3.6mm; padding: 0 1mm; margin: 0 0.6mm 0.6mm 0; border: 0.4mm solid; border-radius: 1mm;
   text-align: center; font-weight: 700; font-size: 8pt; background: #fff; }}

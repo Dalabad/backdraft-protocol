@@ -28,7 +28,7 @@ const JOB_AREA := Vector2(58, 46)   # tap area of a job badge
 const STAT_AREA := Vector2(44, 46)  # tap area of a stat icon
 const BUBBLE_W := 430.0
 ## Job id (D.KIND_JOBS) -> its picture. Fighting fire looks the same on every vehicle.
-const JOB_ICONS := {"attack": "mode_attack", "attack_water": "mode_attack", "pump": "pump", "rescue": "rescue", "cat": "t_cat",
+const JOB_ICONS := {"attack": "mode_attack", "pump": "pump", "rescue": "rescue", "cat": "t_cat",
 	"cut": "do_cut", "saw": "do_saw", "high_rescue": "mode_rescue", "high_attack": "mode_attack"}
 const JOB_BG := Color(0.8, 0.9, 1.0)
 const CREAM := Color(1.0, 0.97, 0.93)

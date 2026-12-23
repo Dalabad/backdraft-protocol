@@ -1,16 +1,18 @@
 extends Control
 ## The horse carriage's pump bar (scripts/units/hand_pump.gd), bottom centre above the job bar. A marker
 ## runs from side to side; pressing while it is in a green area at either end pumps harder. Tapping the
-## bar, the round button or the E key all press. The blue strip under the bar is the pressure.
+## bar, the round button or its key (shown on it, except on phones and tablets) all press. The blue strip under the bar is the pressure.
 ## Shown while a carriage pumps: the selected one, else the first that does. No words: the picture, the
 ## colours and the flash after a press say it all.
 
 const D = preload("res://scripts/core/game_data.gd")
 const Icons = preload("res://scripts/ui/icons.gd")
 const HandPump = preload("res://scripts/units/hand_pump.gd")
+const JobBar = preload("res://scripts/ui/job_bar.gd")
 
 const BAR := Vector2(420, 54)
 const BUTTON := 96
+const CAP := 38.0            # least width and height of the key cap on the button
 const LINGER := 1.0          # s it stays after the pump stops (the stream moves from tile to tile)
 const FLASH := 0.35
 const GREEN := Color(0.2, 0.72, 0.27)
@@ -22,6 +24,7 @@ var game: Node
 var carriage: Node3D = null
 var bar: Control
 var button: Button
+var key_cap: PanelContainer  # the key that presses, on the button's upper left edge
 var _left := 0.0
 var _flash := 0.0
 var _flash_good := false
@@ -46,7 +49,33 @@ func setup(h: Node, g: Node) -> void:
 	button.position = Vector2(BAR.x + 16.0, 0)
 	button.size = Vector2(BUTTON, BUTTON)
 	button.button_down.connect(press)  # on the way down: the timing counts
+	_build_key_cap()
 	visible = false
+
+
+func _build_key_cap() -> void:
+	key_cap = PanelContainer.new()
+	key_cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	key_cap.custom_minimum_size = Vector2(CAP, CAP)
+	key_cap.position = Vector2(-6, -6)
+	var sb: StyleBoxFlat = hud.menu_box(Color.WHITE, 8, hud.MENU_INK, 2, hud.MENU_SHADE, 3)
+	sb.content_margin_left = 8
+	sb.content_margin_right = 8
+	key_cap.add_theme_stylebox_override("panel", sb)
+	button.add_child(key_cap)
+	var l: Label = hud.label(key_cap, 24)
+	l.text = _key_name()
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.add_theme_color_override("font_color", hud.MENU_INK)
+
+
+## The first key bound to the pump (main._setup_input).
+func _key_name() -> String:
+	for ev in InputMap.action_get_events("pump"):
+		if ev is InputEventKey:
+			return OS.get_keycode_string(ev.physical_keycode if ev.physical_keycode != KEY_NONE else ev.keycode)
+	return ""
 
 
 func _bar_input(e: InputEvent) -> void:
@@ -90,6 +119,7 @@ func refresh(delta: float) -> void:
 	visible = carriage != null and not hud.shop_panel.visible
 	if not visible:
 		return
+	key_cap.visible = not JobBar.is_mobile()
 	_flash = maxf(0.0, _flash - delta)
 	offset_top = hud.bar_top() - BUTTON - 10.0
 	offset_bottom = hud.bar_top() - 10.0
