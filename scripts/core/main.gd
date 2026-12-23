@@ -1532,16 +1532,16 @@ func drop_tiles() -> Dictionary:
 	return out
 
 
-## Names over buildings, vehicles and people: never behind the menu, else as in Settings. The incident
-## badges are only left out behind the menu.
+## Nothing is written over the map behind the menu. In a shift the names setting takes away the building
+## names, and only those.
 func apply_label_layer() -> void:
 	if camera == null:
 		return
 	var mask := 0xFFFFF
 	if demo or not bool(settings.get_value("labels")):
-		mask &= ~D.LABEL_LAYER
+		mask &= ~D.NAME_LAYER
 	if demo:
-		mask &= ~D.BADGE_LAYER
+		mask &= ~D.LABEL_LAYER
 	camera.cull_mask = mask
 
 

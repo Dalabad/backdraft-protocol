@@ -1777,9 +1777,15 @@ func _save_tests() -> void:
 	check("Helpers: a switch per helper, big enough to tap", sw.size() >= 3 and (sw["labels"] as Button).custom_minimum_size.y >= 48)
 	(sw["labels"] as Button).button_pressed = false
 	game.start_mission(0, 3)
-	check("names on the map can be switched off", not bool(st.get_value("labels")) and (game.camera.cull_mask & D.LABEL_LAYER) == 0)
+	check("names on the map can be switched off", not bool(st.get_value("labels")) and (game.camera.cull_mask & D.NAME_LAYER) == 0)
+	var seen := func(n: VisualInstance3D) -> bool: return n.layers & game.camera.cull_mask != 0
+	check("... that takes the names off every building", not game.building_labels.any(seen) and not seen.call(game.station.label))
+	var car: Node3D = game.station_mgr.bay_vehicle(0)
+	check("... and leaves the texts and pictures on units", seen.call(car.label)
+		and (car.get("nickname_tag") == null or seen.call(car.nickname_tag)))
+	check("... and on crashes", game.incident_dir.accident(0, false) and seen.call(game.accidents.back().label))
 	st.set_value("labels", true)
-	check("and on again", (game.camera.cull_mask & D.LABEL_LAYER) != 0)
+	check("and on again", (game.camera.cull_mask & D.NAME_LAYER) != 0)
 	game.grid.ignite(game.grid.building_tiles[0][0], D.Fire.NORMAL, 0.9)
 	game.camera.global_position += Vector3(500, 0, 500)
 	game.hud.fire_indicators._process(0.1)
@@ -4465,7 +4471,7 @@ func _shift_settings_tests() -> void:
 	game.fx_enabled = fx_were
 	game.fire_vis.refresh()
 	(sc.switches["labels"] as Button).button_pressed = false
-	check("... names over the map go", (game.camera.cull_mask & D.LABEL_LAYER) == 0)
+	check("... names over the map go", (game.camera.cull_mask & D.NAME_LAYER) == 0)
 	(sc.switches["labels"] as Button).button_pressed = true
 	(sc.switches["info"] as Button).button_pressed = true
 	check("... Info shows the full details", game.hud.info_text().contains(tr("info.hide_details")))

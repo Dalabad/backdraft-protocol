@@ -1695,9 +1695,9 @@ msgstr "Details zur angetippten Stelle"
 msgid "settings.helpers.labels.name"
 msgstr "Namen auf der Karte"
 
-#. en: Numbers over houses and trucks
+#. en: Names over the buildings
 msgid "settings.helpers.labels.note"
-msgstr "Nummern über Häusern und Fahrzeugen"
+msgstr "Namen über den Gebäuden"
 
 #. en: Off
 msgid "settings.helpers.radio_log.hidden"

@@ -124,7 +124,7 @@ func build() -> void:
 			center += game.cell_to_world(c)
 		center /= float((grid.building_tiles[b] as Array).size())
 		var l := Label3D.new()
-		l.layers = D.LABEL_LAYER  # hidden in the menu city
+		l.layers = D.NAME_LAYER  # hidden in the menu city
 		l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		l.no_depth_test = true
 		l.pixel_size = 0.012
@@ -251,7 +251,7 @@ func _build_hospital() -> void:
 		game.world.add_child(inside)
 		game.daylight.add_night_light(inside, 1.6)
 	var l := Label3D.new()
-	l.layers = D.LABEL_LAYER  # hidden in the menu city
+	l.layers = D.NAME_LAYER  # hidden in the menu city
 	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	l.no_depth_test = true
 	l.pixel_size = 0.012

@@ -534,10 +534,11 @@ const PARK_AWAY_RADIUS := 3      # tiles: incidents this near a parked fire serv
 const CAR_PASS_SHIFT := 0.5     # toward the centre line when passing a parked car (real widths: 1.1 u cars, 0.7 u onto the kerb)
 const MAX_PARKED := 16         # cars standing at the kerb at most (more go into garages)
 const MIN_PARKED_SHARE := 0.4  # parked cars only pull away while more than this share of MAX_PARKED stay
-## Render layer of world labels and unit icons: the main menu camera leaves it out.
-const LABEL_LAYER := 1 << 19
-## Render layer of the incident badges: left out by the main menu camera too, but not by the names setting.
-const BADGE_LAYER := 1 << 18
+## Render layer of the building names: left out by the main menu camera and with the names setting off.
+const NAME_LAYER := 1 << 19
+## Render layer of everything else written or pinned over the map (texts on units and people, status and task
+## pictures, incident badges): only the main menu camera leaves it out.
+const LABEL_LAYER := 1 << 18
 const CAR_GLIDE_PACE := 0.45    # speed factor easing in / out of garages and over the map edge
 const MAX_LIT_CARS := 10        # cars with headlight beams at once (2 spot lights each)
 const CAR_LIGHT_MARGIN := 0.15  # beams on this far (fraction of screen width) outside the view

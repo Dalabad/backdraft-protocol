@@ -2766,7 +2766,7 @@ func _hidden_marker_tests() -> void:
 		if badge == null and marks.size() == 1:
 			badge = marks.values()[0]
 		check("%s: one badge, drawn through buildings and with the names off" % kind, badge != null and badge.visible
-			and marks.size() == (1 if s[1] == null else 0) and badge.no_depth_test and badge.layers & D.LABEL_LAYER == 0,
+			and marks.size() == (1 if s[1] == null else 0) and badge.no_depth_test and badge.layers & D.NAME_LAYER == 0,
 			str(marks.keys()))
 		if badge == null:
 			continue

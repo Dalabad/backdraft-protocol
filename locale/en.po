@@ -1277,7 +1277,7 @@ msgid "settings.helpers.labels.name"
 msgstr "Names on the map"
 
 msgid "settings.helpers.labels.note"
-msgstr "Numbers over houses and trucks"
+msgstr "Names over the buildings"
 
 msgid "settings.helpers.radio_log.hidden"
 msgstr "Off"
