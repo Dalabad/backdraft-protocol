@@ -512,7 +512,7 @@ func _drive_to(c: Vector2i, victim: Node3D = null) -> bool:
 	# On its way home it takes a new job, also while it backs into its bay (it drives straight out again).
 	var stop := _drop_tile(c)
 	if stop.x < 0:
-		game.callout(tr("radio.transport.no_kerb"))
+		game.callout(tr("radio.transport.no_kerb"), "let_go", self)
 		return false
 	# Stopped with the doors just opening: the crew gets out here for the new job if this is the place for it,
 	# else it stays on board and the carrier drives on. Refusing the order would drop it without the player noticing.
@@ -532,21 +532,21 @@ func _drive_to(c: Vector2i, victim: Node3D = null) -> bool:
 		if st == St.PARKED and dropped.order_board(self):
 			pending_dest = c
 			pending_victim = victim
-			game.callout(tr("radio.carrier.crew_getting_in"))
+			game.callout(tr("radio.carrier.crew_getting_in"), "hourglass", self)
 			return true
 		if _crew_carrying():
 			_after_carrying(c, victim)
 			return true
-		game.callout(tr("radio.carrier.crew_cannot_get_in"))
+		game.callout(tr("radio.carrier.crew_cannot_get_in"), "let_go", self)
 		return false
 	if waiting != null:
-		game.callout(tr("radio.transport.wait_crew"))
+		game.callout(tr("radio.transport.wait_crew"), "hourglass", self)
 		return false
 	target = c
 	if loaded and _crew_ok(crew):
 		crew.ride_to(c, victim)
 	if st == St.RETURNING:
-		game.callout(tr("radio.carrier.turning"))
+		game.callout(tr("radio.carrier.turning"), "hourglass", self)
 	_leave_home()
 	st = St.TO_DROP
 	light_bar.active = true
@@ -567,7 +567,7 @@ func _crew_carrying() -> bool:
 func _after_carrying(c: Vector2i, victim: Node3D = null) -> void:
 	pending_dest = c
 	pending_victim = victim
-	game.callout(tr("radio.carrier.crew_carrying"))
+	game.callout(tr("radio.carrier.crew_carrying"), "hourglass", self)
 
 
 ## Player order (R): drive back to the station, with the crew if they are on board.
@@ -576,10 +576,10 @@ func order_return() -> bool:
 		if st == St.RETURNING or st == St.HOME:
 			return false
 		if job.busy_rescuing():
-			game.callout(job.busy_text())
+			game.callout(job.busy_text(), "hourglass", self)
 			return false
 		job.leave(func() -> void: _return_now())
-		game.callout(tr("radio.ladder.packing_home"))
+		game.callout(tr("radio.ladder.packing_home"), "st_back", self)
 		return true
 	return _return_now()
 
@@ -596,7 +596,7 @@ func _return_now() -> bool:
 			return false
 		home_after_board = true
 		dropped.returning = true
-		game.callout(tr("radio.carrier.crew_getting_in"))
+		game.callout(tr("radio.carrier.crew_getting_in"), "hourglass", self)
 		return true
 	# A carrier never leaves its own crew behind: they walk over and get in first.
 	if bay >= 0 and not loaded and _crew_ok(dropped) and waiting == null:
@@ -605,14 +605,14 @@ func _return_now() -> bool:
 			return true
 		if st == St.PARKED and dropped.order_return():
 			return true
-		game.callout(tr("radio.carrier.crew_first"))
+		game.callout(tr("radio.carrier.crew_first"), "hourglass", self)
 		return false
 	if waiting != null:
 		var w := waiting
 		release(w)
 		if _crew_ok(w):
 			w.ride_cancelled()
-	game.callout(tr("radio.transport.heading_home") % (tr("radio.transport.with_crew") if loaded else ""))
+	game.callout(tr("radio.transport.heading_home") % (tr("radio.transport.with_crew") if loaded else ""), "st_back", self)
 	_go_home(loaded and _crew_ok(crew))
 	return true
 

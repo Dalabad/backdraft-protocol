@@ -3676,6 +3676,8 @@ func _ladder_fire_tests() -> void:
 func _set_up_by_hand(van: Node3D) -> void:
 	var controls = game.hud.play_controls
 	var job: Node3D = van.job
+	var log_was = game.settings.get_value("radio_log")
+	game.settings.set_value("radio_log", 2)  # new messages as chips
 	game._set_selected(van)
 	for step in ["ladder_legs", "ladder_board"]:
 		var ok := run_until(func(): return job.next_step() == step, 60.0)
@@ -3690,6 +3692,10 @@ func _set_up_by_hand(van: Node3D) -> void:
 		else:
 			job.board_crew()
 	run_until(func(): return job.crew_aboard(), 60.0)
+	var said: Array = game.hud.radio_chips.items.filter(func(it): return it.pic in ["ladder_legs", "ladder_board"])
+	check("ladder by hand: its chips show the step and the truck", not said.is_empty()
+		and said.all(func(it): return it.who != ""), str(said.map(func(it): return [it.pic, it.who])))
+	game.settings.set_value("radio_log", log_was)
 	check("ladder by hand: set up, it asks for neither", not job.next_step().begins_with("ladder"), job.next_step())
 
 

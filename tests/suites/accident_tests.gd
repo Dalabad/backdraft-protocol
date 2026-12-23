@@ -908,9 +908,8 @@ func _cat_tests() -> void:
 		ok = ok and run_until(func(): return lad4.ladder.is_deployed() and not lad4.ladder.busy(), 60.0)
 		ok = ok and lad4.job.board_crew()
 		ok = ok and run_until(func(): return lad4.job.crew_aboard() and not lad4.ladder.busy(), 60.0)
-		ok = ok and lad4.job.aim_at(k4.tile)
 		ok = ok and run_until(func(): return k4.st == k4.St.BASKET, 120.0)
-		check("... the player's tap sends the basket for the cat", ok, "st %d job %d" % [k4.st, lad4.job.job])
+		check("... with the crew aboard the basket goes for the cat", ok, "st %d job %d" % [k4.st, lad4.job.job])
 		ok = run_until(func(): return k4.st == k4.St.LEAVING, 240.0)
 		check("... and the child takes it from the basket", ok and k4.paid, "st %d job %d busy %s walking %s person %s" % [k4.st,
 			lad4.job.job, lad4.ladder.busy(), lad4.ladder.crew_walking(), lad4.job.person])
