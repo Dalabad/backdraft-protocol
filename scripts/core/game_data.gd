@@ -148,11 +148,11 @@ const VEHICLE_INFO := {
 	"engine_lf16": {"name": "vehicle.engine_lf16.name", "short": "vehicle.short.oldtimer", "tag": "LF 16-TS", "kind": "engine", "model": "engine_lf16", "cost": 200,
 		"lock": "engine_models", "tank": 0.0, "deck_gun": false, "gun_flow": 1.0, "gun_range": 0.0, "speed": 0.85, "crews": 2, "hose": 2,
 		"special": "two_crews"},
-	# Horse carriage (scripts/units/horse_carriage.gd): water only, drives off the road; hand_hose: tiles of
+	# Horse carriage (scripts/units/horse_carriage.gd): no tank, drives off the road; hand_hose: tiles of
 	# hand line; its two men lay the hose, hold the nozzle and pump by hand (no second crew).
 	"engine_horse": {"name": "vehicle.engine_horse.name", "short": "vehicle.short.horse", "tag": "1898", "kind": "engine", "model": "engine_horse", "cost": 150,
 		"lock": "horse", "tank": 0.0, "deck_gun": false, "gun_flow": 1.0, "gun_range": 0.0, "speed": 0.84, "crews": 1, "hose": 0, "hand_hose": 8,
-		"special": "hand_pump", "jobs": ["attack_water", "pump"]},
+		"special": "hand_pump"},
 	"carrier": {"name": "vehicle.carrier.name", "short": "common.todays", "tag": "MTW", "kind": "carrier", "model": "crew_van", "cost": 250,
 		"speed": 1.0},
 	"carrier_4x4": {"name": "vehicle.carrier_4x4.name", "short": "vehicle.short.off_road", "tag": "MTW 4x4", "kind": "carrier", "model": "carrier_4x4", "cost": 350,
@@ -167,9 +167,8 @@ const VEHICLE_INFO := {
 		"lock": "ladder", "speed": 0.85, "tank": 0.0, "deck_gun": false, "reach": 5},
 }
 
-## What the vehicles of each kind can do at an incident, for the shop card (a type's own "jobs" in
-## VEHICLE_INFO replaces its kind's). attack: fights fire with any agent; attack_water: with water only;
-## pump: its crew pumps floods away;
+## What the vehicles of each kind can do at an incident, for the shop card.
+## attack: fights fire with any agent; pump: its crew pumps floods away;
 ## rescue: gets people out of buildings; cat: fetches cats from trees; cut: frees people from crashed
 ## cars; saw: clears fallen trees; high_rescue / high_attack: from the ladder's basket.
 const KIND_JOBS := {
@@ -358,7 +357,7 @@ static func vehicle_kind(t: String) -> String:
 
 ## What vehicle type t can do (KIND_JOBS ids).
 static func vehicle_jobs(t: String) -> Array:
-	return VEHICLE_INFO[t].get("jobs", KIND_JOBS[vehicle_kind(t)]) if VEHICLE_INFO.has(t) else []
+	return KIND_JOBS[vehicle_kind(t)] if VEHICLE_INFO.has(t) else []
 
 
 ## Stat `key` of vehicle type t (fallback: today's engine's, then def).

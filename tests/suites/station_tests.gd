@@ -794,7 +794,7 @@ func _engine_type_tests() -> void:
 	check("a locked card never swaps", game.station_vehicles[0] == "engine_lf8" and pk.cards["engine_gtlf"].get_meta("state") == "locked")
 	# What each type can do, shown on its card with a text for every symbol.
 	check("jobs: every engine fights fire, only the ones with pumps clear floods", D.vehicle_jobs("engine_lf16") == ["attack", "pump"]
-		and D.vehicle_jobs("engine_horse") == ["attack_water", "pump"])
+		and D.vehicle_jobs("engine_horse") == ["attack", "pump"])
 	check("jobs: carriers rescue, the ladder truck rescues from high windows", "rescue" in D.vehicle_jobs("carrier_mtf")
 		and "high_rescue" in D.vehicle_jobs("ladder") and not "rescue" in D.vehicle_jobs("engine"))
 	game.career.lifetime = stars
@@ -838,7 +838,7 @@ func _engine_type_tests() -> void:
 	game.career.lifetime = stars
 
 
-## Horse carriage (P11g): lock, water only, off the road, shy horses, one crew, and the hand pump game.
+## Horse carriage (P11g): lock, agents, off the road, shy horses, one crew, and the hand pump game.
 func _horse_carriage_tests() -> void:
 	var HandPump = load("res://scripts/units/hand_pump.gd")
 	var sm = game.station_mgr
@@ -881,9 +881,28 @@ func _horse_carriage_tests() -> void:
 	var car: Node3D = sm.bay_vehicle(0)
 	check("bay 1 holds the carriage in its stable", car.has_method("pump_stroke") and game.station.bays[0].has("stable"))
 	check("no tank, no deck gun, one crew", car.tank_max() == 0.0 and not car.has_deck_gun() and car.attack != null and car.attack2 == null)
-	car.set_agent(D.Agent.FOAM)
+	# Agents (FIREGAME-237): the panel's buttons and key C, as on every engine.
+	var nodes: Array = game.career.nodes.duplicate()
+	if not game.career.nodes.has("electric"):
+		game.career.nodes.append("electric")  # brings CO2
 	game._set_selected(car)
-	check("water only: foam is not taken and has no button", car.agent == D.Agent.WATER and sm.selection_actions().kind == "water_only")
+	var pc = game.hud.play_controls
+	pc.refresh_actions()
+	check("the panel has a button for every agent", pc.agent_buttons.all(func(b): return b.is_visible_in_tree()))
+	for a: int in [D.Agent.FOAM, D.Agent.CO2, D.Agent.WATER]:
+		pc.agent_buttons[a].pressed.emit()
+		pc.refresh_actions()
+		check("... %s: picked, for the crew's stream too, and lit" % tr(D.AGENT_NAMES[a]), car.agent == a and car.attack._agent() == a
+			and range(3).all(func(k): return pc.agent_buttons[k].get_meta("on", false) == (k == a)))
+	var key_c := InputEventKey.new()
+	key_c.physical_keycode = KEY_C
+	key_c.pressed = true
+	var picked := []
+	for k in 3:
+		game._unhandled_input(key_c)
+		picked.append(car.agent)
+	check("... key C goes through them", picked == [D.Agent.FOAM, D.Agent.CO2, D.Agent.WATER], str(picked))
+	game.career.nodes = nodes
 	var spot := Vector2i(11, 7)
 	var fire_c := Vector2i(-1, -1)
 	for bt in g.building_tiles[g.bld[g.idx(Vector2i(11, 4))]]:

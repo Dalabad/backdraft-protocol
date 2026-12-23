@@ -1,6 +1,6 @@
 extends "res://scripts/units/fire_engine.gd"
 ## Horse carriage with a manual pump (about 1898): a fire engine drawn by two horses. It has no tank and
-## no deck gun and carries water only. How it differs from the other engines:
+## no deck gun; its water comes from a hydrant, pond or lake. How it differs from the other engines:
 ##   - Off the road is as good as on it: it cuts across parks, grass and yards (_offroad_path), which also
 ##     takes it round fallen trees, wrecks and queues. It keeps off trees and out of ponds.
 ##   - The horses are shy of flames: it parks at least SHY_TILES tiles from them, and its hand line is
@@ -127,26 +127,6 @@ func crew_door() -> Vector3:
 
 func walk_box() -> Rect2:
 	return WALK_BOX
-
-
-## Water only.
-func carries(a: int) -> bool:
-	return a == D.Agent.WATER
-
-
-func set_agent(_a: int) -> void:
-	if spray_fx == null:
-		super(D.Agent.WATER)
-
-
-func cycle_agent() -> void:
-	game.callout(tr("radio.horse.water_only"), "let_go", self)
-
-
-## Water is all it carries: another vehicle has to bring the right agent.
-func holding_text(ft: int) -> String:
-	return tr("radio.hose_crew.holding") % [tr(D.AGENT_NAMES[agent]), tr(D.AGENT_NAMES[agent]), tr(D.FIRE_NAMES[ft]),
-		tr(D.AGENT_NAMES[ft])]
 
 
 func order_hint() -> String:

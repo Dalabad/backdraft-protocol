@@ -56,19 +56,18 @@ static func check(game: Node, sel: Node3D, site: Dictionary) -> Dictionary:
 
 
 ## The unit as a helper: {vehicle: the vehicle it belongs to (a crew on foot counts as its vehicle), kind,
-## type, role ("" for engines), water_only, switches: sent by the player it takes up the rescue role by
+## type, role ("" for engines), switches: sent by the player it takes up the rescue role by
 ## itself where that is needed, manual}. {} for one that does no jobs.
 static func describe(game: Node, sel: Node3D) -> Dictionary:
 	if sel == null or not is_instance_valid(sel):
 		return {}
-	var out := {"vehicle": sel, "kind": "engine", "type": "engine", "role": "", "water_only": false, "switches": false, "manual": false}
+	var out := {"vehicle": sel, "kind": "engine", "type": "engine", "role": "", "switches": false, "manual": false}
 	if sel.kind == MobileUnitScript.Kind.ENGINE or sel.kind == MobileUnitScript.Kind.ATTACK:
 		var e = sel if sel.kind == MobileUnitScript.Kind.ENGINE else sel.engine
 		if e == null or not is_instance_valid(e):
 			return {}
 		out.vehicle = e
 		out.type = e.vtype
-		out.water_only = not e.carries(D.Agent.FOAM)
 		return out
 	if sel.get("ladder") != null:
 		out.kind = "ladder"
@@ -94,7 +93,7 @@ static func _can(who: Dictionary, need: String, site: Dictionary) -> bool:
 	var rescue: bool = who.role == "rescue"
 	match who.kind:
 		"engine":
-			return need in ["fire", "shut", "pump"] or (need in ["fire_dry", "fuel"] and not who.water_only)
+			return need in ["fire", "fire_dry", "fuel", "shut", "pump"]
 		"carrier":
 			if need in ["fire", "fire_dry", "fuel"]:
 				return not rescue
@@ -123,10 +122,10 @@ static func _helpers(game: Node, site: Dictionary) -> Array:
 		if not site.needs.has(need):
 			continue
 		for h in HELPERS[need]:
-			var who := {"kind": h[0], "type": h[0], "role": h[1], "water_only": false}
+			var who := {"kind": h[0], "type": h[0], "role": h[1]}
 			var here := false
 			for t: String in game.station_mgr.fleet():
-				if D.vehicle_kind(t) == h[0] and not "attack_water" in D.vehicle_jobs(t):
+				if D.vehicle_kind(t) == h[0]:
 					who.type = t
 					here = true
 					break
@@ -146,7 +145,7 @@ static func _card(who: Dictionary, site: Dictionary) -> Dictionary:
 		"ladder":
 			badge = "mode_" + who.role
 		"engine":
-			if site.agent >= 0 and not who.water_only:
+			if site.agent >= 0:
 				badge = Icons.agent(site.agent)
 	return {"type": who.type, "badge": badge}
 

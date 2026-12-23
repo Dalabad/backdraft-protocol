@@ -170,7 +170,7 @@ msgid "hint.engine"
 msgstr "C: switch agent (Water / Foam / CO2). Two crews: one lays the supply line, one attacks on a hand line. Sprays from its tank (%ds), refills at a hydrant/pond. Hooks up to a hydrant/pond, or relays from another hooked-up engine, in reach and feeds up to %d hose crews or engines. Tap (right-click) to move. R: back to its bay."
 
 msgid "hint.horse"
-msgstr "Water only, no tank: it needs a hydrant, pond or lake nearby. Drives across grass and parks. The horses keep away from flames. Press in the green areas (E) to pump harder. Tap (right-click) to move. R: back to its bay."
+msgstr "C: switch agent (Water / Foam / CO2). No tank: it needs a hydrant, pond or lake nearby. Drives across grass and parks. The horses keep away from flames. Press in the green areas (E) to pump harder. Tap (right-click) to move. R: back to its bay."
 
 msgid "hint.hose_crew"
 msgstr "Tap (right-click) a road/yard tile to relocate. Within hose reach of their source they take the hose along; otherwise they fetch water again. Tap (right-click) their van to get in. R: back to the station."
@@ -439,9 +439,6 @@ msgstr "In bay"
 
 msgid "picker.job.attack"
 msgstr "Puts out fires with water, foam or CO2."
-
-msgid "picker.job.attack_water"
-msgstr "Puts out fires, but only with water."
 
 msgid "picker.job.cat"
 msgstr "Gets cats down from trees."
@@ -903,9 +900,6 @@ msgstr "Carriage in place: the crew lays %d tiles of hose to the %s, then starts
 
 msgid "radio.horse.shy"
 msgstr "The horses won't go near the flames: the carriage stops further back."
-
-msgid "radio.horse.water_only"
-msgstr "The horse carriage only carries water."
 
 msgid "radio.hose_crew.by_van"
 msgstr " by van"
