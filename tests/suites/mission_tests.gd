@@ -152,6 +152,53 @@ func _incident_cap_tests() -> void:
 	game.station_vehicles.assign(saved)
 
 
+## The clock star's target (main.par_time): the time that passes with nothing going on, plus the time of
+## each call that starts, by its kind.
+func _par_tests() -> void:
+	var dir = game.incident_dir
+	var scale := float(D.DIFFICULTY[1].par_scale)
+	var added := func(start: Callable) -> float:
+		var before: float = game.par_time
+		start.call()
+		return game.par_time - before
+	# Two shifts whose first call comes 25 s apart: the targets are 25 s apart too.
+	var pars := []
+	for wait in [10.0, 35.0]:
+		game.start_mission(1, 42)
+		game.next_call_at = wait
+		run_until(func(): return game.alarms_run > 0, 60.0)
+		pars.append(game.par_time)
+	check("clock star: a longer pause raises the target by the same time", absf(pars[1] - pars[0] - 25.0) < 0.3, str(pars))
+	var going: float = game.par_time
+	run_until(func(): return false, 5.0)
+	check("... while a call is on, the target stands still", dir.incidents() > 0 and is_equal_approx(game.par_time, going),
+		"%.1f -> %.1f" % [going, game.par_time])
+	# Each kind adds its own time, once, whatever was scheduled.
+	_quiet_start()
+	var fire: float = added.call(func(): dir.outbreak(0, 0))
+	var rescue: float = added.call(func(): dir.outbreak(0, 2))
+	check("clock star: a house fire adds its time, more with people trapped", is_equal_approx(fire, D.PAR_TIMES.outbreak * scale)
+		and is_equal_approx(rescue, fire + 2.0 * D.PAR_TIMES.trapped * scale), "%.1f, %.1f" % [fire, rescue])
+	var cat: float = added.call(func(): dir.cat_call())
+	var crash: float = added.call(func(): dir.accident(1, false))
+	check("... a crash adds more than a cat in a tree", cat > 0.0 and crash > cat, "%.1f, %.1f" % [cat, crash])
+	game.out_at.clear()
+	var again: float = added.call(func(): dir.dispatch({"kind": "flareup"}))
+	check("... a flare-up that becomes a new house fire counts once, as that", is_equal_approx(again, fire), "%.1f" % again)
+	# The same call takes longer on Easy than on Hard.
+	var by_diff := []
+	for diff in 3:
+		game.start_mission(diff, 42)
+		by_diff.append(added.call(func(): dir.outbreak(0, 0)))
+	check("... most on Easy, least on Hard", by_diff[0] > by_diff[1] and by_diff[1] > by_diff[2], str(by_diff))
+	# A storm adds the time it lasts; its calls run meanwhile and add a share of theirs.
+	_quiet_start()
+	var front: float = added.call(func(): dir.storm())
+	check("a storm adds the time it lasts", is_equal_approx(front, D.STORM_RAMP + D.STORM_TIME + D.STORM_CLEAR), "%.1f" % front)
+	var bolt: float = added.call(func(): game.storm._start_call())
+	check("... and a share for each storm call", is_equal_approx(bolt, D.PAR_TIMES.roof * D.PAR_STORM_SHARE * scale), "%.1f" % bolt)
+
+
 ## Flare-ups relight only a spot put out lately; otherwise a fresh fire in a building that
 ## has not burned yet (not the same house over and over).
 ## Alarm size: bigger buildings hold more people, every crashed car has someone in it.
@@ -251,6 +298,7 @@ func _mission_tests() -> void:
 	check("initial outbreak burning", game.grid.burning_count() >= 1)
 	check("initial victims spawned", game.victims.size() >= 2, "%d victims" % game.victims.size())
 	_occupant_tests()
+	_par_tests()
 	_flareup_tests()
 	game.start_mission(1, 42)
 

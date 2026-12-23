@@ -152,7 +152,7 @@ var last_score := -1
 var score_lines: Array[String] = []
 var hover := Vector2i(-1, -1)
 var alarm_waiting := false  # next alarm is held back because the fire cap is reached
-var par_time := 0.0  # clock star: win within this many seconds (set per shift)
+var par_time := 0.0  # clock star: win within this many seconds (grows during the shift: D.PAR_TIMES)
 var last_fire_b := -1  # building of the last fire alarm (a flare-up never hits it next)
 var open_calls := 0  # incidents going on at the last schedule check
 var next_call_at := 0.0  # no alarm before this mission time (D.FIRST_CALL_WAIT, then D.CALL_PAUSE_MIN..MAX after a call ends)
@@ -530,7 +530,7 @@ func start_mission(diff: int, seed_value := -1, demo_run := false) -> void:
 	open_calls = 0
 	next_call_at = 0.0
 	last_fire_b = -1
-	par_time = D.STAR_PAR_BASE + D.FIRST_CALL_WAIT + float(D.DIFFICULTY[difficulty].par_per_call) * schedule.size()
+	par_time = 0.0
 	daylight.update(light_time())
 	town.build()
 	station_mgr.roll_in_vehicles()
@@ -2288,6 +2288,8 @@ func _slot_time_runs() -> bool:
 func _tick_mission(delta: float) -> void:
 	coach.practice_tick(delta)
 	mission_time += delta
+	if open_calls == 0 and all_clear():
+		par_time += delta  # waiting for the next call: the player can't shorten that
 	_tick_helicopter(delta)
 	town.tick_power(delta)
 	daylight.update(light_time())
