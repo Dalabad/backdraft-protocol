@@ -65,11 +65,12 @@ Suites: grid, station, touch, city, accident, mission, language, tutorial, balan
 | `scripts/units/` | Fire engines, ladder truck, troop carriers, crews, ambulances, victims |
 | `scripts/world/` | Town, fire station, traffic, pedestrians, daylight, storms and the incident scenes |
 | `scripts/ui/` | HUD, menus, shop, skill trees, icons |
-| `scripts/audio/` | Synthesised sounds (`synth.gd`), music and the sound manager (`audio.gd`) |
+| `scripts/audio/` | Synthesised sounds (`synth.gd`), the music that follows the calls (`music.gd`) and the sound manager (`audio.gd`) |
 | `scripts/fx/`, `shaders/` | Fire, smoke, spray, hoses, beacons, headlights, water, materials |
 | `locale/` | German and English texts |
 | `assets/` | Building, vehicle, vegetation and decoration kits (`.glb`), fonts, icons, tutorial scenes |
 | `addons/win_locale_fix/` | Small Windows library that works around a Godot crash on the first start |
 | `tools/blender/` | Blender scripts that generate the kits |
+| `tools/music/` | Scores and renderer of the soundtrack (`assets/audio/music/`) |
 | `tools/*_shot.gd` | Screenshot tools; `promo_shot.gd` makes the pictures on this page |
 | `tests/` | Headless test runner and suites |

@@ -960,26 +960,72 @@ func _shift_tests() -> void:
 	check("menu city: something is burning at least half the time", burn_secs > 0.5 * dt_run, "%.0f of %.0fs, %d lost" % [burn_secs, dt_run, game.buildings_lost])
 	check("menu city: alarms keep coming and it never ends", game.alarms_run >= 3 and game.is_playing(), "%d alarms" % game.alarms_run)
 	check("menu city: the station is left alone", game.bank == bank0 and game.station_vehicles == vehicles0)
-	# The tune: full behind the menu, soft under a shift; game sounds stay off in the menu.
-	var au = game.audio
-	var menu_db: float = au.music_target_db()
-	game.demo = false
-	var shift_db: float = au.music_target_db()
-	check("menu music: background in the menu, softer under a shift", menu_db < 0.0 and shift_db < menu_db - 6.0, "%.0f / %.0f dB" % [menu_db, shift_db])
-	var AudioS = load("res://scripts/audio/audio.gd")
-	check("music: calm song in the menu and a quiet city, alarm song during an incident",
-		AudioS.mood_for(true, true, 3) == "anthem" and AudioS.mood_for(false, true, 0) == "anthem"
-		and AudioS.mood_for(false, true, 1) == "drive" and AudioS.mood_for(false, false, 2) == "anthem")
+	_music_tests()
+
+
+## Music moods (music.gd): advanced by hand, without players.
+func _music_tests() -> void:
 	var Music = load("res://scripts/audio/music.gd")
-	for id in [Music.CALM_SONG, Music.ALARM_SONG]:
-		var tune: AudioStreamWAV = Music.render(id)
-		var loud := 0
-		for i in range(0, tune.data.size(), 2000):
-			loud += 1 if absi(tune.data.decode_s16(i)) > 1500 else 0
-		var seam := absi(tune.data.decode_s16(tune.data.size() - 2) - tune.data.decode_s16(0))
-		check("music %s: a 16-bar loop, not silent, no click where it starts over" % id,
-			tune.loop_mode == AudioStreamWAV.LOOP_FORWARD and loud > 100 and seam < 2500
-			and absf(tune.data.size() / 2.0 / Music.RATE - Music.length(id)) < 0.01, "%d loud, seam %d" % [loud, seam])
+	var M = Music.Mood
+	check("music: the menu track plays behind the menu city", game.audio.music.mood_of(game) == M.MENU)
+	game.demo = false
+	for m in Music.TRACKS:
+		for t in Music.TRACKS[m]:
+			var probe = Music.new()
+			var s: AudioStreamOggVorbis = probe.stream(t)
+			check("music %s: loops unless it plays once, loop start inside the track" % t,
+				s.get_length() > 50.0 and s.loop == (m != M.DONE) and s.loop_offset < s.get_length() - 60.0 * int(s.loop_offset > 0.0),
+				"%.1fs, from %.2fs" % [s.get_length(), s.loop_offset])
+			probe.free()
+
+	var mu = Music.new()
+	var run := func(secs: float, call_open: bool) -> void:
+		var t := 0.0
+		while t < secs:
+			mu.advance(0.05, mu.shift_mood(call_open))
+			t += 0.05
+	mu.advance(0.05, M.MENU)
+	run.call(6.0, false)
+	check("music: a shift opens with a quiet track, the menu track is gone",
+		mu.mood == M.QUIET and mu.track in Music.TRACKS[M.QUIET] and mu.fades.keys() == [mu.track])
+	run.call(0.3, true)
+	run.call(1.0, false)
+	check("music: a call count that flickers does not switch the track", mu.mood == M.QUIET)
+	run.call(3.0, true)
+	var call_track: String = mu.track
+	check("music: a call brings a call track", mu.mood == M.CALL and call_track in Music.TRACKS[M.CALL])
+	run.call(400.0, true)
+	check("music: the same track stays while any call is open", mu.track == call_track and mu.fades.keys() == [call_track])
+	run.call(1.0, false)
+	run.call(1.0, true)
+	check("music: a call that comes as the last one ends keeps the track", mu.track == call_track and mu.mood == M.CALL)
+	run.call(2.5, false)
+	var done_track: String = mu.track
+	check("music: the last call done fades over to a call-completed track", mu.mood == M.DONE
+		and done_track in Music.TRACKS[M.DONE] and mu.fades.has(call_track) and mu.fades[done_track] > 0.0 and mu.fades[done_track] < 1.0)
+	run.call(20.0, false)
+	check("music: ... which then plays alone", mu.mood == M.DONE and mu.fades.keys() == [done_track])
+	run.call(50.0, false)
+	check("music: ... once, then a quiet track", mu.mood == M.QUIET and mu.fades.keys() == [mu.track])
+	run.call(3.0, true)
+	run.call(5.0, false)
+	run.call(3.0, true)
+	check("music: a new call cuts the call-completed track short", mu.mood == M.CALL)
+	mu.leave_shift()
+	run.call(3.0, false)
+	check("music: a shift left during a call does not count it as completed", mu.mood == M.QUIET)
+	var heard := {}
+	for i in 60:
+		run.call(1.0, true)
+		heard[mu.track] = true
+		run.call(2.0, false)
+		heard[mu.track] = true
+		mu.leave_shift()
+		mu.mood = M.NONE
+		run.call(0.1, false)
+		heard[mu.track] = true
+	check("music: every track of a mood gets its turn", heard.size() == 6, "%d of 6" % heard.size())
+	mu.free()
 
 
 ## Water supply, hose crews, engines and transports: one self-contained scenario each,
