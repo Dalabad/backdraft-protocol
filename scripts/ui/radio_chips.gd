@@ -1,5 +1,6 @@
 extends Control
-## New radio messages as picture chips at the left edge, above the job bar (setting radio_log on NEW):
+## New radio messages as picture chips at the left edge, above the job bar (setting radio_log on NEW,
+## or on PROBLEMS for those alone):
 ## who sent it (the unit's picture with its bay number) and what it is about. The newest is at the
 ## bottom. A tap opens the text beside the chip, with a pin that moves the camera to the place. Only
 ## the chips and the open text take taps; the map between them stays free.
@@ -35,7 +36,7 @@ const FALLBACK := "radio"  # a message with no picture of its own
 var hud: CanvasLayer
 var game: Node
 ## Oldest first: {text, pic, who (icon or ""), bay, unit (WeakRef or null), at (Vector3 or null),
-## urgent, solved (Callable, null for no problem), age (seconds), look (until the next look at solved),
+## urgent, solved (Callable, null for no problem or a solved one), problem (it came as one), age (seconds), look (until the next look at solved),
 ## left (seconds), count, button, badge}
 var items: Array[Dictionary] = []
 var opened = null            # the item whose text is showing, or null
@@ -100,6 +101,7 @@ func add(text: String, about := {}) -> void:
 			it.at = at
 			it.left = maxf(it.left, _life(it))
 			it.solved = _solved_of(about)
+			it.problem = is_problem(about)
 			it.badge.text = "x%d" % it.count
 			it.badge.get_parent().visible = true
 			items.erase(it)
@@ -109,7 +111,8 @@ func add(text: String, about := {}) -> void:
 	var who := ["", -1] if ref == null else who_is(unit)
 	var pic: String = about.get("pic", "")
 	var item := {"text": text, "pic": pic if pic in Icons.NAMES else FALLBACK, "who": who[0], "bay": who[1],
-		"unit": ref, "at": at, "urgent": urgent, "count": 1, "solved": _solved_of(about), "age": 0.0, "look": 0.0}
+		"unit": ref, "at": at, "urgent": urgent, "count": 1, "solved": _solved_of(about),
+		"problem": is_problem(about), "age": 0.0, "look": 0.0}
 	item["left"] = _life(item)
 	items.append(item)
 	_make_chip(item)
@@ -150,6 +153,11 @@ func _unit(it: Dictionary) -> Node3D:
 	return it.unit.get_ref() if it.unit != null else null
 
 
+## Whether a message with this `about` (see add) is a problem, which stays until it is solved.
+func is_problem(about: Dictionary) -> bool:
+	return _solved_of(about) != null
+
+
 func _solved_of(about: Dictionary) -> Variant:
 	var solved: Callable = about.get("solved", Callable())
 	return solved if solved.is_valid() else null
@@ -188,6 +196,13 @@ func _drop(it: Dictionary) -> void:
 func clear() -> void:
 	while not items.is_empty():
 		_drop(items[0])
+
+
+## Drop every chip that is no problem (setting radio_log on PROBLEMS). One just solved may fade out.
+func keep_problems() -> void:
+	for it in items.duplicate():
+		if not it.problem:
+			_drop(it)
 
 
 ## Carry on from the chips of the HUD this one replaces (another language in a shift).

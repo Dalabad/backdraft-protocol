@@ -77,7 +77,8 @@ func build() -> void:
 	_text(hlp, tr("settings.helpers.radio_log.name"), tr("settings.helpers.radio_log.note"))
 	log_tiles = _tile_row(hlp, [["log_hidden", tr("settings.helpers.radio_log.hidden"), 15],
 			["log_menu", tr("settings.helpers.radio_log.menu"), 15],
-			["log_new", tr("settings.helpers.radio_log.new"), 15]],
+			["log_new", tr("settings.helpers.radio_log.new"), 15],
+			["log_problems", tr("settings.helpers.radio_log.problems"), 15]],
 		int(st.get_value("radio_log")), _pick_log)
 	_switch_row(hlp, "info", tr("settings.helpers.info.name"), tr("settings.helpers.info.note"))
 	_switch_row(hlp, "read_aloud", tr("settings.helpers.read_aloud.name"), tr("settings.helpers.read_aloud.note"))

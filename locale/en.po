@@ -1288,6 +1288,9 @@ msgstr "Radio messages"
 msgid "settings.helpers.radio_log.new"
 msgstr "New only"
 
+msgid "settings.helpers.radio_log.problems"
+msgstr "Problems"
+
 msgid "settings.helpers.radio_log.note"
 msgstr "How much of them you see"
 

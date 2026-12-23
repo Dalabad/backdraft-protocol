@@ -1668,6 +1668,9 @@ func _radio_log_tests(st) -> void:
 		game.saves.set_global("settings", "radio_log", old[0])
 		again.setup(game)
 		check("... an older save's %s is carried over" % old[0], again.get_value("radio_log") == old[1], str(again.get_value("radio_log")))
+	st.set_value("radio_log", L.PROBLEMS)
+	again.setup(game)
+	check("... problems only is saved", again.get_value("radio_log") == L.PROBLEMS, str(again.get_value("radio_log")))
 	st.set_value("radio_log", L.MENU)
 
 
@@ -3340,6 +3343,7 @@ func _ladder_test_map_reach() -> void:
 
 ## The alarm counter at the top includes the alarms going on: 0 only once the shift is won (FIREGAME-186).
 func _alarms_left_tests() -> void:
+	game.endless = false  # not the mode of the player's save
 	_quiet_start()
 	var g = game.grid
 	var fire: Vector2i = g.building_tiles[_building_with(g, D.Fire.NORMAL)][0]

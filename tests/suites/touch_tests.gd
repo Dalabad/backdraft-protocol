@@ -990,6 +990,25 @@ func _radio_chip_tests() -> void:
 	chips.advance(1.0)
 	check("... and goes", chips.items.is_empty())
 
+	# Problems only: neither news nor alarms, and those on screen go; the log still has them.
+	hud.clear_callouts()
+	state.ok = false
+	game.callout("news", "st_ready", eng)
+	game.callout("dry", "pipe_dry", eng, null, false, is_ok)
+	st.set_value("radio_log", st.RadioLog.PROBLEMS)
+	hud.refresh()
+	check("chips: with problems only, the news on screen goes", chips.items.map(func(i): return i.text) == ["dry"])
+	game.callout("more news", "st_ready", eng)
+	game.callout("alarm", "fire_normal", null, Vector2i(3, 3), true)
+	game.callout("dry too", "pipe_dry", car, null, false, is_ok)
+	hud.refresh()
+	check("... only problems come in, the log has everything", chips.items.map(func(i): return i.text) == ["dry", "dry too"]
+		and hud.callouts.size() == 5, str(hud.callouts))
+	state.ok = true
+	chips.advance(Chips.SOLVED_HOLD + 0.1)
+	check("... and they go once solved", chips.items.is_empty())
+	st.set_value("radio_log", st.RadioLog.NEW)
+
 	# How long they stay, and how many there are.
 	hud.clear_callouts()
 	game.callout("ordinary", "st_ready", eng)

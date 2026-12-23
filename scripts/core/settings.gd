@@ -40,8 +40,9 @@ const DEFAULTS := {"vol_all": 1.0, "vol_fx": 1.0, "vol_music": 0.8, "fullscreen"
 
 ## radio_log. HIDDEN: nothing at all, no menu row and no key. MENU: only while the player has the
 ## log open (menu row or key L). NEW: also every new message as a
-## picture chip at the left edge for a while (radio_chips.gd).
-enum RadioLog {HIDDEN, MENU, NEW}
+## picture chip at the left edge for a while (radio_chips.gd). PROBLEMS: chips only for problems, which
+## stay until they are solved. The numbers are saved: new ways go at the end.
+enum RadioLog {HIDDEN, MENU, NEW, PROBLEMS}
 
 var game: Node
 var values := DEFAULTS.duplicate()
@@ -85,7 +86,7 @@ func set_value(key: String, v: Variant) -> void:
 static func radio_log_from(saved: Variant) -> int:
 	if saved is bool:
 		return RadioLog.NEW if saved else RadioLog.MENU
-	return clampi(int(saved), RadioLog.HIDDEN, RadioLog.NEW)
+	return clampi(int(saved), RadioLog.HIDDEN, RadioLog.PROBLEMS)
 
 
 ## Index of locale `code` in LANGUAGES, -1 if it is not offered.

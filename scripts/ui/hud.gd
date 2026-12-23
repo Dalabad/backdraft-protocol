@@ -1037,7 +1037,8 @@ func add_callout(text: String, about := {}) -> void:
 	callouts.append(text)
 	while callouts.size() > LOG_HISTORY:
 		callouts.pop_front()
-	if int(game.settings.get_value("radio_log")) == Settings.RadioLog.NEW:
+	var mode := int(game.settings.get_value("radio_log"))
+	if mode == Settings.RadioLog.NEW or (mode == Settings.RadioLog.PROBLEMS and radio_chips.is_problem(about)):
 		radio_chips.add(about.get("text", text), about)
 	_refresh_log()
 
@@ -1058,8 +1059,8 @@ func close_log() -> void:
 
 
 ## The log: every callout of the shift, while the player has it open. The radio_log setting
-## (Settings.RadioLog): hidden closes it and takes its row off the menu sheet, and only with new
-## messages on are there chips at the edge.
+## (Settings.RadioLog): hidden closes it and takes its row off the menu sheet; chips at the edge
+## are there with new messages on, or with problems on for those alone.
 func _refresh_log() -> void:
 	if not toolbar.visible:
 		return
@@ -1067,7 +1068,9 @@ func _refresh_log() -> void:
 	var hidden := mode == Settings.RadioLog.HIDDEN
 	if hidden:
 		log_expanded = false
-	if mode != Settings.RadioLog.NEW:
+	if mode == Settings.RadioLog.PROBLEMS:
+		radio_chips.keep_problems()
+	elif mode != Settings.RadioLog.NEW:
 		radio_chips.clear()
 	if log_button.visible == hidden:
 		log_button.visible = not hidden

@@ -1711,6 +1711,10 @@ msgstr "Funksprüche"
 msgid "settings.helpers.radio_log.new"
 msgstr "Nur neue"
 
+#. en: Problems
+msgid "settings.helpers.radio_log.problems"
+msgstr "Probleme"
+
 #. en: How much of them you see
 msgid "settings.helpers.radio_log.note"
 msgstr "Was du davon siehst"
