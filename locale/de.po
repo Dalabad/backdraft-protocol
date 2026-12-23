@@ -2605,6 +2605,10 @@ msgstr "geht zurück zum Fahrzeug"
 msgid "unit.engine.crew_walking.horse"
 msgstr "geht zurück zur Kutsche"
 
+#. en: , at the flood: needs no hydrant
+msgid "unit.engine.at_flood"
+msgstr ", an der Überschwemmung: braucht keinen Hydranten"
+
 #. en: , driving
 msgid "unit.engine.driving"
 msgstr ", fährt"

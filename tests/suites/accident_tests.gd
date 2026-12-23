@@ -1969,6 +1969,138 @@ func _flood_tests() -> void:
 	game.career.nodes = nodes0
 
 
+## Vehicles sent to a flood pump at once: no supply line first, no trip to fill the tank (FIREGAME-220).
+func _flood_supply_tests() -> void:
+	var nodes0: Array = game.career.nodes.duplicate()
+	game.station_mgr.reset_station()
+	game.career.nodes.append("flood")
+	var types: Array = D.VEHICLE_INFO.keys().filter(func(id): return "pump" in D.vehicle_jobs(id))
+	check("five vehicle types can pump, the horse carriage among them", types.size() == 5 and "engine_horse" in types, str(types))
+	for id: String in types:
+		print("  --- %s at a flood" % id)
+		var f := _flood_with_supply(FloodScript.Kind.PIPE)
+		var u: Node3D = game.station_mgr.spawn_vehicle(id)
+		var fetched := [false]
+		check("sent to the flood", _send_to_flood(u, f))
+		var ok := run_until(func():
+			if u.path.is_empty() and not u.at_home:
+				u.tank = 0.0  # an empty tank is no reason to fill up either
+			fetched[0] = fetched[0] or _fetches_water(u)
+			return f.pumps_running() == D.FLOOD_PUMPS, 200.0)
+		check("... its crew sets up both pumps", ok, "%d running" % f.pumps_running())
+		check("... with no supply line and no trip for water", not fetched[0] and u.supply == null)
+		check("... its texts don't ask for a hydrant", not u.display_name().contains(tr("unit.engine.no_tank_no_supply") % game.hose_reach(u))
+			and not u.label.text.contains(tr("label.engine.no_tank")) and u.attack.crew_status()[1] != "status.no_water", u.display_name())
+		if f.open():
+			run_until(func():
+				fetched[0] = fetched[0] or _fetches_water(u)
+				return not f.open(), 100.0)
+		check("... nor later, until the water is gone", not f.open() and not fetched[0])
+		print("  --- %s on to a fire" % id)
+		var fire := _burning_house(u.cell, 12, 40)
+		check("sent on to a fire it lays its supply line", fire.x >= 0 and u.order_move(fire)
+			and run_until(func(): return u.wet, 200.0), "fire %s, run %d" % [fire, u.run])
+
+	for id: String in ["engine", "engine_horse"]:
+		print("  --- %s: a line laid already" % id)
+		var f := _flood_with_supply(FloodScript.Kind.HYDRANT)
+		var u: Node3D = game.station_mgr.spawn_vehicle(id)
+		var fire := _burning_house(f.source, 14, 60)
+		check("it hooks up at a fire", fire.x >= 0 and u.order_move(fire) and run_until(func(): return u.wet, 200.0))
+		_put_out()
+		var fetched := [false]
+		check("sent to a broken hydrant, it packs the line up first", _send_to_flood(u, f) and u.run == u.Run.PACKING)
+		var ok := run_until(func():
+			fetched[0] = fetched[0] or _fetches_water(u)
+			return f.pumps_running() == D.FLOOD_PUMPS, 300.0)
+		check("... and then pumps without a new one", ok and not fetched[0] and u.supply == null, "%d running" % f.pumps_running())
+		ok = run_until(func():
+			fetched[0] = fetched[0] or _fetches_water(u)
+			return not f.open(), 100.0)
+		check("... nor from the hydrant once that is shut", ok and not fetched[0])
+
+		print("  --- %s: a fire near the flood" % id)
+		f = _flood_with_supply(FloodScript.Kind.PIPE, true)
+		u = game.station_mgr.spawn_vehicle(id)
+		fire = _burning_house(f.park_spot(1), 5, 7)
+		var early := [false]
+		check("sent to the flood", fire.x >= 0 and _send_to_flood(u, f))
+		ok = run_until(func():
+			_keep_burning(fire)
+			if f.pumps_running() < D.FLOOD_PUMPS:
+				early[0] = early[0] or _fetches_water(u)
+			return f.pumps_running() == D.FLOOD_PUMPS, 200.0)
+		check("... it pumps first", ok and not early[0], "%d running" % f.pumps_running())
+		check("... and then lays its supply line for the fire", run_until(func():
+			_keep_burning(fire)
+			return u.wet, 200.0), "run %d" % u.run)
+	game.career.nodes = nodes0
+
+
+## A quiet shift with one flood of kind k whose best parking place has a water source in hose reach (with
+## `house`, also a house 5 to 7 tiles from that place that a fire could be in).
+func _flood_with_supply(k: int, house := false) -> Node3D:
+	for s in range(5, 45):
+		_quiet_start(s)
+		var f := _new_flood(k)
+		if f == null:
+			continue
+		var spot: Vector2i = f.park_spot(1)
+		if spot.x >= 0 and not game.find_supply(spot, null, true).is_empty() \
+				and (not house or _house_tile(spot, 5, 7).x >= 0):
+			return f
+	return null
+
+
+func _send_to_flood(u: Node3D, f: Node3D) -> bool:
+	game.focus_camera(f.centre())
+	for c in f.order:
+		if f.covers(game.view.pick_cell(_tap_at(c))):  # (a roof may hide the water: the flooded house's own counts)
+			return game.view.send_to_flood(u, _tap_at(c)) and not u.at_home
+	return false
+
+
+## Vehicle u lays a supply line or is off to fill its tank.
+func _fetches_water(u: Node3D) -> bool:
+	return u.run in [u.Run.TO_SOURCE, u.Run.LAYING, u.Run.TO_REFILL, u.Run.FILLING, u.Run.CREW_LAYING]
+
+
+## A tile of a low house `lo` to `hi` tiles (Chebyshev) from c, the nearest one; (-1, -1) if there is none.
+func _house_tile(c: Vector2i, lo: int, hi: int) -> Vector2i:
+	var best := Vector2i(-1, -1)
+	var best_d := hi + 1
+	for tiles in game.grid.building_tiles:
+		var d := 1 << 20
+		for t: Vector2i in tiles:
+			d = mini(d, maxi(absi(t.x - c.x), absi(t.y - c.y)))
+		if d < lo or d >= best_d:
+			continue
+		for t: Vector2i in tiles:
+			if maxi(absi(t.x - c.x), absi(t.y - c.y)) == d:
+				best = t
+		best_d = d
+	return best
+
+
+## Set the tile _house_tile finds on fire; the tile.
+func _burning_house(c: Vector2i, lo: int, hi: int) -> Vector2i:
+	var t := _house_tile(c, lo, hi)
+	if t.x >= 0:
+		game.grid.ignite(t, D.Fire.NORMAL, 0.8, false, true, true)
+	return t
+
+
+## Only tile t burns, whatever is sprayed on it.
+func _keep_burning(t: Vector2i) -> void:
+	_put_out()
+	game.grid.ignite(t, D.Fire.NORMAL, 0.8, false, true, true)
+
+
+func _put_out() -> void:
+	for i in game.grid.intensity.size():
+		game.grid.intensity[i] = 0.0
+
+
 # ------------------------------------------------------------------ who can help where
 
 ## Tap world point p with unit u selected, like the player; the signal's answer ({} for none).

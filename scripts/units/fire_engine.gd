@@ -15,6 +15,7 @@ extends "res://scripts/units/mobile_unit.gd"
 ## engine without a tank sprays only once hooked up, one without a deck gun only through
 ## its hand lines. The engine never drives off
 ## without them: any move first packs up (Run.PACKING), then carries on (`pending`).
+## A flood takes no water: there it lays no supply line and does not leave to refill (flood_only).
 
 const HoseLineScript = preload("res://scripts/fx/hose_line.gd")
 const BeaconsScript = preload("res://scripts/fx/beacons.gd")
@@ -32,6 +33,7 @@ var agent: int = D.Agent.WATER
 var retarget := 0.0
 var target := Vector2i(-1, -1)
 var fire_first := Vector2i(-1, -1)  # the burning tile the player sent it to: sprayed before any other
+var flood_job = null  # the flood the player sent it to (untyped: may be a freed node), until its next order
 ## Water supply.
 var supply: Node = null
 var hose_path: Array[Vector2i] = []
@@ -196,6 +198,8 @@ func display_name() -> String:
 		water = tr("unit.engine.returning")
 	elif not path.is_empty():
 		water = tr("unit.engine.driving")
+	elif supply == null and flood_only(cell):
+		water = tr("unit.engine.at_flood")
 	elif supply == null:
 		water = (tr("unit.engine.tank_no_supply") if tank_max() > 0.0
 			else tr("unit.engine.no_tank_no_supply")) % game.hose_reach(self)
@@ -281,6 +285,25 @@ func layer_model() -> String:
 ## Parked on scene: the attack crews may get out now.
 func crews_ready() -> bool:
 	return run == Run.NONE or run == Run.CREW_LAYING
+
+
+## The flood the player sent it to still needs pumps set up: from tile `at` its hand-line crews do that before
+## they fight any fire, unless flames have come close to a pump's place.
+func pumps_first(at: Vector2i) -> bool:
+	if attack_held or not is_instance_valid(flood_job) or not flood_job.open() or not flood_job.near(at):
+		return false
+	var left: Array = flood_job.tasks.tasks.filter(func(tk): return tk.engine_only and tk.open())
+	return not left.is_empty() and not left.any(func(tk): return game.fire_close(tk.cell))
+
+
+## Parked on tile `at` its only work is a flood, which takes no water: no supply line, no trip to refill.
+func flood_only(at: Vector2i) -> bool:
+	if game.floods.is_empty() or (feeding != null and is_instance_valid(feeding)):
+		return false
+	if pumps_first(at):
+		return true
+	return fire_first.x < 0 and game.floods.any(func(f): return is_instance_valid(f) and f.open() and f.near(at)) \
+		and not game.incident_near(at, true)
 
 
 ## The hand line: its length in tiles, its flow as a share of D.HANDLINE_FLOW, extra reach in tiles.
@@ -479,12 +502,12 @@ func _update_label() -> void:
 	label.visible = not at_home  # parked in its bay: the bay card says it all
 	if nickname_tag:
 		nickname_tag.visible = not at_home
-	label.modulate = Color(1, 1, 1) if (wet or tank > 0.0 or not path.is_empty()) else Color(1, 0.4, 0.3)
+	label.modulate = Color(1, 1, 1) if (wet or tank > 0.0 or not path.is_empty() or flood_only(cell)) else Color(1, 0.4, 0.3)
 
 
 func _tank_text() -> String:
 	if tank_max() <= 0.0:
-		return tr("label.engine.no_tank")
+		return "" if flood_only(cell) else tr("label.engine.no_tank")
 	return (tr("label.engine.tank") % roundi(tank_frac() * 100.0)) if tank > 0.0 else tr("label.engine.tank_empty")
 
 
@@ -515,10 +538,17 @@ func can_stand(c: Vector2i) -> bool:
 
 
 ## Drive to tile c and park there. On a burning tile it parks in reach of that fire, which its gun and hand
-## lines then take first. `fire`: that fire, when c is already the parking spot picked for it.
-func order_move(c: Vector2i, fire := Vector2i(-1, -1)) -> bool:
+## lines then take first. `fire`: that fire, when c is already the parking spot picked for it. `flood`: the
+## flood it is sent to, c being the parking spot there.
+func order_move(c: Vector2i, fire := Vector2i(-1, -1), flood = null) -> bool:
 	if game.grid.station_set.has(c):
 		return order_return()  # back into its bay
+	flood_job = flood
+	if is_instance_valid(flood) and _can_stay() and flood.dist_to_water(cell) <= D.FLOOD_PARK_MAX \
+			and flood.task_at(cell) == null:
+		attack_held = false
+		_fight_first(Vector2i(-1, -1))  # parked beside the water already: only the crews move
+		return true
 	var first := fire if fire.x >= 0 else c
 	if not game.grid.is_burning(first):
 		first = Vector2i(-1, -1)
@@ -558,7 +588,7 @@ func order_move(c: Vector2i, fire := Vector2i(-1, -1)) -> bool:
 	if game.grid.bfs_path(cell, {c: true}, passable, Callable(), false).is_empty():
 		game.callout(tr("radio.no_safe_route") % display_name())
 		return false
-	if _wait_for_crews(order_move.bind(c, first)):
+	if _wait_for_crews(order_move.bind(c, first, flood)):
 		return true
 	returning = false
 	attack_held = false
@@ -656,11 +686,12 @@ func on_sim_tick() -> void:
 	if path.is_empty():
 		if not hose_path.is_empty() and not game.supply_alive(supply):
 			_unhook()
-		if supply == null and run == Run.NONE and not returning and not game.find_supply(cell, self, true).is_empty():
-			park = cell
-			_plan_run()
-		elif supply == null and run == Run.NONE and not returning and tank <= 0.0 and tank_max() > 0.0:
-			_plan_refill()
+		if supply == null and run == Run.NONE and not returning and not flood_only(cell):
+			if not game.find_supply(cell, self, true).is_empty():
+				park = cell
+				_plan_run()
+			elif tank <= 0.0 and tank_max() > 0.0:
+				_plan_refill()
 		_update_label()
 	_check_route_ahead()
 
@@ -770,6 +801,9 @@ func _plan_refill() -> void:
 	if tank_max() <= 0.0:
 		_update_label()  # no tank to fill: it waits for a supply line
 		return
+	if flood_only(cell):
+		_update_label()  # the pumps run without its tank
+		return
 	if _wait_for_crews(_plan_refill):
 		return
 	var goals := {}
@@ -788,9 +822,13 @@ func _plan_refill() -> void:
 	_update_label()
 
 ## Fetch water for parking spot `park`: drive to the nearest hydrant, pond or hooked-up engine in
-## hose reach, then back laying the line. No source in reach: just drive there dry.
+## hose reach, then back laying the line. No source in reach, or only a flood there: just drive there.
 func _plan_run() -> void:
-	var r: Dictionary = game.find_supply(park, self, true)
+	var r: Dictionary = {} if flood_only(park) else game.find_supply(park, self, true)
+	if one_team() and not r.is_empty() and _any_attack_out():
+		pending = _plan_run  # the crew that lays the line is out at a flood: back to the vehicle first
+		_start_packing()
+		return
 	var stays: bool = cell == park and (lays_on_foot() or r.is_empty())
 	if not stays and _wait_for_crews(_plan_run):
 		return
@@ -1065,6 +1103,7 @@ func order_return() -> bool:
 	_unhook()
 	if not _go_to_station():
 		return false
+	flood_job = null
 	game.callout(tr("radio.engine.heading_home"))
 	light_bar.active = false
 	_update_label()
