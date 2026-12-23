@@ -291,6 +291,18 @@ func replay() -> void:
 		play(_last, true)
 
 
+## Carry on from the view this one replaces (the HUD was built again in another language):
+## the same scene from its start, or the last one's thumbnail during a task.
+func take_over(old: Control) -> void:
+	if not tut.active or old._last.is_empty():
+		return
+	use_videos = old.use_videos
+	var again: bool = tut.scene.is_empty()
+	play(old._last, again)
+	if again and not old.replaying:
+		end_replay()
+
+
 func end_replay() -> void:
 	replaying = false
 	refresh()

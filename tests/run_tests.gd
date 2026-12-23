@@ -55,6 +55,7 @@ func _run_all() -> void:
 	game.time_of_day = 0
 	# Tests check English text: whatever language this machine picked, the HUD is built in English.
 	game.settings.values.language = "en"
+	game.settings.values.info = false  # the short info box
 	game.settings.apply()
 	game._rebuild_hud(false)
 	game.station_mgr.reset_station()  # tests start from a new station (never saved in test runs)

@@ -133,6 +133,11 @@ func handle(event: InputEvent) -> void:
 		return
 	if event.is_action_pressed("cancel") and game.hud.close_top_overlay():
 		return
+	if game.hud.settings_panel.visible and game.in_mission():  # Settings over a shift takes every other key
+		cam_orbiting = false
+		_right_down = false
+		touches.clear()
+		return
 	if event.is_action_pressed("help"):
 		game.hud.toggle_help()
 	if not game.is_playing() or game.demo:

@@ -80,7 +80,7 @@ func setup(g: Node, built: int) -> void:
 		label.pixel_size = 0.012
 		label.font_size = 56
 		label.outline_size = 14
-		label.text = tr("world.sign.fire_station")
+		label.text = "world.sign.fire_station"  # Label3D translates it, also when the language changes
 		label.modulate = Color(1, 0.55, 0.45)
 		label.position = office.position + Vector3(game.TILE, OFFICE_ROOF + 3.0, 0)
 		add_child(label)
@@ -323,7 +323,7 @@ func _pose_signal(k: int) -> void:
 ## White letters on the office's red roof edge, facing the street (+X).
 func _add_sign(office: Node3D) -> void:
 	var sign := Label3D.new()
-	sign.text = tr(str(look.sign))
+	sign.text = str(look.sign)  # Label3D translates it
 	sign.font_size = 64
 	sign.pixel_size = 0.0042
 	sign.outline_size = 0

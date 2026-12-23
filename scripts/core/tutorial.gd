@@ -120,6 +120,8 @@ func tick(real_dt: float) -> void:
 	if not game.in_mission():
 		stop()
 		return
+	if game.hud.settings_panel.visible:
+		return  # its pause is not the player doing the pause task
 	if not scene.is_empty():
 		if view == null or not view.playing_video():
 			scene_left -= real_dt
@@ -158,7 +160,7 @@ func skip() -> void:
 
 ## Keys typed during a task (main.gd _unhandled_input); true when the tutorial used the event.
 func note_input(event: InputEvent) -> bool:
-	if not active:
+	if not active or game.hud.settings_panel.visible:  # Esc closes Settings first
 		return false
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.physical_keycode == KEY_ESCAPE and not scene.is_empty():

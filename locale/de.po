@@ -1639,6 +1639,18 @@ msgstr "Pfeile zu Feuern"
 msgid "settings.helpers.arrows.note"
 msgstr "Zeigen auf Feuer außerhalb des Bildes"
 
+#. en: How to play
+msgid "settings.helpers.help"
+msgstr "So wird gespielt"
+
+#. en: Info
+msgid "settings.helpers.info.name"
+msgstr "Info"
+
+#. en: Details about the spot you tap
+msgid "settings.helpers.info.note"
+msgstr "Details zur angetippten Stelle"
+
 #. en: Names on the map
 msgid "settings.helpers.labels.name"
 msgstr "Namen auf der Karte"
@@ -1832,14 +1844,6 @@ msgstr "Schicht beenden"
 #. en: Pinch: zoom\nTwist two fingers: turn
 msgid "sheet.gesture_hint"
 msgstr "Zwei Finger zusammen: zoomen\nZwei Finger drehen: drehen"
-
-#. en: Help
-msgid "sheet.help"
-msgstr "Hilfe"
-
-#. en: Info
-msgid "sheet.info"
-msgstr "Info"
 
 #. en: Muted
 msgid "sheet.muted"

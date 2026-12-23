@@ -1234,6 +1234,15 @@ msgstr "Arrows to fires"
 msgid "settings.helpers.arrows.note"
 msgstr "Point to fires off screen"
 
+msgid "settings.helpers.help"
+msgstr "How to play"
+
+msgid "settings.helpers.info.name"
+msgstr "Info"
+
+msgid "settings.helpers.info.note"
+msgstr "Details about the spot you tap"
+
 msgid "settings.helpers.labels.name"
 msgstr "Names on the map"
 
@@ -1379,12 +1388,6 @@ msgstr "End shift"
 
 msgid "sheet.gesture_hint"
 msgstr "Pinch: zoom\nTwist two fingers: turn"
-
-msgid "sheet.help"
-msgstr "Help"
-
-msgid "sheet.info"
-msgstr "Info"
 
 msgid "sheet.muted"
 msgstr "Muted"

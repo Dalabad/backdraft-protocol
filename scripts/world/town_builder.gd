@@ -247,7 +247,7 @@ func _build_hospital() -> void:
 	l.pixel_size = 0.012
 	l.font_size = 56
 	l.outline_size = 14
-	l.text = tr("world.sign.hospital")
+	l.text = "world.sign.hospital"  # Label3D translates it, also when the language changes
 	l.modulate = Color(0.6, 0.8, 1.0)
 	l.position = center + Vector3(0, D.HOSPITAL_TOP + 2.8, 0)
 	game.world.add_child(l)

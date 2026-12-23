@@ -2521,7 +2521,8 @@ func delete_slot(k: int) -> void:
 
 
 ## Switch the game's text to locale `code` (Settings card). The HUD writes its text when it
-## is built, so it is built again in the new language, with the Settings card open.
+## is built, so it is built again in the new language, with the Settings card open. A shift
+## goes on, its signs and labels in the new language too.
 func set_language(code: String) -> void:
 	if code == str(settings.get_value("language")):
 		return
@@ -2532,13 +2533,20 @@ func set_language(code: String) -> void:
 ## Build the HUD again in the current language; `open_settings` shows the Settings card
 ## (where the language was picked).
 func _rebuild_hud(open_settings := true) -> void:
-	remove_child(hud)
-	hud.queue_free()
+	var old := hud
+	var shift := in_mission()
+	if shift:
+		old.close_cards()  # hands back the pause Settings took
+	remove_child(old)
 	hud = HudScript.new()
 	add_child(hud)
 	hud.setup(self)
-	if not manual_step:
+	if shift:
+		hud.take_over(old)
+		_relabel()
+	elif not manual_step:
 		hud.show_menu()
+	old.queue_free()
 	if open_settings:
 		hud.settings_card.open()
 
@@ -2547,6 +2555,13 @@ func _rebuild_hud(open_settings := true) -> void:
 ## The key uses the difficulty's fixed save id ("best"), never its translated name.
 func _best_key(diff: int, endless_mode: bool) -> String:
 	return str(D.DIFFICULTY[diff].best) + (" Endless" if endless_mode else "")
+
+
+## Write the words over units and wrecks again (fixed signs translate themselves).
+func _relabel() -> void:
+	for n in crews + units + victims + transports + accidents:
+		if is_instance_valid(n) and n.has_method("_update_label"):
+			n._update_label()
 
 
 # ---------------------------------------------------------------- view

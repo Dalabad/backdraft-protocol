@@ -1,5 +1,6 @@
 extends RefCounted
-## The main menu's Settings card for hud.gd: for this device, the same in every save.
+## The Settings card for hud.gd, opened from the main menu and from a shift's menu sheet:
+## for this device, the same in every save. A shift pauses and dims while it is open.
 ## Three columns (Sound, Screen, Helpers), each row with a name and one line saying what
 ## it does; a note at the bottom points to New game for the picks that belong to a save.
 ## The language flags sit in the header, beside the close button.
@@ -10,9 +11,13 @@ const Icons = preload("res://scripts/ui/icons.gd")
 
 var hud: CanvasLayer
 var game: Node
+var layer: Control             # full screen, holds the dimmer and the card
+var dim: ColorRect             # over the shift behind the card: takes its clicks
 var sliders: Dictionary = {}   # setting key -> HSlider
 var switches: Dictionary = {}  # setting key -> its switch Button
+var help_button: Button        # opens the help card in place of this one
 var language_buttons: Array[Button] = []  # one flag tile per Settings.LANGUAGES entry, in order
+var _was_paused := false       # the shift was paused before the card opened
 
 
 ## hud.setup(g) sets game before the card is built.
@@ -21,7 +26,18 @@ func _init(h: CanvasLayer) -> void:
 
 
 func build() -> void:
-	var made: Array = hud.menu_card(tr("settings.title"), "gear", 1180, 600)
+	layer = Control.new()
+	layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.theme = hud.menu_theme()
+	hud.root.add_child(layer)
+	hud.place(layer, 0, 0, 1, 1, 0, 0, 0, 0)
+	dim = ColorRect.new()
+	dim.color = Color(0.03, 0.05, 0.12, 0.6)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	dim.visible = false
+	layer.add_child(dim)
+	hud.place(dim, 0, 0, 1, 1, 0, 0, 0, 0)
+	var made: Array = hud.menu_card(tr("settings.title"), "gear", 1180, 600, layer)
 	hud.settings_panel = made[0]
 	var v: VBoxContainer = made[1]
 	var head: HBoxContainer = v.get_child(0)
@@ -58,7 +74,18 @@ func build() -> void:
 	_switch_row(hlp, "arrows", tr("settings.helpers.arrows.name"), tr("settings.helpers.arrows.note"))
 	_switch_row(hlp, "labels", tr("settings.helpers.labels.name"), tr("settings.helpers.labels.note"))
 	_switch_row(hlp, "radio_log", tr("settings.helpers.radio_log.name"), tr("settings.helpers.radio_log.note"))
+	_switch_row(hlp, "info", tr("settings.helpers.info.name"), tr("settings.helpers.info.note"))
 	_switch_row(hlp, "read_aloud", tr("settings.helpers.read_aloud.name"), tr("settings.helpers.read_aloud.note"))
+	help_button = Button.new()
+	help_button.text = tr("settings.helpers.help")
+	help_button.icon = Icons.tex("help", 32)
+	help_button.focus_mode = Control.FOCUS_NONE
+	help_button.custom_minimum_size = Vector2(0, hud.TOUCH_MIN)
+	help_button.add_theme_font_size_override("font_size", 18)
+	help_button.pressed.connect(func():
+		hud.close_cards()
+		hud.toggle_help())
+	hlp.add_child(help_button)
 	# Where the other picks live.
 	var foot := PanelContainer.new()
 	var fs: StyleBoxFlat = hud.menu_box(Color(0.92, 0.95, 1.0), 14, Color.WHITE, 0, Color(0, 0, 0, 0), 0)
@@ -245,5 +272,19 @@ func _slider(parent: Control, icon: String, key: String) -> void:
 
 func open() -> void:
 	hud.close_cards()
+	if game.in_mission():
+		_was_paused = game.paused
+		game.paused = true
+		dim.visible = true
+	for key in switches:  # a key (I) may have changed one since
+		switches[key].button_pressed = bool(game.settings.get_value(key))
 	hud.settings_panel.visible = true
 	hud.card_shown(true)
+
+
+## Hide the card (hud.close_cards); the shift goes on as it was before.
+func close() -> void:
+	if hud.settings_panel.visible and dim.visible and game.in_mission():
+		game.paused = _was_paused
+	dim.visible = false
+	hud.settings_panel.visible = false
