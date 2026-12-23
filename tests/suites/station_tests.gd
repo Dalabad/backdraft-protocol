@@ -1773,6 +1773,9 @@ func _save_tests() -> void:
 	st.values.language = "en"  # a fresh slot dir starts German; the suites read English text
 	st.apply()
 	check("settings are the same in every slot and come back", int(st.get_value("quality")) == 3)
+	check("no quality picked yet: Low on a built-in graphics chip, Medium on a graphics card",
+		st.default_quality(RenderingDevice.DEVICE_TYPE_INTEGRATED_GPU) == 1
+		and st.default_quality(RenderingDevice.DEVICE_TYPE_DISCRETE_GPU) == 2)
 	var sw: Dictionary = game.hud.settings_card.switches
 	check("Helpers: a switch per helper, big enough to tap", sw.size() >= 3 and (sw["labels"] as Button).custom_minimum_size.y >= 48)
 	(sw["labels"] as Button).button_pressed = false

@@ -6,6 +6,7 @@ extends RefCounted
 ##                                shadows, glow; ultra low also swaps the fire effects
 ##                                for plain glowing cones: no particles, no fire lights;
 ##                                medium and high make the modern station's glass see-through)
+##                                default_quality() until the player picks one
 ##   quality_levels               how many levels there were when quality was saved
 ##                                (a save from before ultra low counted 3: shifted up)
 ##   arrows                       arrows at the screen edge to fires out of view
@@ -32,6 +33,7 @@ const LANGUAGES := [
 	{"code": "de", "icon": "flag_de", "name": "DE"},
 	{"code": "en", "icon": "flag_en", "name": "EN"},
 ]
+const INTEGRATED_QUALITY := 1  # Low: the default quality on a graphics chip built into the processor
 const DEFAULTS := {"vol_all": 1.0, "vol_fx": 1.0, "vol_music": 0.8, "fullscreen": false, "quality": 2,
 	"arrows": true, "labels": true, "radio_log": RadioLog.PROBLEMS, "info": false, "language": "de"}
 
@@ -52,6 +54,8 @@ func setup(g: Node) -> void:
 	var saved_q := int(game.saves.get_global("settings", "quality", -1))
 	if saved_q >= 0 and int(game.saves.get_global("settings", "quality_levels", 3)) < QUALITY.size():
 		values.quality = saved_q + 1  # saved before ultra low came in below Low
+	elif saved_q < 0:
+		values.quality = default_quality(RenderingServer.get_video_adapter_type())
 	values.quality = clampi(int(values.quality), 0, QUALITY.size() - 1)
 	values.radio_log = radio_log_from(values.radio_log)
 	if language_index(str(values.language)) < 0:
@@ -75,6 +79,12 @@ func set_value(key: String, v: Variant) -> void:
 	if key == "quality":
 		game.saves.set_global("settings", "quality_levels", QUALITY.size())
 	apply()
+
+
+## The quality to play at until the player picks one: Medium takes a graphics chip built into the
+## processor (cheap laptops, tablets) more than twice as long to draw as Low.
+static func default_quality(adapter: int) -> int:
+	return INTEGRATED_QUALITY if adapter == RenderingDevice.DEVICE_TYPE_INTEGRATED_GPU else int(DEFAULTS.quality)
 
 
 ## The RadioLog for a saved value. It used to be a bool, "new messages pop up": on is NEW, off
