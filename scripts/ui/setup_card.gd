@@ -149,7 +149,11 @@ func fill() -> void:
 	var diffs: Array = []
 	for k in D.DIFFICULTY.size():
 		diffs.append(["diff_%d" % mini(k + 1, 3), D.DIFFICULTY[k].name])
-	hud.icon_group(row3, tr("setup.shift.how_many_fires"), diffs, game.difficulty, func(k: int): game.set_difficulty(k, false))
+	var by_hand := _ladder_note(s3[0])
+	by_hand.visible = game.difficulty > 0
+	hud.icon_group(row3, tr("setup.shift.how_many_fires"), diffs, game.difficulty, func(k: int):
+		game.set_difficulty(k, false)
+		by_hand.visible = k > 0)
 	var gap := Control.new()
 	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row3.add_child(gap)
@@ -209,6 +213,22 @@ func _section(parent: Control, num: String, title: String) -> Array:
 	dl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	hud.label(head, 23).text = title
 	return [head, v]
+
+
+## Normal and Hard: the player sets the ladder truck up (legs, then crew), as pictures and a short text.
+func _ladder_note(head: Control) -> Control:
+	var row := HBoxContainer.new()
+	row.name = "LadderNote"
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.alignment = BoxContainer.ALIGNMENT_END
+	row.add_theme_constant_override("separation", 6)
+	head.add_child(row)
+	for icon in ["ladder_legs", "next", "ladder_board"]:
+		hud.icon_rect(row, icon, 20 if icon == "next" else 34)
+	var l: Label = hud.label(row, 16)
+	l.text = tr("setup.shift.ladder_by_hand")
+	l.add_theme_color_override("font_color", hud.MENU_MUTED)
+	return row
 
 
 func _note(head: Control, text: String) -> void:

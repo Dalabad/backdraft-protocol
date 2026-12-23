@@ -1101,6 +1101,7 @@ func refresh() -> void:
 	job_bar.refresh()
 	bay_shop.refresh_shop()
 	play_controls.refresh_actions()
+	play_controls.pulse_next_step()
 	pump_game.refresh(get_process_delta_time())
 	var m: bool = game.audio.muted
 	var mt := tr("sheet.muted") if m else tr("sheet.sound")

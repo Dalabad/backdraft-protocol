@@ -32,10 +32,11 @@ extends Node3D
 ## rolls back, then it drives (refused while someone rides the basket down).
 ## Control by difficulty (P12d): on Easy all of the above runs by itself once the truck is sent to a
 ## job. On Normal and harder (manual()) the truck only parks: the player deploys the legs
-## (toggle_legs, key G), boards the crew (board_crew, key B) and then taps a tile to direct the
-## ladder (aim_at): in attack mode the gun puts out the fire on that tile, in rescue mode the basket
-## fetches a person waiting high up there. Until the player points the ladder somewhere, the crew in the
-## basket takes the nearest fire in reach. Tiles out of reach are refused with a callout. With the
+## (toggle_legs, key G) and boards the crew (board_crew, key B). next_step() names what it waits for, shown
+## above the truck and on the buttons. From then on the crew works by itself as on Easy: people in reach
+## first, then the fires; in attack mode the fires first, then the people. A tap on a tile directs the ladder
+## (aim_at): the fire there comes before other fires, the person there before other people. Tiles out of
+## reach are refused with a callout. With the
 ## legs down a tap directs the ladder instead of driving; Legs again (or R) packs up completely,
 ## hose included, so the truck can drive off at once.
 ## Fallen tree (fallen_tree.gd): sent to one (work_fallen), it sets up there like at a cat, and the basket
@@ -70,6 +71,7 @@ const CARRY_HIPS := 0.95        # m ... at their hips (their feet to the front, 
 const BUILDING_MARGIN := 0.15   # units kept between the ladder and a roof it swings over
 const KERB_SEARCH := 4          # tiles round the landed basket searched for an open kerb to set someone down
 const LOOK_TIME := 1.0          # seconds between looks for people in reach nobody sent the truck to
+const AIM_HOLD := 6.0           # seconds the ladder stays where the player pointed it while nothing burns there
 const DONE_WAIT := 2.0          # seconds with nothing left to do before it packs up after a rescue
 const ONE_WAY_COST := 1000.0    # rescue_park: a place the ladder reaches the window from only when facing one way
 const BRUSH_COST := 4000.0      # rescue_park: the same where the ladder would brush the wall on its way up
@@ -117,7 +119,9 @@ var _walk_t := 0.0
 var _then: Callable          # after LEAVING: the drive the player ordered
 var _skip := {}              # victims the ladder can't reach from here
 var _repos := 0.0
+var _aim_left := 0.0         # seconds left of AIM_HOLD
 var _aim_burnt := false      # the tile the player pointed at has been burning
+var _again := 0.0            # until the next look at the people in _skip (_try_again)
 var _look := 0.0             # until the next look for people in reach (_take_person_here)
 var _reach_ring: MeshInstance3D = null  # the reach shown on the ground (_show_reach)
 var _glows: Array = []       # rings over the sources in reach while the truck is selected
@@ -134,6 +138,7 @@ var _wrong_way := {}         # kerb tiles it would come to a stop on facing the 
 var _axis_was := Vector3.INF # the turntable's place in the last frame (_settled)
 var _is_settled := false
 var _gun_look := 0.0         # until the next look whether the gun is wanted in rescue mode (_lend_gun)
+var _needed := false         # Normal and harder: parked where there is something to do (_say_parked)
 var _told := {}              # callouts already given since the last order (_tell)
 var work_fallen: Node3D = null  # the fallen tree it was sent to (fallen_tree.gd)
 var lift = null              # the piece of a fallen tree on the sling (fallen_tree.gd Piece)
@@ -192,6 +197,21 @@ func manual() -> bool:
 	return game.difficulty > 0 and not game.demo
 
 
+## What the truck waits for, as the icon that shows it: "ladder_legs" and "ladder_board" (Normal and harder,
+## the player's part), "pipe_dry" (set up at a fire without water), or "".
+func next_step() -> String:
+	if van.at_home or not van.path.is_empty() or job == Job.LEAVING:
+		return ""
+	if manual() and rig.is_stowed():
+		return "ladder_legs" if _needed and job == Job.IDLE and not _packed and _is_settled else ""
+	if manual() and rig.is_deployed() and job == Job.IDLE and not crew_aboard() and not rig.crew_walking() and not rig.busy():
+		return "ladder_board"
+	if job == Job.WORK and crew_aboard() and rig.gun_out() and hose_st in [Hose.NONE, Hose.ON] and not wet() \
+			and _fire_to_reach().x >= 0:
+		return "pipe_dry"
+	return ""
+
+
 ## The basket crew stands in the basket: the gun may spray and the ladder may be directed.
 func crew_aboard() -> bool:
 	return rig.crew_in_basket >= LT.CREW and not rig.crew_walking()
@@ -211,23 +231,23 @@ func order(c: Vector2i, v: Node3D, drive: Callable) -> bool:
 		var src = _source_at(c)
 		if src != null:
 			return pick_source(src)
+	if person != null and is_instance_valid(person) and (v == person or (v == null and person.cell == c)):
+		return true  # already fetching them
 	if person != null:
 		game.callout(busy_text())
 		return false
 	if lift != null:
 		game.callout(tr("radio.ladder.tree_on_sling"))
 		return false
-	var wrong_mode := false  # set to attack, sent to a person where nothing burns: on manual the player switches
 	if v == null or not _fetchable(v):  # sent to a building: for whoever in it can be fetched, unless it is about the fire
 		var inside: Node3D = null
 		if rig.mode == LT.Mode.RESCUE and not (legs_down() and game.grid.is_burning(c)) \
 				or rig.mode == LT.Mode.ATTACK and not legs_down() and not _building_burns(c):  # (set up, a tap points the gun)
 			inside = _person_in_building(c)
-		wrong_mode = inside != null and rig.mode == LT.Mode.ATTACK and manual()
 		if inside != null:
 			v = inside
 			c = v.cell
-	if v != null and _fetchable(v) and not manual() and rig.mode == LT.Mode.ATTACK:
+	if v != null and _fetchable(v) and rig.mode == LT.Mode.ATTACK:
 		game.station_mgr._set_ladder_mode(van, "rescue")
 	var aim: Vector2i = v.cell if v != null else c
 	# Legs down: a tap only ever directs the ladder. Packing up is the player's call (Legs, or the crew
@@ -252,8 +272,6 @@ func order(c: Vector2i, v: Node3D, drive: Callable) -> bool:
 		else Vector2i(-1, -1)
 	if ready_to_drive():
 		_set_work(b, v, fire)
-		if wrong_mode:
-			_tell("radio.ladder.switch_to_rescue")
 		return drive.call(c, v)
 	leave(func() -> void:
 		_set_work(b, v, fire)
@@ -322,6 +340,7 @@ func on_way() -> void:
 ## The truck stopped at its job (crew_transport._arrived): set up there.
 func on_parked() -> void:
 	_skip.clear()
+	_needed = false
 	aim_cell = Vector2i(-1, -1)
 	if manual():
 		job = Job.IDLE  # the player deploys the legs and boards the crew
@@ -393,11 +412,10 @@ func aim_at(c: Vector2i, person_there: Node3D = null) -> bool:
 		game.callout(tr("radio.ladder.busy_rescue"))
 		return false
 	var v := _high_victim_at(c, person_there)
-	if v != null and rig.mode == LT.Mode.RESCUE:
+	if v != null and (rig.mode == LT.Mode.RESCUE or not game.grid.is_burning(c)):
+		if rig.mode == LT.Mode.ATTACK:
+			game.station_mgr._set_ladder_mode(van, "rescue")
 		return _fetch(v)
-	if v != null and not game.grid.is_burning(c):
-		game.callout(tr("radio.ladder.switch_to_rescue"))  # the mode is the player's call
-		return false
 	var tree := _fallen_at(c)
 	if tree != null:
 		work_fallen = tree
@@ -415,6 +433,7 @@ func aim_at(c: Vector2i, person_there: Node3D = null) -> bool:
 		return false
 	var g: Dictionary = _pose_toward(c)
 	aim_cell = c
+	_aim_left = AIM_HOLD
 	target = Vector2i(-1, -1)
 	_brought_for = Vector2i(-1, -1)
 	_gun_look = 0.0
@@ -1031,12 +1050,11 @@ func _job_step(delta: float) -> void:
 func _work(delta: float) -> void:
 	if not rig.is_deployed() or rig.busy() or rig.crew_walking() or rig.crew_in_basket < LT.CREW:
 		return
-	if manual():
-		# The player picks whom to fetch and where the ladder points (aim_at). Sent to a fallen tree, the
-		# sling clears it by itself once the player has set the truck up; the crew also fights fires in reach.
-		if work_fallen == null or not _fallen_work():
-			_gun_work(delta)
+	if manual() and work_fallen != null and _fallen_work():
 		return
+	_try_again(delta)
+	if rig.mode == LT.Mode.ATTACK and _people_after_fire():
+		game.station_mgr._set_ladder_mode(van, "rescue")
 	if rig.mode == LT.Mode.RESCUE:
 		var v := _next_high_victim()
 		if v != null:
@@ -1064,6 +1082,29 @@ func _work(delta: float) -> void:
 	_done_step(delta)
 
 
+## Now and then: people the ladder did not get to (_skip) but does by now, e.g. because the fire at their
+## window is out, count again.
+func _try_again(delta: float) -> void:
+	_again -= delta
+	if _again > 0.0:
+		return
+	_again = LOOK_TIME
+	for v in _skip.keys():
+		if not is_instance_valid(v) or (_fetchable(v) and _reaches_person(v) \
+				and (_is_cat(v) or not v.needs_ladder() or LT.pose_for(rig.to_local(_window_point(v))).ok)):
+			_skip.erase(v)
+
+
+## Attack mode: no fire in reach that the crew could fight (none left, wrong agent, no water), but someone the
+## basket can fetch. Checked with _try_again's look.
+func _people_after_fire() -> bool:
+	if _again < LOOK_TIME or game.demo or rig.lent or hose_st == Hose.OUT:
+		return false
+	if wet() and _fire_to_reach().x >= 0:
+		return false
+	return _nearest_in_reach() != null
+
+
 ## The crew in the basket fights fires in reach: first the one the truck was sent to, then the player's
 ## tapped one, else the nearest. In rescue mode the gun is only lent for it (_lend_gun).
 func _gun_work(delta: float) -> void:
@@ -1076,12 +1117,13 @@ func _gun_work(delta: float) -> void:
 		if game.grid.is_burning(sent_to) and game.grid.agent_helps(sent_to, agent) and can_reach(sent_to):
 			_reach_from_here(sent_to)
 			return
-	# The player's tapped fire holds the basket while it burns; on Normal so does any other tile tapped.
+	# The player's tapped fire holds the basket while it burns; on Normal any other tile tapped does for AIM_HOLD.
 	if aim_cell.x >= 0:
 		if game.grid.is_burning(aim_cell):
 			_aim_burnt = true
 			return
-		if manual() and not _aim_burnt:
+		_aim_left -= delta
+		if manual() and not _aim_burnt and _aim_left > 0.0:
 			return
 		aim_cell = Vector2i(-1, -1)
 	_aim_burnt = false
@@ -1098,8 +1140,7 @@ func _gun_work(delta: float) -> void:
 		_tell("radio.ladder.wrong_agent")
 
 
-## Rescue mode: the gun comes up while a fire burns in reach and nobody there needs the basket, or the
-## player tapped that fire. On Normal it then waits for the player to tap the person.
+## Rescue mode: the gun comes up while a fire burns in reach and nobody there needs the basket.
 func _lend_gun(delta: float) -> void:
 	if rig.mode != LT.Mode.RESCUE:
 		rig.lent = false
@@ -1108,18 +1149,13 @@ func _lend_gun(delta: float) -> void:
 	if _gun_look > 0.0:
 		return
 	_gun_look = LOOK_TIME
-	var want: bool = aim_cell.x >= 0 and game.grid.is_burning(aim_cell)
-	if not want and _fire_to_reach(true).x >= 0:
-		want = not manual() or _nearest_in_reach() == null
-		if not want:
-			_tell("radio.ladder.person_waits")
-	rig.lent = want
+	rig.lent = _nearest_in_reach() == null and _fire_to_reach(true).x >= 0
 
 
 ## Easy, rescue mode, after bringing someone down: with nothing left to do here for DONE_WAIT the truck
 ## packs up and stays, ready to leave. For someone it could not reach it moves to where it can.
 func _done_step(delta: float) -> void:
-	if not _worked or rig.mode != LT.Mode.RESCUE or rig.lent or game.demo or work_fallen != null:
+	if manual() or not _worked or rig.mode != LT.Mode.RESCUE or rig.lent or game.demo or work_fallen != null:
 		_done_t = 0.0
 		return
 	_done_t += delta
@@ -1193,12 +1229,14 @@ func _say_parked(delta: float) -> void:
 	if _look > 0.0:
 		return
 	_look = LOOK_TIME
+	_needed = false
 	var rescue: bool = rig.mode == LT.Mode.RESCUE
 	if _nobody_in_reach() or (work_victim == null and rescue and _nearest_in_reach() == null and _someone_beside()):
 		if not _said_no_place():
 			_tell("radio.ladder.not_from_here")
 	elif work_bld >= 0 or work_victim != null or work_fallen != null or _fire_to_reach().x >= 0 \
-			or (rescue and _nearest_in_reach() != null):
+			or _nearest_in_reach() != null:
+		_needed = true
 		_tell("radio.ladder.parked")
 
 
@@ -1576,8 +1614,6 @@ func _take_person_here(delta: float) -> bool:
 	if _look > 0.0:
 		return false
 	_look = LOOK_TIME
-	if manual():
-		return false
 	var v := _person_here()
 	if v == null:
 		return false
@@ -1602,10 +1638,10 @@ func _take_fire_here() -> bool:
 	return true
 
 
-## Easy, rescue mode: the nearest person in a building the ladder can fetch from where the truck stands, or
-## null. Attack mode is always the player's own choice, so there the truck leaves people alone.
+## Rescue mode: the nearest person in a building the ladder can fetch from where the truck stands, or null.
+## In attack mode the fires come first (_people_after_fire).
 func _person_here() -> Node3D:
-	return null if manual() or rig.mode != LT.Mode.RESCUE else _nearest_in_reach()
+	return null if rig.mode != LT.Mode.RESCUE else _nearest_in_reach()
 
 
 ## The nearest person the ladder can fetch from where the truck stands, or null.

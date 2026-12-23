@@ -7,6 +7,7 @@ extends SceneTree
 ## Run:   ./run_tests.sh                 (fast suites: grid, station, touch, city, accident, mission, language)
 ##        ./run_tests.sh all             (the same; the balance bot runs only on request)
 ##        ./run_tests.sh grid,mission    (pick suites; "traffic" runs only traffic flow and parking)
+##        ./run_tests.sh station1        (half of station; station2 is the ladder truck. Run both side by side)
 ## Exit code 0 = all pass, 1 = failures.
 
 const MainScript = preload("res://scripts/core/main.gd")
@@ -63,7 +64,8 @@ func _run_all() -> void:
 	TestBase.new(self)._open_all_marks()
 	if "grid" in suites:
 		await _suite("grid rules", GridTests.new(self)._grid_tests)
-	if "station" in suites:
+	var whole_station := "station" in suites  # station1 and station2 (the ladder truck) are its halves, to run side by side
+	if whole_station or "station1" in suites:
 		var st := StationTests.new(self)
 		await _suite("fire station", st._station_tests)
 		await _suite("start of a shift", st._start_view_tests)
@@ -73,6 +75,8 @@ func _run_all() -> void:
 		await _suite("difficulty on the save slots", st._slot_difficulty_tests)
 		await _suite("career stars and debug", st._career_tests)
 		await _suite("debug test map", st._test_map_tests)
+	if whole_station or "station2" in suites:
+		await _suite("ladder truck", StationTests.new(self)._ladder_tests)
 	if "tutorial" in suites:
 		await _suite("tutorial", TutorialTests.new(self)._tutorial_tests)
 	if "touch" in suites:

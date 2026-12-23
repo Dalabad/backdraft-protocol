@@ -1027,9 +1027,6 @@ msgstr "Ladder truck: park it at the job first, then put the legs down."
 msgid "radio.ladder.parked"
 msgstr "Ladder truck: parked at the job. Now put the legs down (G)."
 
-msgid "radio.ladder.person_waits"
-msgstr "Ladder truck: someone is waiting for the basket. Tap them."
-
 msgid "radio.ladder.rest_not_from_here"
 msgstr "Ladder truck: the ladder can't reach the others. Packing up; it stays here."
 
@@ -1366,6 +1363,9 @@ msgstr "Endless: until too much burns"
 
 msgid "setup.shift.how_many_fires"
 msgstr "How many fires"
+
+msgid "setup.shift.ladder_by_hand"
+msgstr "Ladder truck: legs and crew are up to you"
 
 msgid "setup.shift.mission"
 msgstr "Mission: a set number of alarms"

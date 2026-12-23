@@ -378,6 +378,16 @@ func build_action_panel() -> void:
 	hud.action_panel.visible = false
 
 
+## The button the selected ladder truck waits for (ladder_job.next_step) swells and shrinks until pressed.
+func pulse_next_step() -> void:
+	var sel = game.selected if game.selected and is_instance_valid(game.selected) else null
+	var need: String = sel.job.next_step() if sel != null and sel.get("ladder") != null else ""
+	for b: Button in [legs_button, board_button]:
+		var on := need == ("ladder_legs" if b == legs_button else "ladder_board")
+		b.pivot_offset = b.size * 0.5
+		b.scale = Vector2.ONE * (1.08 + 0.1 * sin(Time.get_ticks_msec() * 0.006) if on else 1.0)
+
+
 ## Show the action panel for the current selection (restyled only when it changes).
 func refresh_actions() -> void:
 	var act: Dictionary = game.station_mgr.selection_actions()

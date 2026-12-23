@@ -154,7 +154,10 @@ func _frame() -> void:
 		set_world_icon("do_carry")
 		return
 	if ladder != null:  # the truck's own crew keeps its kit: the picture follows the gun
-		set_world_icon("" if not aboard else (Icons.agent(job.agent) if ladder.gun_out() else "rescue"))
+		var need: String = job.next_step()
+		set_world_icon(need if need != "" else ("" if not aboard else (Icons.agent(job.agent) if ladder.gun_out() else "rescue")))
+		if world_icon:  # what it waits for swells and shrinks, to be noticed
+			world_icon.scale = Vector3.ONE * (1.6 + 0.25 * sin(Time.get_ticks_msec() * 0.006) if need != "" else 1.0)
 		return
 	set_world_icon("" if not aboard else (Icons.agent(c.agent) if game.station_mgr.carrier_role(self) == "attack" else "rescue"))
 

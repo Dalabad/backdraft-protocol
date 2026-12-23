@@ -1364,10 +1364,6 @@ msgstr "Drehleiter: Park sie erst am Einsatzort, dann die Stützen runter."
 msgid "radio.ladder.parked"
 msgstr "Drehleiter: Steht am Einsatzort. Jetzt die Stützen runter (G)."
 
-#. en: Ladder truck: someone is waiting for the basket. Tap them.
-msgid "radio.ladder.person_waits"
-msgstr "Drehleiter: Da wartet jemand auf den Korb. Tippe die Person an."
-
 #. en: Ladder truck: the ladder can't reach the others. Packing up; it stays here.
 msgid "radio.ladder.rest_not_from_here"
 msgstr "Drehleiter: Den Rest erreicht die Leiter nicht. Packt zusammen; sie bleibt hier."
@@ -1815,6 +1811,10 @@ msgstr "Endlos: bis zu viel brennt"
 #. en: How many fires
 msgid "setup.shift.how_many_fires"
 msgstr "Wie viele Feuer"
+
+#. en: Ladder truck: legs and crew are up to you
+msgid "setup.shift.ladder_by_hand"
+msgstr "Drehleiter: Stützen und Trupp machst du selbst"
 
 #. en: Mission: a set number of alarms
 msgid "setup.shift.mission"

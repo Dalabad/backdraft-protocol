@@ -193,14 +193,7 @@ func _station_tests() -> void:
 	_horse_carriage_tests()
 	_carrier_type_tests()
 	_bay_fit_tests()
-	_ladder_truck_tests()
 	_alarms_left_tests()
-	_ladder_job_tests()
-	_ladder_inside_tests()
-	_ladder_beside_tests()
-	_ladder_spot_tests()
-	_ladder_fire_tests()
-	_ladder_manual_tests()
 	_ladder_test_map_reach()
 
 
@@ -221,6 +214,17 @@ func _lamp_aabb(mesh: Mesh, lo: Vector3, hi: Vector3) -> AABB:
 			else:
 				out = out.expand(v)
 	return out
+
+
+## The ladder truck: the suite's second half (station2).
+func _ladder_tests() -> void:
+	_ladder_truck_tests()
+	_ladder_job_tests()
+	_ladder_inside_tests()
+	_ladder_beside_tests()
+	_ladder_spot_tests()
+	_ladder_fire_tests()
+	_ladder_manual_tests()
 
 
 ## Synthesised sound: every sound renders, nothing plays with fx off, loops follow state.
@@ -3532,7 +3536,7 @@ func _ladder_spot_tests() -> void:
 		check("... brings them down", ok, "job %d" % job.job)
 		ok = run_until(func(): return job.ready_to_drive() and job.job == LJ.Job.IDLE, 240.0)
 		check("... then packs up, ready to leave", ok and van.is_parked(), "job %d" % job.job)
-	# Set to attack: on Easy it switches for the person in the house, on Normal the radio asks for it.
+	# Set to attack: it switches to rescue for the person in the house, on every difficulty.
 	for manual: bool in [false, true]:
 		var a := _ladder_beside(1)
 		if a.is_empty():
@@ -3541,9 +3545,8 @@ func _ladder_spot_tests() -> void:
 		a.van.ladder.set_mode(LT.Mode.ATTACK)
 		game.hud.callouts.clear()
 		a.van.order_move(a.cell)
-		check("ladder spot: set to attack and sent to a house where nothing burns, %s" % ("Normal: the radio asks for rescue mode"
-			if manual else "Easy: it switches to rescue"), _said("radio.ladder.switch_to_rescue") and a.van.ladder.mode == LT.Mode.ATTACK
-			if manual else a.van.ladder.mode == LT.Mode.RESCUE and a.van.job.work_victim != null, str(game.hud.callouts))
+		check("ladder spot: set to attack and sent to a house where nothing burns, %s: it switches to rescue" % ("Normal" if manual
+			else "Easy"), a.van.ladder.mode == LT.Mode.RESCUE and a.van.job.work_victim != null, str(game.hud.callouts))
 	# Several people in one house, the order given on another tile of it.
 	var s := _ladder_beside(3)
 	if not s.is_empty():
@@ -3623,9 +3626,7 @@ func _ladder_fire_tests() -> void:
 			run_until(func(): return false, 5.0)
 			check("ladder fire: %s, beside it the truck waits for the player and says what for" % how, rig.is_stowed()
 				and _said("radio.ladder.parked"), str(game.hud.callouts))
-			job.toggle_legs()
-			run_until(func(): return rig.is_deployed() and not rig.busy(), 60.0)
-			job.board_crew()
+			_set_up_by_hand(van)
 		var ok := run_until(func(): return job.spraying, 240.0)
 		check("ladder fire: %s, the crew in the basket sprays it" % how, ok, "job %d mode %d water %s target %s" % [job.job,
 			rig.mode, job.water_state(), job.target])
@@ -3645,16 +3646,12 @@ func _ladder_fire_tests() -> void:
 					late = null
 		if late == null:
 			continue
-		if not easy:
-			ok = run_until(func(): return rig.gun <= 0.0, 30.0)
-			check("... someone in reach needs it: the gun folds and the radio asks for a tap", ok and job.person == null
-				and _said("radio.ladder.person_waits"), str(game.hud.callouts))
-			van.order_move(late.cell, late)
 		ok = run_until(func(): return job.person == late, 60.0)
 		check("... and the basket goes for them", ok and not rig.lent)
 		ok = run_until(func(): return not is_instance_valid(late) or late.is_out(), 200.0)
 		check("... and brings them down", ok, "job %d" % job.job)
 		check("... then it is back at the fire", run_until(func(): return job.spraying, 120.0), "job %d" % job.job)
+	_ladder_both_tests()
 	# No water: the radio says what is missing.
 	var dry := _ladder_beside(0)
 	if not dry.is_empty():
@@ -3667,7 +3664,84 @@ func _ladder_fire_tests() -> void:
 		van.order_move(dry.cell)
 		check("ladder fire: without water the radio asks for a hydrant or an engine", run_until(func():
 			return _said("radio.ladder.no_water"), 400.0) and van.job.crew_aboard(), str(game.hud.callouts))
+		van._frame()
+		check("... and the dry pipe shows above the truck", van.world_icon_name.begins_with("pipe_dry"), van.world_icon_name)
 	game.career.lifetime = stars
+
+
+## Legs, then crew, each once the picture above the parked truck and the button ask for it.
+func _set_up_by_hand(van: Node3D) -> void:
+	var controls = game.hud.play_controls
+	var job: Node3D = van.job
+	game._set_selected(van)
+	for step in ["ladder_legs", "ladder_board"]:
+		var ok := run_until(func(): return job.next_step() == step, 60.0)
+		van._frame()
+		controls.pulse_next_step()
+		var b: Button = controls.legs_button if step == "ladder_legs" else controls.board_button
+		var other: Button = controls.board_button if step == "ladder_legs" else controls.legs_button
+		check("ladder by hand: %s shows above the truck and its button moves" % step, ok
+			and van.world_icon_name.begins_with(step) and b.scale.x != 1.0 and other.scale.x == 1.0, van.world_icon_name)
+		if step == "ladder_legs":
+			job.toggle_legs()
+		else:
+			job.board_crew()
+	run_until(func(): return job.crew_aboard(), 60.0)
+	check("ladder by hand: set up, it asks for neither", not job.next_step().begins_with("ladder"), job.next_step())
+
+
+## FIREGAME-226: a person and a fire in reach at once on Normal, with and without water: once set up the crew does
+## the one, then the other, without a tap. Rescue mode: the person first; attack mode: the fire first.
+func _ladder_both_tests() -> void:
+	for how in ["rescue, water", "rescue, dry", "attack, water", "attack, dry"]:
+		var s := _ladder_beside(1)
+		if s.is_empty():
+			return
+		var van: Node3D = s.van
+		var job: Node3D = van.job
+		var rig: Node3D = van.ladder
+		var g = game.grid
+		var v: Node3D = s.people[0]
+		var wet: bool = how.ends_with("water")
+		var rescue: bool = how.begins_with("rescue")
+		game.difficulty = 1
+		game.water_points.clear()
+		if wet:
+			var wp = load("res://scripts/world/water_point.gd").new()
+			game.world.add_child(wp)
+			wp.setup(game, s.road, D.Src.HYDRANT)
+			game.water_points.append(wp)
+		van.order_move(s.road)
+		run_until(func(): return van.is_parked() and job._is_settled, 300.0)
+		rig.set_mode(rig.Mode.RESCUE if rescue else rig.Mode.ATTACK)
+		var fire := Vector2i(-1, -1)
+		for c: Vector2i in g.building_tiles[g.bld[g.idx(s.cell)]]:
+			if c != v.cell and job.can_reach(c):
+				fire = c
+		check("ladder both: %s, a fire in reach beside the person" % how, fire.x >= 0)
+		if fire.x < 0:
+			continue
+		g.ignite(fire, D.Fire.NORMAL, 0.6, false, true, true)
+		g.pinned[fire] = true
+		_set_up_by_hand(van)
+		var saved := func() -> bool: return not is_instance_valid(v) or v.is_out() or v.st == VictimScript.St.SAVED
+		if rescue or not wet:
+			var early := [false]
+			var ok := run_until(func():
+				early[0] = early[0] or job.spraying
+				return saved.call(), 300.0)
+			check("ladder both: %s, the person comes down first, without a tap" % how, ok and not early[0],
+				"job %d mode %d sprayed %s" % [job.job, rig.mode, early[0]])
+			if wet:
+				check("... then the crew sprays the fire", run_until(func(): return job.spraying, 120.0), "job %d" % job.job)
+		else:
+			check("ladder both: %s, the fire first" % how, run_until(func(): return job.spraying, 120.0) and job.person == null
+				and not saved.call(), "job %d" % job.job)
+			g.pinned.erase(fire)
+			for i in g.intensity.size():
+				if g.intensity[i] > 0.0:
+					g.intensity[i] = 0.0
+			check("... and once it is out, the person", run_until(saved, 300.0), "job %d mode %d" % [job.job, rig.mode])
 
 
 ## Normal and harder (P12d): the truck only parks; the player puts the legs down, boards the crew and
@@ -3729,11 +3803,13 @@ func _ladder_manual_tests() -> void:
 	check("ladder manual: a tap before the crew boards is refused (gun locked)", not van.order_move(v.cell, v)
 		and job.person == null and van.path.is_empty())
 	sm.ladder_board()
-	ok = run_until(func(): return job.crew_aboard() and job.job == LJ.Job.WORK and not rig.busy(), 120.0)
+	ok = run_until(func(): return job.crew_aboard() and job.job in [LJ.Job.WORK, LJ.Job.UP], 120.0)
 	check("ladder manual: Board (B) takes the crew into the basket", ok and rig.crew_in_basket == LT.CREW
 		and sm.selection_actions().get("crew", false), "job %d crew %d" % [job.job, rig.crew_in_basket])
-	# Rescue mode: tapping the high window fetches the person.
-	check("ladder manual: tapping the window sends the basket up for them", van.order_move(v.cell, v) and job.person == v)
+	# Rescue mode: the crew fetches the person by itself; a tap on them meanwhile is no mistake.
+	ok = run_until(func(): return job.person == v, 30.0)
+	check("ladder manual: the basket goes up for the person, tapped again or not", ok and van.order_move(v.cell, v)
+		and van.order_move(v.cell) and job.person == v and v.st != VictimScript.St.WAITING)
 	ok = run_until(func(): return v.st == VictimScript.St.WAITING, 240.0)
 	check("ladder manual: brought down to the kerb", ok and not v.held, "st %d job %d" % [v.st, job.job])
 	ok = run_until(func(): return job.job == LJ.Job.WORK and job.crew_aboard(), 60.0)
