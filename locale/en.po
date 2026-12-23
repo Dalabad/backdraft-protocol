@@ -1312,12 +1312,6 @@ msgstr "Helpers"
 msgid "settings.note.per_save"
 msgstr "Town, day or night and how hard are picked on New game: they belong to one save."
 
-msgid "settings.screen.button_size.name"
-msgstr "Button size"
-
-msgid "settings.screen.button_size.note"
-msgstr "Bigger is easier on a tablet"
-
 msgid "settings.screen.fullscreen.name"
 msgstr "Full screen"
 

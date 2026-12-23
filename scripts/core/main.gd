@@ -122,7 +122,7 @@ var practice_fire: Array = []      # the tiles of the guided fire
 var practice_engine: Node3D = null
 var district := "elm"
 var city_seed := 1
-var settings := SettingsScript.new()  # volumes, fullscreen, quality, UI size (settings.gd)
+var settings := SettingsScript.new()  # volumes, fullscreen, quality (settings.gd)
 var saves := SavesScript.new()  # save slots and global settings (saves.gd)
 var career := CareerScript.new()  # the active slot's stars (career.gd)
 ## Stars the last shift earned: goal ids (normal shift) or one "clock" per endless star.

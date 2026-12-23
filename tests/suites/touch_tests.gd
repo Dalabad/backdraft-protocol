@@ -1038,53 +1038,48 @@ func _radio_chip_tests() -> void:
 	check("... never more than %d, the alarm among them and the newest last" % Chips.MAX_CHIPS, chips.items.size() == Chips.MAX_CHIPS
 		and chips.items[0].text == "alarm" and chips.items.back().text.begins_with("message 8"), str(chips.items.map(func(i): return i.text)))
 
-	# Clear of every panel, in each screen shape and UI size, and the map between them stays free.
+	# Clear of every panel, in each screen shape, and the map between them stays free.
 	var win: Window = game.get_window()
 	var size_were: Vector2i = win.size
 	var bad: Array[String] = []
 	var seen := {}
 	game._set_selected(eng)
 	for shape in [Vector2i(1600, 900), Vector2i(1440, 900), Vector2i(1200, 900), Vector2i(2400, 1080)]:
-		for ui in 3:
-			win.size = shape
-			st.values.ui_size = ui
-			st.apply()
-			for sheet in [false, true]:
-				hud.hud_menu.visible = sheet
-				hud.refresh()
-				for i in 3:
-					await runner.process_frame
-				chips.open_text(chips.items.back())
-				for i in 2:
-					await runner.process_frame
-				var vp: Rect2 = Rect2(Vector2.ZERO, chips.size)
-				seen[vp.size] = true
-				var at := "%s ui %d sheet %s" % [shape, ui, sheet]
-				var n: int = chips.items.filter(func(i): return i.button.visible).size()
-				if n < 2 or not chips.text_panel.visible:
-					bad.append("%s: %d chips, text %s" % [at, n, chips.text_panel.visible])
-				var own: Array[Rect2] = []
-				for i in chips.items:
-					if i.button.visible:
-						own.append(i.button.get_global_rect())
-				own.append(chips.text_panel.get_global_rect())
-				var l: Label = chips.text_label
-				if l.get_line_count() * l.get_line_height() > l.size.y + 1.0 or l.get_line_count() < 2:
-					bad.append("%s: %d lines in %s" % [at, l.get_line_count(), l.size])
-				for k in own.size() - 1:
-					if own[k].intersects(own.back()):
-						bad.append("%s: the text covers a chip" % at)
-				for r in own:
-					if not vp.encloses(r):
-						bad.append("%s: %s off screen" % [at, r])
-					for p in hud.panel_rects():
-						if p.intersects(r):
-							bad.append("%s: %s under %s" % [at, r, p])
-	check("... clear of every panel in 16:9, 16:10, 4:3 and 20:9 at every UI size (%d screens)" % seen.size(), bad.is_empty() and seen.size() >= 6,
+		win.size = shape
+		for sheet in [false, true]:
+			hud.hud_menu.visible = sheet
+			hud.refresh()
+			for i in 3:
+				await runner.process_frame
+			chips.open_text(chips.items.back())
+			for i in 2:
+				await runner.process_frame
+			var vp: Rect2 = Rect2(Vector2.ZERO, chips.size)
+			seen[vp.size] = true
+			var at := "%s sheet %s" % [shape, sheet]
+			var n: int = chips.items.filter(func(i): return i.button.visible).size()
+			if n < 2 or not chips.text_panel.visible:
+				bad.append("%s: %d chips, text %s" % [at, n, chips.text_panel.visible])
+			var own: Array[Rect2] = []
+			for i in chips.items:
+				if i.button.visible:
+					own.append(i.button.get_global_rect())
+			own.append(chips.text_panel.get_global_rect())
+			var l: Label = chips.text_label
+			if l.get_line_count() * l.get_line_height() > l.size.y + 1.0 or l.get_line_count() < 2:
+				bad.append("%s: %d lines in %s" % [at, l.get_line_count(), l.size])
+			for k in own.size() - 1:
+				if own[k].intersects(own.back()):
+					bad.append("%s: the text covers a chip" % at)
+			for r in own:
+				if not vp.encloses(r):
+					bad.append("%s: %s off screen" % [at, r])
+				for p in hud.panel_rects():
+					if p.intersects(r):
+						bad.append("%s: %s under %s" % [at, r, p])
+	check("... clear of every panel in 16:9, 16:10, 4:3 and 20:9 (%d screens)" % seen.size(), bad.is_empty() and seen.size() >= 3,
 		"; ".join(bad.slice(0, 6)))
 	win.size = size_were
-	st.values.ui_size = 1
-	st.apply()
 	hud.hud_menu.visible = false
 	check("... only the chips and the open text take taps", chips.mouse_filter == Control.MOUSE_FILTER_IGNORE)
 	check("... arrows and other marks keep clear of them", chips.rects().all(func(r): return hud.blocking_rects().has(r)) and chips.rects().size() >= 2)

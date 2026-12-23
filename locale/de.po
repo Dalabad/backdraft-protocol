@@ -1743,14 +1743,6 @@ msgstr "Hilfe"
 msgid "settings.note.per_save"
 msgstr "Stadt, Tag oder Nacht und wie schwer wählst du bei Neues Spiel: Sie gehören zu einem Speicherstand."
 
-#. en: Button size
-msgid "settings.screen.button_size.name"
-msgstr "Textgröße"
-
-#. en: Bigger is easier on a tablet
-msgid "settings.screen.button_size.note"
-msgstr "Größerer Text ist leichter lesbar"
-
 #. en: Full screen
 msgid "settings.screen.fullscreen.name"
 msgstr "Vollbild"

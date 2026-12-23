@@ -430,7 +430,7 @@ func _layout() -> void:
 
 
 ## The skip button keeps its word while the PiP's row (room px wide) has space for it beside
-## the name, else (large UI size, small window) only its picture.
+## the name, else (small window) only its picture.
 func _fit_skip(room: float) -> void:
 	if _skip_w == 0.0:
 		_skip_w = skip_button.get_combined_minimum_size().x

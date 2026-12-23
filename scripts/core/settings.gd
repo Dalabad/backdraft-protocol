@@ -8,7 +8,6 @@ extends RefCounted
 ##                                medium and high make the modern station's glass see-through)
 ##   quality_levels               how many levels there were when quality was saved
 ##                                (a save from before ultra low counted 3: shifted up)
-##   ui_size                      0 small, 1 normal, 2 big (scales every 2D control)
 ##   arrows                       arrows at the screen edge to fires out of view
 ##   labels                       names over buildings, vehicles and people
 ##   radio_log                    a RadioLog value: how much of the radio messages a shift shows
@@ -28,14 +27,13 @@ const QUALITY := [
 	{"name": "Medium", "msaa": Viewport.MSAA_2X, "scale": 1.0, "shadows": true, "glow": true, "atlas": 4096, "clear_glass": true},
 	{"name": "High", "msaa": Viewport.MSAA_4X, "scale": 1.0, "shadows": true, "glow": true, "atlas": 8192, "clear_glass": true},
 ]
-const UI_SIZES := [{"name": "Small", "f": 0.85}, {"name": "Normal", "f": 1.0}, {"name": "Big", "f": 1.1}]
 ## Languages offered in the Settings card, in picker order: locale code, flag icon and the
 ## language's own name (never translated, so a player finds their language in any locale).
 const LANGUAGES := [
 	{"code": "de", "icon": "flag_de", "name": "DE"},
 	{"code": "en", "icon": "flag_en", "name": "EN"},
 ]
-const DEFAULTS := {"vol_all": 1.0, "vol_fx": 1.0, "vol_music": 0.8, "fullscreen": false, "quality": 2, "ui_size": 1,
+const DEFAULTS := {"vol_all": 1.0, "vol_fx": 1.0, "vol_music": 0.8, "fullscreen": false, "quality": 2,
 	"arrows": true, "labels": true, "radio_log": RadioLog.PROBLEMS, "info": false, "read_aloud": false, "language": "de"}
 
 ## radio_log. HIDDEN: nothing at all, no menu row and no key. MENU: only while the player has the
@@ -56,7 +54,6 @@ func setup(g: Node) -> void:
 	if saved_q >= 0 and int(game.saves.get_global("settings", "quality_levels", 3)) < QUALITY.size():
 		values.quality = saved_q + 1  # saved before ultra low came in below Low
 	values.quality = clampi(int(values.quality), 0, QUALITY.size() - 1)
-	values.ui_size = clampi(int(values.ui_size), 0, UI_SIZES.size() - 1)
 	values.radio_log = radio_log_from(values.radio_log)
 	if language_index(str(values.language)) < 0:
 		values.language = DEFAULTS.language
@@ -120,9 +117,6 @@ func apply() -> void:
 		game.apply_label_layer()
 	if not bool(values.read_aloud) and DisplayServer.tts_is_speaking():
 		DisplayServer.tts_stop()
-	var win := game.get_window()
-	if win:
-		win.content_scale_factor = float(UI_SIZES[int(values.ui_size)].f)
 	if not game.manual_step and DisplayServer.get_name() != "headless":
 		var full := bool(values.fullscreen)
 		var mode := DisplayServer.window_get_mode()

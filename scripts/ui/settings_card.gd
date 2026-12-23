@@ -71,9 +71,6 @@ func build() -> void:
 	for k in st.QUALITY.size():
 		looks.append(["quality_%d" % k, [tr("settings.screen.look.fastest"), tr("settings.screen.look.fast"), tr("common.normal"), tr("settings.screen.look.pretty")][k], 15])
 	_tile_row(scr, looks, int(st.get_value("quality")), func(k: int): st.set_value("quality", k))
-	_text(scr, tr("settings.screen.button_size.name"), tr("settings.screen.button_size.note"))
-	_tile_row(scr, [["", "Aa", 18], ["", "Aa", 26], ["", "Aa", 34]], int(st.get_value("ui_size")),
-		func(k: int): st.set_value("ui_size", k))
 	_switch_row(scr, "fullscreen", tr("settings.screen.fullscreen.name"), tr("settings.screen.fullscreen.note"))
 	# Helpers
 	var hlp := _column(cols, "hand", tr("settings.helpers.title"))
