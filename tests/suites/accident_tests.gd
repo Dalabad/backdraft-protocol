@@ -2305,7 +2305,88 @@ func _storm_tests() -> void:
 	check("... it brought up to %d storm calls" % D.STORM_CALLS_MAX, made[0] >= 2 and made[0] <= D.STORM_CALLS_MAX,
 		"%d: %s" % [made[0], made[1]])
 	check("... never more than %d open at once" % D.STORM_MAX_OPEN, most[0] <= D.STORM_MAX_OPEN, "most %d" % most[0])
+	_rain_view_tests()
+	_paused_flash_tests()
 	game.career.nodes = nodes0
+
+
+## The rain (rain_fx.gd) fills the view at every zoom, turn and window shape, and its squares keep their
+## place in the town: the camera moves over them, also while the game is paused.
+func _rain_view_tests() -> void:
+	print("  --- the rain in the view")
+	var cam := Camera3D.new()
+	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
+	root.add_child(cam)
+	var fx := RainFx.new()
+	root.add_child(fx)
+	var gaps: Array[String] = []
+	for size in [12.0, 30.0, 80.0, 140.0]:
+		for turn in [45.0, 100.0, 225.0]:
+			for aspect in [0.6, 1.78, 2.4]:
+				cam.size = size
+				cam.rotation = Vector3(deg_to_rad(game.CAM_PITCH), deg_to_rad(turn), 0)
+				var mid := Vector3(41.0, 0, 63.0)
+				fx.follow(cam, mid + Vector3(30, 0, 5), aspect, 1.0, 0.0, 0.0, false)
+				fx.follow(cam, mid, aspect, 1.0, 0.0, 0.0, false)
+				if not _rain_fills(fx, cam, mid, aspect):
+					gaps.append("size %d, turn %d, aspect %.2f" % [size, turn, aspect])
+	check("rain fills the whole view, from the ground up to where it starts", gaps.is_empty(), "; ".join(gaps))
+	cam.size = 30.0
+	fx.follow(cam, Vector3(40, 0, 60), 1.78, 1.0, 0.0, 0.0, false)
+	var there := fx.tiles.duplicate()
+	var falling := fx.amount
+	fx.follow(cam, Vector3(52, 0, 60), 1.78, 1.0, 0.0, 0.0, false)
+	check("... a pan keeps the squares still in view where they are", there.filter(func(q): return q in fx.tiles).size() > there.size() / 2)
+	cam.size = 80.0
+	fx.follow(cam, Vector3(52, 0, 60), 1.78, 1.0, 0.0, 0.0, false)
+	check("... zoomed out, more squares and fewer drops in each", there.all(func(q): return q in fx.tiles) and fx.amount < falling)
+	cam.size = 30.0
+	fx.follow(cam, Vector3(40, 0, 60), 1.78, 1.0, 0.0, 0.0, false)
+	check("... back at the first view, the same rain", fx.tiles == there and fx.amount == falling)
+	fx.follow(cam, Vector3(40, 0, 60), 1.78, 0.0, 0.0, 0.0, false)
+	check("... none once it is dry", not fx.visible)
+	fx.free()
+	cam.free()
+
+
+## True if every drop that can show on screen belongs to a square laid out now: points across the screen,
+## each on the ground, half way up and where the drops start.
+func _rain_fills(fx: RainFx, cam: Camera3D, mid: Vector3, aspect: float) -> bool:
+	var tilt := absf(cam.rotation.x)
+	var right := cam.basis.x
+	var ahead := Vector3(-cam.basis.z.x, 0, -cam.basis.z.z).normalized()
+	for u in range(-4, 5):
+		for v in range(-4, 5):
+			for h in [0.0, RainFx.TOP * 0.5, RainFx.TOP]:
+				var at: Vector3 = mid + right * (u / 8.0 * cam.size * aspect) + ahead * (v / 8.0 * cam.size / sin(tilt) - h / tan(tilt))
+				var foot: Vector2 = Vector2(at.x, at.z) + RainFx.WIND * h
+				if not Vector2i((foot / RainFx.TILE).floor()) in fx.tiles:
+					return false
+	return true
+
+
+## Lightning that has struck when the game is paused fades away in real time; the storm itself waits.
+func _paused_flash_tests() -> void:
+	print("  --- paused in a lightning flash")
+	_quiet_start()
+	game.incident_dir.storm()
+	var s: Node3D = game.storm
+	s._fx = true
+	s._bolt_mat = StandardMaterial3D.new()
+	s.skip_ramp()
+	s.strike(Vector3(20, 3, 20))
+	var t0: float = s.t
+	s._process(0.0)
+	var lit: float = s._flash
+	game.paused = true
+	for k in 12:
+		OS.delay_msec(100)
+		s._process(0.0)
+	check("a flash ends while the game is paused", lit > 0.9 and s._flash == 0.0 and game.daylight.flash == 0.0, "%.2f -> %.2f" % [lit, s._flash])
+	check("... so do its bolt and its thunder", s._bolts.is_empty() and s._thunder.is_empty())
+	check("... the storm does not go on", s.t == t0 and s.rain == 1.0)
+	game.paused = false
+	s._fx = false
 
 
 # ------------------------------------------------------------------ flooding

@@ -41,6 +41,11 @@ varying vec3 face;  // world normal
 
 // Cloud shadows drifting over the town (scripts/fx/cloud_fx.gd moves them).
 #include "res://shaders/clouds.gdshaderinc"
+// Rain (globals set by scripts/fx/cloud_fx.gd): ground_wet 0..1 darkens the roofs and makes them glossy,
+// rain_now 0..1: drops splash on them while it falls.
+#include "res://shaders/water.gdshaderinc"
+global uniform float rain_now;
+global uniform float ground_wet;
 
 void vertex() {
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -147,6 +152,14 @@ void fragment() {
 		rough = mix(rough, 0.06, pool);
 		metal = max(metal, 0.35 * pool);
 		emit += fire_glow * pool * heat * 0.5 * flick;
+	}
+	if (ground_wet > 0.001 && face.y > 0.4 && (part == 4 || part == 5 || part == 8 || part == 14)) {
+		col *= mix(1.0, 0.78, ground_wet);
+		rough = mix(rough, 0.4, ground_wet);
+		float near = water_detail(world_pos.xz) * rain_now;
+		if (near > 0.0) {
+			col += vec3(0.3, 0.33, 0.38) * water_splashes(world_pos.xz) * near;
+		}
 	}
 	ALBEDO = (col) * cloud_shade(world_pos.xz);
 	ROUGHNESS = rough;

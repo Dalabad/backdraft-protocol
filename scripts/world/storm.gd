@@ -7,17 +7,16 @@ extends Node3D
 ## (flood). They skip the incident cap, but at most
 ## D.STORM_MAX_OPEN of them are open at once. The storm counts as one incident while it lasts.
 ## advance(dt) runs the storm from main.gd _tick_mission (frames and test steps alike); the rain, the
-## lightning bolts, the flashes and the thunder are scenery, made only with game.fx_enabled.
+## lightning bolts, the flashes and the thunder are scenery, made only with game.fx_enabled. While the
+## game is paused the rain hangs still (rain_fx.gd) and no new lightning comes, but a flash that has
+## begun ends, thunder included: the town never stays lit up white.
 
 const D = preload("res://scripts/core/game_data.gd")
 const CloudFx = preload("res://scripts/fx/cloud_fx.gd")
+const RainFx = preload("res://scripts/fx/rain_fx.gd")
 
 enum St { COMING, RAGING, CLEARING }
 
-const RAIN_AMOUNT := 3200          # rain streaks over the view at full rain
-const RAIN_TOP := 22.0             # metres above the ground the drops start
-const RAIN_SPEED := 24.0           # m/s
-const RAIN_SLANT := Vector3(0.12, 0.0, 0.05)  # the wind blows the rain a little sideways
 const BOLT_TIME := 0.45            # seconds a bolt shows (it flickers twice)
 const BOLT_TOP := 60.0             # metres up where a bolt starts
 const BOLT_LIGHT := 9.0            # energy of the light at a bolt's foot
@@ -34,8 +33,8 @@ var kinds_started: Array[String] = []
 var _next_flash := 2.0
 var _cover0 := CloudFx.FAIR_COVER  # the cloud cover before the storm, back after it
 var _fx := false
-var _rain: GPUParticles3D
-var _rain_pm: ParticleProcessMaterial
+var _rain: RainFx
+var _last_ms := 0                  # real time of the last frame
 var _bolts: Array = []             # [MeshInstance3D, OmniLight3D, age]
 var _bolt_mat: StandardMaterial3D
 var _flash := 0.0
@@ -50,7 +49,8 @@ func setup(g: Node) -> void:
 		_cover0 = game.clouds.cover
 		game.clouds.set_cover(1.0, D.STORM_RAMP)
 	if _fx:
-		_make_rain()
+		_rain = RainFx.new()
+		add_child(_rain)
 		_bolt_mat = StandardMaterial3D.new()
 		_bolt_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		_bolt_mat.albedo_color = Color(2.2, 2.4, 3.0)  # past 1: the glow blooms it
@@ -256,58 +256,20 @@ func _far_flash() -> void:
 	_thunder.append([randf_range(THUNDER_DELAY.x, THUNDER_DELAY.y), null])
 
 
-func _make_rain() -> void:
-	_rain_pm = ParticleProcessMaterial.new()
-	_rain_pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
-	_rain_pm.emission_box_extents = Vector3(30, 0.5, 30)
-	_rain_pm.direction = (Vector3.DOWN + RAIN_SLANT).normalized()
-	_rain_pm.spread = 2.0
-	_rain_pm.initial_velocity_min = RAIN_SPEED * 0.9
-	_rain_pm.initial_velocity_max = RAIN_SPEED * 1.1
-	_rain_pm.gravity = Vector3.ZERO
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.albedo_color = Color(0.78, 0.84, 0.95, 0.32)
-	m.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
-	m.billboard_keep_scale = true
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	var q := QuadMesh.new()
-	q.size = Vector2(0.05, 1.1)
-	q.material = m
-	_rain = GPUParticles3D.new()
-	_rain.amount = RAIN_AMOUNT
-	_rain.lifetime = RAIN_TOP / RAIN_SPEED
-	_rain.process_material = _rain_pm
-	_rain.draw_pass_1 = q
-	_rain.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_rain.amount_ratio = 0.0
-	_rain.local_coords = true  # the drops move with the camera
-	add_child(_rain)
-
-
 func _process(delta: float) -> void:
 	if game == null or not _fx:
 		return
-	# Rain over the view: the drops live in the emitter's space (local_coords), so they move with
-	# the camera; the box is turned with the camera and covers the screen at any zoom. A drop
-	# RAIN_TOP up shows on screen where the ground RAIN_TOP / tan(pitch) further away lies, so the
-	# box reaches that much past the near edge of the view (towards the camera) to fill the top too.
-	if game.camera:
-		var s: float = game.camera.size
-		var aspect: float = get_viewport().get_visible_rect().size.aspect() if get_viewport() else 16.0 / 9.0
-		var tilt: float = absf(game.camera.global_rotation.x)
-		var depth: float = s * 0.5 / sin(tilt)       # half the view's depth on the ground
-		var lift: float = RAIN_TOP / tan(tilt)       # how far a falling drop sweeps over the ground
-		var yaw := Basis(Vector3.UP, game.camera.global_rotation.y)
-		var fwd: Vector3 = -yaw.z                    # on the ground, away from the camera
-		_rain.global_transform = Transform3D(yaw, game.cam_target - fwd * lift * 0.5 + Vector3(0, RAIN_TOP, 0))
-		_rain_pm.emission_box_extents = Vector3(s * aspect * 0.55, 0.5, depth * 1.1 + lift * 0.5)
-		var r: float = s * aspect + depth + lift
-		_rain.visibility_aabb = AABB(Vector3(-r, -RAIN_TOP - 4.0, -r), Vector3(r * 2.0, RAIN_TOP + 8.0, r * 2.0))
-	# Zoomed in, fewer drops: the same count over a small patch of ground would look too dense.
-	_rain.amount_ratio = rain * (clampf(game.camera.size / 40.0, 0.4, 1.0) if game.camera else 1.0)
-	_rain.emitting = rain > 0.01
+	var now := Time.get_ticks_msec()
+	var real := minf((now - _last_ms) / 1000.0, 0.1)
+	_last_ms = now
+	_lightning(real if game.paused else delta)
+	if game.camera and _rain:
+		_rain.follow(game.camera, game.cam_target, get_viewport().get_visible_rect().size.aspect(), rain,
+			game.daylight.night if game.daylight else 0.0, _flash, game.simple_fire)
+
+
+## Bolts, flashes and thunder on their way, `delta` seconds further.
+func _lightning(delta: float) -> void:
 	# Bolts flicker twice, then go.
 	for b in _bolts.duplicate():
 		b[2] += delta

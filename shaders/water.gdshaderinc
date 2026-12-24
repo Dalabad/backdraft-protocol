@@ -1,5 +1,6 @@
 // Shared water surface: small wind waves, raindrop rings and the colour of water, for every water in town
-// (flood_water.gdshader, water_body.gdshader, water_patch.gdshader, the rain puddles in ground.gdshader).
+// (flood_water.gdshader, water_body.gdshader, water_patch.gdshader, the rain puddles in ground.gdshader),
+// and the splashes on the roofs (building.gdshader).
 // Slopes are the surface's tilt along world x and z; turn them into a normal with water_normal.
 
 float water_hash(vec2 p) {
@@ -31,6 +32,19 @@ vec3 water_drops(vec2 p) {
 		crest += max(wave, 0.0);
 	}
 	return vec3(slope * 0.12, crest);
+}
+
+// Small splashes on a hard wet surface (roofs) at p (m), 0..1: a drop lands in each 0.8 m cell now and then and
+// leaves a ring that grows and fades within a third of a second.
+float water_splashes(vec2 p) {
+	vec2 q = p / 0.8;
+	vec2 id = floor(q);
+	float h = water_hash(id);
+	float cycle = TIME * 1.1 + h * 7.0;
+	float age = fract(cycle) * 3.0;
+	float spot = water_hash(id + mod(floor(cycle), 61.0));  // elsewhere in the cell each time
+	float d = length(q - id - 0.25 - 0.5 * vec2(spot, fract(spot * 17.3)));
+	return smoothstep(0.06, 0.02, abs(d - 0.04 - age * 0.16)) * max(1.0 - age, 0.0);
 }
 
 // How much the drops show at this pixel: none when zoomed so far out that a pixel covers a whole ring.
