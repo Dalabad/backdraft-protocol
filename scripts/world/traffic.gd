@@ -467,6 +467,14 @@ func car_path(from: Vector2i, goals: Dictionary, ok: Callable) -> Array[Vector2i
 	return p
 
 
+## A tow truck's route to a crash: the short way, like the fire service without beacons (it may turn round in
+## the street); with `passing`, one past a vehicle standing in the road. On its way out it drives like any car.
+func tow_path(car: Node3D, goals: Dictionary, ok: Callable, how: String, passing := false) -> Array[Vector2i]:
+	if how != "tow" and not passing:
+		return car_path(car.cell, goals, ok)
+	return grid.road_path(car.cell, goals, ok, true, false, passing)
+
+
 ## Re-plan after the planned end fell through (kerb taken): anywhere but a kerb.
 func new_goal(car: Node3D) -> void:
 	if not plan_trip(car, false):
@@ -523,12 +531,12 @@ func _route_service(car: Node3D, goals: Dictionary, how: String) -> bool:
 			free[c] = true
 	var p: Array[Vector2i] = []
 	if not free.is_empty():
-		p = car_path(car.cell, free, ok)
+		p = tow_path(car, free, ok, how)
 	if p.is_empty() and how == "tow" and not car.tow_wreck.has_method("tow_goals"):
-		p = car_path(car.cell, _tow_further_off(car, held), ok)
+		p = tow_path(car, _tow_further_off(car, held), ok, how)
 	if p.is_empty() and not held.is_empty():
 		held.clear()
-		p = car_path(car.cell, goals, ok)
+		p = tow_path(car, goals, ok, how)
 	if p.is_empty():
 		return false
 	p.remove_at(0)

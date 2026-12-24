@@ -822,12 +822,12 @@ func traffic_gate(who: Node, next: Vector2i, delta: float) -> bool:
 				return false
 		if who.blocked_for < D.BLOCK_QUEUE_TIME:
 			return false  # (longer than that: nobody is going to make room, it stops there after all)
-	if _moves_stop(who, next) or _goes_round(who):
+	if _moves_stop(who, next) or _goes_round(who) or _waits_for_gap(who, delta):
 		return false
 	# Beacons on: the empty road is theirs. Whoever has no beacons does not step into a tile a vehicle
 	# with beacons is about to enter. Two vehicles with beacons (from different sides) keep to the
 	# usual rules.
-	var claimed: bool = not is_lit(who) and who.blocked_for < D.LIT_QUEUE_TIME and _lit_claims(next, who)
+	var claimed: bool = not is_lit(who) and who.blocked_for < D.LIT_QUEUE_TIME and (_lit_claims(next, who) or _against_claims(next, who))
 	if (not tile_taken(next, who) and not _tail_blocked(who, next) and not claimed) \
 			or (not claimed and who.blocked_for >= _patience(who, next) and may_squeeze(who, next)):
 		if who.blocked_for > 0.0 and who.drives():
@@ -841,13 +841,18 @@ func traffic_gate(who: Node, next: Vector2i, delta: float) -> bool:
 		return true
 	var before: float = who.blocked_for
 	who.blocked_for += delta
+	var longer: int = -1  # how many tiles more a way round may take now (-1: no look for one)
 	if before < D.BLOCK_REPLAN_TIME and who.blocked_for >= D.BLOCK_REPLAN_TIME:
+		longer = D.BLOCK_DETOUR_MAX
+	elif before < D.BLOCK_DETOUR_TIME and who.blocked_for >= D.BLOCK_DETOUR_TIME and who.kind != MobileUnitScript.Kind.CAR:
+		longer = D.ROUND_DETOUR_MAX
+	if longer >= 0:
 		# (A vehicle on its way home ends across the road from its bay to back in, which a plain detour
 		# would lose: it plans its way home anew, and only if waiting would not help.)
 		if who.drives() and who.backing == 0 and who.trail.has(next) and _take_way_round(who, standing_tiles(who)):
 			pass  # no room to turn round on the spot: on ahead and round the block instead
 		elif not who.homing():
-			_route_around(who)
+			_route_around(who, longer)
 		elif who.backing == 0:
 			_home_another_way(who, next)
 	return false
@@ -962,14 +967,84 @@ func _goes_round(who: Node) -> bool:
 	who.round_tried = hit
 	if hit.x < 0:
 		return false
-	var off := standing_tiles(who)
-	# First with a tile to spare at both ends of whoever stands there: room to pull out and back in.
-	var wide := off.duplicate()
-	for t: Vector2i in off:
-		for s in [1, -1]:
-			wide[t + grid.lane_dir(t) * s] = true
-	wide.erase(who.path.back())
-	return _take_way_round(who, wide) or _take_way_round(who, off)
+	return _take_way_round(who, standing_tiles(who), 2 if D.trail_tiles(who.body_length()) > 1 else 1)
+
+
+## The next stretch of `who`'s route that runs against the traffic, from the tile where it enters the oncoming
+## lane to the last one in it, if that begins within its next three steps; else [].
+func _oncoming_stretch(who: Node) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	var last := -1
+	for k in who.path.size():
+		var from: Vector2i = who.path[k - 1] if k > 0 else who.cell
+		var c: Vector2i = who.path[k]
+		if grid.is_street(c) and grid.wrong_lane(c, c - from):
+			if last < 0 and k > 3:
+				break
+			last = k
+		elif (last < 0 and k > 3) or (last >= 0 and not grid.is_junction(c)):
+			break
+	if last >= 0:
+		for k in range(0, last + 1):
+			var after: Vector2i = who.path[k + 1] if k < last else who.path[k]
+			if not out.is_empty() or k == last or grid.wrong_lane(after, after - who.path[k]):
+				out.append(who.path[k])
+	return out
+
+
+var _pulled_out: Array = []  # vehicles that have set out on a stretch against the traffic (their `against`)
+
+
+## `who` (beacons off, or a tow truck: nobody pulls over for it) is about to drive into the oncoming lane
+## while somebody comes towards it there: it waits in its own lane, or before the junction, until that
+## stretch is free. Once it has set out, the others keep off the stretch (_against_claims).
+func _waits_for_gap(who: Node, delta: float) -> bool:
+	var is_car: bool = who.kind == MobileUnitScript.Kind.CAR
+	if not who.drives() or who.backing > 0 or (not who.service if is_car else is_lit(who)) \
+			or grid.wrong_lane(who.cell, who.path[0] - who.cell):
+		return false
+	var stretch := _oncoming_stretch(who)
+	if stretch.is_empty():
+		if not who.against.is_empty():
+			who.against.clear()  # done with the last one
+			_pulled_out.erase(who)
+		return false
+	if who.against.has(stretch.back()):
+		return false  # it has set out on this one
+	var coming := false
+	for n in units + ambulances + transports + (traffic.cars if traffic else []):
+		if n == who or not is_instance_valid(n) or not n.alive or not n.drives() or not n.in_traffic() or n.path.is_empty():
+			continue
+		if (stretch.any(func(t: Vector2i) -> bool: return n.covers(t)) \
+				or n.path.slice(0, D.ONCOMING_LOOK).any(func(t: Vector2i) -> bool: return stretch.has(t))) \
+				and not _waits_for(n, who):
+			coming = true
+			break
+	if coming and who.blocked_for < D.ONCOMING_WAIT:
+		who.blocked_for += delta
+		if who.blocked_for < D.ONCOMING_WAIT:
+			return true
+		var off := standing_tiles(who)
+		for t in stretch:
+			off[t] = true
+		if _take_way_round(who, off):
+			who.blocked_for = 0.0
+			return true
+	who.against = stretch
+	_pulled_out = _pulled_out.filter(func(n) -> bool: return is_instance_valid(n) and n != who)
+	_pulled_out.append(who)
+	return false
+
+
+## A vehicle without beacons other than `who` drives through road tile c against the traffic (_waits_for_gap).
+## Not while `who` stands in its way itself: driving on is how it clears the road.
+func _against_claims(c: Vector2i, who: Node) -> bool:
+	for n in _pulled_out:
+		if not is_instance_valid(n) or n == who or not n.alive or not n.against.has(c) or not n.path.has(c):
+			continue
+		if not n.against.any(func(t: Vector2i) -> bool: return n.path.has(t) and who.covers(t)):
+			return true
+	return false
 
 
 ## Every road tile (as keys) a vehicle standing still holds, except the end of `who`'s own route.
@@ -984,19 +1059,42 @@ func standing_tiles(who: Node) -> Dictionary:
 	return off
 
 
-## `who` drives on by a route that keeps off the tiles in `off`, if there is one that is not much longer.
+## `who` drives on by the shortest route that keeps off the tiles in `off`, if there is one that is not much
+## longer. If that costs hardly more (D.ROUND_SPARE_MAX), it leaves up to `spare` tiles free at both ends of
+## whoever stands there, or at least at the far end: room to pull out and back in.
 ## Never back over the road under its own body: turning round on the spot it would sweep both lanes.
-func _take_way_round(who: Node, off: Dictionary) -> bool:
-	off.erase(who.cell)
-	for t in who.trail:
-		off[t] = true
-	off.erase(who.path.back())
-	var p: Array[Vector2i] = who.route_round(off)
+func _take_way_round(who: Node, off: Dictionary, spare := 0) -> bool:
+	var rooms: Array[Vector2i] = [Vector2i.ZERO]  # tiles left free behind and ahead of it
+	if spare > 0:
+		rooms = [Vector2i(spare, spare), Vector2i(0, spare), Vector2i.ZERO]
+	if spare > 1:
+		rooms.insert(2, Vector2i.ONE)
+	var p: Array[Vector2i] = []
+	for room in rooms:
+		var wide := off.duplicate()
+		for t: Vector2i in off:
+			for s in range(-room.x, room.y + 1):
+				wide[t + grid.lane_dir(t) * s] = true
+		var q := _way_keeping_off(who, wide)
+		if not q.is_empty() and (p.is_empty() or q.size() + D.ROUND_SPARE_MAX < p.size()):
+			p = q
+		if not p.is_empty() and p.size() <= who.path.size() + D.ROUND_SPARE_MAX * 2:
+			break  # just past it by the other lane: no way is shorter
 	if p.is_empty() or p.size() > who.path.size() + D.ROUND_DETOUR_MAX:
 		return false
 	who.path = p
 	who.goal = p.back()
 	return true
+
+
+## The route of _take_way_round for the tiles in `off`.
+func _way_keeping_off(who: Node, off: Dictionary) -> Array[Vector2i]:
+	var tiles := off.duplicate()
+	tiles.erase(who.cell)
+	for t in who.trail:
+		tiles[t] = true
+	tiles.erase(who.path.back())
+	return who.route_round(tiles)
 
 
 ## On its way home and blocked by a vehicle that waits for `who` in turn: another way home, if any.
@@ -1223,17 +1321,18 @@ func incident_offset(c: Vector2i, r: int) -> Vector2:
 
 
 ## New route to the same destination that avoids tiles other units hold.
-## Keeps the old route (and keeps waiting) when there is no way around. A vehicle
+## Keeps the old route (and keeps waiting) when there is no way around, or only one more than `longer`
+## tiles longer (city cars, which never push past anyone, take any). A vehicle
 ## without its beacons on never goes round by the oncoming lane: it waits in the queue
 ## (otherwise cars queueing at a stop sign swing sideways to overtake).
-func _route_around(who: Node) -> void:
+func _route_around(who: Node, longer: int) -> void:
 	var dest: Vector2i = who.path[who.path.size() - 1]
 	var ok := func(c: Vector2i) -> bool: return who.passable(c) and not tile_taken(c, who)
 	var p: Array[Vector2i]
 	if who.has_method("detour"):
 		p = who.detour(dest, ok)
 	elif who.drives():
-		p = grid.road_path(who.cell, {dest: true}, ok, not who.may_go_wrong_way())
+		p = grid.road_path(who.cell, {dest: true}, ok, not who.may_go_wrong_way(), false, is_lit(who))
 		var lb = who.get("light_bar")
 		if lb == null or not lb.active:
 			for i in range(1, p.size()):
@@ -1241,6 +1340,8 @@ func _route_around(who: Node) -> void:
 					return
 	else:
 		p = grid.bfs_path(who.cell, {dest: true}, ok)
+	if who.drives() and who.kind != MobileUnitScript.Kind.CAR and p.size() - 1 > who.path.size() + longer:
+		return
 	if p.size() > 1 and p[1] != who.path[0]:
 		p.remove_at(0)
 		who.path = p

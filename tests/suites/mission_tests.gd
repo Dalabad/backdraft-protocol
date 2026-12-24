@@ -1203,7 +1203,10 @@ func _water_closest() -> void:
 	# An engine in the lane along row 15: the near hydrant is on the other lane's side.
 	at = Vector2i(31, 15)
 	game.water_points.clear()
+	for k in range(-4, 5):
+		game.traffic.clear_tile(at + Vector2i(k, 0))  # a car pulled over there would take the parking spot
 	var eng: Node3D = _engine_to(at)
+	check("... it is sent to that tile", eng.goal == at, "goal %s" % eng.goal)
 	run_until(func(): return eng.path.is_empty() and eng.cell == at, 90.0)
 	pts = _two_hydrants(Vector2i(34, 14), Vector2i(36, 15))
 	tidy = g.road_path(at, {pts[0].cell: true, pts[1].cell: true}, game.hose_passable)
