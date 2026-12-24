@@ -985,6 +985,29 @@ func open_bay(k: int) -> void:
 
 # ---------------------------------------------------------------- sidewalks
 
+## The farm's buildings: {building id: "barn" (the biggest), "stable" or "farmhouse" (the smallest)}:
+## the houses that stand round the end of a field path.
+const FARM_REACH := 3  # tiles from the path
+
+
+func farm_buildings() -> Dictionary:
+	var found := {}
+	for c: Vector2i in track_set:
+		if not circle_set.has(c):
+			continue
+		for y in range(-FARM_REACH, FARM_REACH + 1):
+			for x in range(-FARM_REACH, FARM_REACH + 1):
+				var n := c + Vector2i(x, y)
+				if in_bounds(n) and bld[idx(n)] >= 0 and building_is_house[bld[idx(n)]]:
+					found[bld[idx(n)]] = true
+	var by_size: Array = found.keys()
+	by_size.sort_custom(func(a: int, b: int) -> bool: return building_tiles[a].size() > building_tiles[b].size())
+	var out := {}
+	for k in by_size.size():
+		out[by_size[k]] = "barn" if k == 0 else ("farmhouse" if k == by_size.size() - 1 else "stable")
+	return out
+
+
 ## The middle of the town (in tiles): the average of its street tiles, or the middle of the map
 ## where the town fills it (the two then lie within MID_SLACK).
 const MID_SLACK := 3.0

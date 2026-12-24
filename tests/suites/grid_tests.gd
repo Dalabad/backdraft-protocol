@@ -344,6 +344,12 @@ func _elm_park_tests() -> void:
 		g.track_set.size() > 14 and g.track_set.keys().all(func(c: Vector2i) -> bool: return g.is_street(c))
 		and g.track_set.keys().any(func(c: Vector2i) -> bool: return g.circle_set.has(c))
 		and g.lane_dir(first) != Vector2i.ZERO and g.walk_sides(first + Vector2i(-1, 1)).is_empty(), "%d tiles" % g.track_set.size())
+	var farm: Dictionary = g.farm_buildings()
+	check("Elm Park: the farm is a barn, a stable and a farmhouse", farm.size() == 3 and farm.values().has("barn")
+		and farm.values().has("stable") and farm.values().has("farmhouse"), "%s" % [farm])
+	var kit = preload("res://scripts/world/building_kit.gd")
+	check("... with facades of their own in the building kit", ["wall_barn", "wall_barn_window", "wall_barn_door", "wall_barn_loft",
+		"wall_stable", "wall_stable_box", "wall_farm", "wall_farm_g", "wall_farm_door"].all(func(m: String) -> bool: return kit.has_module(m)))
 	# The check itself: one house off the west dead end leaves that street bare.
 	var rows: Array = Array(g.map).map(func(row: String) -> String: return row)
 	for y in range(45, 51):

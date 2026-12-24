@@ -86,8 +86,8 @@ func _build_chimneys() -> void:
 		if seen.has(b):
 			continue
 		seen[b] = true
-		if rng.randf() > CHIMNEY_SHARE:
-			continue
+		if rng.randf() > CHIMNEY_SHARE or game.town.farm.get(b, "farmhouse") != "farmhouse":
+			continue  # (no fire is lit in a barn or a stable)
 		var blk: Node3D = game.block_meshes[i]
 		var roof: Dictionary = game.house_roofs[c]
 		var along := Vector3(1, 0, 0) if roof.ridge_x else Vector3(0, 0, 1)

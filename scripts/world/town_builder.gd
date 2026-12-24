@@ -38,6 +38,10 @@ const STEP_TILES := 150  # tiles built per frame behind the loading screen
 var game: Node  # main.gd
 ## Power cuts from electrical fires.
 var power_out := {}         # Vector2i -> true: tile without power
+## The farm: wall colour per kind of building (grid.farm_buildings), and storeys.
+const FARM_COLORS := {"barn": Color(0.6, 0.15, 0.1), "stable": Color(0.52, 0.34, 0.19), "farmhouse": Color(0.94, 0.9, 0.8)}
+const FARM_STOREYS := {"barn": 2, "stable": 1, "farmhouse": 2}
+var farm := {}              # building id -> kind
 var lamp_flicker := {}      # OmniLight3D -> seconds of flicker left
 var outage_buildings := {}  # building id -> true while its electrical fire cuts the power
 
@@ -68,6 +72,16 @@ func build() -> void:
 	for b in grid.building_names.size():
 		var col: Color = palette[b % palette.size()]
 		game.building_mats.append(col.lightened(game.rng.randf_range(-0.06, 0.06)))
+	farm = grid.farm_buildings()
+	BuildingKit.farm.clear()
+	BuildingKit.barn_doors.clear()
+	for b: int in farm:
+		game.building_mats[b] = FARM_COLORS[farm[b]]
+		for c: Vector2i in grid.building_tiles[b]:
+			BuildingKit.farm[c] = farm[b]
+		if farm[b] == "barn":  # a second door in the middle of the south side, which the first view shows
+			var south: Array = grid.building_tiles[b].filter(func(c: Vector2i) -> bool: return not grid.building_tiles[b].has(c + Vector2i(0, 1)))
+			BuildingKit.barn_doors[south[south.size() / 2]] = Vector2i(0, 1)
 	_plan_building_heights()
 	_make_world_materials()
 	game.traffic_lights = SignalsScript.new()
@@ -446,6 +460,7 @@ func _plan_building_heights() -> void:
 		var storeys: int
 		if grid.building_is_house[b]:
 			storeys = game.rng.randi_range(1, 2)
+			storeys = FARM_STOREYS.get(farm.get(b, ""), storeys)
 		elif tall.has(b):
 			storeys = game.rng.randi_range(D.TALL_STOREYS[0], D.TALL_STOREYS[1])
 		elif tiles.size() >= 12:
@@ -558,6 +573,8 @@ func _place_doors() -> Dictionary:
 				break
 	for c: Vector2i in game.garage_doors:
 		avoid[c + game.garage_doors[c]] = true
+	for c: Vector2i in BuildingKit.barn_doors:
+		avoid[c + BuildingKit.barn_doors[c]] = true
 	return avoid
 
 
