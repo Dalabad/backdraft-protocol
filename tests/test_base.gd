@@ -6,6 +6,7 @@ extends RefCounted
 const D = preload("res://scripts/core/game_data.gd")
 const FireGrid = preload("res://scripts/core/fire_grid.gd")
 const FireFx = preload("res://scripts/fx/fire_fx.gd")
+const RainFx = preload("res://scripts/fx/rain_fx.gd")
 const VictimScript = preload("res://scripts/units/victim.gd")
 const MobileUnitScript = preload("res://scripts/units/mobile_unit.gd")
 const FireEngineScript = preload("res://scripts/units/fire_engine.gd")
