@@ -240,6 +240,8 @@ func _ready() -> void:
 	if "--perf-log" in OS.get_cmdline_args():
 		add_child(preload("res://scripts/debug/perf_probe.gd").new())
 	saves.setup(self)
+	if debug_available() and not saves.unattended:  # not in tests and screenshot tools
+		add_child(preload("res://scripts/debug/fps_label.gd").new())
 	career.setup(saves)
 	apply_looks()
 	station_mgr.load_station()
