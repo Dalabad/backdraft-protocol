@@ -202,9 +202,7 @@ func _badge_lost(gr: Dictionary, key: String, rect: Rect2, blocked: Array[Rect2]
 static func group_fires(game: Node) -> Array:
 	var grid = game.grid
 	var groups: Array = []
-	for i in grid.intensity.size():
-		if grid.intensity[i] <= 0.0:
-			continue
+	for i: int in grid.burning_tiles():
 		var c: Vector2i = grid.cell_of(i)
 		var bin: bool = grid.bin_fire_set.has(c)
 		var p: Vector3 = game.cell_to_world(c) + grid.bin_spot.get(c, Vector3.ZERO)

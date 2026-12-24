@@ -23,6 +23,7 @@ const LanguageTests = preload("res://tests/suites/language_tests.gd")
 const LoadingTests = preload("res://tests/suites/loading_tests.gd")
 const TutorialTests = preload("res://tests/suites/tutorial_tests.gd")
 const RouteTests = preload("res://tests/suites/route_tests.gd")
+const MapCostTests = preload("res://tests/suites/map_cost_tests.gd")
 
 var game: Node
 var passed := 0
@@ -82,6 +83,8 @@ func _run_all() -> void:
 		await _suite("ladder truck", StationTests.new(self)._ladder_tests)
 	if "tutorial" in suites:
 		await _suite("tutorial", TutorialTests.new(self)._tutorial_tests)
+	if "city" in suites or "map_cost" in suites:  # map_cost: only the cost of a big map
+		await _suite("cost of a big map", MapCostTests.new(self)._map_cost_tests)
 	if "touch" in suites:
 		await _suite("touch and on-screen buttons", TouchTests.new(self)._touch_tests)
 	if "touch" in suites or "fire_tap" in suites:  # fire_tap: only the taps on flames
