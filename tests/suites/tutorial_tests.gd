@@ -495,6 +495,16 @@ func _hand_tests() -> void:
 	await _hand_frame()
 	check("hand: on the arrow at the edge", _hand_at([], game.cell_to_world(game.tutorial_fire[0])) and _hand_fits())
 	check("... a click there does the task", await _follow() == ["press"])
+	tut.stop()
+	game.set_menu_state()
+	tut.start()
+	hud.tutorial_view.use_videos = false
+	_to_task("edge_arrow")
+	game.focus_camera(game.cell_to_world(tut.state.fire[0]))
+	game.step(DT)
+	await _hand_frame()
+	check("the fire already in plain view: no arrow, no hand, and the task ends by itself", not hud.guide_hand.visible
+		and await _follow(30.0) == [])
 	while not tut.task_early or tut.task != "select_engine":
 		tut.skip()
 	await _hand_frame()
@@ -540,6 +550,22 @@ func _hand_tests() -> void:
 	game._set_selected(tut.engine())
 	await _hand_frame()
 	check("home, hand: then on the red home button", _hand_on(controls.home_button) and _hand_fits())
+	var buttons: Rect2 = hud.action_panel.get_global_rect()
+	hud._place_hand(Rect2(buttons.position + Vector2(60.0, -60.0), Vector2(40.0, 40.0)), hud.toolbar.get_global_rect().position.y)
+	check("... a target right above the buttons: from above, clear of them", hud.guide_hand.flip_v and _hand_fits())
+	var window: Vector2i = root.size
+	var off: Array = []
+	for size in [Vector2i(1024, 768), Vector2i(1280, 720), Vector2i(1280, 800), Vector2i(2340, 1080)]:
+		root.size = size
+		for unit in [null, tut.engine()]:
+			game._set_selected(unit)
+			await _hand_frame()
+			await _hand_frame()
+			if not _hand_fits() or not _hand_on(controls.home_button if unit else hud.job_bar.card(0)):
+				off.append([size, unit != null, hud.guide_tip])
+	root.size = window
+	await _hand_frame()
+	check("... on the tile and the button at every window size", off.is_empty(), str(off))
 	check("... a click there does the task", await _follow() == ["home"])
 	for t in [["pause", controls.pause_button], ["slowmo", controls.slow_button], ["fast_forward", controls.ff_button]]:
 		_to_task(t[0])

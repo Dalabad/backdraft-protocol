@@ -1032,10 +1032,14 @@ func _city_spot(at: Vector3) -> Rect2:
 
 
 ## The hand under `spot` with its fingertip just inside the lower edge, so what is on a button stays in view.
-## Without room above `floor_y` it points down from above instead; near the right edge it is mirrored.
+## Without room above `floor_y`, or with the selected vehicle's buttons there, it points down from above instead;
+## near the right edge it is mirrored.
 func _place_hand(spot: Rect2, floor_y: float) -> void:
 	var dip := minf(HAND_DIP, spot.size.y * 0.25)
-	var down := spot.end.y - dip + HAND + HAND_BOB > floor_y
+	var under := Rect2(spot.get_center().x - HAND * HAND_TIP.x, spot.end.y - dip, HAND, HAND + HAND_BOB)
+	var buttons := action_panel.get_global_rect()
+	var down := under.end.y > floor_y or (action_panel.visible and not full_card_open() \
+		and under.intersects(buttons) and not buttons.encloses(spot))
 	guide_tip = Vector2(spot.get_center().x, spot.position.y + dip if down else spot.end.y - dip)
 	guide_hand.flip_v = down
 	guide_hand.flip_h = guide_tip.x + HAND * (1.0 - HAND_TIP.x) > root.size.x

@@ -29,6 +29,7 @@ const PAUSE_SCALE := 0.001     # time scale for "paused" while a scene plays (0 
 const INCIDENTS := ["fuel_leak", "bin"]
 const REACH_FRACTION := 0.16   # camera tour: a stop counts as reached within this share of the screen of the centre
 const FIRE_NEAR := Vector2(6.0, 12.0)   # tiles from the station gate for the tutorial's house fires
+const BARE_DONE := 2.0         # seconds without an arrow to click that complete the edge arrow task
 const TOUR := ["fire", "victim", "crash"]   # the camera tour's stops, in order
 const ZOOM_DONE := 4.0         # cam_zoom change that completes the zoom task
 const TURN_DONE := 0.35        # camera turn (radians) that completes the turn task
@@ -136,8 +137,17 @@ func tick(real_dt: float) -> void:
 		if task_early and not task_done and task != "camera_tour":
 			_check_task()
 		return
+	if task == "edge_arrow" and _no_arrow():
+		state.bare = float(state.get("bare", 0.0)) + real_dt
 	if task != "":
 		_check_task()
+
+
+## The fire has no arrow to click: it is already in plain view (zoomed far out, say), or arrows are switched off.
+func _no_arrow() -> bool:
+	var arrows: Control = game.hud.fire_indicators
+	var at = _fire_point(state.fire)
+	return arrows.visible and (at == null or arrows.arrow_at(at) == null)
 
 
 ## The scene is over (its video ended, its placeholder time ran out, or it was skipped).
@@ -304,7 +314,7 @@ func _check_task() -> void:
 			if absf(wrapf(game.camera.rotation.y - float(state.base), -PI, PI)) >= TURN_DONE:
 				_done()
 		"edge_arrow":
-			if arrow_clicked:
+			if arrow_clicked or float(state.get("bare", 0.0)) >= BARE_DONE:
 				_done()
 		"select_engine":
 			if game.selected != null and game.selected == engine():
