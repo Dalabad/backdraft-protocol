@@ -18,6 +18,8 @@ var _shown_heat := PackedFloat32Array()
 var _shown_fuel := PackedFloat32Array()
 var _shown_burned := PackedByteArray()
 var _shown_spill := {}
+var _shown_burning := PackedInt32Array()
+var _shown_destroyed := []
 var _hot: Array[int] = []  # tiles burning at the last refresh
 var _lit: Array[int] = []  # tiles whose fire light was put on by the last refresh
 
@@ -33,7 +35,9 @@ func refresh() -> void:
 	var lit_pos := {}  # burning tile -> flame base position (fire lights)
 	_hot.clear()
 	_lit.clear()
-	for i in _tiles_to_refresh():
+	var new_world: bool = game.world.get_instance_id() != _shown_world
+	var tiles := _tiles_to_refresh()
+	for i in tiles:
 		var m := grid.mat[i]
 		var burnt := grid.fuel[i] <= 0.0
 		var charv := 1.0 - clampf(grid.fuel[i] / maxf(0.01, D.START_FUEL[m]), 0.0, 1.0)
@@ -88,7 +92,10 @@ func refresh() -> void:
 	game.ground.commit()
 	_place_lights(lit_pos)
 	if game.vegetation:
-		game.vegetation.refresh()
+		game.vegetation.refresh(null if new_world else tiles)
+	if not new_world and grid.building_destroyed == _shown_destroyed:
+		return
+	_shown_destroyed = grid.building_destroyed.duplicate()
 	for b in grid.building_names.size():
 		var l: Label3D = game.building_labels[b]
 		var txt: String = grid.building_names[b]
@@ -101,7 +108,8 @@ func refresh() -> void:
 
 
 ## Every tile that burns, burnt at the last refresh, or changed since (all of them in a new
-## world), and remembers the grid as it is now.
+## world), and remembers the grid as it is now. Looks at the tiles that burn or burnt, and
+## searches the whole map only when something has changed elsewhere too.
 func _tiles_to_refresh() -> PackedInt32Array:
 	var grid: FireGrid = game.grid
 	var heat := grid.intensity
@@ -117,11 +125,26 @@ func _tiles_to_refresh() -> PackedInt32Array:
 		if not grid.spill_set.has(c) and grid.in_bounds(c):
 			spill[grid.idx(c)] = true
 	var out := PackedInt32Array()
-	for i in heat.size():
-		if everything or heat[i] > 0.0 or _shown_heat[i] > 0.0 or fuel[i] != _shown_fuel[i] \
-				or burned[i] != _shown_burned[i] or spill.has(i):
+	var burning := grid.burning_tiles()
+	if not everything:
+		var near := {}  # tiles that burn, burnt or had fuel spilt
+		for i in burning:
+			near[i] = true
+		for i in _shown_burning:
+			near[i] = true
+		near.merge(spill)
+		for i: int in near:
+			_shown_fuel[i] = fuel[i]
+			_shown_burned[i] = burned[i]
 			out.append(i)
+		out.sort()
+	if everything or fuel != _shown_fuel or burned != _shown_burned:
+		for i in heat.size():
+			if everything or fuel[i] != _shown_fuel[i] or burned[i] != _shown_burned[i]:
+				out.append(i)
+		out.sort()
 	_shown_world = world
+	_shown_burning = burning
 	_shown_heat = heat.duplicate()
 	_shown_fuel = fuel.duplicate()
 	_shown_burned = burned.duplicate()

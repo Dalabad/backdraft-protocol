@@ -1101,12 +1101,28 @@ func burning_buildings() -> Dictionary:
 	return out
 
 
+var _burning := PackedInt32Array()  # burning_tiles() as last asked, plus what lit since
+
+
+## The indices of all burning tiles, in rising order. Costs next to nothing on a map of any size: the tiles
+## known to burn are checked again, and only if their number is not that of all burning tiles
+## (a counting run inside the engine) is the whole map searched.
+func burning_tiles() -> PackedInt32Array:
+	var live := PackedInt32Array()
+	for i in _burning:
+		if i < intensity.size() and intensity[i] > 0.0:
+			live.append(i)
+	if live.size() != burning_count():
+		live.clear()
+		for i in intensity.size():
+			if intensity[i] > 0.0:
+				live.append(i)
+	_burning = live
+	return live.duplicate()  # a copy: tiles may light while the caller walks the list
+
+
 func burning_count() -> int:
-	var n := 0
-	for v in intensity:
-		if v > 0.0:
-			n += 1
-	return n
+	return intensity.size() - intensity.count(0.0)
 
 
 ## Number of separate fire sites: burning buildings, plus loose fire outside buildings.
@@ -1114,14 +1130,11 @@ func burning_count() -> int:
 func fire_sites() -> int:
 	var seen := {}
 	var outside := false
-	for i in intensity.size():
-		if intensity[i] > 0.0:
-			if bld[i] >= 0:
-				seen[bld[i]] = true
-			elif car_fire_set.has(cell_of(i)) or bin_fire_set.has(cell_of(i)):
-				pass
-			else:
-				outside = true
+	for i in burning_tiles():
+		if bld[i] >= 0:
+			seen[bld[i]] = true
+		elif not car_fire_set.has(cell_of(i)) and not bin_fire_set.has(cell_of(i)):
+			outside = true
 	return seen.size() + (1 if outside else 0)
 
 
@@ -1155,6 +1168,9 @@ func ignite(c: Vector2i, type: int, start: float, source_known := false, force_t
 		t = D.Fire.OIL  # spilt fuel burns as oil whatever lit it
 	ftype[i] = t
 	intensity[i] = clampf(start, 0.05, 1.0)
+	if not _burning.has(i):
+		_burning.append(i)
+		_burning.sort()
 	ever_burned[i] = 1
 	known[i] = 1  # fire type is read from the visuals (sparks / black smoke)
 	return true
@@ -1193,10 +1209,7 @@ func tick() -> Dictionary:
 	var ignited: Array[Vector2i] = []
 	var burnt: Array[Vector2i] = []
 	var destroyed: Array[int] = []
-	var burning: Array[int] = []
-	for i in intensity.size():
-		if intensity[i] > 0.0:
-			burning.append(i)
+	var burning := burning_tiles()
 	var wet_growth := lerpf(1.0, D.RAIN_GROWTH, rain)
 	var wet_spread := lerpf(1.0, D.RAIN_SPREAD, rain)
 	var wet_ember := lerpf(1.0, D.RAIN_EMBER, rain)

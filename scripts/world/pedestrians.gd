@@ -193,9 +193,7 @@ func advance(dt: float) -> void:
 func on_sim_tick() -> void:
 	var bad := {}
 	var r: int = D.PED_FIRE_AVOID
-	for i in grid.intensity.size():
-		if grid.intensity[i] <= 0.0:
-			continue
+	for i: int in grid.burning_tiles():
 		var c: Vector2i = grid.cell_of(i)
 		for y in range(c.y - r, c.y + r + 1):
 			for x in range(c.x - r, c.x + r + 1):

@@ -58,6 +58,7 @@ var tuft_xforms: Array[Transform3D] = []
 var tuft_colors: Array[Color] = []
 var felled := {}  # Vector2i -> what a fallen tree's tile needs to stand it up again (fell, replant)  # each tuft's own green (back when burnt grass grows again)
 var tuft_burnt := {}     # Vector2i -> bool
+var _under := {}         # tiles whose tree and bushes a crew hides now
 
 
 func setup(g: Node, avoid: Dictionary) -> void:
@@ -238,40 +239,77 @@ static func off_walk(grid, c: Vector2i, base: Vector3, pos: Vector3, margin: flo
 
 
 ## Sync with the fire grid: burnt yard tiles get dead trees, charred bushes and stubble. Burnt grass that
-## grows again (grass_fire.gd) gets its tufts back; dead trees and bushes stay dead.
-func refresh() -> void:
+## grows again (grass_fire.gd) gets its tufts back; dead trees and bushes stay dead. `changed`: the tiles
+## (indices) that may have changed since the last time, null for the whole map.
+func refresh(changed: Variant = null) -> void:
+	_hide_under_crews(changed == null)
 	var grid = game.grid
-	for c in trees:
-		var t: MeshInstance3D = trees[c]
-		t.visible = game.crew_at(c) == null
-		var burnt: int = 1 if grid.fuel[grid.idx(c)] <= 0.0 else 0
-		if burnt == 1 and tree_state[c] == 0:
-			tree_state[c] = burnt
-			_swap(t, _dead_of(str(t.get_meta("model"))))
-	for c in bushes:
-		var hidden: bool = game.crew_at(c) != null
-		var burnt: int = 1 if grid.fuel[grid.idx(c)] <= 0.0 else 0
+	if changed == null:
+		for c in trees:
+			_refresh_tree(c)
+		for c in bushes:
+			_refresh_bushes(c)
+		for c in tuft_index:
+			_refresh_tufts(c)
+		return
+	for i: int in changed:
+		var c: Vector2i = grid.cell_of(i)
+		if trees.has(c):
+			_refresh_tree(c)
+		if bushes.has(c):
+			_refresh_bushes(c)
+		if tuft_index.has(c):
+			_refresh_tufts(c)
+
+
+## The tree and bushes on a tile where a crew stands are hidden.
+func _hide_under_crews(everywhere: bool) -> void:
+	var under := {}
+	for t in game.crews:
+		for c: Vector2i in [t.cell, t.dest] if "dest" in t else [t.cell]:
+			if (trees.has(c) or bushes.has(c)) and game.crew_at(c) != null:
+				under[c] = true
+	var look: Dictionary = under.merged(_under)
+	if everywhere:
+		look.merge(trees)
+		look.merge(bushes)
+	for c: Vector2i in look:
+		if trees.has(c):
+			(trees[c] as MeshInstance3D).visible = not under.has(c)
+		for b in bushes.get(c, []):
+			(b as MeshInstance3D).visible = not under.has(c)
+	_under = under
+
+
+func _refresh_tree(c: Vector2i) -> void:
+	if tree_state[c] == 0 and game.grid.fuel[game.grid.idx(c)] <= 0.0:
+		tree_state[c] = 1
+		_swap(trees[c], _dead_of(str(trees[c].get_meta("model"))))
+
+
+func _refresh_bushes(c: Vector2i) -> void:
+	if bush_state[c] == 0 and game.grid.fuel[game.grid.idx(c)] <= 0.0:
+		bush_state[c] = 1
 		for b in bushes[c]:
-			(b as MeshInstance3D).visible = not hidden
-			if burnt == 1 and bush_state[c] == 0:
-				_swap(b, "bush_dead")
-		bush_state[c] = maxi(burnt, bush_state[c])
-	for c in tuft_index:
-		var burnt: bool = grid.fuel[grid.idx(c)] <= 0.0
-		if tuft_burnt.get(c, false) == burnt:
-			continue
-		tuft_burnt[c] = burnt
-		var start: int = tuft_index[c][0]
-		var mm: MultiMesh = tuft_patches[_patch_of(c)]
-		var first: int = tuft_index[c][1]
-		for n: int in tuft_index[c][2]:
-			var xf: Transform3D = tuft_xforms[start + n]
-			if burnt:
-				xf = Transform3D(xf.basis.scaled(Vector3(1, 0.3, 1)), xf.origin)
-				mm.set_instance_color(first + n, Color(0.08, 0.07, 0.06))
-			else:
-				mm.set_instance_color(first + n, tuft_colors[start + n])
-			mm.set_instance_transform(first + n, xf)
+			_swap(b, "bush_dead")
+
+
+func _refresh_tufts(c: Vector2i) -> void:
+	var burnt: bool = game.grid.fuel[game.grid.idx(c)] <= 0.0
+	if tuft_burnt.get(c, false) == burnt:
+		return
+	tuft_burnt[c] = burnt
+	var start: int = tuft_index[c][0]
+	var mm: MultiMesh = tuft_patches[_patch_of(c)]
+	var first: int = tuft_index[c][1]
+	for n: int in tuft_index[c][2]:
+		var xf: Transform3D = tuft_xforms[start + n]
+		if burnt:
+			xf = Transform3D(xf.basis.scaled(Vector3(1, 0.3, 1)), xf.origin)
+			mm.set_instance_color(first + n, Color(0.08, 0.07, 0.06))
+		else:
+			mm.set_instance_color(first + n, tuft_colors[start + n])
+		mm.set_instance_transform(first + n, xf)
 
 
 ## Garden tile: flower beds (a row of flowering bushes) and now and then a small fruit tree.

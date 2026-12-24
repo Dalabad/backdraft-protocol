@@ -1043,9 +1043,7 @@ func fire_under(screen: Vector2) -> Vector2i:
 	var best := none
 	var best_px := INF
 	var best_depth := INF
-	for i in grid.intensity.size():
-		if grid.intensity[i] <= 0.0:
-			continue
+	for i in grid.burning_tiles():
 		var c := grid.cell_of(i)
 		for fl in game.fire_vis.flames_of(i, cam.global_basis.z):
 			var foot: Vector3 = fl[0]
