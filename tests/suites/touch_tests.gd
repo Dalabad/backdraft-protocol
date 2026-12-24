@@ -923,7 +923,8 @@ func _fire_order_tests() -> void:
 		and e.path.is_empty() and not e.is_packing(), "target %s" % e.target)
 	g.pinned.erase(f.weak)
 	g.intensity[g.idx(f.weak)] = 0.0
-	run_until(func(): return e.target == f.hot, 5.0)
+	# (the order is dropped at the next sim tick, which may come just after the gun has turned)
+	run_until(func(): return e.target == f.hot and e.fire_first.x < 0, 5.0)
 	check("once it is out, the engine goes on with the other fire", e.target == f.hot and e.fire_first.x < 0)
 	# Plain road.
 	var road := Vector2i(-1, -1)

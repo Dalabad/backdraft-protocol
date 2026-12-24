@@ -2084,6 +2084,9 @@ func _gas_tests() -> void:
 				taken[tk.by.get_instance_id()] = tk.by
 		if ws.has(crew) and ws.any(func(u): return u != crew):
 			both[0] = true
+		if not both[0]:  # whoever arrives first does not finish before the other crew is there
+			for tk in f.tasks.tasks:
+				tk.t = minf(tk.t, tk.need * 0.5)
 		return f.tasks.is_done("evac") and f.tasks.is_done("valve") and f.road_closed, 300.0)
 	check("both crews take tasks at the same time", both[0], "workers seen %s" % [taken.values()])
 	check("... never two tasks for one crew", not twice[0])
