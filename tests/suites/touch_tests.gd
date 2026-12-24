@@ -233,6 +233,7 @@ func _touch_tests() -> void:
 	_escape_tests()
 	await _picker_symbol_tests()
 	await _tree_double_tap_tests()
+	_shop_button_tests()
 
 
 ## A button's words stay readable while it is held or picked: their colour stands out from
@@ -601,6 +602,93 @@ func _mobile_bar_tests() -> void:
 		"%.1f" % hud.log_panel.offset_bottom)
 	check("desktop layout comes back", absf(back.position.x - desk.position.x) < 1.0
 		and absf(back.size.x - desk.size.x) < 1.0, "%s vs %s" % [back, desk])
+
+
+## The Shop button leaves the bar once every bay is built and has its vehicle (FIREGAME-276).
+func _shop_button_tests() -> void:
+	var sm = game.station_mgr
+	var lifetime0: int = game.career.lifetime
+	sm.reset_station()
+	_quiet_start()
+	game.money = 9000.0
+	var hud = game.hud
+	var bar = hud.job_bar
+	var JB = bar.get_script()
+	var btn: Button = bar.shop_button
+	hud.refresh()
+	check("shop button: there while a bay can be built", btn.visible)
+	game.money = 0.0
+	hud.refresh()
+	check("... also when the money is short", btn.visible)
+	game.career.lifetime = 0
+	hud.refresh()
+	check("... and when the next bay is locked behind stars", sm.bay_lock(2) > 0 and sm.next_bay_cost() < 0 and btn.visible)
+	game.career.lifetime = 999
+	game.money = 9000.0
+	for k in [2, 3]:
+		sm.build_bay()
+		run_until(func(): return sm.bays_built() == k + 1, D.BAY_BUILD_TIME + 1.0)
+		sm.buy_vehicle(k, "engine")
+	sm.build_bay()
+	hud.refresh()
+	check("shop button: there while the last bay is being built", sm.bay_building(4) and sm.next_bay_cost() < 0 and btn.visible)
+	run_until(func(): return sm.bays_built() == 5, D.BAY_BUILD_TIME + 1.0)
+	hud.refresh()
+	check("shop button: there while the last bay is empty", sm.bays_built() == D.MAX_BAYS and btn.visible)
+	# Widths with more cards than fit, so the scroll area takes all the room there is.
+	bar.row.custom_minimum_size.x = 5000.0
+	var wide := {}
+	for mobile: bool in [false, true]:
+		JB.force_mobile = mobile
+		bar.apply_layout()
+		_settle_bar(bar)
+		wide[mobile] = bar._scroll.size.x
+	JB.force_mobile = false
+	bar.apply_layout()
+	# The last vehicle is bought through the open shop and its picker.
+	var changes := [0]
+	var count := func(): changes[0] += 1
+	btn.visibility_changed.connect(count)
+	btn.pressed.emit()
+	hud.picker.open_buy(4)
+	hud.refresh()
+	check("shop and picker stay open until the vehicle is bought", hud.shop_panel.visible and hud.picker.visible and btn.visible)
+	hud.picker._tap("engine")
+	hud.refresh()
+	check("... also after the first tap on a card", hud.picker.visible and hud.picker.armed == "engine" and hud.shop_panel.visible)
+	hud.picker._tap("engine")
+	hud.refresh()
+	check("shop button: gone with every bay in use", game.station_vehicles.count("") == 0 and not btn.visible)
+	check("... and the shop closes", not hud.shop_panel.visible and not hud.picker.visible and not game.paused)
+	for i in 5:
+		hud.refresh()
+	check("... its visibility is set once, not every frame", changes[0] == 1, "%d changes" % changes[0])
+	btn.visibility_changed.disconnect(count)
+	var freed: float = btn.custom_minimum_size.x + bar._hb.get_theme_constant("separation")
+	for mobile: bool in [false, true]:
+		JB.force_mobile = mobile
+		bar.apply_layout()
+		hud.refresh()
+		_settle_bar(bar)
+		var name := "mobile" if mobile else "desktop"
+		check("%s: the bar's scroll area takes the button's room" % name, absf(bar._scroll.size.x - wide[mobile] - freed) < 1.0,
+			"%.1f, was %.1f, button %.1f" % [bar._scroll.size.x, wide[mobile], freed])
+		check("%s: ... with no gap at its right end" % name,
+			absf(bar._scroll.get_global_rect().end.x - bar.content_rect().end.x) < 1.0)
+	bar.row.custom_minimum_size.x = 0.0
+	game.station_vehicles[4] = ""
+	hud.refresh()
+	check("shop button: back at once when a bay is empty again", btn.visible)
+	_settle_bar(bar)
+	var r: Rect2 = bar.content_rect()
+	check("mobile: ... and the bar is centred around it", absf(r.get_center().x - bar.get_viewport_rect().size.x / 2.0) < 2.0, "%s" % r)
+	JB.force_mobile = false
+	bar.apply_layout()
+	game.station_vehicles.assign(["engine", "carrier", "engine", "engine", "engine", "engine", "engine"])
+	check("shop button: not on the test map, whose full station has more bays", not hud.bay_shop.has_offers())
+	game.career.lifetime = lifetime0
+	sm.reset_station()
+	_quiet_start()
 
 
 ## Containers lay out on the next frame; tests run inside one, so do it now: the bar grows

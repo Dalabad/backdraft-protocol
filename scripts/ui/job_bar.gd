@@ -1,6 +1,7 @@
 extends PanelContainer
 ## The slim bar along the bottom of a shift: who is where, in pictures.
 ##   At the station | one group per job (fire or crash) with everyone at it | Shop
+## The Shop button is hidden once every bay is built and has its vehicle.
 ## The player's vehicles are small cream tiles with a gold bay number, a badge for what
 ## they are set to (top right) and a status badge (bottom right: ready, driving with the
 ## metres left, at work, coming back): tap one to select it. The city's ambulances and
@@ -116,6 +117,7 @@ func refresh() -> void:
 	if sig != _sig:
 		_sig = sig
 		_rebuild(groups)
+	_update_shop_button()
 	if _mobile != is_mobile():
 		apply_layout()
 	elif _mobile:
@@ -130,6 +132,17 @@ func refresh() -> void:
 			var over := _waiting_only(job)
 			(b[3] as ColorRect).size.x = (b[1] as Control).size.x * job.gas.aired() if over else 0.0
 			(b[4] as TextureRect).visible = over
+
+
+## The Shop button is there only while the shop has something to offer; the panel closes with it.
+## Set only on a change: hiding and showing a button again cancels a press on it.
+func _update_shop_button() -> void:
+	var offers: bool = hud.bay_shop.has_offers()
+	if shop_button.visible == offers:
+		return
+	shop_button.visible = offers
+	if not offers and hud.shop_panel.visible:
+		hud.bay_shop.toggle()
 
 
 ## Force a rebuild next frame (a new shift, the selection changed elsewhere).
@@ -216,8 +229,9 @@ func apply_layout() -> void:
 
 
 func _fit_scroll() -> void:
-	var room := get_viewport_rect().size.x - _sb.content_margin_left - _sb.content_margin_right \
-		- shop_button.custom_minimum_size.x - _hb.get_theme_constant("separation")
+	var room := get_viewport_rect().size.x - _sb.content_margin_left - _sb.content_margin_right
+	if shop_button.visible:
+		room -= shop_button.custom_minimum_size.x + _hb.get_theme_constant("separation")
 	var w := clampf(row.get_combined_minimum_size().x, 0.0, maxf(0.0, room))
 	if not is_equal_approx(_scroll.custom_minimum_size.x, w):
 		_scroll.custom_minimum_size.x = w

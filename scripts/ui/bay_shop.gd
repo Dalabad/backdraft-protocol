@@ -78,6 +78,17 @@ func bar_buttons() -> Array[Button]:
 	return out
 
 
+## Whether the shop has anything to show, by the same rules as refresh_shop(): an empty bay,
+## a bay being built, or a next bay (also when it is too dear or still locked behind stars).
+func has_offers() -> bool:
+	var built: int = game.station_mgr.bays_built()
+	for k in mini(built, D.MAX_BAYS):
+		if game.station_vehicles[k] == "":
+			return true
+	return built < D.MAX_BAYS and (game.station_mgr.bay_building(built)
+		or game.station_mgr.next_bay_cost() >= 0 or game.station_mgr.bay_lock(built) > 0)
+
+
 func refresh_shop() -> void:
 	var sig := "%d|%d|%s" % [int(game.money) / 10, game.career.lifetime, hud.confirm_sig()]
 	for k in D.MAX_BAYS:
