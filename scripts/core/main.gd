@@ -807,8 +807,9 @@ func traffic_gate(who: Node, next: Vector2i, delta: float) -> bool:
 	if who.stepping_to == next:
 		return true
 	# Never park on top of another vehicle: the last step waits while one stands there,
-	# and after a while the vehicle looks for another spot.
-	if who.drives() and who.path.size() == 1 and not grid.lot_set.has(next) and who.get("returning") != true \
+	# and after a while the vehicle looks for another spot. (On the way home it does not park there: it backs
+	# into its bay from there.)
+	if who.drives() and who.path.size() == 1 and not grid.lot_set.has(next) and not _goes_home(who) \
 			and vehicle_parked_at(next, who, true):
 		var waited: float = who.blocked_for
 		who.blocked_for += delta
@@ -848,6 +849,11 @@ func traffic_gate(who: Node, next: Vector2i, delta: float) -> bool:
 		elif who.backing == 0:
 			_home_another_way(who, next)
 	return false
+
+
+## `who` is on its way home: to the station, or an ambulance to its hospital bay.
+func _goes_home(who: Node) -> bool:
+	return who.get("returning") == true or who.homing()
 
 
 ## Seconds `who` waits for whatever holds `next` before it squeezes past. A vehicle that stands there
@@ -1008,7 +1014,7 @@ func _home_another_way(who: Node, next: Vector2i) -> void:
 ## vehicle or car standing there: it picks another spot (at most D.STOP_REPICKS times in a row,
 ## then it stops there after all). True once it has a new route.
 func _moves_stop(who: Node, next: Vector2i) -> bool:
-	if not who.drives() or who.path.size() != 1 or grid.lot_set.has(next) or who.get("returning") == true \
+	if not who.drives() or who.path.size() != 1 or grid.lot_set.has(next) or _goes_home(who) \
 			or not who.has_method("repick_stop"):
 		return false
 	if who.stop_repicks < D.STOP_REPICKS and vehicle_claims(next, who, claimed_tiles(who, true)):
@@ -2634,13 +2640,17 @@ func restore_picks() -> void:
 ## New card; it is only now that anything is written.
 func new_game(k: int) -> void:
 	var picks := [time_of_day, difficulty, endless, district]
+	# The tutorial's star and what it bought, if there was no save to put them in (career.gd unsaved).
+	var first: Array = [career.lifetime, career.spent, career.nodes.duplicate()] if career.unsaved else [0, 0, []]
 	if saves.slot_used(k):
 		saves.delete_slot(k)
 	use_slot(k)
-	# A new career: nothing kept, no tree nodes (an empty slot looks like a save from
+	# A new career: nothing kept, no tree nodes but the tutorial's (an empty slot looks like a save from
 	# before stars to load_slot, which hands those their old things for free).
 	career.kept.clear()
-	career.nodes.clear()
+	career.lifetime = first[0]
+	career.spent = first[1]
+	career.nodes = first[2]
 	career.save()
 	apply_looks()
 	set_time_of_day(picks[0])

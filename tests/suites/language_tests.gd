@@ -136,6 +136,25 @@ func _language_tests() -> void:
 		hud.bay_shop.station_warning.visible = false
 		check(lang.name + ": the warning makes the Station card no wider, and it fits its height",
 			with_warning.x <= hud.station_panel.get_combined_minimum_size().x and with_warning.y <= 640.0, str(with_warning))
+		# The buttons of the bays line up: prices of different lengths, an empty bay, a sale to confirm.
+		game.station_vehicles.assign(["engine_horse", "ladder", ""])
+		for confirm in ["", "sell1"]:
+			hud.confirm_key = confirm
+			hud.confirm_ms = Time.get_ticks_msec()
+			hud.bay_shop.station_sig = ""
+			hud.bay_shop.refresh_station()
+			for i in 3:
+				await runner.process_frame
+			var swaps := {}
+			var lasts := {}
+			var count := 0
+			for b: Button in hud.bay_shop.station_box.find_children("*", "Button", true, false):
+				if b.get_parent() is GridContainer and not b.get_parent().is_queued_for_deletion():
+					count += 1
+					(swaps if b.has_meta("swap") else lasts)[Vector2(b.global_position.x, b.size.x)] = true
+			check("%s: the Station card's buttons line up%s" % [lang.name, " while a sale waits for its second tap" if confirm else ""],
+				count == 5 and swaps.size() == 1 and lasts.size() == 1, "%d %s %s" % [count, swaps.keys(), lasts.keys()])
+		hud.confirm_key = ""
 		hud.settings_card.open()
 		_fits(lang.name + ": Settings card", hud.settings_panel)
 		hud.close_cards()

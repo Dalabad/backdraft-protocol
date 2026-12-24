@@ -117,6 +117,7 @@ func _tutorial_tests() -> void:
 		and tut.fire_out(arrow_fire) and not game.tutorial_fire.is_empty() and not tut.fire_out(game.tutorial_fire),
 		"%s old %s out %s new %s" % [tut.scene.get("scene", tut.task), arrow_fire, tut.fire_out(arrow_fire), game.tutorial_fire])
 	tut.skip()
+	game.hud.refresh()
 	check("select the engine", tut.task == "select_engine" and tut.target() != null)
 	for i in 600:
 		game.step(DT)
@@ -226,7 +227,59 @@ func _tutorial_tests() -> void:
 	v.full_skip.pressed.emit()
 	check("the end: back in the menu, the player's own station returns", not tut.active and not game.practice
 		and not v.visible)
+	_first_star_tests()
 	await _hand_tests()
+
+
+## The skill trees chapter gives a career without a star one to spend, in a scratch save folder.
+func _first_star_tests() -> void:
+	var tut = game.tutorial
+	var c = game.career
+	var sv = game.saves
+	var was := [sv.dir, sv.active]
+	sv.dir = "user://_test_first_star"
+	sv.active = 1
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(sv.dir))
+	for k in range(1, sv.SLOTS + 1):
+		sv.delete_slot(k)
+	c.load_slot()
+	var before := []
+	var reach_trees := func() -> void:
+		tut.start()
+		before.append(c.lifetime)
+		tut.index = tut.Steps.STEPS.find_custom(func(st): return st.get("scene", "") == "8.1") - 1
+		tut._next()
+	reach_trees.call()
+	var node: String = D.TREES[0].nodes[0].id
+	check("tutorial, no star yet: one to spend once it comes to the skill trees", tut.task == "trees_open"
+		and before == [0] and c.lifetime == 1 and c.wallet() == 1 and c.can_unlock_any())
+	check("... it buys a node, and an empty slot stays empty", c.unlock(node) and c.wallet() == 0 and not sv.slot_used(1))
+	tut.finish()
+	reach_trees.call()
+	check("... only once, also when it is spent", c.lifetime == 1 and c.wallet() == 0)
+	tut.finish()
+	game.new_game(2)
+	check("the first new game takes the star and the node over, saved", c.lifetime == 1 and c.spent == 1 and c.nodes == [node]
+		and sv.get_value("career", "lifetime", 0) == 1 and sv.get_value("career", "nodes", []) == [node])
+	game.set_menu_state()
+	game.new_game(3)
+	check("... the next one starts without", c.lifetime == 0 and c.nodes.is_empty() and sv.get_value("career", "lifetime", -1) == 0)
+	game.set_menu_state()
+	reach_trees.call()
+	check("a save without a star gets one, saved at once", c.lifetime == 1 and sv.get_value("career", "lifetime", 0) == 1)
+	tut.finish()
+	c.add(2)
+	reach_trees.call()
+	check("a career with stars gets none", c.lifetime == 3 and sv.get_value("career", "lifetime", 0) == 3)
+	tut.finish()
+	for f in DirAccess.get_files_at(sv.dir):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(sv.dir.path_join(f)))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(sv.dir))
+	sv.dir = was[0]
+	sv.active = was[1]
+	c.unsaved = false
+	game.station_mgr.reset_station()
+	_open_all_marks()
 
 
 ## During a task the video is a thumbnail; its replay button plays the last scene again
@@ -407,5 +460,222 @@ func _to_task(task: String) -> void:
 			tut.skip()
 
 
+## What the task card shows is step `name` of the mouse-only task: its text and its picture.
+func _card_says(name: String) -> bool:
+	var v = game.hud.tutorial_view
+	var spec: Dictionary = v.MOUSE_STEPS[name]
+	return game.tutorial.guide.step().name == name and v.task_card.visible and v.task_text.text == v.tr(spec.text) \
+		and v.task_text.text != spec.text and v.task_icon.texture == load("res://scripts/ui/icons.gd").tex(spec.icon, 48) \
+		and v.task_mouse.visible == game.hud.guide_hand.visible
+
+
+## The tutorial by the hand alone, in a scratch save folder (the skill trees spend a star).
 func _hand_tests() -> void:
-	pass
+	var tut = game.tutorial
+	var hud = game.hud
+	var c = game.career
+	var sv = game.saves
+	var was := [sv.dir, sv.active]
+	sv.dir = "user://_test_hand"
+	sv.active = 1
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(sv.dir))
+	for k in range(1, sv.SLOTS + 1):
+		sv.delete_slot(k)
+	c.load_slot()
+	seed(7)
+	game.set_menu_state()
+	tut.start()
+	hud.tutorial_view.use_videos = false
+	var controls = hud.play_controls
+	for task in ["camera_tour", "zoom", "turn"]:
+		_to_task(task)
+		await _hand_frame()
+		check("hand: none in the %s task" % task, not hud.guide_hand.visible)
+	_to_task("edge_arrow")
+	await _hand_frame()
+	check("hand: on the arrow at the edge", _hand_at([], game.cell_to_world(game.tutorial_fire[0])) and _hand_fits())
+	check("... a click there does the task", await _follow() == ["press"])
+	while not tut.task_early or tut.task != "select_engine":
+		tut.skip()
+	await _hand_frame()
+	check("hand: none while a scene plays", not tut.scene.is_empty() and not hud.guide_hand.visible)
+	_to_task("select_engine")
+	game._set_selected(tut.carrier())
+	await _hand_frame()
+	check("hand: on the engine's tile, also with the carrier selected", _hand_on(hud.job_bar.card(0)) and _hand_fits())
+	var old: Button = hud.job_bar.card(0)
+	hud.job_bar.dirty()
+	await _hand_frame()
+	check("... and on the new one once the bar is rebuilt", not is_instance_valid(old) and _hand_on(hud.job_bar.card(0)))
+	check("... a click there does the task", await _follow() == ["pick"] and game.selected == tut.engine())
+	_to_task("send_engine")
+	await _hand_frame()
+	check("hand: on the fire, or the arrow to it", _hand_at(game.tutorial_fire, game.cell_to_world(game.tutorial_fire[0])))
+	game._set_selected(null)
+	await _hand_frame()
+	check("... back on the engine's tile once it is not selected", _hand_on(hud.job_bar.card(0)))
+	check("... the clicks send it", await _follow() == ["pick", "send"] and not tut.engine().at_home)
+	_to_task("fire_out")
+	await _hand_frame()
+	check("hand: none while the engine is on its way", not hud.guide_hand.visible)
+	check("... and none until the fire is out", await _follow() == [])
+
+	_to_task("foam")
+	game._set_selected(tut.carrier())
+	await _hand_frame()
+	check("foam, hand: on the engine first", _hand_on(hud.job_bar.card(0)))
+	hud.bay_shop.toggle()
+	game._set_selected(tut.engine())
+	await _hand_frame()
+	check("foam, hand: then on the foam button", _hand_on(controls.agent_buttons[D.Agent.FOAM]) and _hand_fits())
+	hud.bay_shop.toggle()
+	await _hand_frame()
+	check("... the shop over the buttons: on the engine's tile, which closes it", _hand_on(hud.job_bar.card(0)))
+	var done: Array = await _follow()
+	check("... the clicks put the fat fire out", done.slice(0, 2) == ["pick", "agent"] and not done.has("stuck"), str(done))
+	_to_task("home")
+	game._set_selected(null)
+	await _hand_frame()
+	check("home, hand: on the engine's tile", _hand_on(hud.job_bar.card(0)))
+	game._set_selected(tut.engine())
+	await _hand_frame()
+	check("home, hand: then on the red home button", _hand_on(controls.home_button) and _hand_fits())
+	check("... a click there does the task", await _follow() == ["home"])
+	for t in [["pause", controls.pause_button], ["slowmo", controls.slow_button], ["fast_forward", controls.ff_button]]:
+		_to_task(t[0])
+		await _hand_frame()
+		check("%s, hand: on its button" % t[0], _hand_on(t[1]) and _hand_fits())
+		check("... a click there does the task", await _follow() == ["press"])
+	await _mouse_only_tests()
+
+	_to_task("rescue")
+	game._set_selected(tut.engine())
+	await _hand_frame()
+	check("rescue, hand: on the carrier with the engine selected", _hand_on(hud.job_bar.card(1)))
+	game._set_selected(tut.carrier())
+	game.station_mgr.set_carrier_role(tut.carrier(), "attack")
+	await _hand_frame()
+	check("... a crew set to attack: on the rescue button", _hand_on(controls.role_buttons[0]))
+	done = await _follow()
+	check("... the clicks bring the person out", done == ["crew", "send"], str(done))
+	_to_task("role")
+	game._set_selected(null)
+	await _hand_frame()
+	check("crew mode, hand: on the carrier", _hand_on(hud.job_bar.card(1)))
+	game._set_selected(tut.carrier())
+	await _hand_frame()
+	check("crew mode, hand: then on the attack button", _hand_on(controls.role_buttons[1]) and _hand_fits())
+	check("... a click there does the task", await _follow() == ["crew"])
+	_to_task("crash")
+	game._set_selected(tut.engine())
+	tut.engine().set_agent(D.Agent.WATER)
+	await _hand_frame()
+	check("crash, hand: on the carrier first", _hand_on(hud.job_bar.card(1)))
+	done = await _follow()
+	check("... the clicks free the people, then foam the fuel", done.slice(0, 4) == ["pick", "send", "pick", "agent"]
+		and not done.has("stuck"), str(done))
+	_to_task("bin")
+	game._set_selected(null)
+	await _hand_frame()
+	check("bin, hand: on a vehicle", _hand_on(hud.job_bar.card(0)) or _hand_on(hud.job_bar.card(1)))
+	done = await _follow()
+	check("... the clicks put it out", done == ["pick", "send"], str(done))
+
+	_to_task("trees_open")
+	await _hand_frame()
+	check("trees, hand: on the menu button", _hand_on(hud.menu_button) and _hand_fits())
+	_click(hud.guide_tip)
+	await _hand_frame()
+	check("trees, hand: then on their row in the menu", _hand_on(hud.menu_trees_button) and _hand_fits())
+	check("... a click there opens them", await _follow() == ["press"] and hud.skill_trees.visible)
+	_to_task("tree_node")
+	await _hand_frame()
+	var trees = hud.skill_trees
+	var at = tut.guide.step().at
+	check("tree picture, hand: on another one that can be bought", _hand_on(at) and _hand_fits()
+		and at.get_meta("node") != tut.state.base and c.unlock_block(at.get_meta("node")) == "")
+	_click(hud.guide_tip)
+	tut.tick(0.0)
+	await _hand_frame()
+	check("... then on Unlock for the star to spend", _hand_on(trees.unlock_button) and _hand_fits() and not trees.unlock_button.disabled)
+	_click(hud.guide_tip)
+	tut.tick(0.0)
+	await _hand_frame()
+	check("... bought: on the way back", c.nodes.size() == 1 and _hand_on(trees.back_button) and _hand_fits())
+	check("... a click there does the task", await _follow() == ["press"] and not trees.visible)
+	tut.finish()
+	for f in DirAccess.get_files_at(sv.dir):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(sv.dir.path_join(f)))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(sv.dir))
+	sv.dir = was[0]
+	sv.active = was[1]
+	c.unsaved = false
+	game.station_mgr.reset_station()
+	_open_all_marks()
+
+
+## The mouse-only task: card and hand go through its steps together, also back a step.
+func _mouse_only_tests() -> void:
+	var tut = game.tutorial
+	var hud = game.hud
+	var v = hud.tutorial_view
+	var e: Node3D = tut.engine()
+	run_until(func(): return e.at_home, 200.0)
+	_to_task("mouse_only")
+	var fire: Array = tut.state.fire
+	game._set_selected(tut.carrier())
+	await _hand_frame()
+	check("mouse only: pick the engine, also with the carrier selected", _card_says("pick") and _hand_on(hud.job_bar.card(0)))
+	check("... no keys on its card", v.task_keys.get_children().all(func(k): return k.is_queued_for_deletion()))
+	game._set_selected(e)
+	await _hand_frame()
+	check("mouse only: send it to the fire", _card_says("send") and _hand_at(fire, game.cell_to_world(fire[0])))
+	for k in 3:  # (the arrow brings the view to the fire first)
+		if e.at_home:
+			_click(hud.guide_tip)
+			await _hand_frame()
+	check("mouse only: sent with foam from the last fire, switch to water", not e.at_home and _card_says("agent")
+		and _hand_on(hud.play_controls.agent_buttons[D.Agent.WATER]))
+	_click(hud.guide_tip)
+	await _hand_frame()
+	check("mouse only: the crew is at work, nothing to click", e.agent == D.Agent.WATER and _card_says("work")
+		and not hud.guide_hand.visible)
+	for i in 30:
+		game.step(DT)
+	game.return_selected()
+	await _hand_frame()
+	check("... called home while it burns: send it again", _card_says("send") and hud.guide_hand.visible)
+	game._set_selected(null)
+	await _hand_frame()
+	check("... and not selected: pick it again", _card_says("pick"))
+	game._set_selected(e)
+	e.order_move(fire[0])
+	await _hand_frame()
+	check("... on its way again", _card_says("work"))
+	check("... it puts the fire out", run_until(func(): return tut.fire_out(fire), 400.0))
+	await _hand_frame()
+	var locale := TranslationServer.get_locale()
+	var wide: Array = []
+	for lang in ["de", "en"]:
+		TranslationServer.set_locale(lang)
+		for name in v.MOUSE_STEPS:
+			v._spec = v.MOUSE_STEPS[name]
+			v._fill_task_card()
+			v._layout()
+			if v.task_card.get_rect().end.x > hud.root.size.x * (1.0 - v.PIP_WIDTH) - v.PIP_MARGIN:
+				wide.append("%s %s %s" % [lang, name, v.task_card.get_rect()])
+	TranslationServer.set_locale(locale)
+	v.refresh()
+	check("mouse only: every text fits the card's place in German and English", wide.is_empty(), str(wide))
+	await _hand_frame()
+	check("mouse only: the fire is out, send it home", _card_says("home") and _hand_on(hud.play_controls.home_button))
+	game._set_selected(null)
+	await _hand_frame()
+	check("... not selected: pick it", _card_says("pick"))
+	game._set_selected(e)
+	await _hand_frame()
+	_click(hud.guide_tip)
+	tut.tick(0.0)
+	await _hand_frame()
+	check("mouse only: its crews pack up, on its way home", tut.task == "mouse_only" and _card_says("back") and not hud.guide_hand.visible)
+	check("... done once it drives off", _tut_run(func(): return _at("6.2"), 200.0) and (e.returning or e.at_home))

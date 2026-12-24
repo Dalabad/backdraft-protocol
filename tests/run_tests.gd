@@ -86,6 +86,8 @@ func _run_all() -> void:
 		await _suite("tap on a fire", TouchTests.new(self)._fire_tap_tests)
 	if "touch" in suites or "radio_chips" in suites:  # radio_chips: only the new messages at the screen edge
 		await _suite("radio chips", TouchTests.new(self)._radio_chip_tests)
+	if "touch" in suites or "rebuild_taps" in suites:  # rebuild_taps: only taps while the shop or the job bar changes
+		await _suite("taps during a rebuild", TouchTests.new(self)._rebuild_tap_tests)
 	if "city" in suites:
 		await _suite("city life", CityTests.new(self)._city_tests)
 	if "traffic" in suites:  # only the traffic flow and parking lot checks (also part of "city")
@@ -134,6 +136,13 @@ func _run_all() -> void:
 		await _suite("the wrong vehicle", AccidentTests.new(self)._help_tests)
 	elif "storm" in suites:  # only the storm checks (also part of "accident")
 		await _suite("storm", AccidentTests.new(self)._storm_tests)
+	# Each alone in its process (run_tests.sh starts them so), away from the side effects of other tests.
+	if "bin_ladder" in suites:
+		await _suite("bin fire, then the house behind it: the ladder truck's gun", AccidentTests.new(self)._bin_ladder_tests)
+	if "walk_lights" in suites:
+		await _suite("walkers at traffic lights", CityTests.new(self)._walk_light_tests)
+	if "gas_valve" in suites:
+		await _suite("a gas valve behind its house", AccidentTests.new(self)._hidden_valve_tests)
 	if "mission" in suites:
 		await _suite("mission", MissionTests.new(self)._mission_tests)
 		await _suite("whole shifts", MissionTests.new(self)._shift_tests)
@@ -154,6 +163,8 @@ func _run_all() -> void:
 func _suite(name: String, fn: Callable) -> void:
 	var t := Time.get_ticks_msec()
 	print("=== %s ===" % name)
+	seed(1)  # randf, shuffle and the like: Godot starts them differently in every process
+	game.city_seed = 1  # the game draws a new one now and then: trees and street furniture stand the same in every run
 	await fn.call()
 	print("    (%.2fs)" % ((Time.get_ticks_msec() - t) / 1000.0))
 	# The suites run inside one frame, and the worlds of finished missions (start_mission queue_frees

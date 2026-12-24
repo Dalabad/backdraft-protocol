@@ -55,8 +55,8 @@ const UnitHelp = preload("res://scripts/core/unit_help.gd")
 const Icons = preload("res://scripts/ui/icons.gd")
 const VictimScript = preload("res://scripts/units/victim.gd")
 
-const HYDRANT_REACH := 3.0      # tiles from an intake (board Ladder 5, rule 2)
-const ENGINE_REACH := 5.0       # tiles from an intake to the engine (board Ladder 6, rule 2)
+const HYDRANT_REACH := 6.0      # tiles from an intake
+const ENGINE_REACH := 8.0       # tiles from an intake to the engine
 const HOOK_TIME := 0.8
 const ROLL_TIME := 1.0
 const JET_REACH := 3.5          # tiles around the basket the jet carries
@@ -484,7 +484,18 @@ func can_reach(c: Vector2i) -> bool:
 		return false
 	var fp := _impact(c)
 	var top: float = rig.global_position.y + (LT.HINGE_H + LT.ladder_length(1.0) * sin(deg_to_rad(LT.ELEV_MAX))) * LT.U
-	return from_truck(c) <= REACH and fp.y <= top + game.FLOOR_HEIGHT
+	if from_truck(c) > REACH or fp.y > top + game.FLOOR_HEIGHT:
+		return false
+	# Raised to the height of the flames the ladder reaches less far out.
+	var pose := _pose_toward(c)
+	return pose.is_empty() or from_truck(c) <= JET_REACH \
+		+ (LT.ladder_length(pose.ext) * cos(deg_to_rad(pose.elev)) + LT.BASKET_MID) * LT.U / game.TILE
+
+
+## Tiles from the middle of the basket to the middle of tile c, flat: what JET_REACH is measured against.
+func from_basket(c: Vector2i) -> float:
+	var d: Vector3 = game.cell_to_world(c) - rig.basket.global_transform * Vector3(0.0, 0.0, -LT.BASKET_MID * LT.U)
+	return Vector2(d.x, d.z).length() / game.TILE
 
 
 ## Tiles from the turntable to the middle of tile c, flat.
@@ -918,7 +929,7 @@ func find_gun_target() -> Vector2i:
 			var n := Vector2i(x, y)
 			if not g.in_bounds(n) or not g.is_burning(n) or not g.agent_helps(n, agent) or _no_swing.has(n):
 				continue
-			var dist := Vector2(n - center).length()
+			var dist := from_basket(n)
 			if dist > JET_REACH or flame_y(n) > top or from_truck(n) > REACH:
 				continue
 			var score: float = g.intensity[g.idx(n)] * 10.0 - dist
@@ -933,8 +944,7 @@ func _manual_target() -> Vector2i:
 	var g = game.grid
 	if aim_cell.x < 0 or not g.in_bounds(aim_cell) or not g.is_burning(aim_cell) or not g.agent_helps(aim_cell, agent):
 		return Vector2i(-1, -1)
-	var center: Vector2i = game.world_to_cell(rig.basket.global_position)
-	if Vector2(aim_cell - center).length() > JET_REACH or from_truck(aim_cell) > REACH or flame_y(aim_cell) > basket_floor_y() + game.FLOOR_HEIGHT:
+	if from_basket(aim_cell) > JET_REACH or from_truck(aim_cell) > REACH or flame_y(aim_cell) > basket_floor_y() + game.FLOOR_HEIGHT:
 		return Vector2i(-1, -1)
 	return aim_cell
 

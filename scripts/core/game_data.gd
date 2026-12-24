@@ -204,7 +204,7 @@ const LADDER_OUTRIGGER_LENGTH := 3.5
 ## walking between cab and basket, and every ladder and basket move (turn, lift, extend, rails, flap).
 ## 1.0 = normal, 2.0 = twice as fast, 0.5 = half as fast; must be above 0. Hose, deck gun, driving and
 ## carrying a rescued person to the kerb keep their own pace.
-const LADDER_SETUP_SPEED := 1.0
+const LADDER_SETUP_SPEED := 2.0
 ## Real-scale size of every vehicle, [length, width, height] in game units
 ## (1 u = 1.67 real m; people and lanes already match this scale). Keyed by the player's
 ## vehicle type (VEHICLE_INFO id) or, for the others, by their model name.
@@ -334,6 +334,36 @@ static func rear_axle(id: String) -> float:
 	if not VEHICLE_REAR_AXLE.has(id):
 		return 0.0
 	return maxf(0.0, vehicle_point(id, Vector3(0.0, 0.0, VEHICLE_REAR_AXLE[id])).z)
+
+
+## The hook at the end of the tow truck's boom (tow_truck in tools/blender/make_units_kit.py): the
+## car it tows pivots about it.
+static func tow_hook() -> Vector3:
+	return vehicle_point("tow_truck", Vector3(0.0, 0.53, 1.05))
+
+
+## How far a wrecked car `id` is tilted on the boom (radians).
+static func tow_pitch(id: String) -> float:
+	return asin(TOW_LIFT / (rear_axle(id) + VEHICLE_NOSE))
+
+
+## Where a wrecked car `id` hangs on the tow truck, in the frame of the truck's body: behind the tail,
+## its nose up at the boom's hook, its rear wheels still on the road. Swung round the hook by `turn`
+## (radians) it hangs further back, so that the corner of its nose stays clear of the tail.
+static func tow_place(id: String, turn := 0.0) -> Transform3D:
+	var pitch := tow_pitch(id)
+	var tail: float = vehicle_size("tow_truck")[0] - VEHICLE_NOSE
+	var wide: float = vehicle_size(id)[1] * 0.5
+	var nose := (tail + TOW_GAP - tow_hook().z + wide * sin(absf(turn))) / cos(turn)
+	var round_hook := Basis(Vector3.UP, turn)
+	return Transform3D(round_hook * Basis(Vector3.RIGHT, pitch), Vector3(0.0, 0.0, tow_hook().z)
+		+ round_hook * Vector3(0.0, rear_axle(id) * sin(pitch), nose + VEHICLE_NOSE * cos(pitch)))
+
+
+## How far behind the hook the rear axle of a towed car `id` rolls (u).
+static func tow_axle(id: String) -> float:
+	return vehicle_size("tow_truck")[0] - VEHICLE_NOSE + TOW_GAP - tow_hook().z \
+		+ (VEHICLE_NOSE + rear_axle(id)) * cos(tow_pitch(id))
 
 
 ## Tiles behind its own tile that a vehicle of length `len` (u) also holds.
@@ -812,6 +842,11 @@ const TOW_HOOK_TIME := 3.0
 const TOW_GIVE_UP := 60.0
 const TOW_RETRY := 5.0  # seconds between two calls for a tow truck while none could set off
 const TOW_ROOM := 2  # tiles round a crash ready for towing: crews on foot leave the road there
+## The car on the boom (tow_place): its nose hangs this high (u), at least this far behind the truck's
+## tail, and in a turn it swings round the boom's hook by at most this angle (radians).
+const TOW_LIFT := 0.38
+const TOW_GAP := 0.05
+const TOW_MAX_TURN := 0.7
 const MONEY_ACCIDENT_CLEARED := 150
 const ACCIDENT_COLOR := Color(1.0, 0.62, 0.1)
 

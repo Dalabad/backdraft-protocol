@@ -1112,17 +1112,21 @@ func ground_point(screen: Vector2) -> Vector3:
 
 
 ## Picks the tile under the mouse, checking building roofs before the ground. What is drawn over everything
-## comes first: a tap on a rescue beacon means the person, one on a task's picture the place of that task.
+## comes first: a tap on a rescue beacon's badge means the person, one on a task's picture the place of that
+## task, and one on a beacon's beam the person again (the beam is wide enough to cover a picture behind it).
 func pick_cell(screen: Vector2) -> Vector2i:
 	var grid: FireGrid = game.grid
 	if grid == null:
 		return Vector2i(-1, -1)
-	var calling := beacon_under(screen)
+	var calling := beacon_under(screen, true)
 	if calling != null:
 		return calling.cell
 	var tk := task_under(screen)
 	if tk != null:
 		return tk.cell
+	calling = beacon_under(screen)
+	if calling != null:
+		return calling.cell
 	var o: Vector3 = game.camera.project_ray_origin(screen)
 	var n: Vector3 = game.camera.project_ray_normal(screen)
 	for hgt in game.pick_heights:

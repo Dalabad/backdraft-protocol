@@ -549,7 +549,6 @@ func _city_tests() -> void:
 	check("cars back out of garages and drive into them", out_of_garage[0] and into_garage[0])
 	check("parked cars stay at the kerb (%d)" % tr.parked_count(), tr.parked_count() > 0
 		and tr.parked_count() <= D.MAX_PARKED)
-	_test_walk_lights(g, tr, ped)
 	# Zebra: a car waits while someone is on it.
 	var car: Node3D = null
 	for c in tr.cars:
@@ -984,6 +983,18 @@ func _cars_overlap(a: Node3D, b: Node3D) -> bool:
 			if absf(d.dot(ax)) > ra + rb:
 				return false
 	return true
+
+
+## _test_walk_lights in a few different traffic situations. A suite of its own ("walk_lights"), away from the
+## side effects of other tests: how long someone waits depends on every car around.
+const WALK_LIGHT_SEEDS := [1, 2, 3]
+func _walk_light_tests() -> void:
+	for k in WALK_LIGHT_SEEDS:
+		game.time_of_day = 0
+		seed(k)
+		_quiet_start(k + 1)
+		run_until(func(): return false, 60.0)
+		_test_walk_lights(game.grid, game.traffic, game.pedestrians)
 
 
 ## Zebras at traffic lights: walkers step out only while the cars over the zebra have red,

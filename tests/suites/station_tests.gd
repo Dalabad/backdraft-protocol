@@ -1713,8 +1713,11 @@ func _save_tests() -> void:
 	s2cfg.load(sv.slot_path(2))
 	s2cfg.set_value("career", "lifetime", 30)
 	s2cfg.save(sv.slot_path(2))
+	game.set_difficulty(2)
 	var slot1_before := FileAccess.get_file_as_string(sv.slot_path(1))
 	game.hud.setup_card.open_setup()
+	check("New card: Easy is picked, whatever the active save is on", game.difficulty == 0 and game.load_difficulty() == 2)
+	check("... and Day to night, while that save keeps its own time of day", game.time_of_day == 3 and game.load_time_of_day() == 2)
 	var db: Dictionary = game.hud.setup_card.district_buttons
 	check("New card: a picture button per district", db.size() == 3 and (db["elm"] as Button).find_children("*", "TextureRect", true, false).size() > 0
 		and (db["elm"] as Button).custom_minimum_size.y >= 48)
@@ -1724,12 +1727,14 @@ func _save_tests() -> void:
 	check("choosing saves nothing", game.district == "maple" and game.load_district() == "elm"
 		and FileAccess.get_file_as_string(sv.slot_path(1)) == slot1_before and not sv.slot_used(3))
 	game.hud.close_cards()
-	check("closing the New card forgets the picks", game.district == "elm" and game.time_of_day == 2)
+	check("closing the New card forgets the picks", game.district == "elm" and game.time_of_day == 2 and game.difficulty == 2)
 	game.hud.setup_card.open_setup()
 	(game.hud.setup_card.district_buttons["maple"] as Button).pressed.emit()
 	game.hud.setup_card.press_start()
 	check("Start: a new career in the free slot, in that district", sv.active == 3 and sv.slot_used(3)
 		and game.load_district() == "maple" and game.grid.map == Districts.layout("maple") and game.bank == D.START_BANK)
+	check("... on Easy, and that is saved", game.difficulty == 0 and game.load_difficulty() == 0)
+	check("... and with Day to night, saved too", game.time_of_day == 3 and game.load_time_of_day() == 3)
 	check("the other saves are untouched", FileAccess.get_file_as_string(sv.slot_path(1)) == slot1_before)
 	game.set_menu_state()
 	# Help: Show me how, and its practice shift that is never saved.
@@ -1817,6 +1822,16 @@ func _save_tests() -> void:
 	(game.hud.settings_card.sliders["vol_fx"] as HSlider).value = 0.5
 	check("a volume slider sets its bus", absf(AudioServer.get_bus_volume_db(AudioServer.get_bus_index("Master")) - linear_to_db(float(st.get_value("vol_all")))) < 0.01
 		and absf(float(st.get_value("vol_fx")) - 0.5) < 0.01 and absf(float(sv.get_global("settings", "vol_fx", 1.0)) - 0.5) < 0.01)
+	check("... the one for the surroundings leaves the sirens alone, also after a restart",
+		is_equal_approx(float(sv.get_global("settings", "vol_siren", -1.0)), float(st.get_value("vol_siren"))))
+	var own_dir: String = sv.dir
+	sv.dir = "user://_no_settings_yet"
+	var fresh = Settings.new()
+	fresh.setup(game)
+	sv.dir = own_dir
+	st.apply()
+	check("a fresh install starts with the default volumes", ["vol_all", "vol_siren", "vol_fx", "vol_music"].all(func(k):
+		return is_equal_approx(float(fresh.get_value(k)), float(Settings.DEFAULTS[k]))))
 	(game.hud.settings_card.sliders["vol_siren"] as HSlider).value = 0.25
 	check("the sirens have a slider of their own", absf(float(sv.get_global("settings", "vol_siren", 1.0)) - 0.25) < 0.01
 		and absf(float(st.get_value("vol_fx")) - 0.5) < 0.01)
@@ -3592,6 +3607,7 @@ func _ladder_job_tests() -> void:
 	for s in in_reach:
 		if s.src.get_script() == WPS:
 			hyd = s.src
+			break  # nearest first
 	check("ladder job: a hydrant in reach is hooked up by itself", hyd == null or (job.source == hyd and job.hose_st != LJ.Hose.NONE))
 	if hyd == null:
 		# None close by: bring one along the kerb next to the truck for the water tests.

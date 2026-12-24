@@ -246,14 +246,15 @@ func _open_trees() -> Dictionary:
 	return _to("press", hud.menu_trees_button if hud.hud_menu.visible else hud.menu_button)
 
 
-## A picture in the trees, then the page's back button (the task ends once it is closed). It stops short of
-## the Unlock button: stars spent here are the player's own.
+## A picture in the trees, Unlock while it can be bought (one is enough: what is spent stays spent), then the
+## page's back button: the task ends once it is closed.
 func _pick_node() -> Dictionary:
 	var trees: Control = game.hud.skill_trees
 	if not trees.visible:
 		return _open_trees()
 	if tut.state.picked or trees.selected != tut.state.base:
-		return _to("press", trees.back_button)
+		var buys: bool = game.career.nodes.size() == tut.state.owned and game.career.unlock_block(trees.selected) == ""
+		return _to("press", trees.unlock_button if buys else trees.back_button)
 	var best := ""
 	for t in D.TREES:
 		for nd in t.nodes:

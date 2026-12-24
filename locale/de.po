@@ -71,9 +71,9 @@ msgstr "Trupp in den Korb [B]"
 msgid "controls.fast"
 msgstr "Schnell [F]"
 
-#. en: Water at the gun: park within 3 tiles of a hydrant, or tap an engine
+#. en: Water at the gun: park within 6 tiles of a hydrant, or tap an engine
 msgid "controls.ladder_water"
-msgstr "Wasser am Werfer: höchstens 3 Felder vom Hydranten parken, oder ein Löschfahrzeug antippen"
+msgstr "Wasser am Werfer: höchstens 6 Felder vom Hydranten parken, oder ein Löschfahrzeug antippen"
 
 #. en: Legs down / pack up [G]
 msgid "controls.legs"
@@ -2004,9 +2004,9 @@ msgstr "Garage %d\n%s"
 msgid "shop.build_bay"
 msgstr "Garage %d bauen\n$%s (%ds)"
 
-#. en: Tap again to confirm\n
+#. en: Confirm\n
 msgid "shop.tap_again"
-msgstr "Zum Bestätigen nochmal tippen\n"
+msgstr "Bestätigen\n"
 
 #. en: Shop
 msgid "shop.title"
@@ -2056,9 +2056,9 @@ msgstr "Kaufen"
 msgid "station.hint"
 msgstr "Jedes Fahrzeug hat seine eigene Garage. Verdiene Geld bei Einsätzen (Feuer löschen, Opfer retten), damit die Wache wächst. Während eines Einsatzes dauert der Bau einer Garage %d Sekunden."
 
-#. en: Without these vehicles you can't solve every incident.
+#. en: Without at least one fire engine and one troop carrier you can't solve every incident.
 msgid "station.missing_both"
-msgstr "Ohne diese Fahrzeuge schaffst du nicht jeden Einsatz."
+msgstr "Ohne mindestens ein Löschfahrzeug und einen Mannschaftswagen schaffst du nicht jeden Einsatz."
 
 #. en: Without a troop carrier you can't solve every incident.
 msgid "station.missing_carrier"

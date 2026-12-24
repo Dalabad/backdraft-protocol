@@ -45,7 +45,7 @@ func build() -> void:
 ## tiles, Mission and Endless, a warning if the station lacks a vehicle kind, and Play. Taps
 ## on the picks only select; Play saves them for the slot and starts the shift.
 func _build_mode() -> void:
-	var made: Array = hud.menu_card(tr("saves.mode_title"), "play", 720, 640)
+	var made: Array = hud.menu_card(tr("saves.mode_title"), "play", 720, 660)
 	mode_panel = made[0]
 	var tr_row := HBoxContainer.new()
 	tr_row.alignment = BoxContainer.ALIGNMENT_CENTER

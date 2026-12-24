@@ -284,10 +284,11 @@ func _setup_task(step: Dictionary) -> void:
 			if game.incident_dir.bin_fire():
 				state.bin = game.bin_fires.back()
 		"trees_open":
-			pass
+			game.career.add_first_star()
 		"tree_node":
 			state.base = game.hud.skill_trees.selected
 			state.picked = false
+			state.owned = game.career.nodes.size()
 	if task == "edge_arrow":
 		game.tutorial_fire = state.fire
 

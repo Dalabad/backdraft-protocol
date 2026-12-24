@@ -57,7 +57,7 @@ msgid "controls.fast"
 msgstr "Fast [F]"
 
 msgid "controls.ladder_water"
-msgstr "Water at the gun: park within 3 tiles of a hydrant, or tap an engine"
+msgstr "Water at the gun: park within 6 tiles of a hydrant, or tap an engine"
 
 msgid "controls.legs"
 msgstr "Legs down / pack up [G]"
@@ -1511,7 +1511,7 @@ msgid "shop.build_bay"
 msgstr "Build bay %d\n$%s (%ds)"
 
 msgid "shop.tap_again"
-msgstr "Tap again to confirm\n"
+msgstr "Confirm\n"
 
 msgid "shop.title"
 msgstr "Shop"
@@ -1551,7 +1551,7 @@ msgid "station.hint"
 msgstr "Every vehicle lives in its own bay. Earn money on missions (put out fires, rescue victims) to grow the station. During a mission, bays take %ds to build."
 
 msgid "station.missing_both"
-msgstr "Without these vehicles you can't solve every incident."
+msgstr "Without at least one fire engine and one troop carrier you can't solve every incident."
 
 msgid "station.missing_carrier"
 msgstr "Without a troop carrier you can't solve every incident."

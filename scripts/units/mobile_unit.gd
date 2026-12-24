@@ -385,6 +385,25 @@ func dismount(c: Vector2i, at: Vector3) -> void:
 	_on_dismount()
 
 
+## On board, about to get out: settle what the crew does next and return the tiles its walk there may end
+## on ({}: nowhere to go).
+func job_goals() -> Dictionary:
+	return {}
+
+
+## Steps of the walk to `goals` for a crew on board that gets out on tile c; -1 if there is no way
+## round their vehicle.
+func walk_from(c: Vector2i, goals: Dictionary) -> int:
+	var was_cell := cell
+	var was_riding := riding
+	cell = c
+	riding = null  # on foot its own vehicle is in the way like any other
+	var way := _route(goals)
+	cell = was_cell
+	riding = was_riding
+	return -1 if way.has(riding.cell) else way.size() - 1
+
+
 ## Just got out of the transport (also: a ride fell through, carry on on foot).
 func _on_dismount() -> void:
 	pass

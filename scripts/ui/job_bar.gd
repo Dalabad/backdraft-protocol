@@ -1,6 +1,7 @@
 extends PanelContainer
 ## The slim bar along the bottom of a shift: who is where, in pictures.
 ##   At the station | one group per job (fire or crash) with everyone at it | Shop
+## The Shop button is hidden once every bay is built and has its vehicle.
 ## The player's vehicles are small cream tiles with a gold bay number, a badge for what
 ## they are set to (top right) and a status badge (bottom right: ready, driving with the
 ## metres left, at work, coming back): tap one to select it. The city's ambulances and
@@ -8,7 +9,8 @@ extends PanelContainer
 ## not steer them. Trucks driving home sit in a "Coming back" group, trucks out with no
 ## job near their goal in "On the road". Each group's thin bar shows the job's progress.
 ## The layout is rebuilt only when someone changes group (or the selection changes);
-## distances and progress bars update in place, so a tap is never lost to a rebuild.
+## distances and progress bars update in place. A rebuild waits while a button is held down, so a
+## tap is never lost to it.
 
 const D = preload("res://scripts/core/game_data.gd")
 const Icons = preload("res://scripts/ui/icons.gd")
@@ -50,8 +52,9 @@ var _sb: StyleBoxFlat
 var _mobile := false              # the layout last applied
 var extra_bottom := 0.0           # bottom safe-area inset the bar grew by (mobile)
 var shop_button: Button
-var _sig := ""
-var _live: Array[Callable] = []   # called every frame: distances, status badges, pictures
+var _sig := ""                    # who is where, as last drawn ("" = rebuild at once)
+var _due_ms := 0                  # since when a rebuild waits for a held button (0 = none does)
+var _live: Array = []             # [vehicle's instance id, Callable], called every frame: distances, status badges, pictures
 var _cards := {}                  # bay -> its vehicle's Button
 var _bars: Array = []             # [ColorRect fill, Control track, job key, ColorRect air, TextureRect tick]
 var _jobs: Array = []             # this frame's jobs: {key, pos, name, icon, crash, wreck, b}
@@ -114,15 +117,23 @@ func refresh() -> void:
 	_jobs = _find_jobs()
 	var groups := _assign()
 	var sig := _signature(groups)
-	if sig != _sig:
-		_sig = sig
-		_rebuild(groups)
+	if sig == _sig:
+		_due_ms = 0
+	else:
+		if _due_ms == 0:
+			_due_ms = Time.get_ticks_msec()
+		if _sig == "" or not hud.press_waits(self, _due_ms):
+			_due_ms = 0
+			_sig = sig
+			_rebuild(groups)
+	_update_shop_button()
 	if _mobile != is_mobile():
 		apply_layout()
 	elif _mobile:
 		_fit_scroll()
 	for l in _live:
-		l.call()
+		if is_instance_id_valid(l[0]):  # its vehicle can be gone while the rebuild waits
+			(l[1] as Callable).call()
 	for b in _bars:
 		var job = _job(b[2])
 		if job != null:
@@ -131,6 +142,17 @@ func refresh() -> void:
 			var over := _waiting_only(job)
 			(b[3] as ColorRect).size.x = (b[1] as Control).size.x * job.gas.aired() if over else 0.0
 			(b[4] as TextureRect).visible = over
+
+
+## The Shop button is there only while the shop has something to offer; the panel closes with it.
+## Set only on a change: hiding and showing a button again cancels a press on it.
+func _update_shop_button() -> void:
+	var offers: bool = hud.bay_shop.has_offers()
+	if shop_button.visible == offers:
+		return
+	shop_button.visible = offers
+	if not offers and hud.shop_panel.visible:
+		hud.bay_shop.toggle()
 
 
 ## Force a rebuild next frame (a new shift, the selection changed elsewhere).
@@ -222,8 +244,9 @@ func apply_layout() -> void:
 
 
 func _fit_scroll() -> void:
-	var room := get_viewport_rect().size.x - _sb.content_margin_left - _sb.content_margin_right \
-		- shop_button.custom_minimum_size.x - _hb.get_theme_constant("separation")
+	var room := get_viewport_rect().size.x - _sb.content_margin_left - _sb.content_margin_right
+	if shop_button.visible:
+		room -= shop_button.custom_minimum_size.x + _hb.get_theme_constant("separation")
 	var w := clampf(row.get_combined_minimum_size().x, 0.0, maxf(0.0, room))
 	if not is_equal_approx(_scroll.custom_minimum_size.x, w):
 		_scroll.custom_minimum_size.x = w
@@ -489,7 +512,11 @@ func _mine_card(parent: Control, k: int, v: Node3D, job) -> void:
 			tile.set_expand_margin_all(4)  # the thick frame lies outside the picture
 		b.add_theme_stylebox_override(st, tile)
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-	b.pressed.connect(Callable(game.station_mgr, "select_bay").bind(k))
+	var id := v.get_instance_id()
+	b.pressed.connect(func():
+		var now: Node3D = game.station_mgr.bay_vehicle(k)
+		if now != null and now.get_instance_id() == id:  # lost or replaced while the tile was held: nothing to select
+			game.station_mgr.select_bay(k))
 	parent.add_child(b)
 	_cards[k] = b
 	var pic := TextureRect.new()
@@ -550,7 +577,7 @@ func _mine_card(parent: Control, k: int, v: Node3D, job) -> void:
 			pic.texture = ptex
 		b.tooltip_text = tr("job.vehicle_key_status") % [tr(D.VEHICLE_INFO[kind].name), k + 1, t if dist else tr("job.status." + t.replace(" ", "_"))]
 	update.call()
-	_live.append(update)
+	_live.append([id, update])
 
 
 ## Status badge for vehicle v: ready / no crew at the station, driving, coming

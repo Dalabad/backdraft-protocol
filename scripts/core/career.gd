@@ -18,6 +18,9 @@ var kept: Array = []  # bar mark ids owned without the stars (old saves)
 var nodes: Array = []  # skill tree node ids owned
 var style := "today"  # station style picked (D.STATION_STYLES; needs the "paint" node)
 var uniform := "black"  # crew uniform picked (D.UNIFORMS; needs the "uniforms" node)
+## The tutorial gave its star with no save in the slot: the star and what it bought stay in memory
+## until the first new game takes them over (main.gd new_game).
+var unsaved := false
 var ready_override := {}  # tests: node id -> true or false, as if that node were (or were not) in the game already
 ## Endless shift: stars earned so far, 5-minute blocks counted, and the losses
 ## (victims, buildings) when the current block began.
@@ -38,6 +41,7 @@ func setup(s) -> void:
 
 ## Read the active slot.
 func load_slot() -> void:
+	unsaved = false
 	var shifts := int(saves.get_value("meta", "shifts", 0))
 	lifetime = maxi(0, int(saves.get_value("career", "lifetime", shifts)))
 	spent = clampi(int(saves.get_value("career", "spent", 0)), 0, lifetime)
@@ -67,6 +71,8 @@ func _keep_owned() -> void:
 
 
 func save() -> void:
+	if unsaved:
+		return
 	saves.set_values({"career/lifetime": lifetime, "career/spent": spent, "career/debug": debug_used,
 		"career/kept": kept, "career/nodes": nodes, "career/style": style, "career/uniform": uniform})
 
@@ -232,6 +238,14 @@ func add(n: int) -> void:
 		return
 	lifetime += n
 	save()
+
+
+## The tutorial reaches the skill trees (tutorial.gd): a career that never had a star gets one to spend there.
+func add_first_star() -> void:
+	if lifetime > 0:
+		return
+	unsaved = not saves.slot_used(saves.active)  # a slot's file only comes with a new game
+	add(1)
 
 
 ## The goals (D.STAR_GOALS ids) a finished normal shift met, one star each.

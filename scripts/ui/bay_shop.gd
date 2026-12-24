@@ -13,7 +13,8 @@ const BUY_GREEN := Color(0.2, 0.62, 0.24)  # the same green as the HUD's shop bu
 var hud: CanvasLayer
 var game: Node
 var shop_box: VBoxContainer       # the shop's buttons
-var bay_sig := ""                 # rebuild the shop only when something changed
+var bay_sig := ""                 # rebuild the shop only when something changed ("" = at once)
+var _due_ms := 0                  # since when a rebuild of the shop waits for a held button (0 = none does)
 var station_box: VBoxContainer    # the Station card's rows
 var station_sig := ""
 var station_warning: PanelContainer  # the Station card's missing vehicle strip (fill_warning)
@@ -78,12 +79,29 @@ func bar_buttons() -> Array[Button]:
 	return out
 
 
+## Whether the shop has anything to show, by the same rules as refresh_shop(): an empty bay,
+## a bay being built, or a next bay (also when it is too dear or still locked behind stars).
+func has_offers() -> bool:
+	var built: int = game.station_mgr.bays_built()
+	for k in mini(built, D.MAX_BAYS):
+		if game.station_vehicles[k] == "":
+			return true
+	return built < D.MAX_BAYS and (game.station_mgr.bay_building(built)
+		or game.station_mgr.next_bay_cost() >= 0 or game.station_mgr.bay_lock(built) > 0)
+
+
 func refresh_shop() -> void:
 	var sig := "%d|%d|%s" % [int(game.money) / 10, game.career.lifetime, hud.confirm_sig()]
 	for k in D.MAX_BAYS:
 		sig += "|" + game.station_mgr.bay_status(k)
 	if sig == bay_sig:
+		_due_ms = 0
 		return
+	if _due_ms == 0:
+		_due_ms = Time.get_ticks_msec()
+	if bay_sig != "" and hud.press_waits(hud.shop_panel, _due_ms):
+		return
+	_due_ms = 0
 	bay_sig = sig
 	for ch in shop_box.get_children():
 		ch.queue_free()
@@ -96,7 +114,9 @@ func refresh_shop() -> void:
 			var bb := _bay_button(tr("shop.bay_buy") % [k + 1, D.num(_cheapest_vehicle())], 300)
 			hud.set_icon(bb, Icons.tex("engine", hud.BAY_ICON))
 			bb.set_meta("bay", k)
-			bb.pressed.connect(func(): hud.picker.open_buy(k))
+			bb.pressed.connect(func():
+				if game.station_vehicles[k] == "":  # filled while the button was held: nothing to buy
+					hud.picker.open_buy(k))
 			offered = true
 		elif game.station_mgr.bay_building(k):
 			var lb := _bay_button(tr("shop.bay_status") % [k + 1, game.station_mgr.bay_status(k)], 300)
@@ -156,29 +176,35 @@ func refresh_station() -> void:
 	var bank: Label = hud.label(station_box, 22)
 	bank.text = tr("station.bank") % D.num(game.bank)
 	var built: int = game.station_mgr.bays_built()
+	# One grid for all bays (picture, name, Swap, Sell or Buy), so the buttons line up whatever their texts.
+	var rows := GridContainer.new()
+	rows.columns = 4
+	rows.add_theme_constant_override("h_separation", 6)
+	rows.add_theme_constant_override("v_separation", 8)
+	station_box.add_child(rows)
 	for k in built:
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 6)
-		station_box.add_child(row)
 		var kind: String = game.station_vehicles[k]
-		var ic: TextureRect = hud.icon_rect(row, kind if kind != "" else "bay", 40)
+		var ic: TextureRect = hud.icon_rect(rows, kind if kind != "" else "bay", 40)
 		ic.custom_minimum_size = Vector2(44, 44)
-		var l: Label = hud.label(row, 15)
+		var l: Label = hud.label(rows, 15)
 		l.custom_minimum_size = Vector2(130, 0)
 		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		l.text = tr("station.bay_row") % [k + 1, tr(D.VEHICLE_INFO[kind].name) if kind != "" else tr("station.bay_empty")]
 		if kind == "":
-			var b := _station_button(row, tr("station.buy"))
+			var gap := Control.new()  # nothing to swap
+			gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			rows.add_child(gap)
+			var b := _station_button(rows, tr("station.buy"))
 			hud.set_icon(b, Icons.tex("coin", 32))
 			_color_button(b, BUY_GREEN)
 			b.set_meta("bay", k)
 			b.pressed.connect(func(): hud.picker.open_buy(k))
 		else:
-			var wb := _station_button(row, tr("station.swap"))
+			var wb := _station_button(rows, tr("station.swap"))
 			hud.set_icon(wb, Icons.tex("retry", 32))
 			wb.set_meta("swap", k)
 			wb.pressed.connect(func(): hud.picker.open_swap(k))
-			var sb := _station_button(row, tr("station.sell") % D.num(int(int(D.VEHICLE_INFO[kind].cost) * D.VEHICLE_RESALE)))
+			var sb := _station_button(rows, tr("station.sell") % D.num(int(int(D.VEHICLE_INFO[kind].cost) * D.VEHICLE_RESALE)))
 			_color_button(sb, hud.MENU_RED)
 			_confirm_button(sb, "sell%d" % k, func(): game.station_mgr.sell_vehicle(k))
 	var cost: int = game.station_mgr.next_bay_cost()
@@ -288,6 +314,9 @@ func _confirm_button(b: Button, key: String, action: Callable) -> void:
 	if hud.confirm_pending(key):
 		b.text = tr("shop.tap_again") + b.text.get_slice("\n", 0)
 		b.modulate = Color(1.0, 0.85, 0.4)
+	b.button_down.connect(func():
+		if hud.confirm_pending(key):  # a second tap begun in time counts, however late it is released
+			hud.confirm_ms = Time.get_ticks_msec())
 	b.pressed.connect(func():
 		if hud.confirm_pending(key):
 			hud.confirm_key = ""

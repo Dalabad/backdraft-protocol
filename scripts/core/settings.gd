@@ -1,7 +1,7 @@
 extends RefCounted
 ## Player settings, shared by every save slot (kept in the global save.cfg [settings]):
-##   vol_all, vol_siren, vol_fx, vol_music   0..1 (Master, Siren, Game and Ui, Music buses); until
-##                                vol_siren is saved it follows the saved vol_fx, which used to include it
+##   vol_all, vol_siren, vol_fx, vol_music   0..1 (Master, Siren, Game and Ui, Music buses); a save
+##                                from before vol_siren starts it at its vol_fx, which used to include it
 ##   fullscreen                   bool (PC; ignored in test runs)
 ##   quality                      0 ultra low, 1 low, 2 medium, 3 high (anti-aliasing,
 ##                                shadows, glow; ultra low also swaps the fire effects
@@ -35,7 +35,7 @@ const LANGUAGES := [
 	{"code": "en", "icon": "flag_en", "name": "EN"},
 ]
 const INTEGRATED_QUALITY := 1  # Low: the default quality on a graphics chip built into the processor
-const DEFAULTS := {"vol_all": 1.0, "vol_siren": 1.0, "vol_fx": 1.0, "vol_music": 0.8, "fullscreen": false, "quality": 2,
+const DEFAULTS := {"vol_all": 1.0, "vol_siren": 0.8, "vol_fx": 1.0, "vol_music": 0.8, "fullscreen": false, "quality": 2,
 	"arrows": true, "labels": true, "radio_log": RadioLog.PROBLEMS, "info": false, "language": "de"}
 
 ## radio_log. HIDDEN: nothing at all, no menu row and no key. MENU: only while the player has the
@@ -52,7 +52,8 @@ func setup(g: Node) -> void:
 	game = g
 	for k in DEFAULTS:
 		values[k] = game.saves.get_global("settings", k, DEFAULTS[k])
-	values.vol_siren = game.saves.get_global("settings", "vol_siren", values.vol_fx)
+	values.vol_siren = game.saves.get_global("settings", "vol_siren",
+		game.saves.get_global("settings", "vol_fx", DEFAULTS.vol_siren))
 	var saved_q := int(game.saves.get_global("settings", "quality", -1))
 	if saved_q >= 0 and int(game.saves.get_global("settings", "quality_levels", 3)) < QUALITY.size():
 		values.quality = saved_q + 1  # saved before ultra low came in below Low
@@ -78,6 +79,8 @@ func get_value(key: String) -> Variant:
 func set_value(key: String, v: Variant) -> void:
 	values[key] = v
 	game.saves.set_global("settings", key, v)
+	if key == "vol_fx":  # from now on the sirens no longer follow it
+		game.saves.set_global("settings", "vol_siren", values.vol_siren)
 	if key == "quality":
 		game.saves.set_global("settings", "quality_levels", QUALITY.size())
 	apply()
