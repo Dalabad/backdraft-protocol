@@ -276,6 +276,7 @@ func open_setup(slot := 0) -> void:
 	hud.confirm_key = ""
 	game.new_city_seed()  # a fresh random city each time
 	game.restore_picks()
+	game.set_difficulty(0, false)  # a new career starts on Easy, whatever the active save is on
 	fill()
 	hud.setup_panel.visible = true
 	hud.card_shown(true)

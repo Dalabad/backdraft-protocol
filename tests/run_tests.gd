@@ -161,6 +161,7 @@ func _run_all() -> void:
 func _suite(name: String, fn: Callable) -> void:
 	var t := Time.get_ticks_msec()
 	print("=== %s ===" % name)
+	game.city_seed = 1  # the game draws a new one now and then: trees and street furniture stand the same in every run
 	await fn.call()
 	print("    (%.2fs)" % ((Time.get_ticks_msec() - t) / 1000.0))
 	# The suites run inside one frame, and the worlds of finished missions (start_mission queue_frees
