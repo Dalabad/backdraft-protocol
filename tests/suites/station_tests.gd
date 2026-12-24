@@ -2549,6 +2549,24 @@ func _career_tests() -> void:
 		d3._process(0.5)
 		check("the kids run round the spray", d3.kids.size() == 2 and not d3.kids[0].position.is_equal_approx(kid_at[0])
 			and d3.kids[0].position.distance_to(d3.kids[1].position) > 0.5)
+		# Every time of day of the menu, then a whole day-to-night shift and back to day.
+		var kids_out := func(t: float) -> int:
+			game.daylight.update(t)
+			d3._process(0.1)
+			return d3.kids.filter(func(n: Node3D) -> bool: return n.is_visible_in_tree()).size()
+		for tod: Dictionary in D.TIME_OF_DAY:
+			var want := 2 if tod.t == 0.0 else 0
+			var out: int = kids_out.call(tod.t)
+			check("kids at the fountain, %s: %s" % [tod.name, "both" if want else "none"], out == want, "%d out" % out)
+		var kids_wrong: Array[float] = []
+		for t in range(0, 321, 10):
+			var out: int = kids_out.call(float(t))
+			# 170 s: the last daylight; 180 s: the night lights are on.
+			if (t <= 170 and out != 2) or (t >= 180 and out != 0):
+				kids_wrong.append(float(t))
+		check("day to night: the kids play all day and are gone once the night lights are on", kids_wrong.is_empty(), str(kids_wrong))
+		check("the kids are back by day", kids_out.call(0.0) == 2)
+		game.daylight.update(game.light_time())
 		d3.queue_free()
 		# Firefighter statue: in the station park by the path, on a tile kept clear of trees.
 		c.nodes = ["statue"]

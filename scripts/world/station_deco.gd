@@ -102,6 +102,7 @@ const SPRAY_REACH := 1.5
 const KID_LOOP_CENTRE := Vector3(1.1, 0, 0)  # the kids' running loop round the spray
 const KID_LOOP := Vector2(0.7, 0.3)             # its half-length (out to the street) and half-width
 const KID_LAP_SPEED := 1.7                       # radians a second round the loop
+const KID_HOME_NIGHT := 0.01                     # daylight.gd `night` from which the kids are gone: the night lights come on
 ## Seasonal lights: a garland of bulbs over the bay doors, one swag per bay.
 const LIGHTS_X := 3.9                 # from the bay centre to just in front of the wall over the doors
 const LIGHTS_Y := D.BAY_DOOR_TOP + 0.33
@@ -1175,10 +1176,10 @@ func _spray() -> GPUParticles3D:
 	return p
 
 
-## The kids are out by day only; they chase each other round a loop through the spray,
-## half a lap apart, and skip as they run.
+## The kids are out by day only, gone from dusk on (KID_HOME_NIGHT); they chase each other
+## round a loop through the spray, half a lap apart, and skip as they run.
 func _update_fountain() -> void:
-	var day: bool = game.daylight == null or game.daylight.night < 0.5
+	var day: bool = game.daylight == null or game.daylight.night < KID_HOME_NIGHT
 	for i in kids.size():
 		var kid := kids[i]
 		kid.visible = day
