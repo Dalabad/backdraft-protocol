@@ -26,6 +26,7 @@ var stepping_to := Vector2i(-1, -1)  # tile being moved into (part of the hitbox
 var trail: Array[Vector2i] = []
 var stop_repicks := 0  # parking spots in a row found taken on arrival (main._moves_stop)
 var round_tried := Vector2i(-1, -1)  # last tile ahead found under a standing vehicle (main._goes_round)
+var against: Array[Vector2i] = []    # stretch of its route in the oncoming lane it has set out on (main._waits_for_gap)
 var _keep_off := {}                  # tiles the route being planned stays off (route_round)
 var blocked_for := 0.0               # seconds waiting on another unit in the way
 var goal := Vector2i(-1, -1)
@@ -496,11 +497,11 @@ func _go_to_station() -> bool:
 ## or if it is already there). Like a real crew: along the near lane to the road in front
 ## of the bay's yard, then across into the opposite lane (grid.bay_turn), so it stands nose
 ## away from the station with its tail to the door and backs straight in, never swinging
-## its tail round on the yard. The last stretch is built here, as a straight run down the
-## near lane (the pathfinder knows no lanes), and the search to the start of that run may
-## not use the run or the opposite lane beside it: coming the other way round, or from the
-## opposite lane, a vehicle goes round the block. Where there is no opposite lane, or no
-## such way, it drives up to the apron and swings round there.
+## its tail round on the yard. The last stretch is a straight run along the near lane, built here
+## (the pathfinder knows no lanes): down it, or for a vehicle that comes from the other side against
+## it, after pulling over from the opposite lane just before the run. The shorter way counts, so
+## nobody drives round the block only to come from the right side. Where there is no opposite lane,
+## or no such way, it drives up to the apron and swings round there.
 func home_route() -> Array[Vector2i]:
 	var g = game.grid
 	if at_back_in_spot():
@@ -540,64 +541,82 @@ func route_round(off: Dictionary) -> Array[Vector2i]:
 	return p
 
 
+## Tiles straight along the near lane before the mouth of the yard, and the least when a street joins there.
+const HOME_RUN := 3
+const HOME_RUN_SHORT := 2
+
+
 ## home_route across the road: [] where that is not possible from here.
 func _route_via_turn(turn: Vector2i) -> Array[Vector2i]:
+	var ld: Vector2i = game.grid.lane_dir(home_mouth())
+	if ld == Vector2i.ZERO or Vector2(turn - home_mouth()).dot(Vector2(ld)) != 0.0 or _keep_off.has(turn):
+		return [] as Array[Vector2i]
+	var best := _route_by_run(turn, ld, HOME_RUN)
+	var line := absi(turn.x - cell.x) + absi(turn.y - cell.y)
+	if best.is_empty() or best.size() > line + HOME_RUN * 2:  # much longer than need be
+		var short := _route_by_run(turn, ld, HOME_RUN_SHORT)
+		if not short.is_empty() and (best.is_empty() or short.size() < best.size()):
+			return short
+	return best
+
+
+## _route_via_turn with the last `length` tiles straight along the near lane (which runs in direction `ld`):
+## down the lane or up it, whichever start of the two is the shorter drive. For the short run the length
+## counts and the lane hardly does (fire_grid.road_path, `passing`).
+func _route_by_run(turn: Vector2i, ld: Vector2i, length: int) -> Array[Vector2i]:
 	var g = game.grid
 	var mouth: Vector2i = home_mouth()
-	var ld: Vector2i = g.lane_dir(mouth)
-	var none: Array[Vector2i] = []
-	var across: Vector2i = turn - mouth
-	if ld == Vector2i.ZERO or Vector2(across).dot(Vector2(ld)) != 0.0:
-		return none
-	var run: Array[Vector2i] = []  # the near lane, from the start of the straight run to the mouth
-	for i in range(3, -1, -1):
-		var t: Vector2i = mouth - ld * i
-		if not g.in_bounds(t) or not g.is_street(t):
-			run.clear()
-			for j in range(i - 1, -1, -1):  # a shorter run (the road ends early)
-				run.append(mouth - ld * j)
-			break
-		run.append(t)
-	if run.any(func(t: Vector2i) -> bool: return _keep_off.has(t) and t != cell) or _keep_off.has(turn):
-		return none
-	var opp: Vector2i = -ld
-	var strip := {}  # the opposite lane beside the run and the yard's mouth: not to be driven along
-	for i in range(-1, 6):
-		strip[turn + opp * i] = true
-	var no := strip.duplicate()
-	for t in run.slice(1):
-		no[t] = true  # the run, apart from its first tile, is only entered from the one before it
-	# Already on the run: straight on.
-	var at := run.find(cell)
-	if at >= 0:
-		var out: Array[Vector2i] = []
-		out.assign(run.slice(at + 1))
-		out.append(turn)
-		return out
-	# In the opposite lane beside it (heading the way that lane goes): on out of that strip first.
-	var lead: Array[Vector2i] = []
-	var from := cell
-	if strip.has(cell):
-		var guard := 0
-		while strip.has(from) and guard < 12:
-			from += opp
-			guard += 1
-			if not g.in_bounds(from) or not g.is_street(from) or _keep_off.has(from):
-				return none
-			lead.append(from)
-	var ok := func(c: Vector2i) -> bool: return not no.has(c) and _open_way(c)
-	var start: Vector2i = run[0]
-	var p: Array[Vector2i] = []
-	if from == start:
-		p = [from] as Array[Vector2i]
-	else:
-		p = g.road_path(from, {start: true}, ok, not may_go_wrong_way())
-	if p.is_empty():
-		return none
 	var out: Array[Vector2i] = []
-	out.append_array(lead)
+	var runs := {}  # first tile of a run -> its tiles, the mouth last
+	var strip := {}  # the opposite lane beside the run down the lane and the yard's mouth
+	var no := {}  # not to be driven along: the opposite lane, and the runs apart from their first tiles
+	for way: Vector2i in [ld, -ld]:
+		var run: Array[Vector2i] = []
+		for i in range(length, -1, -1):
+			var t: Vector2i = mouth - way * i
+			if g.in_bounds(t) and g.is_street(t):
+				run.append(t)
+			else:
+				run.clear()  # a shorter run (the road ends early)
+		if run.is_empty() or run.any(func(t: Vector2i) -> bool:
+				return (_keep_off.has(t) and t != cell) or (way != ld and g.one_way.has(t))):
+			continue
+		# Already on the run, or coming up beside it in the opposite lane: straight on.
+		var at := run.find(cell)
+		var beside := run.find(cell + mouth - turn) if way != ld else -1
+		if at >= 0 or beside >= 0:
+			out.assign(run.slice(at + 1 if at >= 0 else beside))
+			out.append(turn)
+			return out
+		runs[run[0]] = run
+		for t in run.slice(1):
+			no[t] = true
+		# Down the lane the strip reaches further, so that a vehicle turning round there has the whole run
+		# ahead of it. Coming out of a street that joins there it may cross at the start of the run.
+		for i in range(-1, length + (3 if way == ld else 1)):
+			var t: Vector2i = turn - way * i
+			if i < length or not g.is_junction(t):
+				no[t] = true
+				if way == ld:
+					strip[t] = true
+	if runs.is_empty():
+		return out
+	# In the opposite lane past the mouth (heading the way that lane goes): on out of that strip first.
+	var from := cell
+	while strip.has(from):
+		from -= ld
+		if not g.in_bounds(from) or not g.is_street(from) or _keep_off.has(from):
+			out.clear()
+			return out
+		out.append(from)
+	var ok := func(c: Vector2i) -> bool: return not no.has(c) and _open_way(c)
+	var p: Array[Vector2i] = g.road_path(from, runs, ok, not may_go_wrong_way(), false,
+		length < HOME_RUN or not _keep_off.is_empty())
+	if p.is_empty():
+		out.clear()
+		return out
 	out.append_array(p.slice(1))
-	out.append_array(run.slice(1))
+	out.append_array(runs[p.back()].slice(1))
 	out.append(turn)
 	return out
 
@@ -973,7 +992,14 @@ func _face(p: Vector3) -> void:
 ## past them when boxed in.
 func _route(goals: Dictionary) -> Array[Vector2i]:
 	if drives():
-		return game.grid.road_path(cell, goals, passable if _keep_off.is_empty() else _open_way, not may_go_wrong_way())
+		var passing := not _keep_off.is_empty()
+		var way: Array[Vector2i] = game.grid.road_path(cell, goals, _open_way if passing else passable, not may_go_wrong_way(), false, passing)
+		if passing or way.is_empty() \
+				or way.size() - 1 <= absi(way.back().x - cell.x) + absi(way.back().y - cell.y) + D.LANE_DETOUR:
+			return way
+		# Longer than the straight line: see if that is only for the sake of the lanes.
+		var short: Array[Vector2i] = game.grid.road_path(cell, goals, passable, not may_go_wrong_way(), false, true)
+		return short if not short.is_empty() and short.size() + D.LANE_DETOUR <= way.size() else way
 	if not enters_scenes():
 		goals = goals.duplicate()
 		for c: Vector2i in goals.keys():
@@ -1467,6 +1493,9 @@ func _pass_kerb_cars(delta: float) -> void:
 				away = -1.0
 			var need: float = UnitKit.half_width(model) + UnitKit.half_width(car.model) + D.PASS_CLEARANCE - absf(off)
 			want = away * clampf(need, 0.0, D.PASS_SHIFT_MAX)
+			var gap := _gap_to_standing(away)
+			if absf(want) > gap - D.PASS_CLEARANCE:
+				want = away * maxf((need - D.PASS_CLEARANCE + gap) * 0.5, 0.0)  # one on either side: down the middle
 		elif not path.is_empty():
 			want = _shift_past_standing()
 	pass_side = move_toward(pass_side, want, delta * 1.5)
@@ -1486,6 +1515,23 @@ func _shift_past_standing() -> float:
 			var need: float = UnitKit.half_width(model) + UnitKit.half_width(n.model) + D.PASS_CLEARANCE - absf(off)
 			return (-1.0 if off >= -0.05 else 1.0) * clampf(need, 0.0, D.PASS_SHIFT_MAX)
 	return 0.0
+
+
+## How far it can shift to its side `to` (1 right, -1 left) before it touches a fire service vehicle standing
+## along the road there; INF if there is none.
+func _gap_to_standing(to: float) -> float:
+	var near: Array[Vector2i] = body_tiles()
+	near.append_array(path.slice(0, 2))
+	var side := global_transform.basis.x
+	var beside := Vector2i(roundi(side.x * to), roundi(side.z * to))
+	var gap := INF
+	for c in near:
+		for n in game.standing_on(c + beside, self):
+			if absf(n.global_transform.basis.x.dot(side)) < 0.9:
+				continue
+			var off: float = (n.global_position + n.global_transform.basis.x * n.pass_side - global_position).dot(side) * to
+			gap = minf(gap, off - UnitKit.half_width(model) - UnitKit.half_width(n.model))
+	return gap
 
 
 ## A car parked or pulled over at the kerb on road tile c (traffic.kerb_car_near), or a fire
