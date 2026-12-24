@@ -2328,6 +2328,24 @@ msgstr "Fast forward"
 msgid "tutorial.task.mouse_only"
 msgstr "A whole call, with the mouse only"
 
+msgid "tutorial.mouse_only.pick"
+msgstr "Pick the fire engine"
+
+msgid "tutorial.mouse_only.send"
+msgstr "Now click the fire, and off it goes!"
+
+msgid "tutorial.mouse_only.agent"
+msgstr "Just normal flames: switch to water"
+
+msgid "tutorial.mouse_only.work"
+msgstr "The crew is on it. Just watch!"
+
+msgid "tutorial.mouse_only.home"
+msgstr "The fire is out! Send the engine home"
+
+msgid "tutorial.mouse_only.back"
+msgstr "They pack up quickly, then it's off home"
+
 msgid "tutorial.task.rescue"
 msgstr "Send the troop carrier to the person"
 

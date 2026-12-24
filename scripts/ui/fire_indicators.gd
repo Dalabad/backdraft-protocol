@@ -390,6 +390,20 @@ func _gui_input(event: InputEvent) -> void:
 			accept_event()
 
 
+## Where the arrow of the site at world point `pos` stands on the screen, null if it has none (it is in view).
+func arrow_at(pos: Vector3) -> Variant:
+	if not visible:
+		return null
+	var best = null
+	var best_d: float = MERGE_TILES * game.TILE
+	for s in sites:
+		var d := Vector2(s.pos.x - pos.x, s.pos.z - pos.z).length()
+		if d <= best_d:
+			best_d = d
+			best = s.screen
+	return best
+
+
 func _site_at(point: Vector2):
 	for s in sites:
 		if (s.screen as Vector2).distance_to(point) <= HIT_RADIUS:

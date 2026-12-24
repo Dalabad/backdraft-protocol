@@ -52,6 +52,7 @@ var extra_bottom := 0.0           # bottom safe-area inset the bar grew by (mobi
 var shop_button: Button
 var _sig := ""
 var _live: Array[Callable] = []   # called every frame: distances, status badges, pictures
+var _cards := {}                  # bay -> its vehicle's Button
 var _bars: Array = []             # [ColorRect fill, Control track, job key, ColorRect air, TextureRect tick]
 var _jobs: Array = []             # this frame's jobs: {key, pos, name, icon, crash, wreck, b}
 var _peak := {}                   # fire job key -> most tiles seen burning (progress bar)
@@ -135,6 +136,11 @@ func refresh() -> void:
 ## Force a rebuild next frame (a new shift, the selection changed elsewhere).
 func dirty() -> void:
 	_sig = ""
+
+
+## The tile of the vehicle in bay k, null if there is none. Ask again each time: a rebuild replaces it.
+func card(k: int) -> Button:
+	return _cards.get(k)
 
 
 ## Every button the bar holds (tests, and the HUD's touch checks).
@@ -369,6 +375,7 @@ func _ids(list: Array) -> String:
 
 func _rebuild(groups: Dictionary) -> void:
 	_live.clear()
+	_cards.clear()
 	_bars.clear()
 	for c in row.get_children():
 		c.queue_free()
@@ -484,6 +491,7 @@ func _mine_card(parent: Control, k: int, v: Node3D, job) -> void:
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	b.pressed.connect(Callable(game.station_mgr, "select_bay").bind(k))
 	parent.add_child(b)
+	_cards[k] = b
 	var pic := TextureRect.new()
 	pic.texture = Icons.tex(_card_icon(kind, v), ICON)
 	pic.position = (CARD - Vector2(ICON, ICON)) * 0.5

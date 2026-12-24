@@ -59,6 +59,7 @@ var detail_pic: TextureRect
 var detail_name: Label
 var detail_desc: Label
 var unlock_button: Button
+var back_button: Button
 ## Owned nodes whose card button opens the Looks page instead of buying.
 const PICK_NODES := ["uniforms", "paint"]
 var _sig := ""
@@ -104,6 +105,7 @@ func setup(h: Node, g: Node) -> void:
 		back.add_theme_stylebox_override(st, hud.menu_box(hud.HUD_NAVY_LIGHT if st != "pressed" else hud.HUD_NAVY, 42, hud.HUD_INK, 3, hud.HUD_DEEP, 6))
 	back.pressed.connect(close)
 	top.add_child(back)
+	back_button = back
 	var t: Label = hud.hud_label(top, 46, hud.HUD_GOLD)
 	t.text = tr("shift_done.skill_trees")
 	t.vertical_alignment = VERTICAL_ALIGNMENT_CENTER

@@ -173,7 +173,7 @@ func _tutorial_tests() -> void:
 	check("the engine drives there and puts it out", _tut_run(func():
 		if tut.task != "mouse_only":
 			return _at("6.2")
-		if eng.at_home and not tut.state.left:
+		if eng.at_home and not tut.fire_out(tut.state.fire):
 			eng.order_move(tut.state.fire[0])
 		if tut.fire_out(tut.state.fire) and not eng.returning and not eng.at_home:
 			game._set_selected(eng)
@@ -226,6 +226,7 @@ func _tutorial_tests() -> void:
 	v.full_skip.pressed.emit()
 	check("the end: back in the menu, the player's own station returns", not tut.active and not game.practice
 		and not v.visible)
+	await _hand_tests()
 
 
 ## During a task the video is a thumbnail; its replay button plays the last scene again
@@ -313,3 +314,98 @@ func _arrow_place_tests(v: Control) -> void:
 	check("... back once it is closed", ind.visible)
 	game.cam_target = target
 	game.view.update_camera()
+
+
+# ------------------------------------------------------------------ the guide hand
+
+const HAND_PRESSES := 16  # a task the hand can't get done in this many presses is stuck
+
+
+## A frame of the game as the player sees it: the HUD up to date and laid out, the hand on its target.
+func _hand_frame() -> void:
+	game.hud.refresh()
+	await runner.process_frame
+	game.hud.tutorial_view._process(0.0)
+	game.hud.refresh()
+
+
+## Left click at screen point p, through the viewport like real input.
+func _click(p: Vector2) -> void:
+	for down in [true, false]:
+		var ev := InputEventMouseButton.new()
+		ev.button_index = MOUSE_BUTTON_LEFT
+		ev.pressed = down
+		ev.position = p
+		ev.global_position = p
+		game.get_viewport().push_input(ev, true)
+
+
+## The hand shows with its fingertip on button b.
+func _hand_on(b: Control) -> bool:
+	return game.hud.guide_hand.visible and b != null and b.is_visible_in_tree() \
+		and b.get_global_rect().has_point(game.hud.guide_tip)
+
+
+## The hand shows with its fingertip where a click sends the selected unit to one of `tiles`, or on the
+## edge arrow that brings the view there.
+func _hand_at(tiles: Array, pos: Vector3) -> bool:
+	var hud = game.hud
+	var arrow = hud.fire_indicators.arrow_at(pos)
+	if arrow != null:
+		return hud.guide_hand.visible and hud.fire_indicators._has_point(hud.guide_tip)
+	return hud.guide_hand.visible and game.view.order_cell(game.selected, hud.guide_tip) in tiles
+
+
+## The whole hand is on the screen at both ends of its bobbing.
+func _hand_fits() -> bool:
+	var hud = game.hud
+	var down: bool = hud.guide_hand.flip_v
+	var x: float = hud.guide_tip.x - (1.0 - hud.HAND_TIP.x if hud.guide_hand.flip_h else hud.HAND_TIP.x) * hud.HAND
+	var y: float = hud.guide_tip.y - ((1.0 - hud.HAND_TIP.y) * hud.HAND + hud.HAND_BOB if down else hud.HAND_TIP.y * hud.HAND)
+	var room := Rect2(x, y, hud.HAND, hud.HAND + hud.HAND_BOB)
+	return Rect2(Vector2.ZERO, hud.root.size).grow(1.0).encloses(room)
+
+
+## Does the current task by clicking nothing but the spot the hand points at. The steps clicked in order
+## (each once in a row, "?" where the hand did not fit the screen); ends with "stuck" if the task does not get done.
+func _follow(max_seconds := 600.0) -> Array:
+	var tut = game.tutorial
+	var index: int = tut.index
+	var out: Array = []
+	var presses := 0
+	var t := 0.0
+	while tut.index == index and t < max_seconds and presses < HAND_PRESSES:
+		await _hand_frame()
+		if game.hud.guide_hand.visible:
+			var name: String = tut.guide.step().name + ("" if _hand_fits() else "?")
+			if out.is_empty() or out.back() != name:
+				out.append(name)
+			presses += 1
+			_click(game.hud.guide_tip)
+			tut.tick(0.0)
+			for i in 3:
+				game.step(DT)
+			t += DT * 3.0
+		else:
+			for i in 10:
+				if tut.index == index:
+					game.step(DT)
+					tut.tick(DT)
+			t += DT * 10.0
+	if tut.index == index:
+		out.append("stuck")
+	return out
+
+
+## Skips scenes until task `task` waits for the player.
+func _to_task(task: String) -> void:
+	var tut = game.tutorial
+	while tut.active and not (tut.task == task and tut.scene.is_empty()):
+		if tut.scene.is_empty():
+			tut._next()
+		else:
+			tut.skip()
+
+
+func _hand_tests() -> void:
+	pass

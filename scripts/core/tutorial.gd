@@ -18,6 +18,7 @@ extends RefCounted
 
 const D = preload("res://scripts/core/game_data.gd")
 const Steps = preload("res://scripts/core/tutorial_steps.gd")
+const Guide = preload("res://scripts/core/tutorial_guide.gd")
 const FireGrid = preload("res://scripts/core/fire_grid.gd")
 const VictimScript = preload("res://scripts/units/victim.gd")
 
@@ -46,10 +47,12 @@ var last_house := -1          # the building last set on fire (the next fire pic
 var keys_used := false        # a key was pressed during the current task (the mouse-only task)
 var arrow_clicked := false    # fire_indicators.gd: an edge arrow was clicked
 var view: Control             # tutorial_view.gd (set by hud.gd)
+var guide: Guide              # what to do next in the task, and where to click for it
 
 
 func _init(g: Node) -> void:
 	game = g
+	guide = Guide.new(self)
 
 
 ## A fresh practice station on an Easy day in Elm Park, no alarms; then the first scene.
@@ -267,7 +270,6 @@ func _setup_task(step: Dictionary) -> void:
 			game.tutorial_fire = _light_house(_house_near(near, 1.0, 6.0), D.Fire.OIL)
 		"mouse_only":
 			state.fire = _light_house(_house_near(game.station_gate(), FIRE_NEAR.x, FIRE_NEAR.y), D.Fire.NORMAL)
-			state.left = false
 		"rescue":
 			var b := _house_near(game.station_gate(), FIRE_NEAR.x, FIRE_NEAR.y)
 			if b >= 0:
@@ -333,10 +335,9 @@ func _check_task() -> void:
 				game.fast_forward = false
 				_done()
 		"mouse_only":
+			# Sent home, its crews pack up first: the task (and its card) waits until it drives off.
 			var e := engine()
-			if e != null and not e.at_home and not _going_home(e):  # (still on its way home from the last fire: not yet)
-				state.left = true
-			if state.left and fire_out(state.fire) and _going_home(e):
+			if fire_out(state.fire) and e != null and (e.returning or e.at_home):
 				_done()
 		"rescue":
 			var v = state.get("victim")
@@ -378,32 +379,13 @@ func _going_home(e: Node3D) -> bool:
 	return e != null and (e.returning or e.at_home or e.pending == e.order_return)
 
 
-## Where the guide hand points (world), or null.
+## Where the guide hand points: a button (Control) or a spot in the city (Vector3); null while a scene
+## plays or there is nothing to click. (Finding the camera tour's stops is the task: the edge arrow on the
+## view shows the way.)
 func target() -> Variant:
-	if not active or task == "" or task_done or state.has("sub"):
+	if not active or task == "" or not scene.is_empty():
 		return null
-	match task:
-		"camera_tour":
-			return null  # finding the stops is the task; the edge arrow on the view shows the way
-		"select_engine":
-			var e := engine()
-			return e.global_position if e else null
-		"send_engine":
-			return _fire_point(game.tutorial_fire)
-		"rescue":
-			var v = state.get("victim")
-			return v.global_position if v != null and is_instance_valid(v) else null
-		"crash":
-			var w = state.get("wreck")
-			return w.centre() if w != null and is_instance_valid(w) else null
-		"bin":
-			var f = state.get("bin")
-			return f.centre() if f != null and is_instance_valid(f) else null
-		"trees_open":
-			# The skill trees are in the menu behind the round button top left.
-			var hud: Node = game.hud
-			return hud.menu_trees_button if hud.hud_menu.visible else hud.menu_button
-	return null
+	return guide.step().at
 
 
 ## The camera tour's next stop (world), for the view's edge arrow; null when none.

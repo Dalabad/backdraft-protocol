@@ -116,6 +116,11 @@ var guide_panel: PanelContainer   # practice shift: the step to do now
 var guide_label: Label
 var guide_dots: Array[Panel] = []
 var guide_hand: TextureRect       # points at what to tap
+var guide_tip := Vector2.ZERO     # where its fingertip rests: the spot to click
+const HAND := 96.0                # its size, and where its fingertip is in the picture (as shares of that)
+const HAND_TIP := Vector2(0.4, 0.1)
+const HAND_BOB := 18.0            # how far it bobs away from its target
+const HAND_DIP := 14.0            # how far its fingertip reaches into a button, at most
 var tutorial_view: Control        # the tutorial's scenes and task card (tutorial_view.gd)
 var controls: Control             # top left: the menu button and its sheet
 var menu_button: Button           # yellow round button, opens hud_menu
@@ -966,9 +971,10 @@ func _build_guide() -> void:
 	guide_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	guide_panel.visible = false
 	guide_hand = TextureRect.new()
-	guide_hand.texture = Icons.tex("hand", 96)
+	guide_hand.texture = Icons.tex("hand", int(HAND))
 	guide_hand.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	guide_hand.visible = false
+	guide_hand.z_index = 1  # over every panel, the skill trees and the edge arrows
 	root.add_child(guide_hand)
 
 
@@ -986,23 +992,46 @@ func refresh_guide() -> void:
 		guide_dots[i].add_theme_stylebox_override("panel", menu_box(c, 999, c, 0, Color(0, 0, 0, 0), 0))
 
 
-## The hand over its target, bobbing; at the screen edge when the target is out of view.
+## The hand on its target, bobbing: a button (Control) or a spot in the city (Vector3). Under a card or page
+## over the whole game it is hidden, unless its target is in the skill trees.
 func _update_guide() -> void:
 	if guide_hand == null:
 		return
 	var target = game.tutorial.target() if game.tutorial.active else (game.coach.practice_target() if game.practice_step > 0 else null)
-	guide_hand.visible = target != null and game.camera != null and not help_panel.visible \
-		and not settings_panel.visible
+	var button: Control = target if target is Control else null
+	var card := full_card_open()
+	guide_hand.visible = target != null and game.camera != null and not help_panel.visible and not settings_panel.visible \
+		and (button == null or button.is_visible_in_tree()) \
+		and (not card or (button != null and skill_trees.is_ancestor_of(button)))
 	if not guide_hand.visible:
 		return
-	# A button on screen (Control) or a spot in the city (Vector3).
-	var p: Vector2 = (target as Control).get_global_rect().get_center() if target is Control \
-		else game.camera.unproject_position(target)
-	var vp := root.size
-	p.x = clampf(p.x, 40.0, vp.x - 80.0)
-	p.y = clampf(p.y, 40.0 if target is Control else 150.0, vp.y - 120.0)
-	var bob := absf(sin(Time.get_ticks_msec() / 1000.0 * 4.0)) * 18.0
-	guide_hand.position = p - Vector2(96 * 0.4, 96 * 0.1) + Vector2(0, bob)
+	_place_hand(button.get_global_rect() if button != null else _city_spot(target),
+		root.size.y if card else toolbar.get_global_rect().position.y)
+
+
+## Where the hand points for world point `at`: on it, or out of view or under a panel on its edge arrow (a tap
+## there brings the view to it), without one at the screen edge.
+func _city_spot(at: Vector3) -> Rect2:
+	var arrow = fire_indicators.arrow_at(at)
+	if arrow != null:
+		return Rect2(arrow, Vector2.ZERO).grow(FireIndicatorsScript.ARROW_SIZE * 0.7)
+	var p: Vector2 = game.camera.unproject_position(at)
+	if not Rect2(Vector2.ZERO, Vector2(root.size.x, toolbar.get_global_rect().position.y)).has_point(p):
+		p = p.clamp(Vector2(40.0, 150.0), root.size - Vector2(80.0, 120.0))
+	return Rect2(p, Vector2.ZERO)
+
+
+## The hand under `spot` with its fingertip just inside the lower edge, so what is on a button stays in view.
+## Without room above `floor_y` it points down from above instead; near the right edge it is mirrored.
+func _place_hand(spot: Rect2, floor_y: float) -> void:
+	var dip := minf(HAND_DIP, spot.size.y * 0.25)
+	var down := spot.end.y - dip + HAND + HAND_BOB > floor_y
+	guide_tip = Vector2(spot.get_center().x, spot.position.y + dip if down else spot.end.y - dip)
+	guide_hand.flip_v = down
+	guide_hand.flip_h = guide_tip.x + HAND * (1.0 - HAND_TIP.x) > root.size.x
+	var in_hand := Vector2(1.0 - HAND_TIP.x if guide_hand.flip_h else HAND_TIP.x, 1.0 - HAND_TIP.y if down else HAND_TIP.y)
+	var bob := absf(sin(Time.get_ticks_msec() / 1000.0 * 4.0)) * HAND_BOB
+	guide_hand.position = guide_tip - in_hand * HAND + Vector2(0.0, -bob if down else bob)
 
 
 func toggle_help() -> void:
