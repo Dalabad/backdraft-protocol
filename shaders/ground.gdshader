@@ -14,6 +14,8 @@
 //               yellow-and-black keep-clear band on its +X edge (where it meets the road).
 //               3 a parking lot at the shops: plain asphalt, a little paler, spot lines.
 //               4 a field path, and the grass round it: dirt with a strip of grass down the middle.
+//               x on a yard tile: a path from a front door, 10 (slabs) or 30 (dirt) plus the
+//               sides it runs to (1 +X, 2 -X, 4 +Z, 8 -Z).
 //               yz: a lane arrow's direction (0,0 none). The road looks come from
 //               style_map (road_style.gd), so they blend across tiles.
 // Rain (globals set by scripts/fx/cloud_fx.gd): ground_wet 0..1 darkens the ground and makes
@@ -460,6 +462,30 @@ void fragment() {
 			pc *= 1.0 - smoothstep(0.03, 0.0, wd) * 0.45;             // kerb face shadow
 			pc *= 1.0 - smoothstep(sidewalk_w - 0.06, sidewalk_w, wd) * 0.3;  // inner edging
 			col = pc;
+			rough = 0.85;
+		}
+	}
+	if (kind == 1 && look == 1 && deco.x > 9.5 && on_walk < 0.5) {
+		// Path from a front door: from the tile's middle to the sides it runs to.
+		int bits = int(deco.x + 0.5);
+		bool earth = bits >= 30;
+		bits -= earth ? 30 : 10;
+		vec2 l = p - tile_centre;
+		float d = 1e3;
+		if ((bits & 1) != 0) d = min(d, max(abs(l.y), -l.x));
+		if ((bits & 2) != 0) d = min(d, max(abs(l.y), l.x));
+		if ((bits & 4) != 0) d = min(d, max(abs(l.x), -l.y));
+		if ((bits & 8) != 0) d = min(d, max(abs(l.x), l.y));
+		if (earth) {
+			d += (n(p * 0.9) - 0.5) * 0.25;
+			vec3 soil = srgb(mix(vec3(0.5, 0.38, 0.25), vec3(0.62, 0.49, 0.33), n(p * 1.8)));
+			col = mix(col, soil, smoothstep(0.5, 0.4, d));
+			rough = 0.95;
+		} else if (d < 0.45) {
+			vec2 slab = abs(fract(p * 2.0) - 0.5);
+			vec3 pc = mix(pave_a, pave_b, n(floor(p * 2.0) * 0.37 + 0.5)) * (0.95 + 0.08 * n(p * 1.3));
+			pc *= 1.0 - 0.25 * smoothstep(0.44, 0.49, max(slab.x, slab.y));
+			col = pc * (1.0 - 0.3 * smoothstep(0.4, 0.45, d));
 			rough = 0.85;
 		}
 	}

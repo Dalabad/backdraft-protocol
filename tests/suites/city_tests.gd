@@ -861,6 +861,21 @@ func _parking_tests() -> void:
 		game.time_of_day = 0
 		_quiet_start()
 		var g: FireGrid = game.grid
+		var on_grass: Array = []  # doors from which no path, street or lot leads on
+		var ways := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
+		for b: int in game.doors:
+			var at: Vector2i = game.doors[b][0] + ways[game.doors[b][1]]
+			var seen := {}
+			while game.town.front_walks.has(at) and not seen.has(at):
+				seen[at] = true
+				for k in 4:
+					var to: Vector2i = at + g.DIRS[k]
+					if game.town.front_walks[at] & (1 << k) and not seen.has(to) and g.bld[g.idx(to)] < 0:
+						at = to
+						break
+			if not game.town._leads_on(at):
+				on_grass.append(g.building_names[b])
+		check("%s: a path leads from every front door to a street, a lot or a path" % r[0], on_grass.is_empty(), "%s" % [on_grass])
 		check("%s: parking lots at the shops (%d)" % [r[0], g.park_lots.size()], g.park_lots.size() >= 2)
 		var no_shop: Array = []
 		var bad_mouth: Array = []

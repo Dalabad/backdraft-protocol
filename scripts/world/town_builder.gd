@@ -42,6 +42,7 @@ var power_out := {}         # Vector2i -> true: tile without power
 const FARM_COLORS := {"barn": Color(0.6, 0.15, 0.1), "stable": Color(0.52, 0.34, 0.19), "farmhouse": Color(0.94, 0.9, 0.8)}
 const FARM_STOREYS := {"barn": 2, "stable": 1, "farmhouse": 2}
 var farm := {}              # building id -> kind
+var front_walks := {}       # yard tile -> bits of FireGrid.DIRS: where a path from a front door runs on it
 var lamp_flicker := {}      # OmniLight3D -> seconds of flicker left
 var outage_buildings := {}  # building id -> true while its electrical fire cuts the power
 
@@ -149,6 +150,7 @@ func build() -> void:
 		game.building_labels.append(l)
 	var avoid := _place_doors()
 	_clear_hospital_entrance(avoid)
+	_lay_front_walks(avoid)
 	_build_building_meshes()
 	_build_station()
 	await game.start_step(0.74)
@@ -985,6 +987,70 @@ func _make_world_materials() -> void:
 	game.building_mat.set_shader_parameter("floor_height", game.FLOOR_HEIGHT)
 	game.building_mat.set_shader_parameter("tile_size", TILE)
 	game.daylight.add_night_shader(game.building_mat)  # more windows lit, and brighter, at night
+
+
+## Every front door that opens onto a yard gets a path over it, the shortest way to a sidewalk, a parking
+## lot or a path: slabs, at the farm dirt. No trees, bushes or grass tufts on it.
+func _lay_front_walks(avoid: Dictionary) -> void:
+	var grid: FireGrid = game.grid
+	front_walks.clear()
+	for b: int in game.doors:
+		var door: Vector2i = game.doors[b][0]
+		var out: Vector2i = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)][game.doors[b][1]]
+		if not _walkable_yard(door + out):
+			continue
+		var came := {door + out: door}
+		var queue: Array[Vector2i] = [door + out]
+		var last := Vector2i(-1, -1)
+		var on := Vector2i.ZERO  # the way it leaves the last tile
+		var head := 0
+		while head < queue.size() and last.x < 0:
+			var c := queue[head]
+			head += 1
+			var dirs: Array = [c - came[c]] + FireGrid.DIRS.filter(func(d: Vector2i) -> bool: return d != c - came[c])  # straight on first
+			for d: Vector2i in dirs:
+				if _leads_on(c + d):
+					last = c
+					on = d
+					break
+			if last.x >= 0:
+				break
+			for d: Vector2i in dirs:
+				if not came.has(c + d) and _walkable_yard(c + d):
+					came[c + d] = c
+					queue.append(c + d)
+		if last.x < 0:
+			continue  # shut in: nowhere to go
+		var c := last
+		while c != door:
+			var bits: int = 1 << FireGrid.DIRS.find(on) | 1 << FireGrid.DIRS.find(came[c] - c)
+			front_walks[c] = int(front_walks.get(c, 0)) | bits
+			avoid[c] = true
+			game.bare_tiles[c] = true
+			var i := grid.idx(c)
+			var deco: Vector4 = game.ground.get_tile(i, "deco")
+			deco.x = (WALK_DIRT if farm.has(b) else WALK_SLABS) + front_walks[c]
+			game.ground.set_tile(i, "deco", deco)
+			on = c - came[c]
+			c = came[c]
+
+
+## ground.gdshader, deco x on a yard tile: a path from a front door, plus its front_walks bits.
+const WALK_SLABS := 10
+const WALK_DIRT := 30
+
+
+## A path may be laid over tile c.
+func _walkable_yard(c: Vector2i) -> bool:
+	var grid: FireGrid = game.grid
+	return grid.in_bounds(c) and grid.mat[grid.idx(c)] == D.Mat.YARD and not grid.water_at.has(c) and not grid.island_set.has(c) \
+		and not grid.path_set.has(c) and not grid.dirt_set.has(c)
+
+
+## Tile c is where people get to on foot: a street, a parking lot or a path.
+func _leads_on(c: Vector2i) -> bool:
+	var grid: FireGrid = game.grid
+	return grid.is_street(c) or grid.park_set.has(c) or grid.path_set.has(c) or grid.dirt_set.has(c)
 
 
 ## The hospital's side entrance (on the south wall, see make_units_kit.py hospital()): no trees,
