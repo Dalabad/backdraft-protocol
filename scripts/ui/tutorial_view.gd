@@ -58,6 +58,16 @@ const TASKS := {
 	"trees_open": {"icon": "tree", "keys": [], "mouse": "hand", "text": "tutorial.task.trees_open"},
 	"tree_node": {"icon": "star", "keys": [], "mouse": "hand", "text": "tutorial.task.tree_node"},
 }
+## The mouse-only task's card once it is the player's turn: one per step (tutorial_guide.gd), changing with the
+## guide hand.
+const MOUSE_STEPS := {
+	"pick": {"icon": "engine", "keys": [], "mouse": "hand", "text": "tutorial.mouse_only.pick"},
+	"send": {"icon": "fire_normal", "keys": [], "mouse": "hand", "text": "tutorial.mouse_only.send"},
+	"agent": {"icon": "water", "keys": [], "mouse": "hand", "text": "tutorial.mouse_only.agent"},
+	"work": {"icon": "st_spray", "keys": [], "mouse": "", "text": "tutorial.mouse_only.work"},
+	"home": {"icon": "home", "keys": [], "mouse": "hand", "text": "tutorial.mouse_only.home"},
+	"back": {"icon": "st_back", "keys": [], "mouse": "", "text": "tutorial.mouse_only.back"},
+}
 
 var hud: Node
 var game: Node
@@ -81,6 +91,7 @@ var task_keys: HBoxContainer
 var task_mouse: TextureRect
 var task_text: Label
 var task_hint: Label
+var _spec := {}               # what the task card shows now: an entry of TASKS or MOUSE_STEPS
 var marks: Control            # camera tour: centre circle and edge arrow
 
 var player: VideoStreamPlayer
@@ -361,19 +372,31 @@ func refresh() -> void:
 	skip_button.visible = on and not is_full
 	full_skip.visible = is_full
 	next_button.visible = false
-	var spec: Dictionary = TASKS.get(tut.task, {})
+	_spec = _card_spec()
 	# The card shows from the scene that explains the task on (the task counts from then).
-	task_card.visible = not spec.is_empty() and not is_full and not tut.state.has("sub")
+	task_card.visible = not _spec.is_empty() and not is_full and not tut.state.has("sub")
 	if task_card.visible:
-		task_icon.texture = Icons.tex(spec.icon, 48)
-		task_text.text = tr(spec.text)
-		for c in task_keys.get_children():
-			c.queue_free()
-		for k in spec["keys"]:
-			_key_cap(k)
-		task_mouse.visible = spec.mouse != ""
+		_fill_task_card()
 		task_hint.visible = false
 	_layout()
+
+
+## What the task card has to show now.
+func _card_spec() -> Dictionary:
+	var spec: Dictionary = TASKS.get(tut.task, {})
+	if tut.task == "mouse_only" and tut.scene.is_empty():
+		return MOUSE_STEPS.get(tut.guide.step().name, spec)
+	return spec
+
+
+func _fill_task_card() -> void:
+	task_icon.texture = Icons.tex(_spec.icon, 48)
+	task_text.text = tr(_spec.text)
+	for c in task_keys.get_children():
+		c.queue_free()
+	for k in _spec["keys"]:
+		_key_cap(k)
+	task_mouse.visible = _spec.mouse != ""
 
 
 func _key_cap(text: String) -> void:
@@ -477,6 +500,11 @@ func _process(_d: float) -> void:
 		full_skip.visible = full.visible and not waiting
 		_layout()
 	if task_card.visible:
+		var spec := _card_spec()
+		if spec != _spec:  # the player is a step further, or back
+			_spec = spec
+			_fill_task_card()
+			_layout()
 		task_hint.visible = tut.task == "mouse_only" and tut.keys_used
 	if pip.visible:
 		_layout()

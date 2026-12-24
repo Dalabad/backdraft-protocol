@@ -3087,6 +3087,30 @@ msgstr "Schneller Vorlauf"
 msgid "tutorial.task.mouse_only"
 msgstr "Ein ganzer Einsatz, nur mit der Maus"
 
+#. en: Pick the fire engine
+msgid "tutorial.mouse_only.pick"
+msgstr "Wähl das Löschfahrzeug aus"
+
+#. en: Now click the fire, and off it goes!
+msgid "tutorial.mouse_only.send"
+msgstr "Jetzt klick aufs Feuer, und los geht's!"
+
+#. en: Just normal flames: switch to water
+msgid "tutorial.mouse_only.agent"
+msgstr "Ganz normale Flammen: Wechsel auf Wasser"
+
+#. en: The crew is on it. Just watch!
+msgid "tutorial.mouse_only.work"
+msgstr "Der Trupp kümmert sich drum. Schau einfach zu!"
+
+#. en: The fire is out! Send the engine home
+msgid "tutorial.mouse_only.home"
+msgstr "Das Feuer ist aus! Schick das Fahrzeug heim"
+
+#. en: They pack up quickly, then it's off home
+msgid "tutorial.mouse_only.back"
+msgstr "Noch schnell einpacken, dann geht's heim"
+
 #. en: Send the troop carrier to the person
 msgid "tutorial.task.rescue"
 msgstr "Schick den Mannschaftswagen zur Person"
