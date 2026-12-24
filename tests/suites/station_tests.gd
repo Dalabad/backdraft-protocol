@@ -3605,6 +3605,7 @@ func _ladder_job_tests() -> void:
 	for s in in_reach:
 		if s.src.get_script() == WPS:
 			hyd = s.src
+			break  # nearest first
 	check("ladder job: a hydrant in reach is hooked up by itself", hyd == null or (job.source == hyd and job.hose_st != LJ.Hose.NONE))
 	if hyd == null:
 		# None close by: bring one along the kerb next to the truck for the water tests.
