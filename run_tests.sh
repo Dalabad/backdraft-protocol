@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Fast headless tests. Usage:
-#   ./run_tests.sh                  fast suites (grid, station, touch, city, accident, mission, language, tutorial, loading): ~1.5 min
+#   ./run_tests.sh                  fast suites (grid, station, touch, city, routes, accident, mission, language, tutorial, loading): ~1.5 min
 #   ./run_tests.sh all              every suite (same as the default while the balance bot is off)
 #   ./run_tests.sh balance          only the balance bot (left out of "all" for now: the game is
 #                                   being rebalanced; user, 2026-12-07)
@@ -12,11 +12,11 @@ set -e
 GODOT="${GODOT:-/mnt/e/Godot/Godot_v4.7.2-stable_mono_win64_console.exe}"
 cd "$(dirname "$0")"
 PROJ="$(wslpath -w "$PWD" 2>/dev/null || pwd)"
-SUITES="grid,station,touch,city,accident,mission,language,tutorial,loading"
+SUITES="grid,station,touch,city,routes,accident,mission,language,tutorial,loading"
 ISOLATED="bin_ladder gas_valve walk_lights"  # tests that were flaky once: no other test may affect them
 for a in "$@"; do
   if [ "$a" = "--import" ]; then "$GODOT" --headless --editor --quit --path "$PROJ" >/dev/null 2>&1 || true
-  elif [ "$a" = "all" ]; then SUITES="grid,station,touch,city,accident,mission,language,tutorial,loading"
+  elif [ "$a" = "all" ]; then SUITES="grid,station,touch,city,routes,accident,mission,language,tutorial,loading"
   else SUITES="$a"; fi
 done
 run() {

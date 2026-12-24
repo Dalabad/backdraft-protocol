@@ -22,6 +22,7 @@ const BalanceTests = preload("res://tests/suites/balance_tests.gd")
 const LanguageTests = preload("res://tests/suites/language_tests.gd")
 const LoadingTests = preload("res://tests/suites/loading_tests.gd")
 const TutorialTests = preload("res://tests/suites/tutorial_tests.gd")
+const RouteTests = preload("res://tests/suites/route_tests.gd")
 
 var game: Node
 var passed := 0
@@ -47,7 +48,7 @@ func _process(_delta: float) -> bool:
 
 
 func _run_all() -> void:
-	var suites: PackedStringArray = ["grid", "station", "touch", "city", "accident", "mission", "language", "tutorial", "loading"]
+	var suites: PackedStringArray = ["grid", "station", "touch", "city", "routes", "accident", "mission", "language", "tutorial", "loading"]
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--suite="):
 			suites = a.trim_prefix("--suite=").split(",")
@@ -90,6 +91,8 @@ func _run_all() -> void:
 		await _suite("taps during a rebuild", TouchTests.new(self)._rebuild_tap_tests)
 	if "city" in suites:
 		await _suite("city life", CityTests.new(self)._city_tests)
+	if "routes" in suites:
+		await _suite("short ways", RouteTests.new(self)._route_tests)
 	if "traffic" in suites:  # only the traffic flow and parking lot checks (also part of "city")
 		var ct := CityTests.new(self)
 		await _suite("traffic flow", ct._traffic_flow_tests)

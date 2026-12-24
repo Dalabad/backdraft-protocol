@@ -187,8 +187,11 @@ func moving() -> bool:
 	return st != St.PARKED and not done
 
 
-## Re-routes (fire ahead, a one-way street) keep to the lanes too (traffic.car_path).
+## Re-routes (fire ahead, a one-way street) keep to the lanes too (traffic.car_path); a tow truck's go past
+## whoever stands in the road.
 func _route(goals: Dictionary) -> Array[Vector2i]:
+	if service:
+		return mgr.tow_path(self, goals, passable if _keep_off.is_empty() else _open_way, end_kind, not _keep_off.is_empty())
 	return mgr.car_path(cell, goals, passable)
 
 
