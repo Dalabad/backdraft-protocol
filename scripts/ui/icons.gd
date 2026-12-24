@@ -1429,11 +1429,12 @@ static func _shapes(name: String) -> Array:
 		"t_field":  # ears of corn with flames
 			var corn := Color(0.98, 0.78, 0.25)
 			var ears: Array = []
-			for x: float in [0.16, 0.34, 0.66, 0.84]:
-				ears.append(["seg", _v(x, 0.92), _v(x, 0.4), 0.035, Color(0.75, 0.58, 0.2)])
+			for x: float in [0.17, 0.83]:
+				ears.append(["seg", _v(x, 0.94), _v(x, 0.4), 0.035, Color(0.75, 0.58, 0.2)])
+				ears.append(["circle", _v(x, 0.12), 0.06, corn])
 				for k in 3:
-					ears.append(["circle", _v(x - 0.045, 0.2 + k * 0.1), 0.055, corn])
-					ears.append(["circle", _v(x + 0.045, 0.2 + k * 0.1), 0.055, corn])
+					ears.append(["circle", _v(x - 0.07, 0.22 + k * 0.13), 0.065, corn])
+					ears.append(["circle", _v(x + 0.07, 0.22 + k * 0.13), 0.065, corn])
 			return ears + _flame(Vector2(0.5, 0.68), 0.18, Color(1.0, 0.45, 0.1), Color(1.0, 0.85, 0.3))
 		"t_hay":  # a round bale of hay with a flame
 			return _flame(Vector2(0.5, 0.26), 0.13, Color(1.0, 0.45, 0.1), Color(1.0, 0.85, 0.3)) + [
