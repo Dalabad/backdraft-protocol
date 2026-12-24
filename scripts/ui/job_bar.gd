@@ -8,7 +8,8 @@ extends PanelContainer
 ## not steer them. Trucks driving home sit in a "Coming back" group, trucks out with no
 ## job near their goal in "On the road". Each group's thin bar shows the job's progress.
 ## The layout is rebuilt only when someone changes group (or the selection changes);
-## distances and progress bars update in place, so a tap is never lost to a rebuild.
+## distances and progress bars update in place. A rebuild waits while a button is held down, so a
+## tap is never lost to it.
 
 const D = preload("res://scripts/core/game_data.gd")
 const Icons = preload("res://scripts/ui/icons.gd")
@@ -50,8 +51,9 @@ var _sb: StyleBoxFlat
 var _mobile := false              # the layout last applied
 var extra_bottom := 0.0           # bottom safe-area inset the bar grew by (mobile)
 var shop_button: Button
-var _sig := ""
-var _live: Array[Callable] = []   # called every frame: distances, status badges, pictures
+var _sig := ""                    # who is where, as last drawn ("" = rebuild at once)
+var _due_ms := 0                  # since when a rebuild waits for a held button (0 = none does)
+var _live: Array = []             # [vehicle's instance id, Callable], called every frame: distances, status badges, pictures
 var _bars: Array = []             # [ColorRect fill, Control track, job key, ColorRect air, TextureRect tick]
 var _jobs: Array = []             # this frame's jobs: {key, pos, name, icon, crash, wreck, b}
 var _peak := {}                   # fire job key -> most tiles seen burning (progress bar)
@@ -113,15 +115,22 @@ func refresh() -> void:
 	_jobs = _find_jobs()
 	var groups := _assign()
 	var sig := _signature(groups)
-	if sig != _sig:
-		_sig = sig
-		_rebuild(groups)
+	if sig == _sig:
+		_due_ms = 0
+	else:
+		if _due_ms == 0:
+			_due_ms = Time.get_ticks_msec()
+		if _sig == "" or not hud.press_waits(self, _due_ms):
+			_due_ms = 0
+			_sig = sig
+			_rebuild(groups)
 	if _mobile != is_mobile():
 		apply_layout()
 	elif _mobile:
 		_fit_scroll()
 	for l in _live:
-		l.call()
+		if is_instance_id_valid(l[0]):  # its vehicle can be gone while the rebuild waits
+			(l[1] as Callable).call()
 	for b in _bars:
 		var job = _job(b[2])
 		if job != null:
@@ -482,7 +491,11 @@ func _mine_card(parent: Control, k: int, v: Node3D, job) -> void:
 			tile.set_expand_margin_all(4)  # the thick frame lies outside the picture
 		b.add_theme_stylebox_override(st, tile)
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-	b.pressed.connect(Callable(game.station_mgr, "select_bay").bind(k))
+	var id := v.get_instance_id()
+	b.pressed.connect(func():
+		var now: Node3D = game.station_mgr.bay_vehicle(k)
+		if now != null and now.get_instance_id() == id:  # lost or replaced while the tile was held: nothing to select
+			game.station_mgr.select_bay(k))
 	parent.add_child(b)
 	var pic := TextureRect.new()
 	pic.texture = Icons.tex(_card_icon(kind, v), ICON)
@@ -542,7 +555,7 @@ func _mine_card(parent: Control, k: int, v: Node3D, job) -> void:
 			pic.texture = ptex
 		b.tooltip_text = tr("job.vehicle_key_status") % [tr(D.VEHICLE_INFO[kind].name), k + 1, t if dist else tr("job.status." + t.replace(" ", "_"))]
 	update.call()
-	_live.append(update)
+	_live.append([id, update])
 
 
 ## Status badge for vehicle v: ready / no crew at the station, driving, coming

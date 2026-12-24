@@ -13,7 +13,8 @@ const BUY_GREEN := Color(0.2, 0.62, 0.24)  # the same green as the HUD's shop bu
 var hud: CanvasLayer
 var game: Node
 var shop_box: VBoxContainer       # the shop's buttons
-var bay_sig := ""                 # rebuild the shop only when something changed
+var bay_sig := ""                 # rebuild the shop only when something changed ("" = at once)
+var _due_ms := 0                  # since when a rebuild of the shop waits for a held button (0 = none does)
 var station_box: VBoxContainer    # the Station card's rows
 var station_sig := ""
 var station_warning: PanelContainer  # the Station card's missing vehicle strip (fill_warning)
@@ -83,7 +84,13 @@ func refresh_shop() -> void:
 	for k in D.MAX_BAYS:
 		sig += "|" + game.station_mgr.bay_status(k)
 	if sig == bay_sig:
+		_due_ms = 0
 		return
+	if _due_ms == 0:
+		_due_ms = Time.get_ticks_msec()
+	if bay_sig != "" and hud.press_waits(hud.shop_panel, _due_ms):
+		return
+	_due_ms = 0
 	bay_sig = sig
 	for ch in shop_box.get_children():
 		ch.queue_free()
@@ -96,7 +103,9 @@ func refresh_shop() -> void:
 			var bb := _bay_button(tr("shop.bay_buy") % [k + 1, D.num(_cheapest_vehicle())], 300)
 			hud.set_icon(bb, Icons.tex("engine", hud.BAY_ICON))
 			bb.set_meta("bay", k)
-			bb.pressed.connect(func(): hud.picker.open_buy(k))
+			bb.pressed.connect(func():
+				if game.station_vehicles[k] == "":  # filled while the button was held: nothing to buy
+					hud.picker.open_buy(k))
 			offered = true
 		elif game.station_mgr.bay_building(k):
 			var lb := _bay_button(tr("shop.bay_status") % [k + 1, game.station_mgr.bay_status(k)], 300)
@@ -288,6 +297,9 @@ func _confirm_button(b: Button, key: String, action: Callable) -> void:
 	if hud.confirm_pending(key):
 		b.text = tr("shop.tap_again") + b.text.get_slice("\n", 0)
 		b.modulate = Color(1.0, 0.85, 0.4)
+	b.button_down.connect(func():
+		if hud.confirm_pending(key):  # a second tap begun in time counts, however late it is released
+			hud.confirm_ms = Time.get_ticks_msec())
 	b.pressed.connect(func():
 		if hud.confirm_pending(key):
 			hud.confirm_key = ""

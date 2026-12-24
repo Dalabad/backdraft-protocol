@@ -456,8 +456,8 @@ func _click(p: Vector2, drag := Vector2.ZERO) -> void:
 
 
 ## Press at screen point p, HELD_FRAMES frames with the game running, then release: a player's click or tap.
-## `finger`: as a touch, sent like _finger_tap does.
-func _held_tap(p: Vector2, finger: bool) -> void:
+## `finger`: as a touch, sent like _finger_tap does. `meanwhile` runs while the button is held.
+func _held_tap(p: Vector2, finger: bool, meanwhile := Callable()) -> void:
 	const HELD_FRAMES := 5
 	for down in [true, false]:
 		if finger:
@@ -475,6 +475,8 @@ func _held_tap(p: Vector2, finger: bool) -> void:
 			click.global_position = p
 			game.get_viewport().push_input(click, true)
 		for i in HELD_FRAMES:
+			if down and i == 2 and meanwhile.is_valid():
+				meanwhile.call()
 			game.hud.refresh()  # main.gd does this every frame
 			await runner.process_frame
 
@@ -1208,3 +1210,165 @@ func _radio_chip_tests() -> void:
 	check("... in the menu only: no chips", hud.radio_chips.items.is_empty())
 	st.set_value("radio_log", old)
 	game._set_selected(null)
+
+
+# ------------------------------------------------------------------ rebuilds under the finger (FIREGAME-275)
+
+## The shop's button for which `pick` is true, laid out and ready for a tap; null if there is none.
+func _shop_button(pick: Callable) -> Button:
+	for i in 3:
+		game.hud.refresh()
+		await runner.process_frame
+	for b in game.hud.bay_shop.shop_box.get_children():
+		if b is Button and not b.is_queued_for_deletion() and pick.call(b):
+			return b
+	return null
+
+
+## Vehicle k's tile on the job bar, laid out and ready for a tap.
+func _bar_tile(k: int) -> Button:
+	for i in 3:
+		game.hud.refresh()
+		await runner.process_frame
+	for b in game.hud.job_bar.buttons():
+		if b != game.hud.job_bar.shop_button and b.get_child(1).get_child(0).text == D.bay_key(k):
+			return b
+	return null
+
+
+## Shop and job bar: what they show changes between press and release, and the tap still counts.
+func _rebuild_tap_tests() -> void:
+	var hud = game.hud
+	var shop = hud.bay_shop
+	var bar = hud.job_bar
+	var mgr = game.station_mgr
+	var is_buy := func(b: Button) -> bool: return b.has_meta("bay")
+	var is_build := func(b: Button) -> bool: return not b.has_meta("bay") and not b.disabled
+	var more_money := func() -> void: game.money += 10.0
+	for finger in [false, true]:
+		var how := "tap" if finger else "click"
+		mgr.reset_station()
+		game.station_vehicles.append("")  # bay 3 is empty, bay 4 can be built
+		_quiet_start()
+		hud.show_game()
+		game.paused = false
+		game.money = 9000.0
+		game._set_selected(null)
+		hud.confirm_key = ""
+		shop.toggle()
+
+		var b: Button = await _shop_button(is_buy)
+		await _held_tap(b.get_global_rect().get_center(), finger, more_money)
+		check("shop: a %s on an empty bay counts while the money changes" % how, hud.picker.visible and hud.picker.bay == 2)
+		hud.picker.close()
+		b = await _shop_button(is_build)
+		await _held_tap(b.get_global_rect().get_center(), finger, more_money)
+		check("... the first %s on Build asks to confirm" % how, hud.confirm_pending("bay") and not mgr.bay_building(3))
+		b = await _shop_button(is_build)
+		hud.confirm_ms = Time.get_ticks_msec() - hud.CONFIRM_MS + 60
+		await _held_tap(b.get_global_rect().get_center(), finger, func():
+			game.money += 10.0
+			OS.delay_msec(80))
+		check("... the second %s builds, begun just before the time to confirm is over" % how, mgr.bay_building(3))
+		if not mgr.bay_building(3):
+			mgr.build_bay()
+		b = await _shop_button(is_buy)
+		await _held_tap(b.get_global_rect().get_center(), finger, func(): game.station.bays[3].build_left -= 1.0)
+		check("... a %s on an empty bay counts while the next bay's countdown ticks" % how, hud.picker.visible and hud.picker.bay == 2)
+		hud.picker.close()
+		b = await _shop_button(is_buy)
+		await _held_tap(b.get_global_rect().get_center(), finger, func(): mgr.buy_vehicle(2, "engine"))
+		check("... a %s on a bay filled meanwhile does nothing" % how, not hud.picker.visible and mgr.bay_vehicle(2) != null)
+		check("... and the shop is up to date after it", (await _shop_button(is_buy)) == null)
+		shop.toggle()
+
+		var eng: Node3D = mgr.bay_vehicle(0)
+		var car: Node3D = mgr.bay_vehicle(1)
+		b = await _bar_tile(0)
+		await _held_tap(b.get_global_rect().get_center(), finger, func(): mgr.bay_vehicle(2).agent = D.Agent.FOAM)
+		check("job bar: a %s on a vehicle counts while another one's badge changes" % how, game.selected == eng)
+		b = await _bar_tile(1)
+		await _held_tap(b.get_global_rect().get_center(), finger, func():
+			eng.at_home = false
+			eng.returning = true)
+		check("... and while another one changes group", game.selected == car)
+		eng.at_home = true
+		eng.returning = false
+		game._set_selected(car)
+		b = await _bar_tile(0)
+		await _held_tap(b.get_global_rect().get_center(), finger, func(): game._set_selected(null))
+		check("... and while the selection changes", game.selected == eng)
+		game._set_selected(null)
+		var other: Node3D = mgr.bay_vehicle(2)
+		b = await _bar_tile(0)
+		await _held_tap(b.get_global_rect().get_center(), finger, func():
+			game.units.erase(other)
+			other.queue_free())
+		check("... and while another one is lost", game.selected == eng and (await _bar_tile(2)) == null)
+		game._set_selected(null)
+		b = await _bar_tile(1)
+		await _held_tap(b.get_global_rect().get_center(), finger, func():
+			car.bay = 0
+			eng.bay = 1)
+		check("... a %s on a tile whose bay holds another vehicle now selects nothing" % how, game.selected == null)
+		car.bay = 1
+		eng.bay = 0
+
+	var eng: Node3D = mgr.bay_vehicle(0)
+	# A finger dragged from between two groups scrolls the bar; one dragged off a tile selects nothing.
+	var margin: float = bar._sb.content_margin_left
+	var touch_were: bool = Input.emulate_touch_from_mouse
+	Input.emulate_touch_from_mouse = true  # headless has no touch screen, and only those scroll by dragging
+	bar._sb.content_margin_left = bar.size.x - 260.0
+	eng.at_home = false
+	eng.returning = true  # a group of its own
+	var parked: Button = await _bar_tile(1)
+	_finger_tap(parked.get_global_rect().get_center(), Vector2(-60, 0))
+	await runner.process_frame
+	check("job bar: a finger dragged off a tile selects nothing", game.selected == null)
+	bar._scroll.scroll_horizontal = 0
+	await runner.process_frame
+	var groups: Array = bar.row.get_children().filter(func(n): return n is PanelContainer)
+	var gap: Rect2 = groups[0].get_global_rect()
+	_finger_tap(Vector2(gap.end.x + bar.row.get_theme_constant("separation") * 0.5, gap.get_center().y), Vector2(-60, 0))
+	await runner.process_frame
+	check("... one dragged from between the groups scrolls the bar", bar._scroll.scroll_horizontal > 0,
+		"scrolled %d" % bar._scroll.scroll_horizontal)
+	eng.at_home = true
+	eng.returning = false
+	bar._sb.content_margin_left = margin
+	bar._scroll.scroll_horizontal = 0
+	Input.emulate_touch_from_mouse = touch_were
+
+	# A press that never ends properly holds the rebuild up for a moment only.
+	for ending in ["cancelled", "hidden", "never released"]:
+		var tile: Button = await _bar_tile(0)
+		var ev := InputEventScreenTouch.new()
+		ev.index = 0
+		ev.position = root.get_final_transform() * tile.get_global_rect().get_center()
+		ev.pressed = true
+		Input.parse_input_event(ev)
+		Input.flush_buffered_events()
+		eng.agent = D.Agent.FOAM if eng.agent != D.Agent.FOAM else D.Agent.WATER
+		hud.refresh()
+		await runner.process_frame
+		check("job bar: a held tile stays (%s)" % ending, is_instance_valid(tile) and tile.is_pressed())
+		var up: InputEventScreenTouch = ev.duplicate()
+		up.pressed = false
+		if ending == "cancelled":
+			up.canceled = true
+			Input.parse_input_event(up)
+			Input.flush_buffered_events()
+		elif ending == "hidden":
+			bar.visible = false
+			bar.visible = true
+		else:
+			bar._due_ms -= hud.PRESS_WAIT_MS
+		hud.refresh()
+		await runner.process_frame
+		check("... and the bar is rebuilt once the press is %s" % ending, not is_instance_valid(tile))
+		if ending != "cancelled":
+			Input.parse_input_event(up)
+			Input.flush_buffered_events()
+		check("... which selects nothing", game.selected == null)
+	mgr.reset_station()
