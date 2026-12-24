@@ -151,7 +151,14 @@ static func who_is(u: Node3D) -> Array:
 func place_of(it: Dictionary) -> Variant:
 	if it.at != null:
 		return it.at
-	var u = _unit(it)
+	return _unit_place(it)
+
+
+## Where the unit that sent it is now, a crew on board being where its vehicle is; null if it is gone or there is none.
+func _unit_place(it: Dictionary) -> Variant:
+	var u := _unit(it)
+	if u != null and is_instance_valid(u.get("riding")):
+		u = u.riding
 	return u.global_position if u != null and u.is_inside_tree() else null
 
 
@@ -227,9 +234,9 @@ func toggle(it: Dictionary) -> void:
 		close_text()
 	else:
 		open_text(it)
-		var u := _unit(it)
-		if u != null and u.is_inside_tree():
-			game.focus_camera(u.global_position)
+		var p = _unit_place(it)
+		if p != null:
+			game.focus_camera(p)
 	_layout()
 
 
@@ -313,11 +320,11 @@ func _layout() -> void:
 			if is_same(shown[k], least):
 				shown.remove_at(k)
 				break
+	# Hiding a button, even within one frame, loses a press on it: `visible` is only set to what it will be.
 	for it in items:
-		it.button.visible = false
+		it.button.visible = shown.any(func(other: Dictionary) -> bool: return is_same(other, it))
 	for k in shown.size():
 		var b: Button = shown[k].button
-		b.visible = true
 		b.position = Vector2(x, span.y - HEIGHT - (shown.size() - 1 - k) * STEP)
 		b.size = b.custom_minimum_size
 	if opened != null:
