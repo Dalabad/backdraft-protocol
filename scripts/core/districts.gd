@@ -1,16 +1,17 @@
 extends RefCounted
-## Districts to play in: Elm Park (the hand-made map in fire_grid.gd), Maple Hill (a
-## generated city that is always the same) and a random city (new streets every shift).
-## Generated cities reuse Elm Park's blocks: the same street grid, every other block
-## shuffled and mirrored, the fire station and the hospital in central blocks, and a
+## Districts to play in: Elm Park (elm_park.gd), Maple Hill (a generated city that is always
+## the same) and a random city (new streets every shift).
+## Generated cities reuse the square town (FireGrid.MAP): the same street grid, every other
+## block shuffled and mirrored, the fire station and the hospital in central blocks, and a
 ## hydrant on the kerb beside most blocks (never inside a junction).
-## Every district then gets its station park (station_park): the station's block merges with
+## They then get their station park (station_park): the station's block merges with
 ## the blocks above, below and behind it into one big block with a park inside. Last come the
 ## hydrants still missing for every building to have water (hydrant_plan.gd).
 ##   Districts.layout("random", 48213) -> Array[String] in the fire_grid MAP format
 
 const FireGrid = preload("res://scripts/core/fire_grid.gd")
 const HydrantPlan = preload("res://scripts/core/hydrant_plan.gd")
+const ElmPark = preload("res://scripts/core/elm_park.gd")
 
 const LIST := [
 	{"id": "elm", "name": "district.elm", "icon": "map"},
@@ -41,9 +42,12 @@ static var _fixed := {}  # id -> map rows of the towns that never change, once b
 
 
 ## The map rows for district `id`; `seed_value` picks the random city's streets.
+## "square" is the square town itself: most tests are written for it, nobody can pick it.
 static func layout(id: String, seed_value := 0) -> Array:
 	if _fixed.has(id):
 		return _fixed[id]
+	if id == "elm":
+		return ElmPark.MAP
 	var rows: Array = FireGrid.MAP
 	match id:
 		"maple":
@@ -263,6 +267,10 @@ static func preview(rows: Array, scale := 3) -> ImageTexture:
 				c = Color(0.9, 0.15, 0.1)
 			elif ch == ";":
 				c = Color(0.62, 0.82, 0.45)
+			elif ch == ":":
+				c = Color(0.87, 0.77, 0.4)  # a field of crops
+			elif ch == "-" or ch == "'":
+				c = Color(0.6, 0.47, 0.32)  # a field path
 			elif ch == "W" or ch == "~":
 				c = Color(0.25, 0.55, 0.9)
 			elif ch == "S" or ch == "#":

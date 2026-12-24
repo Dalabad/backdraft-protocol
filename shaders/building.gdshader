@@ -1,6 +1,7 @@
 // Building tiles assembled from the Blender kit (scripts/building_kit.gd).
 // The part id of each vertex is in UV2.x (see building_kit.gd PARTS):
 //   0 wall  1 trim  2 glass  3 door  4 roof  5 metal  6 rubble  7 plinth  8 tiles (house roof)
+//   9 boards (wood in the wall colour)  10 beam  11 hay  12 shutter  13 flowers  14 dark tiles (barn roof)
 // Per-tile instance uniforms (set_instance_shader_parameter):
 //   base_color   wall colour of the building
 //   char_amount  0..1 burnt (walls blacken, windows go dark)
@@ -18,6 +19,9 @@ uniform vec3 roof_color : source_color = vec3(0.32, 0.31, 0.3);
 uniform vec3 roof_tiles_a : source_color = vec3(0.62, 0.27, 0.18);
 uniform vec3 roof_tiles_b : source_color = vec3(0.42, 0.3, 0.24);
 uniform vec3 roof_tiles_c : source_color = vec3(0.3, 0.32, 0.36);
+uniform vec3 beam_color : source_color = vec3(0.24, 0.15, 0.09);
+uniform vec3 hay_color : source_color = vec3(0.86, 0.7, 0.28);
+uniform vec3 shutter_color : source_color = vec3(0.16, 0.38, 0.22);
 uniform vec3 metal_color : source_color = vec3(0.55, 0.57, 0.6);
 uniform vec3 rubble_color : source_color = vec3(0.12, 0.1, 0.09);
 uniform vec3 fire_glow : source_color = vec3(1.0, 0.42, 0.08);
@@ -33,6 +37,7 @@ instance uniform float power = 1.0;  // 0 = power cut by a nearby electrical fir
 
 varying vec3 world_pos;
 varying flat int part;
+varying vec3 face;  // world normal
 
 // Cloud shadows drifting over the town (scripts/fx/cloud_fx.gd moves them).
 #include "res://shaders/clouds.gdshaderinc"
@@ -40,6 +45,7 @@ varying flat int part;
 void vertex() {
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	part = int(UV2.x + 0.5);
+	face = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz;
 }
 
 float hash(vec2 p) {
@@ -92,6 +98,27 @@ void fragment() {
 		col = rubble_color;
 	} else if (part == 7) {
 		col = base_color * 0.62;
+	} else if (part == 9) {
+		// Upright boards, each its own shade, with a dark gap between them.
+		float along = (abs(face.x) > 0.5 ? world_pos.z : world_pos.x) * 5.0;
+		col = base_color * (0.86 + 0.2 * hash(vec2(floor(along), 3.0)));
+		col *= 1.0 - 0.45 * smoothstep(0.42, 0.48, abs(fract(along) - 0.5));
+		col *= 1.0 - 0.35 * heat * smoothstep(0.75, 1.0, fv);
+		rough = 0.95;
+	} else if (part == 10) {
+		col = beam_color;
+	} else if (part == 11) {
+		col = hay_color * (0.8 + 0.35 * vnoise(world_pos.xy * vec2(14.0, 40.0) + world_pos.z * 14.0));
+		rough = 1.0;
+	} else if (part == 12) {
+		col = shutter_color;
+	} else if (part == 13) {
+		float bloom = vnoise(world_pos.xz * 22.0 + world_pos.y * 9.0);
+		col = bloom > 0.5 ? vec3(0.62, 0.03, 0.06) : vec3(0.07, 0.2, 0.05);
+	} else if (part == 14) {
+		col = roof_tiles_c * 0.8;
+		col *= 0.88 + 0.12 * step(0.5, fract(world_pos.y * 9.0));
+		rough = 0.8;
 	} else if (part == 8) {
 		// Pitched house roof: terracotta, brown or slate, picked per house from its wall colour.
 		float pick = hash(base_color.rg * 17.0);
@@ -109,7 +136,7 @@ void fragment() {
 	col = mix(col, charred, burnt);
 	emit *= 1.0 - burnt * (1.0 - heat);
 	// Burning oil on the roof (flat or pitched): a lobed pool, shape from world-space noise.
-	if (oil > 0.0 && (part == 4 || part == 8)) {
+	if (oil > 0.0 && (part == 4 || part == 8 || part == 14)) {
 		vec2 c = (floor(world_pos.xz / tile_size) + 0.5) * tile_size;
 		vec2 d = (world_pos.xz - c) / (tile_size * 0.5);
 		float lobes = vnoise(world_pos.xz * 0.9 + 7.3) * 0.7 + vnoise(world_pos.xz * 2.8 + 2.1) * 0.3;

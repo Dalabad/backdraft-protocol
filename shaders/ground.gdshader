@@ -13,6 +13,9 @@
 //   deco        w: 1 the fire station's practice yard (concrete slabs), 2 the same with a
 //               yellow-and-black keep-clear band on its +X edge (where it meets the road).
 //               3 a parking lot at the shops: plain asphalt, a little paler, spot lines.
+//               4 a field path, and the grass round it: dirt with a strip of grass down the middle.
+//               x on a yard tile: a path from a front door, 10 (slabs) or 30 (dirt) plus the
+//               sides it runs to (1 +X, 2 -X, 4 +Z, 8 -Z).
 //               yz: a lane arrow's direction (0,0 none). The road looks come from
 //               style_map (road_style.gd), so they blend across tiles.
 // Rain (globals set by scripts/fx/cloud_fx.gd): ground_wet 0..1 darkens the ground and makes
@@ -294,6 +297,20 @@ void fragment() {
 	// alone would spread out (screen derivatives, taken here outside any branch).
 	float wd_rate = clamp(length(vec2(dFdx(wd), dFdy(wd))) / max(length(vec2(length(dFdx(p)), length(dFdy(p)))) * 0.7071, 1e-5), 0.2, 1.0);
 	int look = (wd < 0.0) ? 0 : kind;
+	float path_in = 0.0;  // metres into a field path from its ragged edge
+	if (deco.w > 3.5) {
+		float td = street_dist(p);
+		if (circ.z < 0.0) {
+			td = -ellipse_dist(p - tile_centre - circ.xy, -circ.zw);
+		} else if (circ.z > 0.0) {
+			td = smin(td, ellipse_dist(p - tile_centre - circ.xy, abs(circ.zw)), 1.2);
+		}
+		path_in = -td - 0.35 + (n(p * 0.5) - 0.5) * 0.7;
+		look = path_in > 0.0 ? 3 : 1;
+		wd = 1e3;  // no sidewalk
+		walks = false;
+		round_walk = false;
+	}
 	vec3 col;
 	float rough = 0.9;
 	if (look == 1) {
@@ -302,6 +319,16 @@ void fragment() {
 		float mid = n(p * 0.15 + 1.7);
 		col = mix(grass_a, grass_b, smoothstep(0.35, 0.65, patches));
 		col *= 0.93 + 0.1 * mid;
+	} else if (look == 3) {
+		// Field path: packed earth, two darker wheel ruts and a strip of grass between them.
+		float grain = n(p * 1.8);
+		col = srgb(mix(vec3(0.5, 0.38, 0.25), vec3(0.62, 0.49, 0.33), grain * 0.6 + 0.4 * n(p * 0.3)));
+		col *= 1.0 - 0.18 * smoothstep(0.35, 0.0, abs(path_in - 0.75));
+		col *= 1.0 - 0.2 * step(0.965, hash(floor(p * 6.0)));  // pebbles
+		vec3 green = mix(grass_a, grass_b, smoothstep(0.35, 0.65, n(p * 0.04)));
+		col = mix(col, green, smoothstep(1.2, 1.35, path_in + (grain - 0.5) * 0.3) * step(abs(circ.z), 0.01));
+		col = mix(green, col, smoothstep(0.0, 0.12, path_in));
+		rough = 0.95;
 	} else if (look == 0 && deco.w > 0.5 && deco.w < 2.5) {
 		// The station's practice yard: pale concrete slabs (1 m), hosed-down damp patches.
 		vec2 l = (p - tile_centre) / tile_size;
@@ -435,6 +462,30 @@ void fragment() {
 			pc *= 1.0 - smoothstep(0.03, 0.0, wd) * 0.45;             // kerb face shadow
 			pc *= 1.0 - smoothstep(sidewalk_w - 0.06, sidewalk_w, wd) * 0.3;  // inner edging
 			col = pc;
+			rough = 0.85;
+		}
+	}
+	if (kind == 1 && look == 1 && deco.x > 9.5 && on_walk < 0.5) {
+		// Path from a front door: from the tile's middle to the sides it runs to.
+		int bits = int(deco.x + 0.5);
+		bool earth = bits >= 30;
+		bits -= earth ? 30 : 10;
+		vec2 l = p - tile_centre;
+		float d = 1e3;
+		if ((bits & 1) != 0) d = min(d, max(abs(l.y), -l.x));
+		if ((bits & 2) != 0) d = min(d, max(abs(l.y), l.x));
+		if ((bits & 4) != 0) d = min(d, max(abs(l.x), -l.y));
+		if ((bits & 8) != 0) d = min(d, max(abs(l.x), l.y));
+		if (earth) {
+			d += (n(p * 0.9) - 0.5) * 0.25;
+			vec3 soil = srgb(mix(vec3(0.5, 0.38, 0.25), vec3(0.62, 0.49, 0.33), n(p * 1.8)));
+			col = mix(col, soil, smoothstep(0.5, 0.4, d));
+			rough = 0.95;
+		} else if (d < 0.45) {
+			vec2 slab = abs(fract(p * 2.0) - 0.5);
+			vec3 pc = mix(pave_a, pave_b, n(floor(p * 2.0) * 0.37 + 0.5)) * (0.95 + 0.08 * n(p * 1.3));
+			pc *= 1.0 - 0.25 * smoothstep(0.44, 0.49, max(slab.x, slab.y));
+			col = pc * (1.0 - 0.3 * smoothstep(0.4, 0.45, d));
 			rough = 0.85;
 		}
 	}

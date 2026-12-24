@@ -8,7 +8,8 @@ extends Node3D
 const MARGIN := 260.0        # metres of countryside beyond each map edge
 const TREES := 1400
 const FIELDS := 70
-## Of the town's roads that reach a map edge, every ROAD_EVERY-th carries on out of town.
+## Of the roads that reach one map edge, every ROAD_EVERY-th carries on out of town where they are
+## many (the square towns); all of them where they are few.
 const ROAD_EVERY := 3
 const FIELD_COLORS := [Color(0.72, 0.62, 0.3), Color(0.62, 0.55, 0.28), Color(0.42, 0.31, 0.2),
 	Color(0.47, 0.58, 0.24), Color(0.36, 0.48, 0.2), Color(0.8, 0.72, 0.4)]
@@ -43,10 +44,11 @@ func _roads_out(size: Vector2, tile: float) -> Array[Rect2]:
 	var grid = game.grid
 	var out: Array[Rect2] = []
 	var k := 0
+	var few: bool = game.traffic.entries.size() < ROAD_EVERY * 4
 	for x in grid.w - 1:
 		if _lane_pair(grid, Vector2i(x, 0), Vector2i(1, 0)) or _lane_pair(grid, Vector2i(x, grid.h - 1), Vector2i(1, 0)):
 			k += 1
-			if k % ROAD_EVERY == 2:
+			if few or k % ROAD_EVERY == 2:
 				if _lane_pair(grid, Vector2i(x, 0), Vector2i(1, 0)):
 					out.append(Rect2(x * tile, -MARGIN, ROAD_WIDTH, MARGIN))      # north
 				if _lane_pair(grid, Vector2i(x, grid.h - 1), Vector2i(1, 0)):
@@ -55,7 +57,7 @@ func _roads_out(size: Vector2, tile: float) -> Array[Rect2]:
 	for y in grid.h - 1:
 		if _lane_pair(grid, Vector2i(0, y), Vector2i(0, 1)) or _lane_pair(grid, Vector2i(grid.w - 1, y), Vector2i(0, 1)):
 			k += 1
-			if k % ROAD_EVERY == 2:
+			if few or k % ROAD_EVERY == 2:
 				if _lane_pair(grid, Vector2i(0, y), Vector2i(0, 1)):
 					out.append(Rect2(-MARGIN, y * tile, MARGIN, ROAD_WIDTH))      # west
 				if _lane_pair(grid, Vector2i(grid.w - 1, y), Vector2i(0, 1)):

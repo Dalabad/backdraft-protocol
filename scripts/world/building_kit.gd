@@ -8,12 +8,15 @@ extends RefCounted
 ## colours each part (wall, trim, glass, door, roof, metal, rubble, plinth).
 
 const KIT_PATH := "res://assets/buildings/building_kit.glb"
-const PARTS := ["wall", "trim", "glass", "door", "roof", "metal", "rubble", "plinth", "tiles"]
+const PARTS := ["wall", "trim", "glass", "door", "roof", "metal", "rubble", "plinth", "tiles",
+	"boards", "beam", "hay", "shutter", "flowers", "dark_tiles"]
 const PART_WALL := 0
 const PART_TRIM := 1
 const PART_METAL := 5
 const PART_RUBBLE := 6  # near-black: also the inside of an open garage
 const PART_TILES := 8  # pitched house roof (made here, not in the Blender kit)
+const PART_BOARDS := 9
+const PART_DARK_TILES := 14  # the roofs of barn and stable (made here too)
 ## Pitched house roofs: rise per metre across the ridge, and eave overhang.
 const ROOF_PITCH := 0.5
 const EAVE := 0.2
@@ -23,6 +26,8 @@ const DIR_ROT := {Vector2i(0, 1): 0.0, Vector2i(1, 0): PI * 0.5, Vector2i(0, -1)
 
 static var _modules := {}  # name -> Array of {v, n, i, part}
 static var _cache := {}    # tile key -> ArrayMesh
+static var farm := {}      # Vector2i -> "barn", "stable" or "farmhouse": tiles with the farm's own facades
+static var barn_doors := {}  # Vector2i -> direction: a barn's second double door
 
 
 static func _load() -> void:
@@ -69,7 +74,7 @@ static func _h(c: Vector2i, salt: int) -> int:
 static func tile_mesh(c: Vector2i, exposed: Array, storeys: int, floor_h: float, door_dir: Vector2i, opts := {}) -> ArrayMesh:
 	_load()
 	var parts: Array = []  # [module name or surfaces, Transform3D]
-	var key := "%s|%d|%s|%s|" % [c, storeys, door_dir, opts]
+	var key := "%s|%d|%s|%s|%s|" % [c, storeys, door_dir, opts, farm.get(c, "")]
 	var top := storeys * floor_h
 	var house: bool = opts.has("roof")
 	var upper: Dictionary = opts.get("upper", {})
@@ -89,7 +94,8 @@ static func tile_mesh(c: Vector2i, exposed: Array, storeys: int, floor_h: float,
 			parts.append(["parapet", Transform3D(rot, Vector3(0, top, 0))])
 	if house:
 		var r: Dictionary = opts.roof
-		parts.append([_gable(top, r.ridge_x, r.a0, r.a1, r.half, r.ends), Transform3D()])
+		var wooden: bool = farm.get(c, "farmhouse") != "farmhouse"
+		parts.append([_gable(top, r.ridge_x, r.a0, r.a1, r.half, r.ends, wooden), Transform3D()])
 		return _merged(key, parts)
 	parts.append(["roof", Transform3D(Basis(), Vector3(0, top, 0))])
 	if opts.has("garage"):
@@ -110,10 +116,27 @@ static func tile_mesh(c: Vector2i, exposed: Array, storeys: int, floor_h: float,
 ## Facade module on face d of tile c at storey s. One style per face, kept for every storey so
 ## the window columns line up; the ground floor uses the style's _g variant, or the door.
 static func face_module(c: Vector2i, d: Vector2i, s: int, door_dir: Vector2i) -> String:
+	if farm.has(c):
+		return _farm_module(c, d, s, door_dir)
 	if s == 0 and d == door_dir:
 		return "wall_door"
 	var style := "wall_window_b" if _h(c, d.x * 3 + d.y * 7 + 11) % 3 == 0 else "wall_window_a"
 	return style + ("_g" if s == 0 else "")
+
+
+## The same for the farm's buildings.
+static func _farm_module(c: Vector2i, d: Vector2i, s: int, door_dir: Vector2i) -> String:
+	var roll := _h(c, d.x * 3 + d.y * 7 + 11 + s) % 3
+	match farm[c]:
+		"barn":
+			if d == door_dir or barn_doors.get(c, Vector2i.ZERO) == d:
+				return "wall_barn_door" if s == 0 else "wall_barn_loft"
+			return "wall_barn_window" if roll == 0 else "wall_barn"
+		"stable":
+			return "wall_stable" if roll == 0 and d != door_dir else "wall_stable_box"
+	if s == 0:
+		return "wall_farm_door" if d == door_dir else "wall_farm_g"
+	return "wall_farm"
 
 
 ## The window panes of facade module `name` (facing +Z, its storey's floor at y = 0): one
@@ -164,9 +187,10 @@ static func roof_height(top: float, half: float, a: float) -> float:
 ##   a0, a1:  the tile's extent across the ridge, measured from the ridge (m)
 ##   half:    half the house's width across the ridge (the eaves sit at +-half)
 ##   ends:    faces along the ridge axis that end the house: gable wall + overhang there
-static func _gable(top: float, ridge_x: bool, a0: float, a1: float, half: float, ends: Array) -> Array:
-	var tiles := _surface(PART_TILES)
-	var wall := _surface(PART_WALL)
+##   wooden:  a barn or stable: board gable, dark roof
+static func _gable(top: float, ridge_x: bool, a0: float, a1: float, half: float, ends: Array, wooden := false) -> Array:
+	var tiles := _surface(PART_DARK_TILES if wooden else PART_TILES)
+	var wall := _surface(PART_BOARDS if wooden else PART_WALL)
 	var trim := _surface(PART_TRIM)
 	var ac := (a0 + a1) * 0.5
 	var along := Vector2i(1, 0) if ridge_x else Vector2i(0, 1)

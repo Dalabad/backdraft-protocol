@@ -2,7 +2,7 @@ extends Node3D
 ## Low-poly vegetation on yard tiles, from the Blender kit
 ## (tools/blender/make_vegetation_kit.py -> assets/vegetation/vegetation_kit.glb):
 ## trees (round, tall round, pine, birch), bushes (some flowering), rocks, and many
-## grass tufts (one MultiMesh). Burnt tiles swap trees and bushes for charred dead
+## grass tufts (a MultiMesh per patch of the map, so grass out of view costs nothing). Burnt tiles swap trees and bushes for charred dead
 ## versions and flatten the grass to stubble. A hose crew standing on a tile hides
 ## that tile's tree and bushes.
 ## Trees are at real size: each is fitted to its spot (_fit_tree) so no part of it reaches into a
@@ -13,6 +13,10 @@ const D = preload("res://scripts/core/game_data.gd")
 
 const KIT_PATH := "res://assets/vegetation/vegetation_kit.glb"
 const TUFTS_PER_TILE := 8  # was 14: fewer, slightly bigger tufts (43% fewer grass triangles)
+const WILD_TUFTS := 4  # on open country, WILD_FROM tiles or more from any street or building
+const WILD_FROM := 5
+const PATCH := 12      # side of a grass patch, tiles
+const CROP_HEIGHT := 2.4   # crops on a field: tufts this much taller
 ## Trees are at real height (6-9 m) with crowns wider than a tile: fewer of them than of the small
 ## ones they replaced, so streets, houses and incidents stay in view.
 const TREE_CHANCE := 0.14
@@ -44,8 +48,8 @@ var tree_state := {}     # Vector2i -> 0 healthy, 1 burnt
 var bushes := {}         # Vector2i -> Array[MeshInstance3D]
 var bush_state := {}     # Vector2i -> 0 healthy, 1 burnt
 var rocks: Array = []
-var tuft_mm: MultiMesh
-var tuft_index := {}     # Vector2i -> first instance index
+var tuft_patches := {}   # Vector2i (tile / PATCH) -> MultiMesh
+var tuft_index := {}     # Vector2i -> [first in tuft_xforms, first in its patch, how many]
 var tuft_xforms: Array[Transform3D] = []
 var tuft_colors: Array[Color] = []
 var felled := {}  # Vector2i -> what a fallen tree's tile needs to stand it up again (fell, replant)  # each tuft's own green (back when burnt grass grows again)
@@ -61,7 +65,8 @@ func setup(g: Node, avoid: Dictionary) -> void:
 	var grid = g.grid
 	var yard: Array[Vector2i] = []
 	for i in grid.mat.size():
-		if grid.mat[i] == D.Mat.YARD and not grid.water_at.has(grid.cell_of(i)) and not grid.path_set.has(grid.cell_of(i)):
+		if grid.mat[i] == D.Mat.YARD and not grid.water_at.has(grid.cell_of(i)) and not grid.path_set.has(grid.cell_of(i)) \
+				and not grid.dirt_set.has(grid.cell_of(i)):
 			yard.append(grid.cell_of(i))
 
 	for c in yard:
@@ -74,8 +79,10 @@ func setup(g: Node, avoid: Dictionary) -> void:
 		if grid.garden_set.has(c):
 			_plant_garden(c, base, rng)
 			continue
+		if grid.field_set.has(c):
+			continue  # crops only (the tufts below)
 		var planted := false
-		if rng.randf() < (PARK_TREE_CHANCE if grid.green_set.has(c) else TREE_CHANCE):
+		if rng.randf() < (PARK_TREE_CHANCE if grid.green_set.has(c) else TREE_CHANCE) and not _by_footpath(grid, c):
 			var model: String = TREE_MODELS[rng.randi_range(0, TREE_MODELS.size() - 1)]
 			var p := base + Vector3(rng.randf_range(-0.35, 0.35), 0, rng.randf_range(-0.35, 0.35))
 			var s := rng.randf_range(0.85, 1.2)
@@ -103,39 +110,72 @@ func setup(g: Node, avoid: Dictionary) -> void:
 			add_child(r)
 			rocks.append(r)
 
-	# Grass tufts: one MultiMesh for the whole block; the instance colour tints each tuft.
-	tuft_mm = MultiMesh.new()
-	tuft_mm.transform_format = MultiMesh.TRANSFORM_3D
-	tuft_mm.use_colors = true
-	tuft_mm.mesh = _tuft_mesh()
-	tuft_mm.instance_count = yard.size() * TUFTS_PER_TILE
+	# Grass tufts: one MultiMesh per patch; the instance colour tints each tuft.
+	var in_patch := {}  # patch -> tufts in it
 	var k := 0
 	for c in yard:
-		tuft_index[c] = k
+		var n: int = WILD_TUFTS if not grid.field_set.has(c) and _wild(grid, c) else TUFTS_PER_TILE
+		var first: int = in_patch.get(c / PATCH, 0)
+		tuft_index[c] = [k, first, n]
+		in_patch[c / PATCH] = first + n
+		k += n
+	var tuft_mesh := _tuft_mesh()
+	for p: Vector2i in in_patch:
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		mm.mesh = tuft_mesh
+		mm.instance_count = in_patch[p]
+		tuft_patches[p] = mm
+	for c in yard:
+		var mm: MultiMesh = tuft_patches[c / PATCH]
 		var base: Vector3 = g.cell_to_world(c)
-		for n in TUFTS_PER_TILE:
+		for n: int in tuft_index[c][2]:
 			var pos := off_walk(grid, c, base, base + Vector3(rng.randf_range(-0.95, 0.95), 0.0, rng.randf_range(-0.95, 0.95)), 0.05)
 			var s := rng.randf_range(0.75, 1.45)
 			var basis := Basis.from_euler(Vector3(rng.randf_range(-0.15, 0.15), rng.randf() * TAU, rng.randf_range(-0.15, 0.15)))
 			var xf := Transform3D(basis.scaled(Vector3(s, s * rng.randf_range(0.8, 1.2), s)), pos)
 			if g.bare_tiles.has(c):
 				xf = Transform3D(Basis.IDENTITY.scaled(Vector3.ZERO), pos)  # paved in front of a door: no tufts
+			if grid.field_set.has(c):  # crops stand taller, in rows
+				var row := base + Vector3(-0.75 + 0.5 * (n % 4), 0.0, rng.randf_range(-0.98, 0.98))
+				xf = Transform3D(basis.scaled(Vector3(s, s * CROP_HEIGHT, s)), row)
 			tuft_xforms.append(xf)
-			tuft_mm.set_instance_transform(k, xf)
+			mm.set_instance_transform(tuft_index[c][1] + n, xf)
 			var col := Color(0.25, 0.48, 0.17).lerp(Color(0.45, 0.6, 0.2), rng.randf())
+			if grid.field_set.has(c):
+				col = Color(0.72, 0.55, 0.16).lerp(Color(0.92, 0.76, 0.32), rng.randf())
 			tuft_colors.append(col)
-			tuft_mm.set_instance_color(k, col)
-			k += 1
+			mm.set_instance_color(tuft_index[c][1] + n, col)
 	# Trees, bushes and rocks stay off the sidewalk strips (fitted trees already are).
 	for ch in get_children():
 		if ch is Node3D and not ch.has_meta("fitted"):
 			var cc: Vector2i = g.world_to_cell(ch.position)
 			if grid.in_bounds(cc):
 				ch.position = off_walk(grid, cc, g.cell_to_world(cc), ch.position, 0.3)
-	var mmi := MultiMeshInstance3D.new()
-	mmi.multimesh = tuft_mm
-	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(mmi)
+	for p: Vector2i in tuft_patches:
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = tuft_patches[p]
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mmi)
+
+
+## Within OPEN_BY_PATH tiles of a footpath: no trees there, so that it stays in view.
+const OPEN_BY_PATH := 4
+
+
+static func _by_footpath(grid, c: Vector2i) -> bool:
+	return grid.dirt_set.keys().any(func(t: Vector2i) -> bool: return maxi(absi(t.x - c.x), absi(t.y - c.y)) <= OPEN_BY_PATH)
+
+
+## Open country: no street and no building within WILD_FROM tiles of c.
+static func _wild(grid, c: Vector2i) -> bool:
+	for y in range(1 - WILD_FROM, WILD_FROM):
+		for x in range(1 - WILD_FROM, WILD_FROM):
+			var n := c + Vector2i(x, y)
+			if grid.in_bounds(n) and grid.mat[grid.idx(n)] != D.Mat.YARD:
+				return false
+	return true
 
 
 ## Point `pos` on tile c (centre `base`) moved into the part of the tile behind its
@@ -180,15 +220,17 @@ func refresh() -> void:
 		if tuft_burnt.get(c, false) == burnt:
 			continue
 		tuft_burnt[c] = burnt
-		var start: int = tuft_index[c]
-		for n in TUFTS_PER_TILE:
+		var start: int = tuft_index[c][0]
+		var mm: MultiMesh = tuft_patches[c / PATCH]
+		var first: int = tuft_index[c][1]
+		for n: int in tuft_index[c][2]:
 			var xf: Transform3D = tuft_xforms[start + n]
 			if burnt:
 				xf = Transform3D(xf.basis.scaled(Vector3(1, 0.3, 1)), xf.origin)
-				tuft_mm.set_instance_color(start + n, Color(0.08, 0.07, 0.06))
+				mm.set_instance_color(first + n, Color(0.08, 0.07, 0.06))
 			else:
-				tuft_mm.set_instance_color(start + n, tuft_colors[start + n])
-			tuft_mm.set_instance_transform(start + n, xf)
+				mm.set_instance_color(first + n, tuft_colors[start + n])
+			mm.set_instance_transform(first + n, xf)
 
 
 ## Garden tile: flower beds (a row of flowering bushes) and now and then a small fruit tree.

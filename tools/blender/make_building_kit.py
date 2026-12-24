@@ -18,7 +18,9 @@ Real scale: 1 game unit (u) = 1.67 real m, so a storey is 3 m and a person (1.08
   rubble     collapsed tile, about 0.45 u tall, fills the tile.
 
 Each part is a separate material; the material NAME is the part id read by main.gd:
-  wall, trim, glass, door, roof, metal, rubble, plinth
+  wall, trim, glass, door, roof, metal, rubble, plinth, boards, beam, hay, shutter, flowers
+
+The farm has facades of its own: wall_barn*, wall_stable* (boards) and wall_farm* (half-timbered).
 """
 import math
 import os
@@ -47,6 +49,11 @@ PARTS = {
     "metal": (0.55, 0.57, 0.6, 1),
     "rubble": (0.12, 0.1, 0.09, 1),
     "plinth": (0.5, 0.46, 0.4, 1),
+    "boards": (0.6, 0.17, 0.12, 1),
+    "beam": (0.24, 0.15, 0.09, 1),
+    "hay": (0.86, 0.7, 0.28, 1),
+    "shutter": (0.16, 0.38, 0.22, 1),
+    "flowers": (0.85, 0.2, 0.25, 1),
 }
 
 argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
@@ -101,6 +108,19 @@ class Builder:
         mat = Matrix.Translation(self._to_bl((cx, (y0 + y1) / 2, cz)))
         res = bmesh.ops.create_cone(self.bm, cap_ends=True, segments=segs,
                                     radius1=r, radius2=r, depth=y1 - y0, matrix=mat)
+        self._tag(res["verts"], part)
+
+    def bar(self, part, a, b, w, z0, z1):
+        """A straight bar in the plane of the facade from a to b (x, y), w wide."""
+        d = Vector((b[0] - a[0], b[1] - a[1]))
+        u = d.normalized()
+        along = self._to_bl((u.x, u.y, 0.0))
+        across = self._to_bl((-u.y, u.x, 0.0))
+        deep = self._to_bl((0.0, 0.0, 1.0))
+        rot = Matrix((along, across, deep)).transposed().to_4x4()
+        c = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (z0 + z1) / 2)
+        mat = Matrix.Translation(self._to_bl(c)) @ rot @ Matrix.Diagonal((d.length, w, z1 - z0, 1.0))
+        res = bmesh.ops.create_cube(self.bm, size=1.0, matrix=mat)
         self._tag(res["verts"], part)
 
     def _tag(self, verts, part):
@@ -168,7 +188,7 @@ WALL_IN = H - 0.16   # inner face of the facade slab (outer face is the tile edg
 GLASS_Z = H - 0.11   # glass sits 0.11 m back from the facade: a readable recess
 
 
-def facade_with_openings(b, openings, y_band=(0.0, FLOOR)):
+def facade_with_openings(b, openings, y_band=(0.0, FLOOR), part="wall"):
     """Facade slab across x in [-H, H] with rectangular holes.
     openings: list of (x0, x1, y0, y1). Holes must not overlap and share the same y range per column."""
     y0, y1 = y_band
@@ -176,10 +196,10 @@ def facade_with_openings(b, openings, y_band=(0.0, FLOOR)):
     for xa, xb in zip(xs, xs[1:]):
         hole = next((o for o in openings if o[0] <= xa + 1e-6 and o[1] >= xb - 1e-6), None)
         if hole is None:
-            b.box("wall", xa, xb, y0, y1, WALL_IN, H)
+            b.box(part, xa, xb, y0, y1, WALL_IN, H)
         else:
-            b.box("wall", xa, xb, y0, hole[2], WALL_IN, H)
-            b.box("wall", xa, xb, hole[3], y1, WALL_IN, H)
+            b.box(part, xa, xb, y0, hole[2], WALL_IN, H)
+            b.box(part, xa, xb, hole[3], y1, WALL_IN, H)
 
 
 def window(b, cx, w, y0, y1, mullion=True):
@@ -271,6 +291,136 @@ def wall_door(collection):
     e = 0.04
     b.box("plinth", -H - e, -dw / 2 - 0.06, 0.0, 0.22, H - 0.05, H + 0.035)
     b.box("plinth", dw / 2 + 0.06, H + e, 0.0, 0.22, H - 0.05, H + 0.035)
+    return b.finish(collection)
+
+
+# ---------------------------------------------------------------- farm
+
+def braced(b, x0, x1, y0, y1, z, frame="trim", w=0.07):
+    """Frame and St Andrew's cross on a board door, as on barn doors."""
+    b.box(frame, x0, x1, y0, y0 + w, z, z + 0.03)
+    b.box(frame, x0, x1, y1 - w, y1, z, z + 0.03)
+    b.box(frame, x0, x0 + w, y0 + w, y1 - w, z, z + 0.03)
+    b.box(frame, x1 - w, x1, y0 + w, y1 - w, z, z + 0.03)
+    k = w * 0.6
+    b.bar(frame, (x0 + k, y0 + k), (x1 - k, y1 - k), w * 0.8, z, z + 0.022)
+    b.bar(frame, (x0 + k, y1 - k), (x1 - k, y0 + k), w * 0.8, z, z + 0.018)
+
+
+def corner_boards(b):
+    for sx in (-1, 1):
+        x = sx * (H - 0.05)
+        b.box("trim", x - 0.05, x + 0.05, 0.0, FLOOR, H - 0.01, H + 0.03)
+
+
+def wall_barn(collection):
+    b = Builder("wall_barn")
+    facade_with_openings(b, [], part="boards")
+    b.box("boards", -H, H, 0.86, 0.94, H - 0.01, H + 0.025)  # rail across the boards
+    return b.finish(collection)
+
+
+def wall_barn_window(collection):
+    b = Builder("wall_barn_window")
+    facade_with_openings(b, [(-0.35, 0.35, 0.75, 1.35)], part="boards")
+    window(b, 0.0, 0.7, 0.75, 1.35)
+    return b.finish(collection)
+
+
+def wall_barn_door(collection):
+    """Double door for a tractor: two braced leaves on a rail."""
+    b = Builder("wall_barn_door")
+    facade_with_openings(b, [], part="boards")
+    z = H + 0.01
+    for (x0, x1) in ((-0.82, -0.01), (0.01, 0.82)):
+        b.box("boards", x0, x1, 0.03, 1.55, H, z + 0.02)
+        braced(b, x0, x1, 0.03, 1.55, z + 0.02, w=0.09)
+    b.box("metal", -0.95, 0.95, 1.6, 1.65, H, H + 0.06)  # the rail the leaves hang on
+    b.box("trim", -0.95, 0.95, 1.66, 1.74, H - 0.01, H + 0.09)
+    b.box("plinth", -0.9, 0.9, 0.0, 0.03, H, H + 0.22)
+    return b.finish(collection)
+
+
+def wall_barn_loft(collection):
+    """Above the double door: the hatch of the hayloft, half open on hay, and the hoist beam."""
+    b = Builder("wall_barn_loft")
+    facade_with_openings(b, [(-0.42, 0.42, 0.45, 1.3)], part="boards")
+    b.box("rubble", -0.42, 0.42, 0.45, 1.3, GLASS_Z - 0.04, GLASS_Z - 0.02)
+    b.box("hay", -0.4, 0.4, 0.45, 0.85, GLASS_Z - 0.02, H - 0.02)
+    b.box("hay", -0.25, 0.3, 0.85, 1.02, GLASS_Z - 0.02, H - 0.04)
+    for (x0, x1) in ((-0.88, -0.46), (0.46, 0.88)):  # the leaves, folded back on the wall
+        b.box("boards", x0, x1, 0.45, 1.3, H, H + 0.02)
+        braced(b, x0, x1, 0.45, 1.3, H + 0.02, w=0.06)
+    b.box("beam", -0.05, 0.05, 1.48, 1.58, H - 0.05, H + 0.5)
+    b.cyl("metal", 0.0, H + 0.42, 1.2, 1.48, 0.015, 6)
+    b.box("metal", -0.05, 0.05, 1.14, 1.2, H + 0.38, H + 0.46)
+    return b.finish(collection)
+
+
+def wall_stable_box(collection):
+    """A horse box: the lower half of the door shut, the upper half open."""
+    b = Builder("wall_stable_box")
+    facade_with_openings(b, [(-0.42, 0.42, 0.0, 1.45)], part="boards")
+    b.box("rubble", -0.42, 0.42, 0.0, 1.45, GLASS_Z - 0.04, GLASS_Z - 0.02)
+    b.box("boards", -0.42, 0.42, 0.03, 0.78, GLASS_Z, H - 0.02)
+    braced(b, -0.42, 0.42, 0.03, 0.78, H - 0.02, w=0.07)
+    b.box("boards", 0.48, 0.94, 0.8, 1.45, H, H + 0.02)  # the upper leaf, folded back
+    braced(b, 0.48, 0.94, 0.8, 1.45, H + 0.02, w=0.06)
+    b.box("beam", -0.5, 0.5, 1.45, 1.53, H - 0.01, H + 0.04)
+    b.box("hay", -0.4, 0.4, 0.0, 0.05, H, H + 0.25)
+    return b.finish(collection)
+
+
+def wall_stable(collection):
+    b = Builder("wall_stable")
+    facade_with_openings(b, [(-0.4, 0.4, 1.05, 1.4)], part="boards")
+    window(b, 0.0, 0.8, 1.05, 1.4, mullion=False)
+    b.box("beam", -0.02, 0.02, 1.05, 1.4, GLASS_Z, GLASS_Z + 0.03)
+    return b.finish(collection)
+
+
+def timber(b, posts, low=0.0):
+    """Half-timbering: sill and head beams, posts, and a brace from the outer posts."""
+    z0, z1 = H - 0.01, H + 0.022
+    b.box("beam", -H - 0.03, H + 0.03, low, low + 0.1, z0, z1 + 0.01)
+    b.box("beam", -H - 0.03, H + 0.03, FLOOR - 0.1, FLOOR, z0, z1 + 0.01)
+    for x in posts:
+        b.box("beam", x - 0.05, x + 0.05, low + 0.1, FLOOR - 0.1, z0, z1)
+
+
+def wall_farm(collection, ground):
+    b = Builder("wall_farm_g" if ground else "wall_farm")
+    low = 0.24 if ground else 0.0
+    w, y0, y1 = 0.6, 0.62, 1.4
+    facade_with_openings(b, [(-w / 2, w / 2, y0, y1)])
+    window(b, 0.0, w, y0, y1)
+    timber(b, (-H + 0.05, -0.42, 0.42, H - 0.05), low)
+    for sx in (-1, 1):
+        b.bar("beam", (sx * 0.9, low + 0.12), (sx * 0.47, 1.66), 0.08, H - 0.01, H + 0.016)
+        # Shutters
+        b.box("shutter", min(sx * 0.33, sx * 0.55), max(sx * 0.33, sx * 0.55), y0, y1, H + 0.02, H + 0.045)
+    if ground:
+        b.box("plinth", -H - 0.04, H + 0.04, 0.0, 0.24, H - 0.05, H + 0.035)
+    else:
+        b.box("flowers", -0.34, 0.34, y0 - 0.02, y0 + 0.08, H + 0.02, H + 0.14)
+        b.box("door", -0.36, 0.36, y0 - 0.12, y0 - 0.02, H, H + 0.16)
+    return b.finish(collection)
+
+
+def wall_farm_door(collection):
+    b = Builder("wall_farm_door")
+    facade_with_openings(b, [(-0.36, 0.36, 0.0, 1.35)])
+    b.box("door", -0.36, 0.36, 0.0, 1.35, H - 0.14, H - 0.11)
+    b.box("glass", -0.2, 0.2, 0.9, 1.22, H - 0.11, H - 0.1)
+    b.bar("beam", (-0.34, 0.12), (0.34, 0.8), 0.06, H - 0.11, H - 0.09)
+    for sx in (-1, 1):
+        b.box("beam", sx * 0.41 - 0.05, sx * 0.41 + 0.05, 0.0, FLOOR - 0.1, H - 0.01, H + 0.03)
+        b.box("beam", sx * (H - 0.05) - 0.05, sx * (H - 0.05) + 0.05, 0.24, FLOOR - 0.1, H - 0.01, H + 0.022)
+        b.bar("beam", (sx * 0.5, 0.3), (sx * 0.9, 1.66), 0.08, H - 0.01, H + 0.016)
+        b.box("plinth", min(sx * 0.46, sx * 1.04), max(sx * 0.46, sx * 1.04), 0.0, 0.24, H - 0.05, H + 0.035)
+    b.box("beam", -0.46, 0.46, 1.35, 1.45, H - 0.01, H + 0.03)
+    b.box("beam", -H - 0.03, H + 0.03, FLOOR - 0.1, FLOOR, H - 0.01, H + 0.032)
+    b.box("plinth", -0.5, 0.5, 0.0, 0.06, H, H + 0.3)
     return b.finish(collection)
 
 
@@ -443,7 +593,10 @@ def main():
                wall_door(kit_coll), roof(kit_coll), parapet(kit_coll),
                scaled(prop_ac(kit_coll), PROP_SCALE), scaled(prop_vents(kit_coll), PROP_SCALE),
                scaled(prop_tank(kit_coll), PROP_SCALE), scaled(prop_skylight(kit_coll), 1.25, PROP_SCALE),
-               scaled(rubble(kit_coll), 1.0, RUBBLE_RISE)):
+               scaled(rubble(kit_coll), 1.0, RUBBLE_RISE),
+               wall_barn(kit_coll), wall_barn_window(kit_coll), wall_barn_door(kit_coll), wall_barn_loft(kit_coll),
+               wall_stable(kit_coll), wall_stable_box(kit_coll),
+               wall_farm(kit_coll, False), wall_farm(kit_coll, True), wall_farm_door(kit_coll)):
         kit[ob.name] = ob
     # Spread the kit out in the .blend so it is easy to inspect by hand (export resets nothing:
     # main.gd only reads mesh data, never object positions).

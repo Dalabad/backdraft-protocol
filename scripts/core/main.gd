@@ -121,6 +121,7 @@ var test_map := false
 var practice_fire: Array = []      # the tiles of the guided fire
 var practice_engine: Node3D = null
 var district := "elm"
+var home_town := "elm"  # the district of a save slot that has none yet (the tests play in another)
 var city_seed := 1
 var settings := SettingsScript.new()  # volumes, fullscreen, quality (settings.gd)
 var saves := SavesScript.new()  # save slots and global settings (saves.gd)
@@ -331,8 +332,13 @@ func _setup_scene() -> void:
 	camera.rotation = Vector3(deg_to_rad(CAM_PITCH), deg_to_rad(CAM_YAW), 0)
 	add_child(camera)
 	camera.current = true
-	cam_target = Vector3(FireGrid.MAP[0].length() * TILE * 0.5, 0, FireGrid.MAP.size() * TILE * 0.5)
+	cam_target = Vector3(map_size().x * 0.5, 0, map_size().y * 0.5)
 	view.update_camera()
+
+
+## The size of the map in metres (before the first shift: the square town's).
+func map_size() -> Vector2:
+	return (Vector2(grid.w, grid.h) if grid else Vector2(FireGrid.MAP[0].length(), FireGrid.MAP.size())) * TILE
 
 
 ## Centre the view on a world position (fire indicator clicks).
@@ -534,7 +540,10 @@ func load_district() -> String:
 
 ## The district slot k starts its shifts in (any slot: a town is open for all slots or for none).
 func slot_district(k: int) -> String:
-	var id: String = Districts.info(str(saves.get_slot_value(k, "settings", "district", "elm"))).id
+	var saved := str(saves.get_slot_value(k, "settings", "district", ""))
+	if saved.is_empty():
+		return home_town
+	var id: String = Districts.info(saved).id
 	return "elm" if station_mgr.district_lock(id) > 0 else id  # (a locked town falls back to Elm Park)
 
 
@@ -1080,11 +1089,32 @@ func _take_way_round(who: Node, off: Dictionary, spare := 0) -> bool:
 			p = q
 		if not p.is_empty() and p.size() <= who.path.size() + D.ROUND_SPARE_MAX * 2:
 			break  # just past it by the other lane: no way is shorter
+	# Turning off beside whoever stands there, its tail would swing into them: rather by other streets.
+	var clear := off.duplicate()
+	var q := p
+	for k in 5:  # (at most the length of a vehicle: each time it may turn off a tile further on)
+		var beside := _turns_beside(q, off)
+		if beside.is_empty():
+			if not q.is_empty() and q.size() <= who.path.size() + D.ROUND_DETOUR_MAX:
+				p = q
+			break
+		clear.merge(beside)
+		q = _way_keeping_off(who, clear)
 	if p.is_empty() or p.size() > who.path.size() + D.ROUND_DETOUR_MAX:
 		return false
 	who.path = p
 	who.goal = p.back()
 	return true
+
+
+## The tiles of route p on which it turns away from a tile in `off` right beside it: {tile: true}.
+func _turns_beside(p: Array[Vector2i], off: Dictionary) -> Dictionary:
+	var out := {}
+	for k in range(1, p.size() - 1):
+		var into: Vector2i = p[k + 1] - p[k]
+		if into != p[k] - p[k - 1] and off.has(p[k] - into):
+			out[p[k]] = true
+	return out
 
 
 ## The route of _take_way_round for the tiles in `off`.
