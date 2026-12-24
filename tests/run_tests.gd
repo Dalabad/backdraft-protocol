@@ -134,6 +134,11 @@ func _run_all() -> void:
 		await _suite("the wrong vehicle", AccidentTests.new(self)._help_tests)
 	elif "storm" in suites:  # only the storm checks (also part of "accident")
 		await _suite("storm", AccidentTests.new(self)._storm_tests)
+	# Each alone in its process (run_tests.sh starts them so), away from the side effects of other tests.
+	if "bin_ladder" in suites:
+		await _suite("bin fire, then the house behind it: the ladder truck's gun", AccidentTests.new(self)._bin_ladder_tests)
+	if "gas_valve" in suites:
+		await _suite("a gas valve behind its house", AccidentTests.new(self)._hidden_valve_tests)
 	if "mission" in suites:
 		await _suite("mission", MissionTests.new(self)._mission_tests)
 		await _suite("whole shifts", MissionTests.new(self)._shift_tests)

@@ -1305,7 +1305,20 @@ func _bin_house_tests() -> void:
 		check("... switched to attack the chip is gone", asks.call().is_empty())
 		check("... and the crew fights the house", run_until(func(): return r.v.dropped.target == r.house, 60.0))
 
-	print("  --- the ladder truck's gun")
+	game.settings.set_value("radio_log", log_was)
+	game.hud.show_game()
+	game.career.nodes = nodes0
+
+
+## The same for the ladder truck's gun. A suite of its own ("bin_ladder"): the outcome changed from run to run.
+func _bin_ladder_tests() -> void:
+	game.station_mgr.reset_station()
+	var nodes0: Array = game.career.nodes.duplicate()
+	game.career.nodes.append("bin")
+	var log_was = game.settings.get_value("radio_log")
+	game.settings.set_value("radio_log", 2)  # only problems as chips
+	game.hud.show_game()
+	var chips = game.hud.radio_chips
 	var level: int = game.difficulty
 	var says_wrong := func() -> bool:
 		return chips.items.any(func(it): return it.problem and it.text == game.tr("radio.ladder.wrong_agent"))
@@ -1756,8 +1769,10 @@ func _new_gas() -> Node3D:
 
 
 ## A valve behind its house (FIREGAME-210): its picture over the call is in view and takes the tap.
+## A suite of its own ("gas_valve"): the outcome changed from run to run.
 func _hidden_valve_tests() -> void:
-	print("  --- a gas valve behind its house")
+	game.station_mgr.reset_station()
+	game.career.nodes.append("gas")
 	var f: Node3D = null
 	for sd in range(1, 41):
 		_quiet_start(sd)
@@ -1994,7 +2009,6 @@ func _gas_tests() -> void:
 		ok = _run_gas(f2, func(): return vt.done or f2.tasks.is_done("evac"), 60.0)
 		check("... it shuts the valve before anything else", ok and vt.done and not f2.tasks.is_done("evac"))
 
-	_hidden_valve_tests()
 
 	print("  --- sparks and the bang")
 	_quiet_start()
