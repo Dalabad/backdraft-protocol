@@ -1089,11 +1089,32 @@ func _take_way_round(who: Node, off: Dictionary, spare := 0) -> bool:
 			p = q
 		if not p.is_empty() and p.size() <= who.path.size() + D.ROUND_SPARE_MAX * 2:
 			break  # just past it by the other lane: no way is shorter
+	# Turning off beside whoever stands there, its tail would swing into them: rather by other streets.
+	var clear := off.duplicate()
+	var q := p
+	for k in 5:  # (at most the length of a vehicle: each time it may turn off a tile further on)
+		var beside := _turns_beside(q, off)
+		if beside.is_empty():
+			if not q.is_empty() and q.size() <= who.path.size() + D.ROUND_DETOUR_MAX:
+				p = q
+			break
+		clear.merge(beside)
+		q = _way_keeping_off(who, clear)
 	if p.is_empty() or p.size() > who.path.size() + D.ROUND_DETOUR_MAX:
 		return false
 	who.path = p
 	who.goal = p.back()
 	return true
+
+
+## The tiles of route p on which it turns away from a tile in `off` right beside it: {tile: true}.
+func _turns_beside(p: Array[Vector2i], off: Dictionary) -> Dictionary:
+	var out := {}
+	for k in range(1, p.size() - 1):
+		var into: Vector2i = p[k + 1] - p[k]
+		if into != p[k] - p[k - 1] and off.has(p[k] - into):
+			out[p[k]] = true
+	return out
 
 
 ## The route of _take_way_round for the tiles in `off`.
