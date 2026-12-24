@@ -108,7 +108,7 @@ func setup(g: Node) -> void:
 		if grid.is_street(r) and grid.crossing(r) == 0 and not grid.water_at.has(r) \
 				and not grid.is_junction(r) and not kerb_at.has(r) and _kerb_on_right(r, -d) \
 				and not g.lamp_roads.has(r) and not hydrants.has(t) and not no_stop.has(r) \
-				and not garage_way.has(r):  # no parking at a lamp or hydrant, or a garage
+				and not garage_way.has(r) and not _after_corner(r):  # no parking at a lamp or hydrant, or a garage
 			var k := {"road": r, "side": -d, "point": nid}
 			kerbs.append(k)
 			kerb_at[r] = k
@@ -261,6 +261,19 @@ func emergency_near(car: Node3D) -> bool:
 func car_on(c: Vector2i) -> bool:
 	for car in cars:
 		if car.moving() and (car.covers(c) or car.stepping_to == c):
+			return true
+	return false
+
+
+## Road tile c is the first one after a corner: cars drive into the tile behind it from the side. The tail
+## of a car parked on c would stand there, in the way of the ones turning.
+func _after_corner(c: Vector2i) -> bool:
+	var ld: Vector2i = grid.lane_dir(c)
+	var behind := c - ld
+	for d in [Vector2i(ld.y, ld.x), Vector2i(-ld.y, -ld.x)]:
+		var from: Vector2i = behind + d
+		if grid.in_bounds(behind) and grid.is_street(behind) and grid.in_bounds(from) and grid.is_street(from) \
+				and (grid.is_junction(from) or grid.lane_dir(from) == -d):
 			return true
 	return false
 
