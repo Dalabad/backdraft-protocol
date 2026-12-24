@@ -19,6 +19,7 @@ const HoseLineScript = preload("res://scripts/fx/hose_line.gd")
 const GroundLayerScript = preload("res://scripts/world/ground_layer.gd")
 const SignalsScript = preload("res://scripts/world/signals.gd")
 const RoadStyle = preload("res://scripts/world/road_style.gd")
+const FarmPropsScript = preload("res://scripts/world/farm_props.gd")
 const StreetPropsScript = preload("res://scripts/world/street_props.gd")
 const PracticeYardScript = preload("res://scripts/world/practice_yard.gd")
 const AmbientFxScript = preload("res://scripts/fx/ambient_fx.gd")
@@ -169,6 +170,13 @@ func build() -> void:
 	var bbq_at: Vector2i = StationDecoScript.bbq_cell(game)
 	if bbq_at.x >= 0:
 		avoid[bbq_at] = true  # and for the BBQ of a pitched-roof station (the style may change)
+	for c: Vector2i in grid.field_set:  # ploughed earth under the crops
+		var deco: Vector4 = game.ground.get_tile(grid.idx(c), "deco")
+		deco.x = FIELD
+		game.ground.set_tile(grid.idx(c), "deco", deco)
+	game.farm_props = FarmPropsScript.new()
+	game.world.add_child(game.farm_props)
+	game.farm_props.setup(game, avoid)
 	game.vegetation = VegetationScript.new()
 	game.world.add_child(game.vegetation)
 	game.vegetation.setup(game, avoid)
@@ -1045,6 +1053,8 @@ func _lay_front_walks(avoid: Dictionary) -> void:
 ## ground.gdshader, deco x on a yard tile: a path from a front door, plus its front_walks bits.
 const WALK_SLABS := 10
 const WALK_DIRT := 30
+## The same: a field.
+const FIELD := 50
 
 
 ## A path may be laid over tile c.

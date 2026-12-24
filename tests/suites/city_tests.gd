@@ -1658,6 +1658,45 @@ func _vehicle_length_tests() -> void:
 	check("home in its bay, a vehicle's tail holds no road", e2.trail.is_empty())
 
 
+## The farm's yard (farm_props.gd): what stands there, and that people still get everywhere on foot.
+func _farm_yard_tests(town: String) -> void:
+	var g: FireGrid = game.grid
+	var yard: Node3D = game.farm_props
+	var kinds: Array = yard.props.map(func(p: Dictionary) -> String: return p.kind)
+	check("%s: the farm has a silo, a stack of hay, round bales and a trough" % town, ["silo", "hay_stack", "hay_round", "trough"].all(
+		func(k: String) -> bool: return kinds.has(k)), str(kinds))
+	var misplaced: Array = yard.props.filter(func(p: Dictionary) -> bool:
+		var c: Vector2i = p.tile
+		return g.mat[g.idx(c)] != D.Mat.YARD or not g.blocked_set.has(c) or g.water_at.has(c) or g.dirt_set.has(c) or game.vegetation.trees.has(c))
+	check("%s: ... on open grass, closed to people walking" % town, misplaced.is_empty(), str(misplaced))
+	var from: Vector2i = g.track_set.keys()[0]
+	var open := func(c: Vector2i) -> bool: return g.bld[g.idx(c)] < 0 and not g.water_at.has(c)
+	var cut_off := []
+	for b: int in g.farm_buildings():
+		if g.bfs_path(from, {game.doors[b][0]: true}, open).is_empty():
+			cut_off.append(b)
+	check("%s: ... and every farm door is reached on foot" % town, cut_off.is_empty(), str(cut_off))
+	check("%s: ... and hoses reach every street tile and building they reached without it" % town,
+		yard._reached().size() == yard._wet.size() and not yard._wet.is_empty(), "%d of %d" % [yard._reached().size(), yard._wet.size()])
+	var box: Rect2i = yard.paddock
+	check("%s: a paddock is fenced, with a gap" % town, box.size.x >= 3 and box.size.y >= 3
+		and yard.fence_tiles.size() == 2 * (box.size.x + box.size.y) - 1, str(box))
+	if yard.gate.is_empty():
+		return
+	var way: Array[Vector2i] = g.bfs_path(from, {box.position + box.size / 2: true}, open)
+	var at := way.find(yard.gate[0])
+	check("%s: ... people go in by the gap, not over the fence" % town, at > 0 and way[at - 1] == yard.gate[1]
+		and way.filter(func(c: Vector2i) -> bool: return box.has_point(c))[0] == yard.gate[0], str(way.slice(-6)))
+	var hay: Dictionary = yard.props[kinds.find("hay_round")]
+	var i := g.idx(hay.tile)
+	var fuel: float = g.fuel[i]
+	g.fuel[i] = 0.0
+	yard.update_burnt()
+	check("%s: ... hay on a burnt tile is charred" % town, hay.burnt and hay.node.material_override != null and yard.props.filter(
+		func(p: Dictionary) -> bool: return p.burnt).size() == 1)
+	g.fuel[i] = fuel
+
+
 ## Real scale (S3): storeys are 3 m (1.8 u), taller than a person; only a few apartment
 ## blocks are tall enough to need the ladder truck, standing apart round the town; flames
 ## burst from the top storey's windows.
@@ -1668,6 +1707,7 @@ func _building_height_tests() -> void:
 		game.city_seed = r[1]
 		_quiet_start()
 		var g: FireGrid = game.grid
+		_farm_yard_tests("%s %d" % r)
 		var tall: Array = []
 		var blocks := 0
 		var too_high := []

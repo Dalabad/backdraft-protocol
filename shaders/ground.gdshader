@@ -465,7 +465,13 @@ void fragment() {
 			rough = 0.85;
 		}
 	}
-	if (kind == 1 && look == 1 && deco.x > 9.5 && on_walk < 0.5) {
+	if (kind == 1 && look == 1 && deco.x > 49.5) {
+		// Field: earth, darker in the furrows between the rows of crops (vegetation.gd).
+		float ridge = abs(fract((p.x - tile_centre.x) * 2.0) - 0.5) * 2.0;  // 1 in the furrow
+		vec3 soil = srgb(mix(vec3(0.42, 0.3, 0.19), vec3(0.52, 0.39, 0.25), n(p * 1.4)));
+		col = soil * (1.0 - 0.35 * smoothstep(0.45, 0.95, ridge));
+		rough = 0.95;
+	} else if (kind == 1 && look == 1 && deco.x > 9.5 && on_walk < 0.5) {
 		// Path from a front door: from the tile's middle to the sides it runs to.
 		int bits = int(deco.x + 0.5);
 		bool earth = bits >= 30;

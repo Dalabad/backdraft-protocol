@@ -175,6 +175,8 @@ var lawn_set := {}
 ## fuel spills: road tiles that catch fire from any flame or spark next to them and burn
 ## as oil. Value: foam still needed to cover the spill (D.SPILL_FOAM when fresh).
 var blocked_set := {}
+## Fences between two tiles, [from, to] -> true both ways: nobody steps across (farm_props.gd).
+var fences := {}
 ## Closed tiles (also in blocked_set) that people on foot still cross: a fallen tree
 ## (fallen_tree.gd), a street coned off at a gas leak (gas_leak.gd). Vehicles keep out as of any closed tile.
 var foot_set := {}
@@ -896,7 +898,7 @@ func crosses_centre(c: Vector2i, n: Vector2i) -> bool:
 ## fire station (or hospital) only through the garage doors, and each bay is its
 ## own lane (no driving through the wall between the bays).
 func step_ok(c: Vector2i, n: Vector2i) -> bool:
-	if closed_set.has(n):
+	if closed_set.has(n) or (not fences.is_empty() and fences.has([c, n])):
 		return false
 	var cs := lot_set.has(c)
 	var ns := lot_set.has(n)
