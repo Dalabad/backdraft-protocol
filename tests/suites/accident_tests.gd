@@ -4,6 +4,7 @@ extends "res://tests/test_base.gd"
 ## Floods (flood.gd).
 
 const AttackCrewScript = preload("res://scripts/units/attack_crew.gd")
+const AmbulanceScript = preload("res://scripts/units/ambulance.gd")
 const FloodScript = preload("res://scripts/world/flood.gd")
 const UnitHelp = preload("res://scripts/core/unit_help.gd")
 const HelpSignal = preload("res://scripts/ui/help_signal.gd")
@@ -362,6 +363,31 @@ func _stall_tests() -> void:
 	tow.st = tow.St.YIELDING
 	check("it does not wait there for good", run_until(func():
 		return not is_instance_valid(tow) or tow.cell != Vector2i(30, 21), 60.0))
+
+	print("  --- a fire engine stands where the ambulance backs into its bay from")
+	_quiet_start()
+	var amb: Node3D = AmbulanceScript.new()
+	game.world.add_child(amb)
+	amb.dispatch(game, game.hospital_bay(), null)
+	game.ambulances.append(amb)
+	var turn: Vector2i = amb.home_turn()
+	var way_home: Vector2i = amb.home_mouth() - game.grid.lane_dir(amb.home_mouth()) * 3
+	amb.cell = way_home
+	amb.position = game.cell_to_world(way_home)
+	amb.reset_trail()
+	amb._go_home()
+	parked = game.station_mgr.bay_vehicle(0)
+	parked._leave_home()
+	parked.cell = turn
+	parked.position = game.cell_to_world(turn)
+	parked.reset_trail(game.grid.lane_dir(turn))
+	var held := [0.0]
+	var is_home := run_until(func():
+		if is_instance_valid(amb):
+			held[0] = maxf(held[0], amb.blocked_for)
+		return not is_instance_valid(amb) or not game.ambulances.has(amb), 60.0)
+	check("the ambulance gets past it into its bay soon", is_home and held[0] > 0.0 and held[0] < 10.0,
+		"home %s, held up %.1f s" % [is_home, held[0]])
 
 	print("  --- an order while the crew carries someone")
 	game.district = "elm"
