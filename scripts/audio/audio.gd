@@ -19,6 +19,7 @@ const RAIN = preload("res://assets/audio/rain.ogg")  # recorded light rain, a se
 const D = preload("res://scripts/core/game_data.gd")
 
 const BUS := "Game"
+const SIREN_BUS := "Siren"  # sirens and bells of vehicles on a call: a volume slider of their own
 const UI_BUS := "Ui"  # buttons and rewards: heard in the menus too, where the Game bus is silent
 const UI_SOUNDS := ["ui", "star", "unlock"]
 const POOL := 16
@@ -76,12 +77,13 @@ func setup(g: Node) -> void:
 	if not game.fx_enabled:
 		return
 	enabled = true
-	if AudioServer.get_bus_index(BUS) < 0:
-		AudioServer.add_bus()
-		var i := AudioServer.bus_count - 1
-		AudioServer.set_bus_name(i, BUS)
-		AudioServer.set_bus_send(i, "Master")
-		AudioServer.add_bus_effect(i, AudioEffectHardLimiter.new())  # many sounds at once never crackle
+	for bus in [BUS, SIREN_BUS]:
+		if AudioServer.get_bus_index(bus) < 0:
+			AudioServer.add_bus()
+			var i := AudioServer.bus_count - 1
+			AudioServer.set_bus_name(i, bus)
+			AudioServer.set_bus_send(i, "Master")
+			AudioServer.add_bus_effect(i, AudioEffectHardLimiter.new())  # many sounds at once never crackle
 	if AudioServer.get_bus_index(UI_BUS) < 0:
 		AudioServer.add_bus()
 		AudioServer.set_bus_name(AudioServer.bus_count - 1, UI_BUS)
@@ -261,6 +263,7 @@ func set_loop(owner: Node3D, name: String, on: bool, pitch := 1.0, vol_db := 0.0
 		if enabled:
 			var p := _player3d()
 			p.stream = Sounds.stream(name)
+			p.bus = bus_of(name)
 			owner.add_child(p)
 			p.play(randf() * p.stream.get_length())  # two of a kind never run in step
 			e.player = p
@@ -269,6 +272,11 @@ func set_loop(owner: Node3D, name: String, on: bool, pitch := 1.0, vol_db := 0.0
 	if pl != null and is_instance_valid(pl):
 		pl.pitch_scale = pitch
 		_set_level(pl, name, vol_db)
+
+
+## The bus a sound of the town plays on.
+static func bus_of(name: String) -> String:
+	return SIREN_BUS if name in D.ERA_SIREN.values() else BUS
 
 
 ## Names of the loops playing now (one entry per unit and loop).
@@ -437,16 +445,17 @@ func toggle_mute() -> void:
 ## Game sounds: silent behind the main menu and under the shift's end card (only the tune and the
 ## interface play there), else the player's mute. Those two follow the player's mute alone.
 func _apply_mute() -> void:
-	var i := AudioServer.get_bus_index(BUS)
-	if i >= 0:
-		AudioServer.set_bus_mute(i, game_bus_muted())
+	for bus in [BUS, SIREN_BUS]:
+		var i := AudioServer.get_bus_index(bus)
+		if i >= 0:
+			AudioServer.set_bus_mute(i, game_bus_muted())
 	for bus in [Music.BUS, UI_BUS]:
 		var m := AudioServer.get_bus_index(bus)
 		if m >= 0:
 			AudioServer.set_bus_mute(m, muted)
 
 
-## Whether the Game bus (every sound but the music and the interface) is silent now.
+## Whether the Game and Siren buses (every sound but the music and the interface) are silent now.
 func game_bus_muted() -> bool:
 	return muted or game.demo or shift_over
 

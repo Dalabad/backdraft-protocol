@@ -1,6 +1,6 @@
 extends SceneTree
 ## Records how loud the game is: plays the test map with every volume slider at 100 % and saves what the
-## music and the game sounds send to the speakers as two files, <scene>_music.wav and <scene>_game.wav.
+## music, the game sounds and the sirens send to the speakers as files (<scene>_music.wav, _game, _siren).
 ## tools/sounds/levels.py compares them. Nothing is written to the player's saves.
 ##   Godot --headless --audio-driver Dummy --path . -s res://tools/sound_levels.gd -- <out dir> <scene> [seconds]
 ## Scenes: see _scene().
@@ -26,7 +26,7 @@ func _run() -> void:
 	var scene: String = args[1]
 	var secs := float(args[2]) if args.size() > 2 else 20.0
 	root.size = Vector2i(1600, 900)
-	for k in ["vol_all", "vol_fx", "vol_music"]:
+	for k in ["vol_all", "vol_siren", "vol_fx", "vol_music"]:
 		game.settings.values[k] = 1.0
 	game.audio.muted = false
 	game.tmap.start()
@@ -35,7 +35,7 @@ func _run() -> void:
 	await _scene(scene)
 	await _seconds(SETTLE)
 	var recorders := {}
-	for bus in ["Music", "Game", "Ui"]:
+	for bus in ["Music", "Game", "Siren", "Ui"]:
 		var i := AudioServer.get_bus_index(bus)
 		if i >= 0:
 			var r := AudioEffectRecord.new()

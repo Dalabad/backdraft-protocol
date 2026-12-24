@@ -60,6 +60,7 @@ func build() -> void:
 	# Sound
 	var snd := _column(cols, "sound", tr("settings.sound.title"))
 	for row in [["vol_all", tr("settings.sound.all.name"), tr("settings.sound.all.note")],
+			["vol_siren", tr("settings.sound.siren.name"), tr("settings.sound.siren.note")],
 			["vol_fx", tr("settings.sound.fx.name"), tr("settings.sound.fx.note")],
 			["vol_music", tr("settings.sound.music.name"), tr("settings.sound.music.note")]]:
 		_text(snd, row[1], row[2])

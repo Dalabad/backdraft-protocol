@@ -1340,13 +1340,19 @@ msgid "settings.sound.fx.name"
 msgstr "Trucks and fire"
 
 msgid "settings.sound.fx.note"
-msgstr "Sirens, engines, water, crackling"
+msgstr "Engines, water, crackling"
 
 msgid "settings.sound.music.name"
 msgstr "Music"
 
 msgid "settings.sound.music.note"
 msgstr "Soft in the menu, softer in a shift"
+
+msgid "settings.sound.siren.name"
+msgstr "Sirens"
+
+msgid "settings.sound.siren.note"
+msgstr "On the way to a call"
 
 msgid "settings.sound.title"
 msgstr "Sound"

@@ -1778,9 +1778,9 @@ msgstr "Wie laut das ganze Spiel ist"
 msgid "settings.sound.fx.name"
 msgstr "Fahrzeuge und Feuer"
 
-#. en: Sirens, engines, water, crackling
+#. en: Engines, water, crackling
 msgid "settings.sound.fx.note"
-msgstr "Sirenen, Motoren, Wasser, Knistern"
+msgstr "Motoren, Wasser, Knistern"
 
 #. en: Music
 msgid "settings.sound.music.name"
@@ -1789,6 +1789,14 @@ msgstr "Musik"
 #. en: Soft in the menu, softer in a shift
 msgid "settings.sound.music.note"
 msgstr "Leise im Menü, noch leiser in einer Schicht"
+
+#. en: Sirens
+msgid "settings.sound.siren.name"
+msgstr "Sirenen"
+
+#. en: On the way to a call
+msgid "settings.sound.siren.note"
+msgstr "Auf dem Weg zum Einsatz"
 
 #. en: Sound
 msgid "settings.sound.title"

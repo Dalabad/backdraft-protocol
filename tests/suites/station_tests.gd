@@ -1813,10 +1813,15 @@ func _save_tests() -> void:
 	var st = game.settings
 	game.hud.close_cards()
 	game.hud.settings_card.open()
-	check("Settings card opens with three volume sliders", game.hud.settings_panel.visible and game.hud.settings_card.sliders.size() == 3)
+	check("Settings card opens with four volume sliders", game.hud.settings_panel.visible and game.hud.settings_card.sliders.size() == 4)
 	(game.hud.settings_card.sliders["vol_fx"] as HSlider).value = 0.5
 	check("a volume slider sets its bus", absf(AudioServer.get_bus_volume_db(AudioServer.get_bus_index("Master")) - linear_to_db(float(st.get_value("vol_all")))) < 0.01
 		and absf(float(st.get_value("vol_fx")) - 0.5) < 0.01 and absf(float(sv.get_global("settings", "vol_fx", 1.0)) - 0.5) < 0.01)
+	(game.hud.settings_card.sliders["vol_siren"] as HSlider).value = 0.25
+	check("the sirens have a slider of their own", absf(float(sv.get_global("settings", "vol_siren", 1.0)) - 0.25) < 0.01
+		and absf(float(st.get_value("vol_fx")) - 0.5) < 0.01)
+	check("... every siren plays on its bus, the rest does not", D.ERA_SIREN.values().all(func(n): return game.audio.bus_of(n) == "Siren")
+		and game.audio.bus_of("diesel") == "Game")
 	st.set_value("quality", 1)
 	check("Low quality: no shadows, no anti-aliasing", not game.daylight.sun.shadow_enabled and game.get_viewport().msaa_3d == Viewport.MSAA_DISABLED)
 	st.set_value("quality", 0)
