@@ -9,7 +9,8 @@ Run (from WSL):
 
 Authored in GODOT coordinates (Y up), converted on the way in: Godot (x, y, z) -> Blender (x, -z, y).
 Sizes are given in metres and drawn at real scale, 0.6 u per metre (1 u = 1.67 m), like the
-real-scale vehicles in make_units_kit.py.
+real-scale vehicles in make_units_kit.py. The station dog is the exception: 0.9 u per metre (DOG_U),
+1.5 times real scale, so that it reads at the game camera's distance.
 
 Material NAMES are part ids read by scripts/world/deco_kit.gd, which assigns the in-game colours:
   coat, coat_hi     black fur and its lighter sheen (soft colour breakup on the back, thighs, tail)
@@ -110,8 +111,9 @@ OUT_PNG = argv[1] if len(argv) > 1 else None
 U = 0.6  # game units per metre
 
 # Dog rig, metres, Godot axes (x across, y up, -z forward). Must match station_deco.gd.
-SHOULDER = (0.06, 0.40, -0.20)   # x mirrored for the left leg
-HIP = (0.065, 0.40, 0.21)
+DOG_U = 0.9                      # game units per metre of the dog: 1.5 times real scale
+SHOULDER = (0.075, 0.40, -0.20)  # x mirrored for the left leg
+HIP = (0.085, 0.40, 0.21)
 NECK = (0.0, 0.53, -0.27)
 TAIL = (0.0, 0.49, 0.29)
 FRONT_LEN = (0.205, 0.205)       # upper, lower (lower ends at the paw's sole)
@@ -140,17 +142,18 @@ def _rot_x(deg):
 
 class Builder:
     """Ellipsoids, cones and boxes given in metres (Godot axes), drawn around a pivot and scaled to
-    game units, merged into one mesh with one material slot per part id."""
+    game units (u per metre), merged into one mesh with one material slot per part id."""
 
-    def __init__(self, name, pivot=(0.0, 0.0, 0.0)):
+    def __init__(self, name, pivot=(0.0, 0.0, 0.0), u=U):
         self.name = name
+        self.u = u
         self.bm = bmesh.new()
         self.slots = []
         self.pivot = pivot
 
     def _p(self, c):
         """Metre point in dog space -> Blender point in game units, relative to the pivot."""
-        return bl(((c[0] - self.pivot[0]) * U, (c[1] - self.pivot[1]) * U, (c[2] - self.pivot[2]) * U))
+        return bl(((c[0] - self.pivot[0]) * self.u, (c[1] - self.pivot[1]) * self.u, (c[2] - self.pivot[2]) * self.u))
 
     def _tag(self, verts, part):
         if part not in self.slots:
@@ -165,7 +168,7 @@ class Builder:
         """Ellipsoid at c with radii r = (across, up, along); tilt turns it about X (degrees,
         positive raises its front end), yaw about Y."""
         mat = (Matrix.Translation(self._p(c)) @ Matrix.Rotation(math.radians(yaw), 4, "Z") @ _rot_x(tilt)
-               @ Matrix.Diagonal((r[0] * U, r[2] * U, r[1] * U, 1.0)))
+               @ Matrix.Diagonal((r[0] * self.u, r[2] * self.u, r[1] * self.u, 1.0)))
         res = bmesh.ops.create_uvsphere(self.bm, u_segments=segs, v_segments=rings, radius=1.0, matrix=mat)
         self._tag(res["verts"], part)
 
@@ -175,15 +178,15 @@ class Builder:
         length = dv.length
         q = Vector((0, 0, 1)).rotation_difference(dv.normalized())
         mat = (Matrix.Translation(self._p(base)) @ q.to_matrix().to_4x4()
-               @ Matrix.Translation((0, 0, length * U / 2)))
-        res = bmesh.ops.create_cone(self.bm, cap_ends=True, segments=segs, radius1=r0 * U, radius2=r1 * U,
-                                    depth=length * U, matrix=mat)
+               @ Matrix.Translation((0, 0, length * self.u / 2)))
+        res = bmesh.ops.create_cone(self.bm, cap_ends=True, segments=segs, radius1=r0 * self.u, radius2=r1 * self.u,
+                                    depth=length * self.u, matrix=mat)
         self._tag(res["verts"], part)
 
     def wedge(self, part, pts, thick):
         """Flat triangle (metre points a, b, tip) given thickness along its normal: an ear."""
         a, b, c = (Vector(self._p(q)) for q in pts)
-        n = (b - a).cross(c - a).normalized() * (thick * U / 2)
+        n = (b - a).cross(c - a).normalized() * (thick * self.u / 2)
         front = [self.bm.verts.new(v + n) for v in (a, b, c)]
         back = [self.bm.verts.new(v - n) for v in (a, b, c)]
         faces = [self.bm.faces.new(front), self.bm.faces.new(back[::-1])]
@@ -196,15 +199,15 @@ class Builder:
     def ring(self, part, c, r, depth, tilt=0.0, segs=12):
         """Short cylinder standing along Y, tipped about X (a collar round the neck)."""
         mat = Matrix.Translation(self._p(c)) @ _rot_x(tilt)
-        res = bmesh.ops.create_cone(self.bm, cap_ends=True, segments=segs, radius1=r[0] * U, radius2=r[0] * U,
-                                    depth=depth * U, matrix=mat @ Matrix.Diagonal((1.0, r[1] / r[0], 1.0, 1.0)))
+        res = bmesh.ops.create_cone(self.bm, cap_ends=True, segments=segs, radius1=r[0] * self.u, radius2=r[0] * self.u,
+                                    depth=depth * self.u, matrix=mat @ Matrix.Diagonal((1.0, r[1] / r[0], 1.0, 1.0)))
         self._tag(res["verts"], part)
 
     def box(self, part, lo, hi):
         """Axis-aligned box between the metre corners lo and hi."""
         c = [(lo[i] + hi[i]) / 2 for i in range(3)]
         mat = Matrix.Translation(self._p(c)) @ Matrix.Diagonal(
-            ((hi[0] - lo[0]) * U, (hi[2] - lo[2]) * U, (hi[1] - lo[1]) * U, 1.0))
+            ((hi[0] - lo[0]) * self.u, (hi[2] - lo[2]) * self.u, (hi[1] - lo[1]) * self.u, 1.0))
         res = bmesh.ops.create_cube(self.bm, size=1.0, matrix=mat)
         self._tag(res["verts"], part)
 
@@ -223,7 +226,7 @@ class Builder:
     def plate(self, part, c, size, tilt):
         """Box of size (x, y, z) centred on c, turned about X by tilt degrees (positive tips -Z up)."""
         mat = (Matrix.Translation(self._p(c)) @ _rot_x(tilt)
-               @ Matrix.Diagonal((size[0] * U, size[2] * U, size[1] * U, 1.0)))
+               @ Matrix.Diagonal((size[0] * self.u, size[2] * self.u, size[1] * self.u, 1.0)))
         res = bmesh.ops.create_cube(self.bm, size=1.0, matrix=mat)
         self._tag(res["verts"], part)
 
@@ -242,75 +245,77 @@ class Builder:
             me.materials.append(bpy.data.materials[p])
         ob = bpy.data.objects.new(self.name, me)
         collection.objects.link(ob)
-        ob.location = bl([v * U for v in self.pivot])
+        ob.location = bl([v * self.u for v in self.pivot])
         return ob
 
 
 # ---------------------------------------------------------------- the dog
 
 def dog_body(coll):
-    b = Builder("dog_body")
-    # Deep chest in front, narrower loin behind, level back at 0.57 m (0.33 u at the shoulder).
-    b.ell("coat", (0, 0.44, 0.0), (0.1, 0.13, 0.30))
-    b.ell("coat", (0, 0.43, -0.15), (0.11, 0.145, 0.14))
-    b.ell("coat", (0, 0.455, 0.17), (0.095, 0.115, 0.13))
+    b = Builder("dog_body", u=DOG_U)
+    # A round barrel: deep chest in front, full belly and loin, level back at 0.59 m (0.53 u).
+    b.ell("coat", (0, 0.43, 0.0), (0.138, 0.155, 0.30), segs=12, rings=8)
+    b.ell("coat", (0, 0.43, -0.15), (0.14, 0.165, 0.15), segs=12, rings=8)
+    b.ell("coat", (0, 0.445, 0.17), (0.138, 0.145, 0.145), segs=12, rings=8)
     # Sheen along the back and the withers: lighter patches break up the black.
-    b.ell("coat_hi", (0, 0.5, 0.02), (0.075, 0.07, 0.2))
-    b.ell("coat_hi", (0, 0.515, -0.16), (0.07, 0.055, 0.08))
+    b.ell("coat_hi", (0, 0.515, 0.02), (0.1, 0.08, 0.2))
+    b.ell("coat_hi", (0, 0.535, -0.16), (0.09, 0.068, 0.09))
     # White bib down the chest and a few white tufts under it and along the belly.
-    b.ell("white", (0, 0.42, -0.235), (0.085, 0.105, 0.07))
-    b.ell("white", (0, 0.335, -0.15), (0.07, 0.04, 0.1))
-    for x, z, s in ((-0.035, -0.23, 1.0), (0.035, -0.23, 1.0), (0.0, -0.2, 1.15), (0.0, -0.08, 0.8)):
-        b.cone("cream" if x else "white", (x, 0.33, z), (0, -0.065 * s, 0.025), 0.028)
-    for x in (-0.07, 0.07):  # fur fringe along the flanks
-        b.cone("coat_hi", (x, 0.34, 0.02), (x * 0.25, -0.05, 0.035), 0.03)
+    b.ell("white", (0, 0.42, -0.24), (0.112, 0.128, 0.085))
+    b.ell("white", (0, 0.31, -0.15), (0.09, 0.05, 0.11))
+    for x, z, s in ((-0.045, -0.23, 1.0), (0.045, -0.23, 1.0), (0.0, -0.2, 1.15), (0.0, -0.08, 0.8)):
+        b.cone("cream" if x else "white", (x, 0.3, z), (0, -0.065 * s, 0.025), 0.034)
+    for x in (-0.095, 0.095):  # fur fringe along the flanks
+        b.cone("coat_hi", (x, 0.325, 0.02), (x * 0.2, -0.05, 0.035), 0.034)
     return b.finish(coll)
 
 
 def dog_head(coll):
-    b = Builder("dog_head", NECK)
-    b.ell("coat", (0, 0.55, -0.28), (0.075, 0.12, 0.085), tilt=-20)          # neck
+    b = Builder("dog_head", NECK, u=DOG_U)
+    b.ell("coat", (0, 0.55, -0.28), (0.096, 0.125, 0.108), tilt=-20)         # neck
     # White ruff round the neck: a full collar of fur, tufts all round its lower edge.
-    b.ell("white", (0, 0.5, -0.3), (0.1, 0.1, 0.095))
+    b.ell("white", (0, 0.5, -0.3), (0.126, 0.11, 0.116))
     for k in range(9):
         a = math.radians(-100 + k * 25)
-        x, z = math.sin(a) * 0.085, -0.3 - math.cos(a) * 0.08
-        b.cone("cream" if k % 2 else "white", (x, 0.45, z), (math.sin(a) * 0.03, -0.06, -math.cos(a) * 0.03), 0.032)
+        x, z = math.sin(a) * 0.108, -0.3 - math.cos(a) * 0.1
+        b.cone("cream" if k % 2 else "white", (x, 0.45, z), (math.sin(a) * 0.03, -0.06, -math.cos(a) * 0.03), 0.038)
     # Red collar above the ruff, the tag hanging at the throat.
-    b.ring("collar", (0, 0.575, -0.3), (0.074, 0.068), 0.025, tilt=-28)
-    b.ell("tag", (0, 0.535, -0.365), (0.006, 0.016, 0.014), segs=6, rings=4)
-    # Head: skull, cheeks, muzzle; white chin, black nose, tongue out.
-    b.ell("coat", (0, 0.665, -0.38), (0.092, 0.088, 0.11))
-    b.ell("coat_hi", (0, 0.72, -0.37), (0.06, 0.035, 0.07))
-    b.ell("coat", (0, 0.638, -0.495), (0.046, 0.042, 0.078), tilt=-4)
-    b.ell("white", (0, 0.608, -0.49), (0.04, 0.02, 0.064))
-    b.ell("nose", (0, 0.648, -0.572), (0.025, 0.02, 0.022), segs=8, rings=5)
-    b.ell("tongue", (0, 0.588, -0.505), (0.022, 0.008, 0.032), tilt=-15, segs=8, rings=4)
+    b.ring("collar", (0, 0.582, -0.3), (0.099, 0.093), 0.028, tilt=-28)
+    b.ell("tag", (0, 0.54, -0.402), (0.007, 0.018, 0.016), segs=6, rings=4)
+    # Head: skull, full cheeks, muzzle; white chin, black nose, tongue out.
+    b.ell("coat", (0, 0.67, -0.38), (0.108, 0.1, 0.115), segs=12, rings=8)
+    b.ell("coat_hi", (0, 0.734, -0.37), (0.07, 0.04, 0.075))
+    for x in (-0.05, 0.05):
+        b.ell("coat", (x, 0.636, -0.425), (0.052, 0.052, 0.06), segs=8, rings=5)
+    b.ell("coat", (0, 0.64, -0.497), (0.056, 0.049, 0.08), tilt=-4)
+    b.ell("white", (0, 0.606, -0.492), (0.049, 0.024, 0.068))
+    b.ell("nose", (0, 0.653, -0.577), (0.029, 0.023, 0.024), segs=8, rings=5)
+    b.ell("tongue", (0, 0.583, -0.508), (0.025, 0.009, 0.036), tilt=-15, segs=8, rings=4)
     # White blaze from the forehead down the bridge of the nose, widening onto the muzzle.
-    b.ell("white", (0, 0.72, -0.43), (0.016, 0.012, 0.065), tilt=-35, segs=6, rings=4)
-    b.ell("white", (0, 0.684, -0.505), (0.019, 0.01, 0.05), tilt=-6, segs=6, rings=4)
+    b.ell("white", (0, 0.735, -0.434), (0.019, 0.014, 0.066), tilt=-35, segs=6, rings=4)
+    b.ell("white", (0, 0.692, -0.508), (0.023, 0.011, 0.052), tilt=-6, segs=6, rings=4)
     # Brown eyes, each with a white catch light.
-    for x in (-0.052, 0.052):
-        b.ell("eye", (x, 0.69, -0.452), (0.012, 0.016, 0.012), segs=8, rings=5)
-        b.ell("eye_hi", (x * 1.06, 0.697, -0.462), (0.004, 0.005, 0.004), segs=6, rings=3)
+    for x in (-0.06, 0.06):
+        b.ell("eye", (x, 0.695, -0.463), (0.014, 0.018, 0.014), segs=8, rings=5)
+        b.ell("eye_hi", (x * 1.06, 0.703, -0.475), (0.005, 0.006, 0.005), segs=6, rings=3)
     # Ears half up: broad triangles, the cream inside facing forward, the tips folding over.
     for x in (-1.0, 1.0):
-        b.wedge("coat", [(x * 0.026, 0.752, -0.35), (x * 0.096, 0.702, -0.365), (x * 0.082, 0.835, -0.352)], 0.016)
-        b.wedge("cream", [(x * 0.042, 0.75, -0.361), (x * 0.086, 0.718, -0.371), (x * 0.076, 0.81, -0.36)], 0.006)
-        b.wedge("coat", [(x * 0.066, 0.82, -0.35), (x * 0.094, 0.81, -0.356), (x * 0.084, 0.788, -0.4)], 0.014)
+        b.wedge("coat", [(x * 0.03, 0.76, -0.35), (x * 0.108, 0.7, -0.365), (x * 0.093, 0.845, -0.352)], 0.018)
+        b.wedge("cream", [(x * 0.047, 0.758, -0.362), (x * 0.097, 0.718, -0.372), (x * 0.086, 0.82, -0.361)], 0.006)
+        b.wedge("coat", [(x * 0.075, 0.83, -0.35), (x * 0.106, 0.819, -0.356), (x * 0.095, 0.796, -0.402)], 0.016)
     return b.finish(coll)
 
 
 def dog_tail(coll):
-    b = Builder("dog_tail", TAIL)
+    b = Builder("dog_tail", TAIL, u=DOG_U)
     # A plume hanging back and down from the croup, curling up a little at the white tip.
-    b.ell("coat", (0, 0.455, 0.33), (0.035, 0.032, 0.06), tilt=40)
-    b.ell("coat", (0, 0.395, 0.385), (0.042, 0.04, 0.065), tilt=55)
-    b.ell("coat_hi", (0, 0.405, 0.395), (0.028, 0.025, 0.045), tilt=55)
-    b.ell("coat", (0, 0.335, 0.43), (0.04, 0.038, 0.055), tilt=70)
-    b.ell("white", (0, 0.29, 0.47), (0.032, 0.036, 0.038), tilt=20)
+    b.ell("coat", (0, 0.455, 0.33), (0.044, 0.04, 0.062), tilt=40)
+    b.ell("coat", (0, 0.395, 0.385), (0.053, 0.05, 0.068), tilt=55)
+    b.ell("coat_hi", (0, 0.407, 0.397), (0.036, 0.033, 0.048), tilt=55)
+    b.ell("coat", (0, 0.335, 0.43), (0.05, 0.047, 0.057), tilt=70)
+    b.ell("white", (0, 0.29, 0.47), (0.04, 0.044, 0.044), tilt=20)
     for y, z in ((0.43, 0.36), (0.37, 0.41)):  # feathering under the plume
-        b.cone("coat_hi", (0, y, z), (0, -0.035, 0.04), 0.022)
+        b.cone("coat_hi", (0, y - 0.008, z), (0, -0.04, 0.04), 0.027)
     return b.finish(coll)
 
 
@@ -318,29 +323,29 @@ def dog_leg(coll, name, front):
     l1, l2 = FRONT_LEN if front else HIND_LEN
     piv = (0.0, SHOULDER[1] if front else HIP[1], 0.0)
     if name.endswith("_up"):
-        b = Builder(name, piv)
+        b = Builder(name, piv, u=DOG_U)
         y = piv[1]
         if front:
-            b.ell("white", (0, y - 0.085, 0), (0.042, 0.115, 0.05))
-            b.cone("cream", (0, y - 0.15, 0.03), (0, -0.04, 0.035), 0.02)        # elbow feathering
+            b.ell("white", (0, y - 0.085, 0), (0.053, 0.12, 0.062))
+            b.cone("cream", (0, y - 0.15, 0.038), (0, -0.04, 0.035), 0.024)      # elbow feathering
         else:
-            b.ell("coat", (0, y - 0.075, 0.005), (0.055, 0.13, 0.08))
-            b.ell("coat_hi", (0.03, y - 0.04, -0.01), (0.03, 0.06, 0.05))
+            b.ell("coat", (0, y - 0.075, 0.005), (0.068, 0.135, 0.095))
+            b.ell("coat_hi", (0.038, y - 0.04, -0.01), (0.036, 0.065, 0.06))
             for dy in (0.06, 0.11):                                               # fur breeches
-                b.cone("coat_hi", (0, y - dy, 0.06), (0, -0.04, 0.04), 0.026)
+                b.cone("coat_hi", (0, y - dy, 0.073), (0, -0.04, 0.04), 0.031)
         return b.finish(coll)
     jy = piv[1] - l1
-    b = Builder(name, (0.0, jy, 0.0))
+    b = Builder(name, (0.0, jy, 0.0), u=DOG_U)
     fur = "white" if front else "coat"
-    b.ell(fur, (0, jy - 0.1, 0), (0.026, 0.11, 0.03))
+    b.ell(fur, (0, jy - 0.1, 0), (0.035, 0.105, 0.039))
     if front:
-        b.cone("cream", (0, jy - 0.03, 0.02), (0, -0.05, 0.025), 0.016)           # feathering behind
+        b.cone("cream", (0, jy - 0.03, 0.027), (0, -0.05, 0.025), 0.019)          # feathering behind
     else:
-        b.ell("white", (0, jy - 0.165, 0), (0.029, 0.05, 0.033))                  # white sock
+        b.ell("white", (0, jy - 0.165, 0), (0.038, 0.05, 0.042))                  # white sock
     sole = jy - l2
-    b.ell("white", (0, sole + 0.02, -0.022), (0.033, 0.021, 0.048))              # paw
-    for x in (-0.012, 0.012):
-        b.ell("cream", (x, sole + 0.02, -0.066), (0.009, 0.013, 0.008), segs=6, rings=4)  # toes
+    b.ell("white", (0, sole + 0.024, -0.022), (0.042, 0.024, 0.054))             # paw
+    for x in (-0.015, 0.015):
+        b.ell("cream", (x, sole + 0.022, -0.071), (0.011, 0.015, 0.009), segs=6, rings=4)  # toes
     return b.finish(coll)
 
 
