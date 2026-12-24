@@ -118,8 +118,9 @@ func update_keys(dt: float) -> void:
 
 
 func clamp_camera() -> void:
-	game.cam_target.x = clampf(game.cam_target.x, 0, FireGrid.MAP[0].length() * TILE)
-	game.cam_target.z = clampf(game.cam_target.z, 0, FireGrid.MAP.size() * TILE)
+	var size: Vector2 = game.map_size()
+	game.cam_target.x = clampf(game.cam_target.x, 0, size.x)
+	game.cam_target.z = clampf(game.cam_target.z, 0, size.y)
 
 
 func update_camera() -> void:

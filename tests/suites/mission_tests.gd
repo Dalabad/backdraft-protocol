@@ -714,8 +714,8 @@ func _mission_tests() -> void:
 			roof_ok = false
 	check("building tiles use kit meshes", kit_ok)
 	check("kit roofs reach the building height", roof_ok)
-	check("trees and grass tufts on yards", game.vegetation.trees.size() > 5 and game.vegetation.tuft_mm.instance_count > 100,
-		"%d trees, %d tufts" % [game.vegetation.trees.size(), game.vegetation.tuft_mm.instance_count])
+	check("trees and grass tufts on yards", game.vegetation.trees.size() > 5 and game.vegetation.tuft_xforms.size() > 100,
+		"%d trees, %d tufts" % [game.vegetation.trees.size(), game.vegetation.tuft_xforms.size()])
 	# Real-size trees are fitted to their spot: none reaches into a building, the station or the
 	# hospital below that tile's height (island trees stand in road circles, away from buildings).
 	var veg = game.vegetation
@@ -1102,7 +1102,7 @@ func _water_reach() -> void:
 	game.city_seed = 26995  # 22 building tiles had no water here before hydrant_plan.gd
 	_scenario("every building can be fought: a random city")
 	_check_all_wet()
-	game.district = "elm"
+	game.district = "square"
 	game.city_seed = 1
 	var g := _scenario("every building can be fought: Elm Park")
 	_check_all_wet()

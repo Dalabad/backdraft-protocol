@@ -1724,10 +1724,10 @@ func _save_tests() -> void:
 	check("New card picks the free slot", game.hud.setup_card.new_slot == 3)
 	(db["maple"] as Button).pressed.emit()
 	game.set_time_of_day(2, false)
-	check("choosing saves nothing", game.district == "maple" and game.load_district() == "elm"
+	check("choosing saves nothing", game.district == "maple" and game.load_district() == game.home_town
 		and FileAccess.get_file_as_string(sv.slot_path(1)) == slot1_before and not sv.slot_used(3))
 	game.hud.close_cards()
-	check("closing the New card forgets the picks", game.district == "elm" and game.time_of_day == 2 and game.difficulty == 2)
+	check("closing the New card forgets the picks", game.district == game.home_town and game.time_of_day == 2 and game.difficulty == 2)
 	game.hud.setup_card.open_setup()
 	(game.hud.setup_card.district_buttons["maple"] as Button).pressed.emit()
 	game.hud.setup_card.press_start()
@@ -1800,7 +1800,7 @@ func _save_tests() -> void:
 		and not game.in_mission() and FileAccess.get_file_as_string(sv.slot_path(1)) == slot1_before)
 	game.hud.close_cards()
 	game.use_slot(2)
-	check("another slot has its own district", game.district == "elm")
+	check("another slot has its own district", game.district == game.home_town)
 	game.use_slot(1)
 	game.delete_slot(2)
 	check("deleting a slot empties it", not sv.slot_used(2) and sv.slot_used(1))
@@ -1886,7 +1886,7 @@ func _save_tests() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(tdir))
 	sv.dir = sv.DEFAULT_DIR
 	sv.active = 1
-	game.district = "elm"
+	game.district = "square"
 	sv.set_global("settings", "quality", 0)
 	check("test runs never write the player's settings", not FileAccess.file_exists(sv.global_path())
 		or int(sv.get_global("settings", "quality", -1)) != 0)
@@ -3206,7 +3206,7 @@ func _test_map_tests() -> void:
 		real_keys = real_keys and game.selected != null and game.selected == game.station_mgr.bay_vehicle(k)
 	check("real town with five bays: keys 1-5 pick bays 1-5", real_keys)
 	check("in the real town too, bays run left to right", _bays_left_to_right() and game.grid.station_bays.size() == D.MAX_BAYS)
-	check("a normal shift afterwards has the town back", not game.test_map and game.grid.map == Districts.layout("elm")
+	check("a normal shift afterwards has the town back", not game.test_map and game.grid.map == Districts.layout(game.home_town)
 		and game.traffic != null)
 	game.set_menu_state()
 	sv.dir = old_dir

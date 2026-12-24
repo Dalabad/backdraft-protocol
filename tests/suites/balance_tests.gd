@@ -49,7 +49,7 @@ func _balance_tests() -> void:
 		if game.won:
 			dwins += 1
 		dnotes.append("%s/%d %s v-%d b-%d" % [r[0], r[1], "W" if game.won else "L", game.victims_lost, game.buildings_lost])
-	game.district = "elm"
+	game.district = "square"
 	check("bot wins Easy in other districts", dwins == runs_d.size(), ", ".join(dnotes))
 
 

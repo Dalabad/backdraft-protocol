@@ -8,6 +8,7 @@ extends RefCounted
 const D = preload("res://scripts/core/game_data.gd")
 const Districts = preload("res://scripts/core/districts.gd")
 const Icons = preload("res://scripts/ui/icons.gd")
+const MAP_PIC := 100  # side of a town's picture on its button
 const DISTRICT_NOTES := {"elm": "district.elm.note", "maple": "district.maple.note", "random": "district.random.note"}
 
 var hud: CanvasLayer
@@ -101,7 +102,9 @@ func fill() -> void:
 		var pic := TextureRect.new()
 		pic.texture = Districts.preview(Districts.layout(id, game.city_seed), 2)
 		pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		pic.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		pic.custom_minimum_size = Vector2(MAP_PIC, MAP_PIC)
 		(made[1] as HBoxContainer).add_child(pic)
 		var tv := VBoxContainer.new()
 		tv.add_theme_constant_override("separation", -4)

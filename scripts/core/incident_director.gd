@@ -524,7 +524,7 @@ func grass_fire(msg := "", near := Vector2i(-1, -1)) -> bool:
 				for dx in range(-1, 2):
 					if open and not _lawn_ok(c + Vector2i(dx, dy)):
 						open = false
-			if open and (game.test_map or not (_fire_within(c, 4) or game.incident_near(c))):
+			if open and (game.test_map or _street_within(c, D.GRASS_NEAR_STREET) and not (_fire_within(c, 4) or game.incident_near(c))):
 				cands.append(c)
 	if cands.is_empty():
 		return false
@@ -555,7 +555,16 @@ func grass_fire(msg := "", near := Vector2i(-1, -1)) -> bool:
 	return true
 
 
-## Tile c is grass a grass fire may burn: plain yard with fuel (no lot, station, water, bin, other lawn).
+## A street runs within `r` tiles of c, so vehicles get close to it.
+func _street_within(c: Vector2i, r: int) -> bool:
+	for dy in range(-r, r + 1):
+		for dx in range(-r, r + 1):
+			if game.grid.is_street(c + Vector2i(dx, dy)):
+				return true
+	return false
+
+
+## Tile c is grass a grass fire may burn: plain yard with fuel (no lot, station, water, field, bin, other lawn).
 func _lawn_ok(c: Vector2i) -> bool:
 	var grid: FireGrid = game.grid
 	if not grid.in_bounds(c):
@@ -563,7 +572,7 @@ func _lawn_ok(c: Vector2i) -> bool:
 	var i := grid.idx(c)
 	return grid.mat[i] == D.Mat.YARD and grid.bld[i] < 0 and grid.fuel[i] > 0.0 and not grid.lot_set.has(c) \
 		and not grid.station_set.has(c) and not grid.water_at.has(c) and not grid.lake_set.has(c) \
-		and not grid.bin_fire_set.has(c) and not grid.lawn_set.has(c) and not grid.pinned.has(c) \
+		and not grid.field_set.has(c) and not grid.bin_fire_set.has(c) and not grid.lawn_set.has(c) and not grid.pinned.has(c) \
 		and not grid.park_set.has(c)
 
 

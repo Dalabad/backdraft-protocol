@@ -121,6 +121,7 @@ var test_map := false
 var practice_fire: Array = []      # the tiles of the guided fire
 var practice_engine: Node3D = null
 var district := "elm"
+var home_town := "elm"  # the district of a save slot that has none yet (the tests play in another)
 var city_seed := 1
 var settings := SettingsScript.new()  # volumes, fullscreen, quality (settings.gd)
 var saves := SavesScript.new()  # save slots and global settings (saves.gd)
@@ -331,8 +332,13 @@ func _setup_scene() -> void:
 	camera.rotation = Vector3(deg_to_rad(CAM_PITCH), deg_to_rad(CAM_YAW), 0)
 	add_child(camera)
 	camera.current = true
-	cam_target = Vector3(FireGrid.MAP[0].length() * TILE * 0.5, 0, FireGrid.MAP.size() * TILE * 0.5)
+	cam_target = Vector3(map_size().x * 0.5, 0, map_size().y * 0.5)
 	view.update_camera()
+
+
+## The size of the map in metres (before the first shift: the square town's).
+func map_size() -> Vector2:
+	return (Vector2(grid.w, grid.h) if grid else Vector2(FireGrid.MAP[0].length(), FireGrid.MAP.size())) * TILE
 
 
 ## Centre the view on a world position (fire indicator clicks).
@@ -534,7 +540,10 @@ func load_district() -> String:
 
 ## The district slot k starts its shifts in (any slot: a town is open for all slots or for none).
 func slot_district(k: int) -> String:
-	var id: String = Districts.info(str(saves.get_slot_value(k, "settings", "district", "elm"))).id
+	var saved := str(saves.get_slot_value(k, "settings", "district", ""))
+	if saved.is_empty():
+		return home_town
+	var id: String = Districts.info(saved).id
 	return "elm" if station_mgr.district_lock(id) > 0 else id  # (a locked town falls back to Elm Park)
 
 

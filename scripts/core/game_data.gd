@@ -948,6 +948,7 @@ const ENDLESS_FALLEN_EVERY := 13
 ## Endless mode: every ENDLESS_GRASS_EVERY-th alarm is a grass fire (unless an earlier rule takes the turn).
 const GRASS_LAWN_TILES := 40
 const GRASS_LAWN_RADIUS := 5
+const GRASS_NEAR_STREET := 5  # it starts at most this many tiles from a street: vehicles get to it
 const GRASS_SPREAD := 1.4         # next tile alight in about 20 s on Easy, 12 s on Hard
 const GRASS_GROWTH := 3.0         # times the usual growth: a grass tile is fully alight in seconds
 const GRASS_BURN := 2.0           # times the usual burn rate: burnt out after about 30 s

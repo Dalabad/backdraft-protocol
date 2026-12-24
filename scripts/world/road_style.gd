@@ -24,6 +24,7 @@ const ONE_WAY_ARROW_EVERY := 3
 ## edge runs along whole streets and never through a junction.
 const LOOK := {
 	"elm": {"core": 13.0, "old": Vector2i(2, 2)},
+	"square": {"core": 13.0, "old": Vector2i(2, 2)},
 	"maple": {"core": 7.0, "old": Vector2i(2, 3)},
 	"random": {"core": 10.0, "old": Vector2i(2, 2)},
 }
@@ -37,14 +38,18 @@ static func plan(game: Node) -> Dictionary:
 	if game.district == "random":
 		look.core = rng.randf_range(7.0, 14.0)
 	# No old-town quarter on the debug test map: it has too few streets to hold one.
-	var corner := Vector2i(-1, -1) if game.test_map else _old_corner(grid, look.old, rng, game.district == "random")
+	# Where no streets run the whole map there are no quarters: the old town is the streets round a
+	# one-way street instead.
+	var quarters := _road_runs(_axis_lanes(grid, false, 0.9)).size() > 3 and _road_runs(_axis_lanes(grid, true, 0.9)).size() > 3
+	var old_streets := {} if quarters or game.test_map else _old_streets(game)
+	var corner := Vector2i(-1, -1) if game.test_map or not quarters else _old_corner(grid, look.old, rng, game.district == "random")
 	var box := Rect2i() if corner.x < 0 and corner.y < 0 else _quarter_box(grid, corner, look.old)
-	var mid := Vector2(grid.w - 1, grid.h - 1) * 0.5
+	var mid: Vector2 = grid.middle()
 	var style := PackedByteArray()
 	style.resize(grid.w * grid.h)
 	for i in style.size():
 		var c: Vector2i = grid.cell_of(i)
-		if corner.x >= 0 and box.has_point(c):
+		if corner.x >= 0 and box.has_point(c) or old_streets.has(c):
 			style[i] = Style.OLD
 		elif Vector2(c).distance_to(mid) <= look.core:
 			style[i] = Style.CITY
@@ -142,6 +147,61 @@ static func _blur(grid, v: PackedFloat32Array) -> PackedFloat32Array:
 	return out
 
 
+## The old town of a town without quarters: whole stretches of street (junction to junction) round
+## its first one-way street away from the station and hospital, {tile: true}. A junction belongs to
+## it when every street at it does.
+const OLD_RADIUS := 9.0
+
+
+static func _old_streets(game: Node) -> Dictionary:
+	var grid = game.grid
+	var tl = game.traffic_lights
+	var by_lot := func(c: Vector2i) -> bool:
+		for y in range(-2, 3):
+			for x in range(-2, 3):
+				if grid.lot_set.has(c + Vector2i(x, y)):
+					return true
+		return false
+	var middle := Vector2(-1, -1)
+	for ow in grid.one_ways:
+		if middle.x < 0 and not (ow.tiles as Array).any(by_lot):
+			for t: Vector2i in ow.tiles:
+				middle += Vector2(t) / (ow.tiles as Array).size()
+			middle += Vector2.ONE
+	if middle.x < 0:
+		return {}
+	var old := {}
+	var seen := {}
+	for i in grid.mat.size():
+		var c: Vector2i = grid.cell_of(i)
+		if seen.has(c) or not grid.is_street(c) or tl.group_at.has(c):
+			continue
+		var part: Array[Vector2i] = [c]
+		seen[c] = true
+		var k := 0
+		var sum := Vector2.ZERO
+		while k < part.size():
+			sum += Vector2(part[k])
+			for d in grid.DIRS:
+				var n: Vector2i = part[k] + d
+				if grid.is_street(n) and not seen.has(n) and not tl.group_at.has(n):
+					seen[n] = true
+					part.append(n)
+			k += 1
+		if (sum / part.size()).distance_to(middle) <= OLD_RADIUS and not part.any(by_lot):
+			for t in part:
+				old[t] = true
+	for j in tl.groups:
+		var all := true
+		for t: Vector2i in j.tiles:
+			for d in grid.DIRS:
+				all = all and (not grid.is_street(t + d) or tl.group_at.has(t + d) or old.has(t + d))
+		if all:
+			for t in j.tiles:
+				old[t] = true
+	return old
+
+
 ## The old-town quarter at `corner`: `blocks` blocks along each side, up to (not
 ## including) the road after them.
 static func _quarter_box(grid, corner: Vector2i, blocks: Vector2i) -> Rect2i:
@@ -162,8 +222,8 @@ static func _quarter_box(grid, corner: Vector2i, blocks: Vector2i) -> Rect2i:
 	return Rect2i(x0, y0, x1 - x0, y1 - y0)
 
 
-## Per row (along_x) or column: 1 where a road runs along most of it, else 0.
-static func _axis_lanes(grid, along_x: bool) -> PackedInt32Array:
+## Per row (along_x) or column: 1 where a road runs along at least `share` of it, else 0.
+static func _axis_lanes(grid, along_x: bool, share := 0.5) -> PackedInt32Array:
 	var n: int = grid.h if along_x else grid.w
 	var m: int = grid.w if along_x else grid.h
 	var out := PackedInt32Array()
@@ -174,7 +234,7 @@ static func _axis_lanes(grid, along_x: bool) -> PackedInt32Array:
 			var c := Vector2i(b, a) if along_x else Vector2i(a, b)
 			if (grid.lane_h(c) if along_x else grid.lane_v(c)) != 0:
 				k += 1
-		out[a] = 1 if k * 2 >= m else 0
+		out[a] = 1 if k >= m * share else 0
 	return out
 
 

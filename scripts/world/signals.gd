@@ -83,7 +83,7 @@ func plan(g: Node) -> void:
 		for t in tiles:
 			centre += Vector2(t)
 		groups.append({"tiles": tiles, "centre": centre / tiles.size(), "kind": Kind.QUIET, "main_h": true, "entries": []})
-	var mid := Vector2(grid.w - 1, grid.h - 1) * 0.5
+	var mid: Vector2 = grid.middle()
 	var by_mid: Array = range(groups.size())
 	by_mid.sort_custom(func(a, b): return (groups[a].centre as Vector2).distance_to(mid) < (groups[b].centre as Vector2).distance_to(mid))
 	# Main roads: the road row and the road column nearest the middle.
@@ -120,6 +120,8 @@ func plan(g: Node) -> void:
 			else:
 				j.kind = Kind.GIVE_WAY
 				j.minor = out_of_one_way
+		elif _arms(j).size() < 3:
+			j.kind = Kind.QUIET  # a bend
 		elif lights < D.SIGNAL_JUNCTIONS and (j.tiles as Array).size() >= 4:
 			j.kind = Kind.LIGHTS
 			lights += 1
@@ -128,6 +130,10 @@ func plan(g: Node) -> void:
 			j.main_h = on_row
 		elif on_row and on_col:
 			j.kind = Kind.STOP  # (both main roads but no lights left: never on the stock maps)
+		elif main_row < 0 and main_col < 0 and _arms(j).size() == 3:
+			# No street runs the whole map: at a T the street that ends gives way.
+			j.kind = Kind.GIVE_WAY
+			j.main_h = _arms(j).has(Vector2i(1, 0)) and _arms(j).has(Vector2i(-1, 0))
 		elif _busy_corners(j) >= 2:
 			j.kind = Kind.STOP
 		else:
@@ -197,6 +203,16 @@ func yields(j: Dictionary, a: Vector2i, d: Vector2i) -> bool:
 	if j.has("minor"):
 		return (j.minor as Dictionary).has(a)
 	return (d.x != 0) != j.main_h
+
+
+## The directions in which streets leave junction j: {direction: true}.
+func _arms(j: Dictionary) -> Dictionary:
+	var out := {}
+	for t: Vector2i in j.tiles:
+		for d in grid.DIRS:
+			if grid.is_street(t + d) and not _is_junction(t + d):
+				out[d] = true
+	return out
 
 
 ## Junction j is at an end of a one-way street.

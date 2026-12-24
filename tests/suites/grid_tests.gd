@@ -2,6 +2,7 @@ extends "res://tests/test_base.gd"
 ## Grid rules: fire spread, hazards, districts, one-way streets, dead ends, roundabouts.
 
 const HydrantPlan = preload("res://scripts/core/hydrant_plan.gd")
+const CityPlan = preload("res://scripts/core/city_plan.gd")
 
 
 func _fresh(hazard: int) -> Array:
@@ -16,6 +17,7 @@ func _fresh(hazard: int) -> Array:
 func _grid_tests() -> void:
 	_district_tests()
 	_hydrant_tests()
+	_elm_park_tests()
 	# Hydrants stand on the kerb: every one is on a road tile beside a yard or building
 	# (never on a junction, where it would end up in the middle of the crossing).
 	var gq := FireGrid.new()
@@ -322,6 +324,32 @@ func _district_tests() -> void:
 
 ## Every town has water in hose reach of all its buildings, and no hydrant more than that took
 ## (hydrant_plan.gd).
+func _elm_park_tests() -> void:
+	var g := FireGrid.new()
+	g.map = Districts.layout("elm")
+	g.setup(1, 1.0)
+	var widths := {}
+	for row: String in g.map:
+		widths[row.length()] = true
+	check("Elm Park: every row is as long as the others", widths.size() == 1, "%s" % [widths.keys()])
+	check("Elm Park: every building has water in hose reach", HydrantPlan.dry_fires(g).is_empty(), "%s" % [HydrantPlan.dry_fires(g)])
+	var bare: Array = CityPlan.bare_streets(g).map(func(part: Array) -> Vector2i: return part[0])
+	check("Elm Park: every street has a building on it", bare.is_empty(), "%s" % [bare])
+	check("Elm Park: five vehicle bays and four ambulance bays", g.station_bays.size() == 5 and g.hospital_bays.size() == 4,
+		"%d, %d" % [g.station_bays.size(), g.hospital_bays.size()])
+	check("Elm Park has fields, and nothing is built on them", g.field_set.size() > 100
+		and not g.field_set.keys().any(func(c: Vector2i) -> bool: return g.bld[g.idx(c)] >= 0 or g.is_street(c)), "%d" % g.field_set.size())
+	# The check itself: one house off the west dead end leaves that street bare.
+	var rows: Array = Array(g.map).map(func(row: String) -> String: return row)
+	for y in range(45, 51):
+		var row: String = rows[y]
+		rows[y] = row.substr(0, 11) + row.substr(11, 10).replace("t", ",").replace("x", ",") + row.substr(21)
+	var g2 := FireGrid.new()
+	g2.map = rows
+	g2.setup(1, 1.0)
+	check("... a dead end without its houses counts as bare", CityPlan.bare_streets(g2).size() == 1, "%d" % CityPlan.bare_streets(g2).size())
+
+
 func _hydrant_tests() -> void:
 	var dry := func(rows: Array) -> int:
 		var g := FireGrid.new()
@@ -331,9 +359,9 @@ func _hydrant_tests() -> void:
 	var bad: Array[String] = []
 	var needless: Array[String] = []
 	var short := 0  # towns that lack water without the added hydrants
-	for r in [["elm", 0], ["maple", 0], ["random", 1], ["random", 8], ["random", 25998], ["random", 26995], ["random", 99999]]:
+	for r in [["square", 0], ["maple", 0], ["random", 1], ["random", 8], ["random", 25998], ["random", 26995], ["random", 99999]]:
 		var streets: Array = FireGrid.MAP
-		if r[0] != "elm":
+		if r[0] != "square":
 			streets = Districts.generate(int(Districts.info("maple").seed) if r[0] == "maple" else r[1])
 		var before := Districts.station_park(FireGrid.deepen_garages(FireGrid.widen_narrow_houses(streets)))
 		var rows := Districts.layout(r[0], r[1])
@@ -359,7 +387,7 @@ func _hydrant_tests() -> void:
 ## One-way streets: both lanes run the marked way; cars and fire service vehicles
 ## without beacons go round the block, with beacons they may take the short way in.
 func _test_one_way(g, open_tile: Callable) -> void:
-	check("Elm Park has three one-way streets", g.one_ways.size() == 3, "%d" % g.one_ways.size())
+	check("the square town has three one-way streets", g.one_ways.size() == 3, "%d" % g.one_ways.size())
 	var same := true
 	for ow in g.one_ways:
 		for t: Vector2i in ow.tiles:
@@ -386,7 +414,7 @@ func _test_one_way(g, open_tile: Callable) -> void:
 ## round it keeping right and drives back out.
 func _test_dead_ends(g, open_tile: Callable) -> void:
 	var dead_ends: Array = g.circles.filter(func(ci): return not ci.roundabout)
-	check("Elm Park has two dead ends with a turning circle", dead_ends.size() == 2, "%d" % dead_ends.size())
+	check("the square town has two dead ends with a turning circle", dead_ends.size() == 2, "%d" % dead_ends.size())
 	var shape_ok := true
 	var flow_ok := true
 	for ci in dead_ends:
@@ -411,7 +439,7 @@ func _test_dead_ends(g, open_tile: Callable) -> void:
 ## island; traffic goes round anticlockwise (keeping right) and leaves by any arm.
 func _test_roundabout(g, open_tile: Callable) -> void:
 	var rs: Array = g.circles.filter(func(ci): return ci.roundabout)
-	check("Elm Park has a roundabout", rs.size() == 1, "%d" % rs.size())
+	check("the square town has a roundabout", rs.size() == 1, "%d" % rs.size())
 	if rs.is_empty():
 		return
 	var ra: Dictionary = rs[0]

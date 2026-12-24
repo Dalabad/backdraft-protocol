@@ -8,6 +8,7 @@ extends RefCounted
 const D = preload("res://scripts/core/game_data.gd")
 
 ## '.' road, ',' yard, ';' garden (yard with flower beds), 'H' hydrant (road), 'W' pond (yard; 2 x 2 tiles at least),
+## ':' a field of crops (yard).
 ## '~' lake in a park (a big water source; nobody walks or drives across it),
 ## 'S' fire station: one bay per row, 4 tiles deep along X (a 7.5 u bay holds the longest
 ##     vehicle), bays open east onto the road; never burns. Elm Park has two rows.
@@ -125,6 +126,7 @@ var garage_set := {}                 # Vector2i -> true: garage tile (one storey
 var green_set := {}                  # Vector2i -> true: station park tile (more trees)
 var path_set := {}                   # Vector2i -> true: paved path round the station (nothing grows, never burns)
 var garden_set := {}                 # Vector2i -> true: garden yard tile (flower beds)
+var field_set := {}                  # Vector2i -> true: field tile (crops, no trees or bushes)
 
 var water_points: Array = []        # [{cell: Vector2i, kind: D.Src}]
 var water_at := {}                   # Vector2i -> D.Src
@@ -265,7 +267,7 @@ static func widen_narrow_houses(rows: Array) -> Array:
 	for y0 in hh:
 		for x0 in ww:
 			var ch: String = at.call(x0, y0)
-			if seen.has(Vector2i(x0, y0)) or ch in ".,;HWS#G~+<>^_=@*%" or not (ch != ch.to_upper() or ch.is_valid_int()):
+			if seen.has(Vector2i(x0, y0)) or ch in ".,;:HWS#G~+<>^_=@*%" or not (ch != ch.to_upper() or ch.is_valid_int()):
 				continue
 			# One house: the connected patch of its letter.
 			var tiles: Array[Vector2i] = []
@@ -350,7 +352,7 @@ func setup(seed_value: int, spread_multiplier: float) -> void:
 	for y0 in h:
 		for x0 in w:
 			var ch0: String = (map[y0] as String)[x0]
-			if ch0 in ".,;HWS#G~+<>^_=@*%pk" or comp_of.has(Vector2i(x0, y0)):
+			if ch0 in ".,;:HWS#G~+<>^_=@*%pk" or comp_of.has(Vector2i(x0, y0)):
 				continue
 			var k0 := comps.size()
 			comps.append({"ch": ch0, "house": ch0 != ch0.to_upper() or ch0.is_valid_int(), "order": k0})
@@ -422,10 +424,12 @@ func setup(seed_value: int, spread_multiplier: float) -> void:
 			elif ch == "*":
 				mat[i] = D.Mat.YARD
 				island_set[Vector2i(x, y)] = true
-			elif ch == "," or ch == "W" or ch == ";" or ch == "~" or ch == "p" or ch == "k":
+			elif ch == "," or ch == ":" or ch == "W" or ch == ";" or ch == "~" or ch == "p" or ch == "k":
 				mat[i] = D.Mat.YARD
 				if ch == ";":
 					garden_set[Vector2i(x, y)] = true
+				elif ch == ":":
+					field_set[Vector2i(x, y)] = true
 				elif ch == "p":
 					green_set[Vector2i(x, y)] = true
 				elif ch == "k":
@@ -447,7 +451,9 @@ func setup(seed_value: int, spread_multiplier: float) -> void:
 					lake_set[Vector2i(x, y)] = true
 				if k != D.Src.HYDRANT:
 					fuel[i] = 0.0  # water doesn't burn
-			if mat[i] == D.Mat.ROAD and not lot_set.has(Vector2i(x, y)) and (x == 0 or y == 0 or x == w - 1 or y == h - 1):
+			# People on foot leave the town over any open tile at the map's edge.
+			if mat[i] != D.Mat.BUILDING and not lot_set.has(Vector2i(x, y)) and not water_at.has(Vector2i(x, y)) \
+					and (x == 0 or y == 0 or x == w - 1 or y == h - 1):
 				exits.append(Vector2i(x, y))
 				exit_set[Vector2i(x, y)] = true
 	# Garages belong to the house next to them; the back half of a two-tile garage
@@ -965,6 +971,22 @@ func open_bay(k: int) -> void:
 
 
 # ---------------------------------------------------------------- sidewalks
+
+## The middle of the town (in tiles): the average of its street tiles, or the middle of the map
+## where the town fills it (the two then lie within MID_SLACK).
+const MID_SLACK := 3.0
+
+
+func middle() -> Vector2:
+	var sum := Vector2.ZERO
+	var n := 0
+	for i in mat.size():
+		if is_street(cell_of(i)):
+			sum += Vector2(cell_of(i))
+			n += 1
+	var mid := Vector2(w - 1, h - 1) * 0.5
+	return mid if n == 0 or mid.distance_to(sum / n) < MID_SLACK else sum / n
+
 
 ## Road tile (lots excluded: the station and hospital aprons count as their own).
 func is_street(c: Vector2i) -> bool:

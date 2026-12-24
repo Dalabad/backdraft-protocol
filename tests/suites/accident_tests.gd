@@ -206,7 +206,7 @@ func _clipping_tests() -> void:
 ## may be no such place close by, or it comes up the wrong lane) and holds the tiles its body stands on,
 ## also when it came round the corner.
 func _corner_parking_tests() -> void:
-	game.district = "elm"
+	game.district = "square"
 	game.station_mgr.reset_station()
 	game.station_vehicles.assign(["ladder"])
 	_quiet_start(5)
@@ -332,7 +332,7 @@ func _stall_tests() -> void:
 	check("... and the carrier drives off when told to, its crew on the far side of the ambulance", stays.is_empty(), "%s" % [stays])
 
 	print("  --- a tow truck behind a fire engine parked across the only way out")
-	game.district = "elm"
+	game.district = "square"
 	game.station_mgr.reset_station()
 	_quiet_start()
 	var tow: Node3D = game.traffic._new_car(Vector2i(30, 21), "tow_truck")
@@ -390,7 +390,7 @@ func _stall_tests() -> void:
 		"home %s, held up %.1f s" % [is_home, held[0]])
 
 	print("  --- an order while the crew carries someone")
-	game.district = "elm"
+	game.district = "square"
 	game.station_mgr.reset_station()
 	game.station_vehicles.assign(["carrier_mzf"])
 	_quiet_start()

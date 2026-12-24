@@ -711,3 +711,69 @@ func connected() -> bool:
 				seen[c + d] = true
 				q.append(c + d)
 	return seen.size() == streets.size()
+
+## Stretches of street (junction to junction, or to a dead end or the map's edge) with no building
+## within FRONT tiles of them: a street like that leads to nothing. [first tile, ...] per stretch.
+## Bends and turning circles belong to their street; a roundabout is a junction.
+const FRONT := 3
+
+
+static func bare_streets(grid) -> Array:
+	var crossing := {}
+	for lot: Dictionary in _groups(grid, func(c: Vector2i) -> bool: return grid.circle_set.has(c) or grid.is_junction(c)):
+		if lot.arms >= 3:
+			crossing.merge(lot.tiles)
+	var out: Array = []
+	for part: Dictionary in _groups(grid, func(c: Vector2i) -> bool: return not crossing.has(c)):
+		if part.tiles.size() >= 6 and not part.tiles.keys().any(func(c: Vector2i) -> bool: return _fronted(grid, c)):
+			out.append(part.tiles.keys())
+	return out
+
+
+## The connected groups of street tiles for which `want` holds: {tiles, arms}, arms being the
+## number of streets that leave the group.
+static func _groups(grid, want: Callable) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var seen := {}
+	for i in grid.mat.size():
+		var c: Vector2i = grid.cell_of(i)
+		if seen.has(c) or not grid.is_street(c) or not want.call(c):
+			continue
+		var tiles := {c: true}
+		var queue: Array[Vector2i] = [c]
+		var leave := {}
+		while not queue.is_empty():
+			var t: Vector2i = queue.pop_back()
+			for d: Vector2i in grid.DIRS:
+				var n := t + d
+				if not grid.is_street(n) or tiles.has(n):
+					continue
+				if want.call(n):
+					tiles[n] = true
+					queue.append(n)
+				else:
+					leave[n] = true
+		seen.merge(tiles)
+		var arms := 0
+		while not leave.is_empty():  # the two lanes of a street are one arm
+			arms += 1
+			var lanes: Array = [leave.keys()[0]]
+			while not lanes.is_empty():
+				var n: Vector2i = lanes.pop_back()
+				if leave.erase(n):
+					for d: Vector2i in grid.DIRS:
+						lanes.append(n + d)
+		out.append({"tiles": tiles, "arms": arms})
+	return out
+
+
+## A building (or the station or hospital) stands beside street tile c, only yard between.
+static func _fronted(grid, c: Vector2i) -> bool:
+	for d: Vector2i in grid.DIRS:
+		for k in range(1, FRONT + 1):
+			var n := c + d * k
+			if not grid.in_bounds(n) or grid.is_street(n):
+				break
+			if grid.bld[grid.idx(n)] >= 0 or grid.station_set.has(n) or grid.hospital_set.has(n):
+				return true
+	return false

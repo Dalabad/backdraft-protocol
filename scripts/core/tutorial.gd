@@ -434,6 +434,8 @@ func _make_stop(kind: String) -> Dictionary:
 			var in_reach: Array = range(game.grid.building_names.size()).filter(func(k: int) -> bool:
 				return _reached(_fire_point(game.grid.building_tiles[k])))
 			var b := _house_near(gate, 5.0, 9.0, in_reach)
+			if b < 0:
+				b = _house_near(gate, 9.0, 13.0, in_reach)
 			var tiles := _light_house(b if b >= 0 else _house_near(gate, 5.0, 9.0), D.Fire.NORMAL)
 			if not tiles.is_empty():
 				return {"kind": kind, "tiles": tiles, "pos": _fire_point(tiles)}

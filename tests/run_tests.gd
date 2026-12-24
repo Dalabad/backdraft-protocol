@@ -54,7 +54,8 @@ func _run_all() -> void:
 			suites = a.trim_prefix("--suite=").split(",")
 	var t0 := Time.get_ticks_msec()
 	game.endless = false  # the menu loads the saved mode; tests start in mission mode
-	game.district = "elm"  # nor the player's district: tests are written for Elm Park
+	game.home_town = "square"
+	game.district = "square"  # nor the player's district: tests are written for the square town
 	game.time_of_day = 0
 	# Tests check English text: whatever language this machine picked, the HUD is built in English.
 	game.settings.values.language = "en"

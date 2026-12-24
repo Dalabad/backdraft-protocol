@@ -19,7 +19,7 @@ func _route_tests() -> void:
 			game.traffic.cars.erase(c)
 			c.free()
 		_short_ways(d)
-	game.district = "elm"
+	game.district = "square"
 	game.station_mgr.reset_station()
 	_quiet_start()
 	_gap_tests()

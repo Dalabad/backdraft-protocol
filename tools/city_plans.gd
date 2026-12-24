@@ -11,11 +11,11 @@ const CityPlan = preload("res://scripts/core/city_plan.gd")
 
 func _init() -> void:
 	var args := OS.get_cmdline_user_args()
-	var elm: Array = Districts.layout("elm")
-	print("old Elm Park: ", stats(elm))
+	var square: Array = Districts.layout("square")
+	print("square town: ", stats(square))
 	var park: Array = []
-	for y in range(16, 35):  # the station park of Elm Park
-		park.append((elm[y] as String).substr(10, 14))
+	for y in range(16, 35):  # its station park
+		park.append((square[y] as String).substr(10, 14))
 	var out: Array = []
 	for s in range(int(args[1]), int(args[1]) + int(args[2])):
 		var side: Vector2i = CityPlan.DIRS[s % 4]
@@ -74,4 +74,4 @@ static func stats(rows: Array) -> Dictionary:
 		hyd += int(wp.kind == D.Src.HYDRANT)
 	return {"size": [g.w, g.h], "tiles": g.w * g.h, "houses": houses, "blocks": g.building_tiles.size() - houses, "streets": streets,
 		"no_lane": no_lane, "cut_off": cut_off, "bays": g.station_bays.size(), "ems": g.hospital_bays.size(), "lots": g.park_lots.size(),
-		"exits": g.exits.size(), "hydrants": hyd, "dry": HydrantPlan.dry_fires(g).size()}
+		"exits": g.exits.size(), "hydrants": hyd, "bare": CityPlan.bare_streets(g).size(), "dry": HydrantPlan.dry_fires(g).size()}

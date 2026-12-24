@@ -688,7 +688,7 @@ func _city_tests() -> void:
 	game.city_seed = 11
 	_quiet_start()
 	_test_poles_off_walk("random city 11")
-	game.district = "elm"
+	game.district = "square"
 	_quiet_start()
 	_traffic_flow_tests()
 	_parking_tests()
@@ -836,7 +836,7 @@ func _traffic_flow_tests() -> void:
 		if not g.park_lots.is_empty():
 			check("%s: cars drive into the parking lots, park and leave again" % r[0], lot_in[0] >= 1 and lot_out[0] >= 1,
 				"%d parked, %d left" % [lot_in[0], lot_out[0]])
-	game.district = "elm"
+	game.district = "square"
 	game.city_seed = 1
 
 
@@ -861,8 +861,7 @@ func _parking_tests() -> void:
 		game.time_of_day = 0
 		_quiet_start()
 		var g: FireGrid = game.grid
-		var need := 3 if r[0] == "elm" else 2
-		check("%s: parking lots at the shops (%d)" % [r[0], g.park_lots.size()], g.park_lots.size() >= need)
+		check("%s: parking lots at the shops (%d)" % [r[0], g.park_lots.size()], g.park_lots.size() >= 2)
 		var no_shop: Array = []
 		var bad_mouth: Array = []
 		var unreachable: Array = []
@@ -889,7 +888,7 @@ func _parking_tests() -> void:
 		check("%s: every lot's mouth opens onto a lane with the lot on its right" % r[0], bad_mouth.is_empty(), str(bad_mouth))
 		check("%s: every lot can be reached from the map edge keeping to the lanes, and left again" % r[0],
 			unreachable.is_empty(), str(unreachable))
-	game.district = "elm"
+	game.district = "square"
 	game.city_seed = 1
 	_quiet_start()
 	var g: FireGrid = game.grid
@@ -1571,7 +1570,7 @@ func _vehicle_length_tests() -> void:
 		tails == {"engine": 2, "engine_gtlf": 3, "ladder": 3, "engine_lf8": 2, "engine_lf16": 1, "carrier": 1, "carrier_4x4": 1, "carrier_mzf": 1, "carrier_mtf": 1, "ambulance": 1,
 			"car_sedan": 1, "car_hatch": 1}, str(tails))
 	check("a person on foot holds no tail", D.trail_tiles(0.0) == 0)
-	game.district = "elm"
+	game.district = "square"
 	game.city_seed = 1
 	_quiet_start()
 	var g: FireGrid = game.grid
@@ -1695,7 +1694,7 @@ func _building_height_tests() -> void:
 		if y < (st - 1) * game.FLOOR_HEIGHT or y > st * game.FLOOR_HEIGHT:
 			bad.append([game.grid.cell_of(i), st, y])
 	check("side flames come out of the top storey", bad.is_empty(), str(bad.slice(0, 4)))
-	game.district = "elm"
+	game.district = "square"
 	game.city_seed = 1
 
 
