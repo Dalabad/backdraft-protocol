@@ -673,6 +673,20 @@ func _reaches_from(at: Vector2i, fire: Vector2i) -> bool:
 	return absi(fire.x - at.x) + absi(fire.y - at.y) <= hand_reach() + 1
 
 
+## Its last order takes it to one of the tiles `fires`: it is there or parked in reach of one, on its way, or
+## packing up to go there.
+func sent_to(fires: Array) -> bool:
+	if at_home or returning or backing > 0 or pending == order_return:
+		return false
+	var at := park
+	var first := fire_first
+	if pending.is_valid() and pending.get_method() == &"order_move":
+		var order: Array = pending.get_bound_arguments()
+		at = order[0]
+		first = order[1]
+	return fires.any(func(f: Vector2i) -> bool: return f == first or _reaches_from(at, f))
+
+
 ## Where to park for the burning tile `fire` of a building (`tiles`): the usual spot for the building if
 ## the fire is in reach from there, else one picked for that tile alone (large buildings, taken spots).
 func _fire_park(fire: Vector2i, tiles: Array) -> Vector2i:

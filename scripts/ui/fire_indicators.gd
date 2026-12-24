@@ -96,7 +96,8 @@ func _process(_delta: float) -> void:
 		var at: Vector2
 		var dir: Vector2
 		if inner.has_point(sp) and not cam.is_position_behind(pos):
-			if covered(sp, blocked, 0.0):
+			# A crash is clicked on the road, so it also counts as hidden with only that under a panel.
+			if covered(sp, blocked, 0.0) or (gr.get("crash", false) and covered(cam.unproject_position(pos), blocked, 0.0)):
 				at = uncover(sp, centre, blocked)  # behind a panel: point at it from just outside
 			elif _badge_lost(gr, key, rect, blocked):
 				at = _beside(sp, inner, blocked)
@@ -388,6 +389,20 @@ func _gui_input(event: InputEvent) -> void:
 			game.focus_camera(s.pos)
 			game.tutorial.arrow_clicked = true
 			accept_event()
+
+
+## Where the arrow of the site at world point `pos` stands on the screen, null if it has none (it is in view).
+func arrow_at(pos: Vector3) -> Variant:
+	if not visible:
+		return null
+	var best = null
+	var best_d: float = MERGE_TILES * game.TILE
+	for s in sites:
+		var d := Vector2(s.pos.x - pos.x, s.pos.z - pos.z).length()
+		if d <= best_d:
+			best_d = d
+			best = s.screen
+	return best
 
 
 func _site_at(point: Vector2):

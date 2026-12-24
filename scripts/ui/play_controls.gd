@@ -33,6 +33,7 @@ var ff_button: Button
 var action_title: Label
 var agent_buttons: Array[Button] = []
 var role_buttons: Array[Button] = []   # [rescue, attack]
+var home_button: Button                 # sends the selected unit back to the station
 var mode_buttons: Array[Button] = []   # the ladder truck's [rescue, attack] mode (board Ladder 4: 60 px)
 var water_icon: TextureRect             # ... and its water: pipe lit, or grey and dripping
 var legs_button: Button                 # ... and on Normal and harder its Legs [G] and Board [B] steps
@@ -373,7 +374,7 @@ func build_action_panel() -> void:
 	line.color = Color(hud.HUD_GOLD.r, hud.HUD_GOLD.g, hud.HUD_GOLD.b, 0.4)
 	line.custom_minimum_size = Vector2(2, 0)
 	h.add_child(line)
-	round_button(h, "home", 60, hud.MENU_RED, Callable(game, "return_selected"), tr("controls.to_station"))
+	home_button = round_button(h, "home", 60, hud.MENU_RED, Callable(game, "return_selected"), tr("controls.to_station"))
 	round_button(h, "let_go", 52, hud.HUD_NAVY_LIGHT, Callable(game, "deselect"), tr("controls.let_go"))
 	hud.action_panel.visible = false
 
