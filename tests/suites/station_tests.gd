@@ -1439,7 +1439,7 @@ func _slot_map_tests() -> void:
 	card.open()
 	got = shown.call()
 	check("... each slot shows its own map, a changed one when the card opens again",
-		got == [["map", "Maple Hill"], ["dice", "Random city"], []], str(got))
+		got == [["map", "Maple Hill"], ["dice", "Random map"], []], str(got))
 	check("... and it is the one the slot starts in", game.load_district() == "maple" and game.slot_district(2) == "random")
 	store.call(2, {"settings/district": "atlantis"})
 	card.refresh()
@@ -1816,6 +1816,7 @@ func _save_tests() -> void:
 	sv.delete_slot(1)
 	# Settings: shared by every slot, applied at once, kept for next time.
 	var st = game.settings
+	st.set_value("labels", true)  # (the player's own choice was read at the start)
 	game.hud.close_cards()
 	game.hud.settings_card.open()
 	check("Settings card opens with four volume sliders", game.hud.settings_panel.visible and game.hud.settings_card.sliders.size() == 4)

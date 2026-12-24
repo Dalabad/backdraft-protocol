@@ -18,31 +18,47 @@ static func complete(rows: Array) -> Array:
 	if dry.is_empty():
 		return rows
 	var helps := {}  # a place for a hydrant -> {index in dry: true}, the fires it brings water to
+	var ok := {}  # tile -> a hydrant can go on it
+	var brings: Array = []  # index in dry -> the places that bring water to it
+	var known := {}  # fires fought from the same places -> those places in brings
 	for k in dry.size():
-		for c: Vector2i in in_reach(g, dry[k]):
-			if _place_ok(g, c):
-				if not helps.has(c):
-					helps[c] = {}
-				helps[c][k] = true
+		var from: Array = (dry[k] as Array).duplicate()
+		from.sort()
+		if not known.has(from):
+			var places: Array[Vector2i] = []
+			for c: Vector2i in in_reach(g, dry[k]):
+				if not ok.has(c):
+					ok[c] = _place_ok(g, c)
+				if ok[c]:
+					places.append(c)
+			known[from] = places
+		brings.append(known[from])
+		for c: Vector2i in known[from]:
+			if not helps.has(c):
+				helps[c] = {}
+			helps[c][k] = true
 	var added: Array[Vector2i] = []
 	var left := {}
 	for k in dry.size():
 		left[k] = true
+	var count := {}  # place -> how many of the fires left it brings water to
+	for c: Vector2i in helps:
+		count[c] = helps[c].size()
 	while not left.is_empty():
 		var best := Vector2i(-1, -1)
 		var most := 0
-		for c: Vector2i in helps:
-			var n := 0
-			for k in helps[c]:
-				n += int(left.has(k))
+		for c: Vector2i in count:
+			var n: int = count[c]
 			if n > most and not added.any(func(a: Vector2i) -> bool: return absi(a.x - c.x) + absi(a.y - c.y) <= 1):
 				best = c
 				most = n
 		if most == 0:
 			break  # nowhere left to put one that helps
 		added.append(best)
-		for k in helps[best]:
-			left.erase(k)
+		for k: int in helps[best]:
+			if left.erase(k):
+				for c: Vector2i in brings[k]:
+					count[c] -= 1
 	# One put down early may have become needless through the later ones.
 	for c: Vector2i in added.duplicate():
 		if helps[c].keys().all(func(k: int) -> bool:

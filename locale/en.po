@@ -95,13 +95,13 @@ msgid "district.maple"
 msgstr "Maple Hill"
 
 msgid "district.maple.note"
-msgstr "Same every time"
+msgstr "Villages and a farm"
 
 msgid "district.random"
-msgstr "Random city"
+msgstr "Random map"
 
 msgid "district.random.note"
-msgstr "New streets"
+msgstr "City, villages or both"
 
 # ---- fail
 msgid "fail.again"

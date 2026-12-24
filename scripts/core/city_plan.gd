@@ -11,14 +11,34 @@ extends RefCounted
 ## One mark is new: ':' a field of crops (a yard).
 
 const FireGrid = preload("res://scripts/core/fire_grid.gd")
+const HydrantPlan = preload("res://scripts/core/hydrant_plan.gd")
 
+const LAND := Vector2i(95, 80)
 const CITY := Vector2i(50, 50)
-const MARGIN := 7        # tiles of countryside round the city
-const FARM_DEPTH := 22   # ... on the farm's side
+const TOWN := Vector2i(40, 40)   # a small city with villages round it
+const MARGIN := 15       # tiles of countryside round the city, more on the farm's side
 const ROAD := 2
 const MIN_BLOCK := Vector2i(6, 5)
 const ONE_WAYS := 2      # one-way streets in a town, at most
-const EDGE_HOUSES := 14  # loose houses along the outer side of the edge streets
+const LONE_GAP := 7      # tiles between lone houses along a country road
+## The farm, hanging below a street: the field path, its turning circle, farmhouse, barn, stable, two
+## ponds and the footpath to the barn's door on the south side.
+const FARM := [
+	",,,,,;;;,,--,,,,,,",
+	",,,,,;;;,,--,,,,,,",
+	",,,,,;;;,,--,,,WW,",
+	",,,,,,,,,,--,,,WW,",
+	",,,,,;;;,,--,,,,,,",
+	",,,,,,,,,,--,,bbbb",
+	",,,,,aaa,@@@@,bbbb",
+	",,,,,aaa,@**@,bbbb",
+	",,,,,aaa,@**@,bbbb",
+	",,,,,,,,,@@@@'bbbb",
+	",,,,,,,WWW,,,'''',",
+	",,,,,,,WWW,dddd,,,",
+	",,,,,,,WWW,dddd,,,",
+	",,,,,,,,,,,dddd,,,",
+]
 const DIRS: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
 
 var rng := RandomNumberGenerator.new()
@@ -34,6 +54,8 @@ var lanes: Array[Rect2i] = []      # one-way streets, one tile wide
 var rounds: Array[Vector2i] = []   # roundabouts: the crossing's first tile
 var stamp: Array = []
 var farmyard := Rect2i()
+var with_villages := false         # a small city, villages on its country roads
+var crossings: Array[Vector2i] = []  # their crossings' first tiles
 
 
 ## The map rows. `park` holds the station park's rows. An empty array: no good plan in `tries` attempts.
@@ -49,14 +71,14 @@ func draw(seed_value: int, farm_side: Vector2i, park: Array, tries := 60) -> Arr
 
 
 func _attempt() -> Array:
-	var before := Vector2i(MARGIN, MARGIN)
-	var after := before
-	if farm_dir.x < 0 or farm_dir.y < 0:
-		before = Vector2i(FARM_DEPTH if farm_dir.x < 0 else MARGIN, FARM_DEPTH if farm_dir.y < 0 else MARGIN)
-	else:
-		after = Vector2i(FARM_DEPTH if farm_dir.x > 0 else MARGIN, FARM_DEPTH if farm_dir.y > 0 else MARGIN)
-	size = before + CITY + after
-	city = Rect2i(before, CITY)
+	size = LAND
+	var land := TOWN if with_villages else CITY
+	var free := size - land
+	city = Rect2i(free / 2, land)
+	if not with_villages:
+		city.position.x = MARGIN if farm_dir.x > 0 else free.x - MARGIN
+	farmyard = Rect2i()
+	crossings.clear()
 	g.clear()
 	for y in size.y:
 		var row := []
@@ -74,7 +96,7 @@ func _attempt() -> Array:
 	_drop_blocks()
 	_trim_streets()
 	_mark_streets()
-	if not _street_ends():
+	if not _street_ends() or _crowded():
 		return []
 	for k in blocks.size():
 		if not dropped.has(k):
@@ -82,12 +104,15 @@ func _attempt() -> Array:
 	for y in station.size.y:
 		for x in station.size.x:
 			_put(station.position + Vector2i(x, y), (stamp[y] as String)[x])
-	_edge_houses()
-	_hydrants()
-	var rows: Array = []
-	for row: Array in g:
-		rows.append("".join(row))
-	return rows if connected() else []
+	if not place_farm():
+		return []
+	for n in crossings:
+		_village_houses(Rect2i(n, Vector2i(2, 2)).grow_individual(12, 9, 12, 9), rng.randi_range(9, 12))
+	_lone_houses(LONE_GAP)
+	_big_lake()
+	_woods(rng.randi_range(3, 5))
+	_crops(rng.randi_range(8, 12))
+	return _rows() if connected() else []
 
 
 # ---------------------------------------------------------------- streets and blocks
@@ -236,7 +261,7 @@ func _pick_hospital() -> bool:
 			by_lane = by_lane or b.grow(3).intersects(l)
 		for c in rounds:
 			by_lane = by_lane or b.grow(2).has_point(c)
-		if not by_lane and _outer_sides(k).is_empty() and b.size.x >= 6 and b.size.y >= 5 and absi(mid.x) + absi(mid.y) >= 14:
+		if not by_lane and not _outer_sides(k).has(Vector2i(1, 0)) and b.size.x >= 6 and b.size.y >= 5 and absi(mid.x) + absi(mid.y) >= 14:
 			fits.append(k)
 	if fits.is_empty():
 		return false
@@ -248,6 +273,8 @@ func _pick_hospital() -> bool:
 func _drop_blocks() -> void:
 	var corners := 0
 	for k in blocks.size():
+		if k == hospital:
+			continue
 		var sides := _outer_sides(k).size()
 		if sides >= 2 and (corners < 3 or rng.randf() < 0.5):
 			dropped[k] = true
@@ -295,10 +322,7 @@ func _street_ends() -> bool:
 			for k in ends.size():
 				if absi(ends[k] - mid) < absi(ends[out] - mid):
 					out = k
-			if not _farm(ends[out]):
-				return false
-		else:
-			_country_road(ends[out], d)
+		_country_road(ends[out], d)
 		exits += 1
 		var used := {out: true}
 		for k in ends.size():
@@ -368,75 +392,25 @@ func _circle(d: Vector2i, along: int) -> bool:
 	return true
 
 
-## A road from the street's end to the map's edge, with two bends on the way where there is room.
+## A road from the street's end to the map's edge, with two bends on the way where there is room, and a
+## village on it (with_villages; not on the farm's side).
 func _country_road(along: int, d: Vector2i) -> void:
-	var shift := rng.randi_range(4, 7) * (1 if rng.randf() < 0.5 else -1)
+	var gap := maxi((size.x - city.size.x) if d.x != 0 else (size.y - city.size.y), 0)  # (what is off the map is not drawn)
+	var shift := rng.randi_range(5, 7) * (1 if rng.randf() < 0.5 else -1)
 	var a := along + shift
 	if a < _along(city.position, d) or a > _along(city.end, d) - ROAD:
 		a = along - shift
-	if not _open(d, 0, mini(a, along) - 1, MARGIN, absi(a - along) + ROAD + 2):
-		_strip(d, 0, along, MARGIN, ROAD, ".")
-		return
-	_strip(d, 0, along, 3, ROAD, ".")
-	_strip(d, 2, mini(a, along), ROAD, absi(a - along) + ROAD, ".")
-	_strip(d, 2, a, MARGIN - 2, ROAD, ".")
-
-
-# ---------------------------------------------------------------- the farm
-
-## The farm's road runs on from the street's end past the farm to the map's edge. A lane off it ends in
-## the farmyard's turning circle, with the farm buildings round it and two ponds: there are no
-## hydrants out here. Fields lie round the farm.
-func _farm(along: int) -> bool:
-	var lo := _along(city.position, farm_dir)
-	var hi := _along(city.end, farm_dir)
-	# The road bends away from the side the farm is on, which leaves room for the farmyard.
-	var up := along - lo > hi - along
-	var side := -1 if up else 1           # the farm lies this way along the city's edge
-	var road := along - side * 5
-	_strip(farm_dir, 0, along, 4, ROAD, ".")
-	_strip(farm_dir, 2, mini(road, along), ROAD, absi(road - along) + ROAD, ".")
-	_strip(farm_dir, 2, road, FARM_DEPTH - 2, ROAD, ".")
-	var lane := 11                         # how far out the farm lane leaves the road
-	var first := road + ROAD if side > 0 else road - 1
-	for k in 5:
-		_put(_past(farm_dir, lane, first + side * k), ".")
-		_put(_past(farm_dir, lane + 1, first + side * k), ".")
-	var ring := first + side * 5
-	_side_box(lane - 1, ring, side, 4, 4, "@")
-	_side_box(lane, ring + side, side, 2, 2, "*")
-	_side_box(lane + 4, ring - side, side, 4, 5, "B")      # barn, beside the ring
-	_side_box(lane + 5, first + side, side, 2, 2, "W")     # fire pond, between the road and the barn
-	_side_box(lane + 1, ring + side * 5, side, 4, 3, "A")  # stable, past the ring
-	_side_box(lane - 5, ring, side, 3, 3, "a")             # farmhouse
-	_side_box(lane - 3, ring + side * 4, side, 3, 3, "W")  # pond
-	_side_box(lane - 5, ring - side * 3, side, 3, 2, ";")  # kitchen garden
-	var p := _past(farm_dir, lane - 5, road)
-	farmyard = Rect2i(p, Vector2i.ONE).expand(_past(farm_dir, lane + 7, ring + side * 8))
-	var ok := true
-	for a in [ring + side * 8, road]:
-		ok = ok and a > 2 and a < (size.y if farm_dir.x != 0 else size.x) - 3
-	_fields()
-	return ok
-
-
-## `depth` tiles outward from `out`, `length` tiles from `along` on in direction `side`.
-func _side_box(out: int, along: int, side: int, depth: int, length: int, ch: String) -> void:
-	for o in depth:
-		for a in length:
-			_put(_past(farm_dir, out + o, along + side * a), ch)
-
-
-## Crops in patches of different sizes over the farm's land, a strip of grass between them.
-func _fields() -> void:
-	var total := size.y if farm_dir.x != 0 else size.x
-	for k in 400:
-		var depth := rng.randi_range(4, 9)
-		var length := rng.randi_range(5, 12)
-		var out := rng.randi_range(3, FARM_DEPTH - depth - 1)
-		var along := rng.randi_range(1, total - length - 1)
-		if _open(farm_dir, out - 1, along - 1, depth + 2, length + 2):
-			_strip(farm_dir, out, along, depth, length, ":")
+	if _open(d, 0, mini(a, along) - 1, 7, absi(a - along) + ROAD + 2):
+		_strip(d, 0, along, 5, ROAD, ".")
+		_strip(d, 3, mini(a, along), ROAD, absi(a - along) + ROAD, ".")
+		_strip(d, 3, a, gap - 3, ROAD, ".")
+	else:
+		a = along
+		_strip(d, 0, along, gap, ROAD, ".")
+	if with_villages and d != farm_dir:
+		var n := _past(d, 11, a)
+		if _arms(n) > 0:
+			crossings.append(n)
 
 
 # ---------------------------------------------------------------- what stands on a block
@@ -564,48 +538,6 @@ func _clear(r: Rect2i) -> bool:
 	return true
 
 
-## Loose houses facing the city from the outer side of its edge streets and along the country roads.
-func _edge_houses() -> void:
-	var land := Rect2i(Vector2i.ONE, size - Vector2i(2, 2))
-	var n := 0
-	for k in 3000:
-		if n >= EDGE_HOUSES:
-			return
-		var c := Vector2i(rng.randi_range(2, size.x - 5), rng.randi_range(2, size.y - 5))
-		var r := Rect2i(c, Vector2i(rng.randi_range(2, 3), 2) if rng.randf() < 0.5 else Vector2i(2, rng.randi_range(2, 3)))
-		if city.has_point(r.get_center()) and _in_block(r) or not land.encloses(r) or not _clear(r) or near_farm(r):
-			continue
-		var fronts := 0
-		var ok := true
-		for d in DIRS:
-			var len := r.size.y if d.x != 0 else r.size.x
-			var road := 0
-			for t in len:
-				road += int(at(_edge(r, d, t, -1)) == ".")
-				ok = ok and (at(_edge(r, d, t, -1)) == "." or at(_edge(r, d, t, -1)) == ",")
-			ok = ok and (road == 0 or road == len)
-			fronts += int(road == len)
-		for y in range(r.position.y - 2, r.end.y + 2):
-			for x in range(r.position.x - 2, r.end.x + 2):
-				ok = ok and at(Vector2i(x, y)) in [",", ";", ".", ":", ""]
-		if ok and fronts == 1:
-			_rect(r, "Q")
-			_name(r.position, false)
-			n += 1
-
-
-func _in_block(r: Rect2i) -> bool:
-	for k in blocks.size():
-		if not dropped.has(k) and blocks[k].intersects(r):
-			return true
-	return station.intersects(r)
-
-
-## Within a few tiles of the farmyard.
-func near_farm(r: Rect2i) -> bool:
-	return farmyard.grow(3).intersects(r)
-
-
 ## Houses with their fronts to the block's streets, gardens behind them.
 func _houses(b: Rect2i, streets: Array) -> void:
 	var top := streets.has(Vector2i(0, -1))
@@ -677,22 +609,265 @@ func _name(c: Vector2i, big: bool) -> void:
 			return
 
 
-# ---------------------------------------------------------------- hydrants and checks
+## The tile `o` tiles (from 1) out of crossing n in direction d, on lane k.
+static func _arm_tile(n: Vector2i, d: Vector2i, o: int, k: int) -> Vector2i:
+	return n + Vector2i(absi(d.y), absi(d.x)) * k + d * (o + (1 if d.x + d.y > 0 else 0))
 
-## A hydrant on the street beside most blocks, never in a junction. (None at the farm.)
-func _hydrants() -> void:
-	for k in blocks.size():
-		if dropped.has(k) or rng.randf() > 0.75:
+
+## Side streets out of crossing n, each to a turning circle. How many.
+func _arms(n: Vector2i) -> int:
+	var made := 0
+	var dirs := DIRS.duplicate()
+	for k in 3:
+		dirs.append(dirs.pop_at(rng.randi() % 4))
+	for d: Vector2i in dirs:
+		if at(_arm_tile(n, d, 1, 0)) != "," or (made > 0 and rng.randf() < 0.6):
 			continue
-		var b := blocks[k]
-		var d := DIRS[rng.randi() % 4]
-		var t := rng.randi_range(1, (b.size.y if d.x != 0 else b.size.x) - 2)
-		var c := _edge(b, d, t, -1)
-		var ok := at(c) == "."
-		for n in DIRS:
-			ok = ok and not at(c + n) in ["H", "S", "+", "#", "=", "%", "@", "G"]
-		if ok and _street_side(b, d):
-			_put(c, "H")
+		for length in [rng.randi_range(6, 8), 5]:
+			var ok := true
+			for o in range(1, length + 7):
+				for k in range(-4, 6) if o > 3 else [0, 1]:
+					ok = ok and at(_arm_tile(n, d, o, k)) == ","
+			if not ok:
+				continue
+			for o in range(1, length + 1):
+				for k in ROAD:
+					_put(_arm_tile(n, d, o, k), ".")
+			for o in 4:
+				for k in range(-1, 3):
+					_put(_arm_tile(n, d, length + 1 + o, k), "*" if o in [1, 2] and k in [0, 1] else "@")
+			made += 1
+			break
+	return made
+
+
+func _open_box(r: Rect2i) -> bool:
+	for y in range(r.position.y, r.end.y):
+		for x in range(r.position.x, r.end.x):
+			if at(Vector2i(x, y)) != ",":
+				return false
+	return true
+
+
+# ---------------------------------------------------------------- farm, lake, woods, fields
+
+## The farm below a straight piece of country road, its field path away from every junction.
+func place_farm() -> bool:
+	var spots: Array = []
+	for mirrored in [false, true]:
+		var w: int = (FARM[0] as String).length()
+		var path := w - 12 if mirrored else 10
+		for y in range(3, size.y - FARM.size() - 2):
+			for x in range(2, size.x - w - 2):
+				if at(Vector2i(x + path, y - 1)) != ".":
+					continue
+				var ok := true
+				for k in range(-5, 7):  # a straight road over the path's end
+					ok = ok and at(Vector2i(x + path + k, y - 1)) == "." and at(Vector2i(x + path + k, y - 2)) == "." \
+						and at(Vector2i(x + path + k, y - 3)) != "." and at(Vector2i(x + path + k, y)) != "."
+				if ok and _open_box(Rect2i(x, y, w, 1)) and _open_box(Rect2i(x - 1, y + 1, w + 2, FARM.size())):
+					spots.append([Vector2i(x, y), mirrored])
+	if spots.is_empty():
+		return false
+	var s: Array = spots[rng.randi() % spots.size()]
+	for y in FARM.size():
+		var row: String = FARM[y]
+		if s[1]:
+			row = row.reverse()
+		for x in row.length():
+			_put(s[0] + Vector2i(x, y), row[x])
+	farmyard = Rect2i(s[0], Vector2i((FARM[0] as String).length(), FARM.size()))
+	return true
+
+
+## Open land for something `r` big, `gap` tiles from everything else.
+func _find_land(r: Vector2i, gap: int, near_road: int) -> Rect2i:
+	for k in 300:
+		var box := Rect2i(Vector2i(rng.randi_range(1, size.x - r.x - 1), rng.randi_range(1, size.y - r.y - 1)), r)
+		if box.intersects(farmyard.grow(1)) or not _open_box(box.grow(gap).intersection(Rect2i(Vector2i.ZERO, size))):
+			continue
+		if near_road > 0:
+			var near := false
+			var a := box.grow(near_road)
+			for x in range(a.position.x, a.end.x):
+				near = near or at(Vector2i(x, a.position.y)) == "." or at(Vector2i(x, a.end.y - 1)) == "."
+			for y in range(a.position.y, a.end.y):
+				near = near or at(Vector2i(a.position.x, y)) == "." or at(Vector2i(a.end.x - 1, y)) == "."
+			if not near:
+				continue
+		return box
+	return Rect2i()
+
+
+## `ch` over box, its outline worn round.
+func _blob(box: Rect2i, ch: String) -> void:
+	var mid := Vector2(box.position) + Vector2(box.size) * 0.5
+	var bump := rng.randf() * TAU
+	for y in range(box.position.y, box.end.y):
+		for x in range(box.position.x, box.end.x):
+			var p := (Vector2(x + 0.5, y + 0.5) - mid) / (Vector2(box.size) * 0.5)
+			if p.length() < 0.95 + 0.14 * sin(p.angle() * 3.0 + bump):
+				_put(Vector2i(x, y), ch)
+
+
+## The lake lies beside a country road.
+func _big_lake() -> bool:
+	for k in 4:
+		var box := _find_land(Vector2i(rng.randi_range(12, 16) - k, rng.randi_range(9, 11) - k), 2, 4)
+		if box.has_area():
+			_blob(box, "~")
+			return true
+	return false
+
+
+func _woods(n: int) -> void:
+	for k in n:
+		var box := _find_land(Vector2i(rng.randi_range(8, 14), rng.randi_range(7, 11)), 1, 0)
+		if box.has_area():
+			_blob(box, "&")
+
+
+func _crops(n: int) -> void:
+	for k in n:
+		var box := _find_land(Vector2i(rng.randi_range(5, 11), rng.randi_range(4, 9)), 1, 0)
+		if box.has_area():
+			_rect(box, ":")
+
+
+# ---------------------------------------------------------------- houses
+
+## Up to n houses along the streets in box, some with a garage.
+func _village_houses(box: Rect2i, n: int) -> void:
+	for k in n * 60:
+		if n <= 0:
+			return
+		var c := Vector2i(rng.randi_range(box.position.x, box.end.x - 2), rng.randi_range(box.position.y, box.end.y - 2))
+		n -= int(_house_at(c, 1))
+
+
+## Lone houses along the country roads, `gap` tiles from every other building.
+func _lone_houses(gap: int) -> void:
+	for k in 2500:
+		_house_at(Vector2i(rng.randi_range(2, size.x - 5), rng.randi_range(2, size.y - 5)), gap)
+
+
+## A house with its corner at c, if one side lies along a street and `gap` tiles round it hold no building.
+func _house_at(c: Vector2i, gap: int) -> bool:
+	var long := rng.randi_range(2, 3)
+	var r := Rect2i(c, Vector2i(long, 2) if rng.randf() < 0.5 else Vector2i(2, long))
+	var land := Rect2i(Vector2i(2, 2), size - Vector2i(4, 4))
+	if not land.encloses(r) or not _clear(r) or r.intersects(farmyard.grow(2)):
+		return false
+	var front := Vector2i.ZERO
+	for d in DIRS:
+		var length := r.size.y if d.x != 0 else r.size.x
+		var road := 0
+		for t in length:
+			road += int(at(_edge(r, d, t, -1)) == ".")
+		if road != 0 and road != length or road > 0 and front != Vector2i.ZERO:
+			return false
+		if road > 0:
+			front = d
+	if front == Vector2i.ZERO:
+		return false
+	for y in range(r.position.y - gap, r.end.y + gap):
+		for x in range(r.position.x - gap, r.end.x + gap):
+			var ch := at(Vector2i(x, y))
+			if gap <= 2 and ch in ["@", "*", "~", "%"] or not ch in ["", ",", ";", ".", ":", "&", "@", "*", "~", "-", "'", "W", "H", "p", "k", "%"]:
+				return false
+	_rect(r, "Q")
+	_name(r.position, false)
+	# A garage two deep beside it, its door to the street.
+	if gap == 1 and rng.randf() < 0.35:
+		var length := r.size.y if front.x != 0 else r.size.x
+		var g0 := _edge(r, front, length, 0)
+		var g1 := _edge(r, front, length, 1)
+		if _clear(Rect2i(g0, Vector2i.ONE).merge(Rect2i(g1, Vector2i.ONE))) and at(_edge(r, front, length, -1)) == "." \
+				and _free_round(g0, r) and _free_round(g1, r):
+			_put(g0, "G")
+			_put(g1, "G")
+	return true
+
+
+## Only r's house, yard and street touch tile c.
+func _free_round(c: Vector2i, r: Rect2i) -> bool:
+	for y in range(-1, 2):
+		for x in range(-1, 2):
+			var n := c + Vector2i(x, y)
+			if not r.has_point(n) and not at(n) in [",", ";", ".", "G"]:
+				return false
+	return true
+
+
+# ---------------------------------------------------------------- checks
+
+## The drawn town with a house on every stretch of street that has none and the hydrants it needs. An
+## empty array: something is wrong with the town that this cannot mend.
+func finish() -> Array:
+	var grid: FireGrid
+	for tries in 3:
+		grid = FireGrid.new()
+		grid.map = _rows()
+		grid.setup(1, 1.0)
+		var bare := bare_streets(grid)
+		if bare.is_empty():
+			break
+		if tries == 2:
+			return []
+		for part: Array in bare:
+			var built := false
+			for k in 400:
+				var c: Vector2i = part[rng.randi() % part.size()]
+				if _house_at(c + Vector2i(rng.randi_range(-3, 2), rng.randi_range(-3, 2)), 1):
+					built = true
+					break
+			if not built:
+				return []
+	if not sound(grid):
+		return []
+	var rows := HydrantPlan.complete(grid.map)
+	grid = FireGrid.new()
+	grid.map = rows
+	grid.setup(1, 1.0)
+	return rows if HydrantPlan.dry_fires(grid).is_empty() else []
+
+
+## Every street has a lane, the station and the hospital have all their bays, the farm its three
+## buildings, and no street joins opposite the station's bays (vehicles back in from there).
+func sound(grid: FireGrid) -> bool:
+	for i in grid.mat.size():
+		var c := grid.cell_of(i)
+		if grid.is_street(c) and grid.lane_h(c) == 0 and grid.lane_v(c) == 0:
+			return false
+	for y in range(station.position.y + 1, station.end.y - 1):
+		if at(Vector2i(station.end.x - 1, y)) == "=" and at(Vector2i(station.end.x + ROAD, y)) \
+				in [".", "@", "<", ">", "%"]:
+			return false
+	if grid.park_lots.is_empty():
+		return false  # no shop
+	return grid.station_bays.size() == 5 and grid.hospital_bays.size() == 4 and grid.farm_buildings().size() == 3
+
+
+## Two roads lie side by side, or run along each other with only one or two tiles between them.
+const CLOSE_TILES := 6
+
+
+func _crowded() -> bool:
+	var strips := 0
+	for y in range(1, size.y - 3):
+		for x in range(1, size.x - 3):
+			if g[y][x] == ".":
+				if g[y][x + 1] == "." and g[y][x + 2] == "." and g[y + 1][x] == "." and g[y + 2][x] == "." and g[y + 1][x + 1] == "." \
+						and g[y + 1][x + 2] == "." and g[y + 2][x + 1] == "." and g[y + 2][x + 2] == ".":
+					return true
+				continue
+			strips += int(g[y][x - 1] == "." and (g[y][x + 1] == "." or g[y][x + 2] == "."))
+			strips += int(g[y - 1][x] == "." and (g[y + 1][x] == "." or g[y + 2][x] == "."))
+	return strips > CLOSE_TILES
+
+
+func _rows() -> Array:
+	return g.map(func(row: Array) -> String: return "".join(row))
 
 
 ## All streets form one network.
@@ -700,7 +875,7 @@ func connected() -> bool:
 	var streets := {}
 	for y in size.y:
 		for x in size.x:
-			if g[y][x] in [".", "H", "@"]:
+			if g[y][x] in [".", "H", "@", "-"]:
 				streets[Vector2i(x, y)] = true
 	var q: Array[Vector2i] = [streets.keys()[0]]
 	var seen := {q[0]: true}

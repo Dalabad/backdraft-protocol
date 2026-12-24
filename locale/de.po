@@ -123,15 +123,15 @@ msgstr "Ahornhügel"
 
 #. en: Same every time
 msgid "district.maple.note"
-msgstr "Jedes Mal gleich"
+msgstr "Dörfer und ein Bauernhof"
 
-#. en: Random city
+#. en: Random map
 msgid "district.random"
-msgstr "Zufallsstadt"
+msgstr "Zufallskarte"
 
 #. en: New streets
 msgid "district.random.note"
-msgstr "Neue Straßen"
+msgstr "Stadt, Dörfer oder beides"
 
 # ---- fail
 #. en: Again

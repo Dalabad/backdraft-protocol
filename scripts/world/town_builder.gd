@@ -4,6 +4,7 @@ extends RefCounted
 ## State the rest of the game reads (block_meshes, tile_tops, street_lamps, ...) stays on main.
 
 const D = preload("res://scripts/core/game_data.gd")
+const Districts = preload("res://scripts/core/districts.gd")
 const FireGrid = preload("res://scripts/core/fire_grid.gd")
 const BuildingKit = preload("res://scripts/world/building_kit.gd")
 const UnitKit = preload("res://scripts/world/unit_kit.gd")
@@ -444,13 +445,17 @@ func _tall_buildings() -> Dictionary:
 	return out
 
 
+const VILLAGE_STOREYS := 2  # the most a building in a village has
+
+
 ## Storeys and roof shapes. Apartment blocks: 2-3 storeys (big ones 3), flat roofs; a few
 ## big blocks, scattered over the town (_tall_buildings), are tall: D.TALL_STOREYS, high
 ## enough to need the ladder truck. Houses: 1-2 storeys under a pitched roof, ridge along
-## the longer side; garages: 1 storey.
+## the longer side; garages: 1 storey. In a town of villages nothing is higher than VILLAGE_STOREYS.
 func _plan_building_heights() -> void:
 	var grid: FireGrid = game.grid
-	var tall := _tall_buildings()
+	var low: bool = not game.test_map and Districts.is_villages(game.district, game.city_seed)
+	var tall := {} if low else _tall_buildings()
 	game.tile_storeys = PackedInt32Array()
 	game.tile_storeys.resize(grid.mat.size())
 	game.tile_tops = PackedFloat32Array()
@@ -470,6 +475,8 @@ func _plan_building_heights() -> void:
 			game.rng.randi()  # keeps the random stream as it was, so the rest of the town comes out unchanged
 		else:
 			storeys = game.rng.randi_range(2, 3)
+		if low:
+			storeys = mini(storeys, VILLAGE_STOREYS)
 		var top: float = game.FLOOR_HEIGHT * storeys
 		var highest := top
 		var body: Array[Vector2i] = []

@@ -3,6 +3,7 @@ extends "res://tests/test_base.gd"
 
 const HydrantPlan = preload("res://scripts/core/hydrant_plan.gd")
 const CityPlan = preload("res://scripts/core/city_plan.gd")
+const VillagePlan = preload("res://scripts/core/village_plan.gd")
 
 
 func _fresh(hazard: int) -> Array:
@@ -263,63 +264,79 @@ func _grid_tests() -> void:
 
 # ------------------------------------------------------------------ districts
 
-## Generated cities: same street grid and size as Elm Park, a working station and
-## hospital, hydrants on kerbs only, every building next to something you can walk on.
+## Maple Hill and the random maps: every kind the dice can throw is a town the game can be played in.
 func _district_tests() -> void:
-	var elm := FireGrid.new()
-	elm.setup(1, 1.0)
-	check("same seed, same city", Districts.layout("random", 42) == Districts.layout("random", 42))
-	check("other seed, other city", Districts.layout("random", 42) != Districts.layout("random", 43))
-	check("Maple Hill is not Elm Park", Districts.layout("maple") != FireGrid.MAP)
+	check("same seed, same map", Districts.draw("villages", 42) == Districts.draw("villages", 42))
+	check("other seed, other map", Districts.layout("random", 42) != Districts.layout("random", 43))
+	var kinds := {}
+	for sd in 300:
+		var kind := Districts.kind_of(sd)
+		kinds[kind] = int(kinds.get(kind, 0)) + 1
+	check("the dice throw cities, villages and both about equally often", kinds.size() == 3 and kinds.values().min() > 70, "%s" % [kinds])
+	Districts.prepare(77)
+	var wait := Time.get_ticks_msec()
+	while not Districts.ready(77) and Time.get_ticks_msec() - wait < 20000:
+		OS.delay_msec(5)
+	check("a random map is drawn in the background", Districts.ready(77) and Districts.layout("random", 77) == Districts.draw(Districts.kind_of(77), 77))
+	var bad: Array[String] = _town_faults("Maple Hill", Districts.layout("maple"))
+	for kind: String in Districts.KINDS:
+		for sd in [1, 2, 3]:
+			bad.append_array(_town_faults("%s %d" % [kind, sd], Districts.draw(kind, sd)))
+	check("Maple Hill and nine random maps are playable", bad.is_empty(), ", ".join(bad.slice(0, 5)))
+	var g := FireGrid.new()
+	g.map = Districts.layout("maple")
+	g.setup(1, 1.0)
+	check("Maple Hill has woods, a lake and fields", g.wood_set.size() > 100 and g.lake_set.size() > 50 and g.field_set.size() > 100,
+		"%d, %d, %d" % [g.wood_set.size(), g.lake_set.size(), g.field_set.size()])
+	check("... villages apart from each other, one with the station, another with the hospital", VillagePlan.villages(g).size() >= 6
+		and Vector2(g.station_tiles[0]).distance_to(Vector2(g.hospital_tiles[0])) > 20.0, "%s" % [VillagePlan.villages(g)])
+
+
+## What is wrong with a town for playing in it.
+func _town_faults(town: String, rows: Array) -> Array[String]:
 	var bad: Array[String] = []
-	for sd in [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 1234, 99999]:
-		var g := FireGrid.new()
-		g.map = Districts.layout("random", sd)
-		g.setup(1, 1.0)
-		if g.w != elm.w or g.h != elm.h:
-			bad.append("%d size" % sd)
-		if g.station_bays.size() != elm.station_bays.size() or g.hospital_bays.size() != elm.hospital_bays.size():
-			bad.append("%d bays" % sd)
-		# Same roads, but for those the station park took (a one-way may be dropped near the
-		# station; where a crossing road is gone, a junction becomes a plain road, and the
-		# houses round the park may stand on it).
-		for i in g.lane_x.size():
-			var c := g.cell_of(i)
-			var had := elm.lane_x[i] != 0 or elm.lane_y[i] != 0
-			var has := g.lane_x[i] != 0 or g.lane_y[i] != 0
-			var ch: String = g.map[c.y][c.x]
-			var took := g.green_set.has(c) or g.path_set.has(c) or g.lot_set.has(c) or g.water_at.has(c) \
-				or (ch >= "a" and ch <= "z")
-			if has != had and not (had and took):
-				bad.append("%d lanes at %s" % [sd, c])
-				break
-		var hyd := 0
-		for c in g.water_at:
-			if g.water_at[c] != D.Src.HYDRANT:
-				continue
-			hyd += 1
-			if g.is_junction(c):
-				bad.append("%d hydrant in a junction %s" % [sd, c])
-		if g.one_ways.size() != elm.one_ways.size():
-			bad.append("%d one-ways %d" % [sd, g.one_ways.size()])
-		for c in g.one_way:
-			for t in g.station_tiles + g.hospital_tiles:
-				if maxi(absi(t.x - c.x), absi(t.y - c.y)) <= 2:
-					bad.append("%d one-way beside a lot %s" % [sd, c])
-		if hyd < 20:
-			bad.append("%d only %d hydrants" % [sd, hyd])
-		if g.building_names.size() < elm.building_names.size() - 12:
-			bad.append("%d only %d buildings" % [sd, g.building_names.size()])
-		for b in g.building_names.size():
-			var open := false
-			for c: Vector2i in g.building_tiles[b]:
-				for d in FireGrid.DIRS:
-					var n: Vector2i = c + d
-					if g.in_bounds(n) and g.mat[g.idx(n)] != D.Mat.BUILDING and not g.lake_set.has(n) and not g.lot_set.has(n):
-						open = true
-			if not open:
-				bad.append("%d building %s walled in" % [sd, g.building_names[b]])
-	check("random cities are playable (12 seeds)", bad.is_empty(), ", ".join(bad.slice(0, 5)))
+	var g := FireGrid.new()
+	g.map = rows
+	g.setup(1, 1.0)
+	if g.w < 95 or g.h < 80 or rows.any(func(r: String) -> bool: return r.length() != g.w):
+		bad.append("%s size %d x %d" % [town, g.w, g.h])
+	if g.station_bays.size() != 5 or g.hospital_bays.size() != 4:
+		bad.append("%s bays" % town)
+	if g.farm_buildings().size() != 3 or g.field_set.is_empty() or g.wood_set.is_empty():
+		bad.append("%s farm, fields or woods" % town)
+	if not CityPlan.bare_streets(g).is_empty():
+		bad.append("%s street without a building" % town)
+	if not HydrantPlan.dry_fires(g).is_empty():
+		bad.append("%s building without water" % town)
+	if not g.building_is_house.has(false):
+		bad.append("%s no flats" % town)
+	for i in g.mat.size():
+		var c := g.cell_of(i)
+		if g.is_street(c) and g.lane_h(c) == 0 and g.lane_v(c) == 0:
+			bad.append("%s no lane at %s" % [town, c])
+			break
+	# Everybody gets everywhere: every street tile is in reach of the station's bays.
+	var seen := {g.bay_door(0) if g.has_method("bay_door") else g.station_bays[0]: true}
+	var queue: Array = seen.keys()
+	while not queue.is_empty():
+		var c: Vector2i = queue.pop_back()
+		for d in FireGrid.DIRS:
+			var n: Vector2i = c + d
+			if not seen.has(n) and (g.is_street(n) or g.lot_set.has(n)):
+				seen[n] = true
+				queue.append(n)
+	for i in g.mat.size():
+		if g.is_street(g.cell_of(i)) and not seen.has(g.cell_of(i)):
+			bad.append("%s cut off at %s" % [town, g.cell_of(i)])
+			break
+	for c in g.water_at:
+		if g.water_at[c] == D.Src.HYDRANT and g.is_junction(c):
+			bad.append("%s hydrant in a junction %s" % [town, c])
+	for b in g.building_names.size():
+		if not (g.building_tiles[b] as Array).any(func(c: Vector2i) -> bool: return FireGrid.DIRS.any(func(d: Vector2i) -> bool:
+				return g.in_bounds(c + d) and g.mat[g.idx(c + d)] != D.Mat.BUILDING and not g.lake_set.has(c + d) and not g.lot_set.has(c + d))):
+			bad.append("%s building %s walled in" % [town, g.building_names[b]])
+	return bad
 
 
 ## Every town has water in hose reach of all its buildings, and no hydrant more than that took
@@ -375,12 +392,13 @@ func _hydrant_tests() -> void:
 	var bad: Array[String] = []
 	var needless: Array[String] = []
 	var short := 0  # towns that lack water without the added hydrants
-	for r in [["square", 0], ["maple", 0], ["random", 1], ["random", 8], ["random", 25998], ["random", 26995], ["random", 99999]]:
-		var streets: Array = FireGrid.MAP
-		if r[0] != "square":
-			streets = Districts.generate(int(Districts.info("maple").seed) if r[0] == "maple" else r[1])
-		var before := Districts.station_park(FireGrid.deepen_garages(FireGrid.widen_narrow_houses(streets)))
+	for r in [["square", 0], ["elm", 0], ["maple", 0], ["random", 1], ["random", 3], ["random", 8]]:
 		var rows := Districts.layout(r[0], r[1])
+		var before: Array = Districts.station_park(FireGrid.deepen_garages(FireGrid.widen_narrow_houses(FireGrid.MAP)))
+		if r[0] == "elm":  # (its hydrants were set by hand)
+			before = rows
+		elif r[0] != "square":
+			before = rows.map(func(row: String) -> String: return row.replace("H", "."))
 		short += int(dry.call(before) > 0)
 		if dry.call(rows) > 0:
 			bad.append("%s %d" % r)
