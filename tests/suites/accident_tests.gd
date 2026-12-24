@@ -926,6 +926,15 @@ func _cat_tests() -> void:
 	if k == null:
 		game.career.nodes = nodes0
 		return
+	var meows := {}
+	var count := 0
+	for i in 600:  # a minute
+		game.audio.played.clear()
+		k._meow(0.1)
+		for n in game.audio.played:
+			meows[n] = true
+			count += 1
+	check("... it meows now and then, always the same cat", meows.keys() == [k.voice] and count >= 4 and count <= 10, "%s %d" % [meows.keys(), count])
 	var veg = game.vegetation
 	check("... a healthy tree beside a road", veg.trees.get(k.tile) == k.tree and int(veg.tree_state[k.tile]) == 0
 		and game.incident_dir._road_beside(k.tile).x >= 0)

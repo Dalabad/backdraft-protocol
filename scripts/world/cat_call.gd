@@ -9,7 +9,8 @@ extends Node3D
 ##   (the inner class Cat has the fields and calls it reads), so the basket fetches it like a
 ##   person at a window; once the basket is down the child walks over and takes it from the basket.
 ## Got down: MONEY_CAT, the child walks off with the cat. Left alone for CAT_GIVE_UP seconds the
-## cat climbs down the trunk by itself (no pay, no penalty). advance(dt) runs it every step.
+## cat climbs down the trunk by itself (no pay, no penalty). It meows until it is down, each call with
+## one of two cats' voices. advance(dt) runs it every step.
 
 const D = preload("res://scripts/core/game_data.gd")
 const UnitKit = preload("res://scripts/world/unit_kit.gd")
@@ -38,9 +39,13 @@ const CAT_DOWN_TIME := 2.5  # climbing down the trunk by itself
 const LEAVE_TIME := 4.0    # the child walks off with the cat, then the call is gone
 const WALK_SPEED := 0.55   # the child's pace, units per second
 const FETCH_SPEED := 0.9   # the child hurrying over to the ladder truck's basket, units per second
+const VOICES := ["meow_a", "meow_b"]
+const MEOW_GAP := Vector2(6.0, 14.0)  # seconds between two meows
 const CHILD_HANDS := 0.42  # height of the child's arms, where the cat rides
 
 var game: Node
+var voice: String = VOICES.pick_random()  # which cat this is, for the whole call
+var _meow_left := 1.5
 var tile := Vector2i.ZERO   # the tree's tile
 var tree: Node3D            # the vegetation tree the cat is in
 var face := Vector3.RIGHT   # flat unit vector from the trunk toward the road
@@ -289,6 +294,8 @@ func _process(delta: float) -> void:
 ## One step of the call. Called per frame, or directly by the test runner (main.step).
 func advance(dt: float) -> void:
 	t += dt
+	if st != St.LEAVING and st != St.DONE:
+		_meow(dt)
 	match st:
 		St.WAITING:
 			if cat.held:
@@ -385,6 +392,13 @@ func got_down(rescued: bool) -> void:
 
 
 # ---------------------------------------------------------------- waiting
+
+func _meow(dt: float) -> void:
+	_meow_left -= dt
+	if _meow_left <= 0.0:
+		_meow_left = randf_range(MEOW_GAP.x, MEOW_GAP.y)
+		game.audio.play_at(voice, cat.global_position, -4.0, randf_range(0.96, 1.04))
+
 
 ## Up there: a small bob and turn now and then, the badge pulsing over it.
 func _idle(_dt: float) -> void:

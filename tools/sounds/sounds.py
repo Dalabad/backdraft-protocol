@@ -281,3 +281,15 @@ def ride(hs, seed=5, secs=4.5):
             t += bar
     return o
 
+
+# ---------------------------------------------------------------- cat in the tree: two cats, three meows each
+
+MEOWS = {"meow_a_1": "64014", "meow_a_2": "64015", "meow_a_3": "64005", "meow_b_1": "66512", "meow_b_2": "66515", "meow_b_3": "66517"}
+
+
+def meow(number):
+    x = hp(rec(number), 250); on = np.flatnonzero(np.abs(x) > np.abs(x).max() * .015)
+    return env(x[max(0, on[0] - 400):on[-1] + 800], .01, .08)
+
+
+for name, number in MEOWS.items(): S[name] = ((lambda number=number: meow(number)), False)
