@@ -309,6 +309,23 @@ func _route_goals() -> Dictionary:
 	return {goal: true}
 
 
+## The person they go for (someone else at the scene if that one is out already or too high up), the edge
+## of the grass fire, or the tile they were sent to, in the order of _on_dismount.
+func job_goals() -> Dictionary:
+	var active: bool = is_instance_valid(target_victim) and target_victim.is_active()
+	if (not active or target_victim.needs_ladder()) and not scene.is_empty():
+		var nxt: Node3D = game.next_victim_at(scene, self)
+		if nxt != null:
+			target_victim = nxt  # (lets them into that building)
+			active = true
+	if active:
+		return {} if target_victim.needs_ladder() else {target_victim.cell: true}
+	if is_instance_valid(beating) and beating.burning():
+		var s: Vector2i = beating.stand_tile(cell)
+		return {s: true} if s.x >= 0 else {}
+	return {ride_dest: true} if ride_dest.x >= 0 else {}
+
+
 ## Out of the transport: carry on to the victim, or the tile they were sent to.
 func _on_dismount() -> void:
 	if target_victim and is_instance_valid(target_victim) and target_victim.is_active():
