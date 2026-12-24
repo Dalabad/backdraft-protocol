@@ -1337,7 +1337,7 @@ msgid "settings.sound.all.note"
 msgstr "How loud the whole game is"
 
 msgid "settings.sound.fx.name"
-msgstr "Trucks and fire"
+msgstr "Surroundings"
 
 msgid "settings.sound.fx.note"
 msgstr "Engines, water, crackling"

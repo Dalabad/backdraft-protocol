@@ -1774,9 +1774,9 @@ msgstr "Alles"
 msgid "settings.sound.all.note"
 msgstr "Wie laut das ganze Spiel ist"
 
-#. en: Trucks and fire
+#. en: Surroundings
 msgid "settings.sound.fx.name"
-msgstr "Fahrzeuge und Feuer"
+msgstr "Umgebung"
 
 #. en: Engines, water, crackling
 msgid "settings.sound.fx.note"
