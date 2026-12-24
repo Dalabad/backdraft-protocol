@@ -334,7 +334,7 @@ func _elm_park_tests() -> void:
 	check("Elm Park: every row is as long as the others", widths.size() == 1, "%s" % [widths.keys()])
 	check("Elm Park: every building has water in hose reach", HydrantPlan.dry_fires(g).is_empty(), "%s" % [HydrantPlan.dry_fires(g)])
 	var bare: Array = CityPlan.bare_streets(g).map(func(part: Array) -> Vector2i: return part[0])
-	check("Elm Park: every street has a building on it", bare.is_empty(), "%s" % [bare])
+	check("Elm Park: every street has a building of its own, a shop counts where its parking lot opens", bare.is_empty(), "%s" % [bare])
 	check("Elm Park: five vehicle bays and four ambulance bays", g.station_bays.size() == 5 and g.hospital_bays.size() == 4,
 		"%d, %d" % [g.station_bays.size(), g.hospital_bays.size()])
 	check("Elm Park has fields, and nothing is built on them", g.field_set.size() > 100

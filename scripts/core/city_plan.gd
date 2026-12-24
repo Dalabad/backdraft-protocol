@@ -712,22 +712,52 @@ func connected() -> bool:
 				q.append(c + d)
 	return seen.size() == streets.size()
 
-## Stretches of street (junction to junction, or to a dead end or the map's edge) with no building
-## within FRONT tiles of them: a street like that leads to nothing. [first tile, ...] per stretch.
+## Stretches of street (junction to junction, or to a dead end or the map's edge) without a building
+## of their own within FRONT tiles: a street like that leads to nothing. A building counts for one
+## stretch only, and a shop only for the street its parking lot opens onto. [tiles] per stretch.
 ## Bends and turning circles belong to their street; a roundabout is a junction.
 const FRONT := 3
 
 
 static func bare_streets(grid) -> Array:
 	var crossing := {}
-	for lot: Dictionary in _groups(grid, func(c: Vector2i) -> bool: return grid.circle_set.has(c) or grid.is_junction(c)):
-		if lot.arms >= 3:
-			crossing.merge(lot.tiles)
+	for part: Dictionary in _groups(grid, func(c: Vector2i) -> bool: return grid.circle_set.has(c) or grid.is_junction(c)):
+		if part.arms >= 3:
+			crossing.merge(part.tiles)
+	var shop_road := {}  # building at a parking lot -> the street tile before the lot's mouth
+	for lot: Dictionary in grid.park_lots:
+		for c: Vector2i in grid.park_set:
+			if grid.lot_at(c) == lot:
+				for d: Vector2i in grid.DIRS:
+					if grid.in_bounds(c + d) and grid.bld[grid.idx(c + d)] >= 0:
+						shop_road[grid.bld[grid.idx(c + d)]] = lot.road
+	var streets: Array = _groups(grid, func(c: Vector2i) -> bool: return not crossing.has(c)).filter(
+		func(part: Dictionary) -> bool: return part.tiles.size() >= 6)
+	var fronts: Array = streets.map(func(part: Dictionary) -> Array:
+		var on := {}
+		for c: Vector2i in part.tiles:
+			for b: int in _fronted(grid, c):
+				if not shop_road.has(b) or part.tiles.has(shop_road[b]):
+					on[b] = true
+		return on.keys())
+	var owner := {}  # building -> the stretch it counts for
 	var out: Array = []
-	for part: Dictionary in _groups(grid, func(c: Vector2i) -> bool: return not crossing.has(c)):
-		if part.tiles.size() >= 6 and not part.tiles.keys().any(func(c: Vector2i) -> bool: return _fronted(grid, c)):
-			out.append(part.tiles.keys())
+	for k in streets.size():
+		if not _claim(k, fronts, owner, {}):
+			out.append(streets[k].tiles.keys())
 	return out
+
+
+## Stretch k gets a building of its own, if need be one whose stretch can take another.
+static func _claim(k: int, fronts: Array, owner: Dictionary, asked: Dictionary) -> bool:
+	for b: int in fronts[k]:
+		if asked.has(b):
+			continue
+		asked[b] = true
+		if not owner.has(b) or _claim(owner[b], fronts, owner, asked):
+			owner[b] = k
+			return true
+	return false
 
 
 ## The connected groups of street tiles for which `want` holds: {tiles, arms}, arms being the
@@ -767,13 +797,18 @@ static func _groups(grid, want: Callable) -> Array[Dictionary]:
 	return out
 
 
-## A building (or the station or hospital) stands beside street tile c, only yard between.
-static func _fronted(grid, c: Vector2i) -> bool:
+## The buildings beside street tile c with only yard between (the station is -2, the hospital -3).
+static func _fronted(grid, c: Vector2i) -> Array[int]:
+	var out: Array[int] = []
 	for d: Vector2i in grid.DIRS:
 		for k in range(1, FRONT + 1):
 			var n := c + d * k
 			if not grid.in_bounds(n) or grid.is_street(n):
 				break
-			if grid.bld[grid.idx(n)] >= 0 or grid.station_set.has(n) or grid.hospital_set.has(n):
-				return true
-	return false
+			var b: int = grid.bld[grid.idx(n)]
+			if b < 0:
+				b = -2 if grid.station_set.has(n) else (-3 if grid.hospital_set.has(n) else -1)
+			if b != -1:
+				out.append(b)
+				break
+	return out
