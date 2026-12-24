@@ -1100,11 +1100,31 @@ func _take_way_round(who: Node, off: Dictionary, spare := 0) -> bool:
 			break
 		clear.merge(beside)
 		q = _way_keeping_off(who, clear)
+	# No other street: over the grass or a field path, a tile away from whoever stands there if it can be. A
+	# long vehicle curves there, and its tail swings.
+	var verge := _verge(off)
+	if p.any(func(c: Vector2i) -> bool: return verge.has(c)):
+		verge.merge(off)
+		q = _way_keeping_off(who, verge)
+		if not q.is_empty() and q.size() <= who.path.size() + D.ROUND_DETOUR_MAX and _turns_beside(q, off).is_empty():
+			p = q
 	if p.is_empty() or p.size() > who.path.size() + D.ROUND_DETOUR_MAX:
 		return false
 	who.path = p
 	who.goal = p.back()
 	return true
+
+
+## The tiles round those in `off` that are grass or a field path: {tile: true}.
+func _verge(off: Dictionary) -> Dictionary:
+	var out := {}
+	for t: Vector2i in off:
+		for y in range(-1, 2):
+			for x in range(-1, 2):
+				var n := t + Vector2i(x, y)
+				if not off.has(n) and (not grid.is_street(n) or grid.track_set.has(n)):
+					out[n] = true
+	return out
 
 
 ## The tiles of route p on which it turns away from a tile in `off` right beside it: {tile: true}.
