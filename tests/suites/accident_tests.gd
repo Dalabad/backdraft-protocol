@@ -1204,8 +1204,10 @@ func _bin_tests() -> void:
 ## A bin burns in front of a burning house (its tile `depth` tiles behind the front one, fire type `hazard`, it
 ## neither spreads nor burns down) and a vehicle of type `type` is sent to the bin. Once the bin is out:
 ## {v: the vehicle, house: the tile, out: the bin was put out}; {} if there is no such spot.
-func _bin_then_house(type: String, hazard: int, depth: int, role := "attack") -> Dictionary:
+func _bin_then_house(type: String, hazard: int, depth: int, role := "attack", place := -1) -> Dictionary:
 	_quiet_start()
+	if place >= 0:
+		game.rng.seed = place  # another house
 	var g: FireGrid = game.grid
 	var f := _new_bin()
 	if f == null:
@@ -1310,7 +1312,8 @@ func _bin_house_tests() -> void:
 	game.career.nodes = nodes0
 
 
-## The same for the ladder truck's gun. A suite of its own ("bin_ladder"): the outcome changed from run to run.
+## The same for the ladder truck's gun. A suite of its own ("bin_ladder"), away from the side effects of
+## other tests: the outcome used to change from run to run.
 func _bin_ladder_tests() -> void:
 	game.station_mgr.reset_station()
 	var nodes0: Array = game.career.nodes.duplicate()
@@ -1342,6 +1345,21 @@ func _bin_ladder_tests() -> void:
 		if easy:
 			check("... and the gun takes on the house", run_until(func(): return s.v.job.target == s.house, 240.0),
 				"job %d water %s target %s" % [s.v.job.job, s.v.job.water_state(), s.v.job.target])
+	# A house the jet just reaches from the fully extended ladder, though its tile is further than JET_REACH
+	# from the tile the basket is over.
+	var far := _bin_then_house("ladder", D.Fire.NORMAL, 0, "attack", 16 * 7717)
+	game.difficulty = 0  # (a new shift sets it)
+	check("a house at the edge of the gun's reach to test with", not far.is_empty())
+	if not far.is_empty():
+		var job: Node3D = far.v.job
+		far.v.ladder.set_mode(far.v.ladder.Mode.ATTACK)
+		run_until(func(): return far.v.is_parked() and job._is_settled, 240.0)
+		var tap = load("res://scripts/world/water_point.gd").new()
+		game.world.add_child(tap)
+		tap.setup(game, far.v.cell, D.Src.HYDRANT)
+		game.water_points.append(tap)
+		check("... the gun puts water on it", run_until(func(): return job.target == far.house and job.spraying, 120.0),
+			"%.2f tiles from the truck, %.2f from the basket" % [job.from_truck(far.house), job.from_basket(far.house)])
 	game.difficulty = level
 	game.settings.set_value("radio_log", log_was)
 	game.hud.show_game()
@@ -1769,7 +1787,7 @@ func _new_gas() -> Node3D:
 
 
 ## A valve behind its house (FIREGAME-210): its picture over the call is in view and takes the tap.
-## A suite of its own ("gas_valve"): the outcome changed from run to run.
+## A suite of its own ("gas_valve"), away from the side effects of other tests.
 func _hidden_valve_tests() -> void:
 	game.station_mgr.reset_station()
 	game.career.nodes.append("gas")

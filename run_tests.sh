@@ -13,7 +13,7 @@ GODOT="${GODOT:-/mnt/e/Godot/Godot_v4.7.2-stable_mono_win64_console.exe}"
 cd "$(dirname "$0")"
 PROJ="$(wslpath -w "$PWD" 2>/dev/null || pwd)"
 SUITES="grid,station,touch,city,accident,mission,language,tutorial,loading"
-ISOLATED="bin_ladder gas_valve"  # tests whose outcome changed from run to run: no other test may affect them
+ISOLATED="bin_ladder gas_valve"  # tests that were flaky once: no other test may affect them
 for a in "$@"; do
   if [ "$a" = "--import" ]; then "$GODOT" --headless --editor --quit --path "$PROJ" >/dev/null 2>&1 || true
   elif [ "$a" = "all" ]; then SUITES="grid,station,touch,city,accident,mission,language,tutorial,loading"
