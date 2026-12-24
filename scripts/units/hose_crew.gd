@@ -97,6 +97,14 @@ func _on_dismount() -> void:
 	_plan_route()
 
 
+## They walk to their water source first, or straight to their spot when none is in reach (_plan_route).
+func job_goals() -> Dictionary:
+	if dest.x < 0 and not find_job():
+		return {}
+	var r: Dictionary = game.find_supply(dest, self)
+	return {dest if r.is_empty() else game.couple_tile(r): true}
+
+
 ## A spot within D.CREW_JOB_NEAR tiles to spray from becomes their destination; false if there is none.
 func find_job() -> bool:
 	_drop_line()

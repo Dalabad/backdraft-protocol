@@ -736,7 +736,7 @@ func _idle(delta: float) -> void:
 				_face(cur.lerp(want, minf(1.0, delta * 4.0)))
 
 
-## The crew gets out on the kerb side and goes about its job; the van pulls over.
+## The crew gets out on the side nearer its job and goes about it; the van pulls over.
 func _unload() -> void:
 	if ladder != null:  # no road near the job: it sets up where it stands
 		_park()
@@ -756,8 +756,9 @@ func _unload() -> void:
 	_park()
 
 
-## Tile next to the van where crew c gets out: the kerb side first, then any free
-## neighbour they can stand on. The van's own tile only if boxed in.
+## Tile next to the van where crew c gets out: of its two sides the one with the shorter walk to their
+## job, round the van as it stands here. As far from both, or with no job or no way there: the kerb side
+## first, then any free neighbour they can stand on. The van's own tile only if boxed in.
 func _step_out_tile(c: Node3D) -> Vector2i:
 	var g = game.grid
 	var kerb := _kerb_of(cell)
@@ -765,12 +766,24 @@ func _step_out_tile(c: Node3D) -> Vector2i:
 	for d in g.DIRS:
 		if d != kerb:
 			dirs.append(d)
-	for d in dirs:
-		var n: Vector2i = cell + d
-		if g.in_bounds(n) and not g.lot_set.has(n) and not g.blocked_set.has(n) and c.passable(n) \
-				and not game.tile_taken(n, c):
-			return n
-	return cell
+	var free: Array = dirs.map(func(d: Vector2i) -> Vector2i: return cell + d).filter(func(n: Vector2i) -> bool:
+		return g.in_bounds(n) and not g.lot_set.has(n) and not g.blocked_set.has(n) and not covers(n) \
+			and c.passable(n) and not game.tile_taken(n, c))
+	if free.is_empty():
+		return cell
+	var ahead := heading()
+	var sides: Array = free.filter(func(n: Vector2i) -> bool: return n - cell != ahead and n - cell != -ahead)
+	var goals: Dictionary = c.job_goals() if free.size() > 1 else {}
+	if goals.is_empty():
+		return free[0]
+	var best: Vector2i = free[0]
+	var least: int = c.walk_from(best, goals)
+	for n: Vector2i in sides:
+		var steps: int = c.walk_from(n, goals)
+		if steps >= 0 and (least < 0 or steps < least):
+			best = n
+			least = steps
+	return best
 
 
 ## Where the vehicle's own point stands parked on kerb tile c.

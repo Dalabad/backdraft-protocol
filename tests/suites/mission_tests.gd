@@ -1041,6 +1041,7 @@ func _water_tests() -> void:
 	_water_head_on()
 	_water_rides()
 	_water_vans()
+	_exit_side_tests()
 
 
 ## Fresh map, no fire, money to spare; prints the scenario name so failures are easy to place.
@@ -1514,6 +1515,64 @@ func _water_rides() -> void:
 		and run_until(func(): return hcr.riding != null, 30.0), "st %d" % hcr.st)
 	check("hose crew sets up at the far spot", run_until(func(): return hcr.is_deployed() and hcr.cell == hfar, 150.0),
 		"at %s st %d" % [hcr.cell, hcr.st])
+
+
+## The carrier drives its crew to someone in building b (elm) and stops with the doors opening:
+## {van, crew, v, kerb}.
+func _doors_open_at(b: int) -> Dictionary:
+	game.station_mgr.reset_station()
+	_quiet_start()
+	var van: Node3D = game.station_mgr.bay_vehicle(1)
+	var v: Node3D = game.spawn_victim(VictimScript.Kind.TRAPPED, game.grid.building_tiles[b][0])
+	van.order_move(v.cell, v)
+	run_until(func(): return van.st == van.St.UNLOADING, 90.0)
+	return {"van": van, "crew": van.crew, "v": v, "kerb": van._kerb_of(van.cell)}
+
+
+## A crew gets out of its carrier on the side with the shorter walk to its job (FIREGAME-259).
+func _exit_side_tests() -> void:
+	print("  --- the crew gets out on the side nearer its job")
+	var s := _doors_open_at(20)  # the carrier stops across the road from this house
+	var van: Node3D = s.van
+	var crew: Node3D = s.crew
+	var v: Node3D = s.v
+	run_until(func(): return crew.riding == null, 5.0)
+	check("someone across the road: the crew gets out on the road side", crew.cell == van.cell - s.kerb,
+		"van %s, kerb %s, out at %s" % [van.cell, s.kerb, crew.cell])
+	check("... beside the carrier, not in it", not van.covers(crew.cell) and not van.stands_over(crew.position))
+	check("... for a short walk", crew.path.size() <= 2, "%d tiles" % crew.path.size())
+	var under := [0]
+	check("... that never leads through the carrier", run_until(func():
+		under[0] += int(van.stands_over(crew.position))
+		return crew.cell == v.cell, 10.0) and under[0] == 0, "%d steps in it" % under[0])
+
+	s = _doors_open_at(0)  # it stops right in front of this one
+	van = s.van
+	crew = s.crew
+	run_until(func(): return crew.riding == null, 5.0)
+	check("someone on the kerb side: the crew gets out there", crew.cell == van.cell + s.kerb and crew.path.size() <= 2,
+		"van %s, kerb %s, out at %s, %d tiles" % [van.cell, s.kerb, crew.cell, crew.path.size()])
+
+	s = _doors_open_at(20)
+	van = s.van
+	crew = s.crew
+	crew.target_victim = null
+	crew.scene = {}
+	crew.ride_dest = Vector2i(-1, -1)
+	game.on_victim_saved(s.v, false)
+	run_until(func(): return crew.riding == null, 5.0)
+	check("nothing to do: the crew gets out on the kerb side", crew.cell == van.cell + s.kerb,
+		"van %s, kerb %s, out at %s" % [van.cell, s.kerb, crew.cell])
+
+	s = _doors_open_at(20)
+	van = s.van
+	crew = s.crew
+	crew.ride_to(van.cell - s.kerb * 2)
+	run_until(func(): return crew.riding == null, 5.0)
+	check("sent to a spot across the road: out on the road side too", crew.cell == van.cell - s.kerb,
+		"van %s, kerb %s, out at %s" % [van.cell, s.kerb, crew.cell])
+	run_until(func(): return van.st == van.St.PARKED and crew.path.is_empty(), 10.0)
+	check("... and back in from there", crew.order_board(van) and run_until(func(): return crew.riding == van, 20.0))
 
 
 func _water_vans() -> void:
