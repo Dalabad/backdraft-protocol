@@ -137,6 +137,8 @@ func _run_all() -> void:
 	# Each alone in its process (run_tests.sh starts them so), away from the side effects of other tests.
 	if "bin_ladder" in suites:
 		await _suite("bin fire, then the house behind it: the ladder truck's gun", AccidentTests.new(self)._bin_ladder_tests)
+	if "walk_lights" in suites:
+		await _suite("walkers at traffic lights", CityTests.new(self)._walk_light_tests)
 	if "gas_valve" in suites:
 		await _suite("a gas valve behind its house", AccidentTests.new(self)._hidden_valve_tests)
 	if "mission" in suites:

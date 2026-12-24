@@ -353,7 +353,8 @@ func on_sim_tick() -> void:
 
 
 ## Someone is crossing the next tile, or the tile just past the junction ahead: the car
-## waits at its line, facing along its lane, instead of turning in and stopping inside.
+## waits at its line, facing along its lane, instead of turning in and stopping inside. At a light the
+## line is before the zebra: it stays off that too, or it would stand there through the walkers' green.
 func _walker_ahead() -> bool:
 	var peds = game.pedestrians
 	if peds == null:
@@ -363,6 +364,6 @@ func _walker_ahead() -> bool:
 		var c: Vector2i = path[i]
 		if not (i == 0 and c == stepping_to) and peds.walker_on(c):
 			return true
-		if tl == null or not tl.group_at.has(c):
+		if tl == null or not (tl.group_at.has(c) or i == 0 and tl.approach.has(c)):
 			return false
 	return false
