@@ -368,6 +368,9 @@ msgid "job.at_station"
 msgstr "An der Wache"
 
 #. en: Bldg %s
+msgid "job.barn"
+msgstr "Scheune"
+
 msgid "job.building"
 msgstr "Geb. %s"
 
@@ -392,6 +395,12 @@ msgid "job.crash"
 msgstr "Unfall"
 
 #. en: On the road
+msgid "job.field"
+msgstr "Feldbrand"
+
+msgid "job.hay"
+msgstr "Heubrand"
+
 msgid "job.on_the_road"
 msgstr "Unterwegs"
 
@@ -726,6 +735,9 @@ msgid "radio.back_in_bay"
 msgstr "%s zurück in Garage %d."
 
 #. en: Dispatch: A bin is on fire%s! Send a troop carrier with a fire extinguisher, or an engine.
+msgid "radio.barn"
+msgstr "Leitstelle: Die Scheune brennt, und sie ist voller Heu! Schnell, bevor auch der Stall brennt. Da draußen gibt es keine Hydranten: Nimm den Teich.%s"
+
 msgid "radio.bin"
 msgstr "Leitstelle: Ein Mülleimer brennt%s! Schick einen Mannschaftswagen mit Feuerlöscher oder ein Löschfahrzeug."
 
@@ -1074,6 +1086,12 @@ msgid "radio.fallen_tree.cleared"
 msgstr "Straße frei: Der umgestürzte Baum ist zur Seite geräumt. +$%s"
 
 #. en: On it: we are putting out that fire.
+msgid "radio.field"
+msgstr "Leitstelle: Ein Feld brennt! Trockenes Getreide brennt sehr schnell: Schick einen Mannschaftswagen mit Feuerpatschen oder ein Löschfahrzeug."
+
+msgid "radio.field.out"
+msgstr "Feldbrand gelöscht. +$%s"
+
 msgid "radio.fire.on_it"
 msgstr "Alles klar: Wir löschen das Feuer da."
 
@@ -1190,6 +1208,9 @@ msgid "radio.grass.out"
 msgstr "Wiesenbrand gelöscht. +$%s"
 
 #. en: Carriage in place: the crew lays %d tiles of hose to the %s, then starts pumping.
+msgid "radio.hay"
+msgstr "Leitstelle: Das Heu neben der Scheune brennt! Wenn du schnell bist, bleibt die Scheune heil. Da draußen gibt es keine Hydranten: Nimm den Teich."
+
 msgid "radio.horse.laying"
 msgstr "Kutsche steht: Der Trupp legt %d Felder Schlauch (%s) und pumpt dann los."
 
@@ -2419,7 +2440,7 @@ msgstr "Gasleck"
 
 #. en: the park grass burns and spreads fast. Stop it before the houses.
 msgid "tree.grass.desc"
-msgstr "Das Gras im Park brennt und breitet sich schnell aus. Stopp es vor den Häusern."
+msgstr "Gras oder ein trockenes Feld brennt, und das Feuer breitet sich schnell aus. Stopp es vor den Häusern."
 
 #. en: Grass fire
 msgid "tree.grass.name"

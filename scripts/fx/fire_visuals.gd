@@ -272,7 +272,7 @@ func variant_of(i: int) -> String:
 		return "roof"
 	if grid.bin_fire_set.has(grid.cell_of(i)):
 		return "bin"
-	return "car" if grid.blocked_set.has(grid.cell_of(i)) else "ground"
+	return "car" if grid.blocked_set.has(grid.cell_of(i)) and not grid.hay_set.has(grid.cell_of(i)) else "ground"
 
 
 ## Let tile i's flames reach over to burning neighbours on the same surface (same

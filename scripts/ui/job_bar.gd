@@ -277,6 +277,10 @@ func _find_jobs() -> Array:
 		elif gr.lawn != null:
 			name = tr("tree.grass.name")
 			icon = "t_grass"
+		var farm: Array = FireIndicators.farm_site(game, gr)
+		if not farm.is_empty():
+			name = farm[0]
+			icon = farm[1] if farm[1] != "" else icon
 		peak[key] = maxi(int(_peak.get(key, 0)), int(gr.n))
 		out.append({"key": key, "pos": gr.sum / gr.n, "name": name, "icon": icon,
 			"crash": false, "n": gr.n, "b": gr.b})

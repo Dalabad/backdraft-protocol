@@ -1947,6 +1947,94 @@ func _grass_tests() -> void:
 	game.career.nodes = nodes0
 
 
+# ---------------------------------------------------------------- fires at the farm
+
+## Barn, hay and field fires (D.HAY_GROWTH, D.FIELD_SHARE), in Elm Park.
+func _farm_fire_tests() -> void:
+	var nodes0: Array = game.career.nodes.duplicate()
+	if not game.career.nodes.has("grass"):
+		game.career.nodes.append("grass")
+	var dir = game.incident_dir
+	_quiet_start()
+	check("a town without a farm has no barn fire and no field fire", game.grid.barn < 0 and not dir.outbreak(0, 0, false, true)
+		and not dir.field_fire() and game.grid.burning_count() == 0)
+	game.district = "elm"
+	print("  --- the barn")
+	# Left alone, both ways it can start.
+	var first := {}  # "barn", "hay" -> seconds until a second barn tile (barn) or the barn (hay) burns
+	var stable_at := {}
+	var words := {}
+	for k in 12:
+		if first.size() == 2:
+			break
+		_quiet_start(k + 1)
+		var g: FireGrid = game.grid
+		var kinds: Dictionary = g.farm_buildings()
+		var stable: Array = g.building_tiles[kinds.find_key("stable")]
+		var people: int = game.victims.size()
+		var ok: bool = dir.outbreak(1, 1, false, true)
+		var hay: bool = g.is_burning(game.farm_props.stack)
+		var way := "hay" if hay else "barn"
+		if not ok or first.has(way):
+			continue
+		var jobs: Array = game.hud.job_bar._find_jobs()
+		words[way] = [jobs[0].name, jobs[0].icon, game.victims.size() - people]
+		var barn: Array = g.building_tiles[g.barn]
+		var t := 0.0
+		while t < 400.0 and not stable_at.has(way):
+			game.step(1.0)
+			t += 1.0
+			if not first.has(way) and barn.filter(func(c: Vector2i) -> bool: return g.is_burning(c)).size() >= (1 if hay else 2):
+				first[way] = t
+			if stable.any(func(c: Vector2i) -> bool: return g.is_burning(c)):
+				stable_at[way] = t
+	check("the barn burns, or the hay beside it first", first.size() == 2, str(first))
+	if first.size() == 2:
+		check("... burning hay leaves time to save the barn", first.hay >= 25.0 and first.hay > first.barn, str(first))
+		check("... left alone, the fire reaches the stable", not stable_at.is_empty(), str(stable_at))
+		check("... the job bar names them, the hay with its own picture", words.barn[0] == tr("job.barn") and words.hay[0] == tr("job.hay")
+			and words.hay[1] == "t_hay", str(words))
+		check("... people are caught in a burning barn, nobody while only the hay burns", words.barn[2] == 2 and words.hay[2] == 0, str(words))
+	print("  --- a field")
+	_quiet_start()
+	var g2: FireGrid = game.grid
+	check("a field of ripe crops catches fire", dir.field_fire() and game.grass_fires.size() == 1 and game.grass_fires[0].field)
+	var f: Node3D = game.grass_fires.back()
+	check("... only ripe crops belong to it", f.lawn.size() >= 9 and f.lawn.size() <= D.FIELD_TILES and f.lawn.has(f.tile)
+		and f.lawn.all(func(c: Vector2i) -> bool: return g2.field_set.has(c) and game.vegetation.ripe(c)), "%d tiles" % f.lawn.size())
+	var jobs2: Array = game.hud.job_bar._find_jobs()
+	check("... the job bar shows it with a picture of its own",
+		jobs2.any(func(j: Dictionary) -> bool: return j.icon == "t_field" and j.name == tr("job.field")))
+	check("... a carrier can park on a street near it", g2.is_street(f.van_spot()))
+	var van: Node3D = game.station_mgr.spawn_vehicle("carrier")
+	var tap: Vector2 = game.camera.unproject_position(game.cell_to_world(f.tile))
+	check("... a tap with a carrier sends its crew with fire beaters", game.view.send_to_grass(van, tap) and van.dropped.beating == f)
+	var money0: float = game.money
+	var ok2 := run_until(func(): return f.st != f.St.BURNING, 300.0)
+	var left: int = f.lawn.filter(func(c: Vector2i) -> bool: return g2.fuel[g2.idx(c)] > 0.0).size()
+	check("... the crew puts it out, part of the crops saved, and that pays", ok2 and left >= 1 and game.money >= money0 + D.MONEY_FIELD - 0.01,
+		"%d of %d left" % [left, f.lawn.size()])
+	var burnt: Array = f.lawn.filter(func(c: Vector2i) -> bool: return g2.fuel[g2.idx(c)] <= 0.0)
+	game.step(D.GRASS_REGROW_TIME + 1.0)
+	check("... the burnt crops stay black", not burnt.is_empty() and burnt.all(func(c: Vector2i) -> bool: return g2.fuel[g2.idx(c)] <= 0.0))
+	print("  --- the clock star")
+	var near: Vector2i = g2.station_bays[0]
+	var far := near
+	for c: Vector2i in g2.track_set:
+		if game.station_distance(c) > game.station_distance(far):
+			far = c
+	var p0: float = game.par_time
+	dir.add_par("outbreak", 0, near)
+	var p1: float = game.par_time
+	dir.add_par("outbreak", 0, far)
+	var more: float = (game.par_time - p1) - (p1 - p0)
+	var want: float = maxi(0, game.station_distance(far) - D.PAR_DRIVE) / D.ENGINE_SPEED * float(D.DIFFICULTY[game.difficulty].par_scale)
+	check("a call far out adds the longer drive to the clock star's time", is_equal_approx(more, want), "%.1f s, %d tiles" % [more, game.station_distance(far)])
+	game.district = "square"
+	game.career.nodes = nodes0
+	_quiet_start()
+
+
 # ------------------------------------------------------------------ gas leak
 
 ## A gas leak call started now (Incidents node 5 on); null if no house fits.

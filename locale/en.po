@@ -280,6 +280,9 @@ msgstr "all out"
 msgid "job.at_station"
 msgstr "At the station"
 
+msgid "job.barn"
+msgstr "Barn"
+
 msgid "job.building"
 msgstr "Bldg %s"
 
@@ -297,6 +300,12 @@ msgstr "Coming back"
 
 msgid "job.crash"
 msgstr "Crash"
+
+msgid "job.field"
+msgstr "Field fire"
+
+msgid "job.hay"
+msgstr "Hay fire"
 
 msgid "job.on_the_road"
 msgstr "On the road"
@@ -547,6 +556,9 @@ msgstr "%s back at the station."
 
 msgid "radio.back_in_bay"
 msgstr "%s back in bay %d."
+
+msgid "radio.barn"
+msgstr "Dispatch: The barn is on fire, and it is full of hay! Quick, before the stable burns too. No hydrants out there: use the pond.%s"
 
 msgid "radio.bin"
 msgstr "Dispatch: A bin is on fire%s! Send a troop carrier with a fire extinguisher, or an engine."
@@ -809,6 +821,12 @@ msgstr "Dispatch: A car crashed into the fallen tree! 1 trapped: send a rescue c
 msgid "radio.fallen_tree.cleared"
 msgstr "Road clear: fallen tree moved aside. +$%s"
 
+msgid "radio.field"
+msgstr "Dispatch: A field is on fire! Dry crops burn very fast: send a troop carrier with fire beaters, or an engine."
+
+msgid "radio.field.out"
+msgstr "Field fire out. +$%s"
+
 msgid "radio.fire.on_it"
 msgstr "On it: we are putting out that fire."
 
@@ -895,6 +913,9 @@ msgstr "Dispatch: Grass fire! It spreads fast: send a troop carrier with fire be
 
 msgid "radio.grass.out"
 msgstr "Grass fire out. +$%s"
+
+msgid "radio.hay"
+msgstr "Dispatch: The hay beside the barn is on fire! Be quick and the barn is safe. No hydrants out there: use the pond."
 
 msgid "radio.horse.laying"
 msgstr "Carriage in place: the crew lays %d tiles of hose to the %s, then starts pumping."
@@ -1824,7 +1845,7 @@ msgid "tree.gas.name"
 msgstr "Gas leak"
 
 msgid "tree.grass.desc"
-msgstr "The park grass burns and spreads fast. Stop it before the houses."
+msgstr "Grass or a dry field burns and spreads fast. Stop it before the houses."
 
 msgid "tree.grass.name"
 msgstr "Grass fire"

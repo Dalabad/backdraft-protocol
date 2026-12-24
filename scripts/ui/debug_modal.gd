@@ -45,6 +45,10 @@ const INCIDENTS := {
 		"none": "no tree beside a street is clear of fire and traffic."},
 	"grass": {"name": "Grass fire", "icon": "t_grass", "tip": "An open lawn catches fire and the flames spread fast over the grass",
 		"none": "no open lawn is clear of fire."},
+	"barn": {"name": "Barn fire", "icon": "t_hay", "tip": "The farm's barn or the hay beside it burns, fast",
+		"none": "no farm here, or its barn has burnt."},
+	"field": {"name": "Field fire", "icon": "t_field", "tip": "A field of ripe crops burns and the flames spread fast",
+		"none": "no ripe field near a street is clear of fire."},
 	"gas": {"name": "Gas leak", "icon": "t_gas", "tip": "A house smells of gas: people inside, the valve open, traffic on the road",
 		"none": "no house by a straight road is clear of fire."},
 	"flood": {"name": "Flooding", "icon": "t_flood", "tip": "A burst pipe in a house or a broken hydrant floods the street",
@@ -260,6 +264,10 @@ func _spawn(kind: String) -> void:
 			ok = dir.fallen_tree()
 		"grass":
 			ok = dir.grass_fire()
+		"barn":
+			ok = dir.outbreak(1, 1, false, true)
+		"field":
+			ok = dir.field_fire()
 		"gas":
 			ok = dir.gas_leak()
 		"flood":

@@ -169,15 +169,16 @@ func dispatch(ev: Dictionary) -> void:
 
 
 ## A call of `kind` (D.PAR_TIMES) starts, with `trapped` people to free: its time goes onto the clock
-## star's target (main.par_time).
-func add_par(kind: String, trapped := 0) -> void:
-	game.par_time += (float(D.PAR_TIMES[kind]) + float(D.PAR_TIMES.trapped) * trapped) * float(D.DIFFICULTY[game.difficulty].par_scale)
+## star's target (main.par_time), and the drive there if it is a long one (D.PAR_DRIVE).
+func add_par(kind: String, trapped := 0, at := Vector2i(-1, -1)) -> void:
+	var drive := maxi(0, game.station_distance(at) - D.PAR_DRIVE) / D.ENGINE_SPEED if at.x >= 0 else 0.0
+	game.par_time += (float(D.PAR_TIMES[kind]) + float(D.PAR_TIMES.trapped) * trapped + drive) * float(D.DIFFICULTY[game.difficulty].par_scale)
 
 
 ## A building catches fire, `mobile` people inside walk out by themselves, `trapped` wait for
 ## a rescue crew. by_size: a bigger building holds more people (occupant_extra). False if every
-## building is gone.
-func outbreak(mobile: int, trapped: int, by_size := false) -> bool:
+## building is gone. Now and then it is the farm's barn (D.BARN_SHARE; `in_barn`: always).
+func outbreak(mobile: int, trapped: int, by_size := false, in_barn := false) -> bool:
 	var grid: FireGrid = game.grid
 	var fresh: Array[int] = []       # never burned: the first choice
 	var candidates: Array[int] = []  # not burning now
@@ -204,8 +205,19 @@ func outbreak(mobile: int, trapped: int, by_size := false) -> bool:
 	if candidates.is_empty():
 		return false
 	var b := candidates[game.rng.randi_range(0, candidates.size() - 1)]
+	if grid.barn >= 0 and candidates.has(grid.barn) and (in_barn or game.alarms_run > 1 and game.rng.randf() < D.BARN_SHARE):
+		b = grid.barn
+	elif in_barn:
+		return false
 	var tiles: Array = grid.building_tiles[b]
 	var origin: Vector2i = tiles[game.rng.randi_range(0, tiles.size() - 1)]
+	var stack: Vector2i = game.farm_props.stack if b == grid.barn else Vector2i(-1, -1)
+	var hay: bool = stack.x >= 0 and grid.can_burn(stack, D.Fire.NORMAL) and game.rng.randf() < D.HAY_FIRST
+	if hay:  # the stack beside the barn: nobody is in danger yet
+		origin = stack
+		mobile = 0
+		trapped = 0
+		by_size = false
 	grid.ignite(origin, -1, 0.35, false, false, true)
 	game.last_fire_b = b
 	if by_size:
@@ -225,8 +237,11 @@ func outbreak(mobile: int, trapped: int, by_size := false) -> bool:
 		for k in trapped:
 			_place_high(game.spawn_victim(VictimScript.Kind.TRAPPED, far))
 		extra = tr("radio.outbreak.trapped") % trapped
-	add_par("outbreak", trapped)
-	game.callout(tr("radio.outbreak") % [grid.building_names[b], extra], "fire_normal", null, origin, true)
+	add_par("barn" if b == grid.barn else "outbreak", trapped, origin)
+	var msg: String = tr("radio.outbreak") % [grid.building_names[b], extra]
+	if b == grid.barn:
+		msg = tr("radio.hay") if hay else tr("radio.barn") % extra
+	game.callout(msg, "t_hay" if hay else "fire_normal", null, origin, true)
 	game.visuals_dirty = true
 	return true
 
@@ -504,6 +519,7 @@ func on_bin_fire_cleared(f: Node3D) -> void:
 
 ## An open lawn catches fire (Incidents node 4): a grass tile with grass all round it, away from fire and
 ## other incidents; its lawn is the grass around it (D.GRASS_LAWN_TILES within D.GRASS_LAWN_RADIUS).
+## In a town with ripe crops it may be a field instead (field_fire).
 ## False if there is no such lawn. `near` (tests): start on the open lawn tile nearest it instead of a random one.
 func grass_fire(msg := "", near := Vector2i(-1, -1)) -> bool:
 	var grid: FireGrid = game.grid
@@ -513,6 +529,9 @@ func grass_fire(msg := "", near := Vector2i(-1, -1)) -> bool:
 				old.regrow()  # (the test map: its few lawns burn again and again)
 		if game.vegetation:
 			game.vegetation.refresh()
+	if near.x < 0 and msg.is_empty() and not game.test_map and not grid.field_set.is_empty() \
+			and game.rng.randf() < D.FIELD_SHARE and field_fire():
+		return true
 	var cands: Array[Vector2i] = []
 	for y in range(1, grid.h - 1):
 		for x in range(1, grid.w - 1):
@@ -549,10 +568,54 @@ func grass_fire(msg := "", near := Vector2i(-1, -1)) -> bool:
 	game.world.add_child(f)
 	f.setup(game, start, lawn)
 	game.grass_fires.append(f)
-	add_par("grass")
+	add_par("grass", 0, start)
 	game.callout(msg if not msg.is_empty() else tr("radio.grass"), "t_grass", null, f.centre(), true)
 	game.visuals_dirty = true
 	return true
+
+
+## A field of ripe crops near a street catches fire on the half away from the barn, clear of other fires and
+## calls (D.FIELD_TILES). False if there is none.
+func field_fire() -> bool:
+	var grid: FireGrid = game.grid
+	var cands: Array[Vector2i] = []
+	for c: Vector2i in grid.field_set:
+		if _crop_ok(c) and _street_within(c, D.GRASS_NEAR_STREET) and not _fire_within(c, 4) and not game.incident_near(c):
+			cands.append(c)
+	if cands.is_empty():
+		return false
+	var start: Vector2i = cands[game.rng.randi_range(0, cands.size() - 1)]
+	var tiles: Array[Vector2i] = [start]
+	var seen := {start: true}
+	var k := 0
+	while k < tiles.size() and tiles.size() < D.FIELD_TILES:
+		for d in FireGrid.DIRS:
+			var n: Vector2i = tiles[k] + d
+			if not seen.has(n) and _crop_ok(n) and maxi(absi(n.x - start.x), absi(n.y - start.y)) <= D.FIELD_RADIUS:
+				seen[n] = true
+				tiles.append(n)
+		k += 1
+	if grid.barn >= 0:
+		var barn: Vector2i = grid.building_tiles[grid.barn][0]
+		var far: Array[Vector2i] = tiles.filter(func(c: Vector2i) -> bool: return cands.has(c))
+		far.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return (a - barn).length_squared() > (b - barn).length_squared())
+		start = far[game.rng.randi_range(0, (far.size() - 1) / 2)]
+	var f := GrassFireScript.new()
+	f.field = true
+	game.world.add_child(f)
+	f.setup(game, start, tiles)
+	game.grass_fires.append(f)
+	add_par("field", 0, start)
+	game.callout(tr("radio.field"), "t_field", null, f.centre(), true)
+	game.visuals_dirty = true
+	return true
+
+
+## Tile c is a crop a field fire may burn.
+func _crop_ok(c: Vector2i) -> bool:
+	var grid: FireGrid = game.grid
+	return grid.field_set.has(c) and grid.can_burn(c, D.Fire.NORMAL) and grid.ever_burned[grid.idx(c)] == 0 \
+		and not grid.lawn_set.has(c) and game.vegetation != null and game.vegetation.ripe(c)
 
 
 ## A street runs within `r` tiles of c, so vehicles get close to it.
@@ -578,8 +641,9 @@ func _lawn_ok(c: Vector2i) -> bool:
 
 ## Grass fire f no longer burns on its lawn: the call is over.
 func on_grass_out(f: Node3D) -> void:
-	game.money += D.MONEY_GRASS
-	game.callout(tr("radio.grass.out") % D.num(D.MONEY_GRASS), "fires_out", null, f.centre())
+	var pay: int = D.MONEY_FIELD if f.field else D.MONEY_GRASS
+	game.money += pay
+	game.callout(tr("radio.field.out" if f.field else "radio.grass.out") % D.num(pay), "fires_out", null, f.centre())
 	game.visuals_dirty = true
 
 
@@ -1058,7 +1122,7 @@ func flareup() -> void:
 	var c: Vector2i = cand[game.rng.randi_range(0, cand.size() - 1)]
 	game.out_at.erase(c)
 	grid.ignite(c, grid.ftype[grid.idx(c)], 0.4, false, false, true)
-	add_par("flareup")
+	add_par("flareup", 0, c)
 	var b := grid.bld[grid.idx(c)]
 	if b >= 0:
 		game.last_fire_b = b
