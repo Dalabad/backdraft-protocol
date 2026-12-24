@@ -400,9 +400,12 @@ func _tree_double_tap_tests() -> void:
 				tap.call(at.call(no[1]))
 				await game.get_tree().process_frame
 				await game.get_tree().process_frame
+			var why := tr("trees.why." + no[0])
+			if no[0] == "stars":
+				why = tr_n("trees.why.stars", "trees.why.stars", c.node_left(no[1])) % c.node_left(no[1])
 			check("%s: a double tap on a node (%s, %s) buys nothing, its card says why" % [what, no[1], no[0]],
 				c.nodes == no[3] and c.spent == 0 and page.selected == no[1] and page.visible and not game.hud.looks.visible
-				and page.unlock_button.get_meta("block") == no[0] and page.detail_desc.text.ends_with(tr("trees.why." + no[0])),
+				and page.unlock_button.get_meta("block") == no[0] and page.detail_desc.text.ends_with(why),
 				"%s spent %d, picked %s (%s)" % [c.nodes, c.spent, page.selected, page.unlock_button.get_meta("block")])
 		c.ready_override[ids[0]] = true
 	page.close()

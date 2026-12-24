@@ -2219,22 +2219,33 @@ func _career_tests() -> void:
 	game.station_mgr.reset_station()
 	c.lifetime = 4
 	c.kept.clear()
-	check("bay 3 is locked below 5 stars", game.station_mgr.bay_lock(2) == 5 and game.station_mgr.next_bay_cost() == -1 and not game.station_mgr.build_bay())
+	check("bay 3 is locked below 5 stars", game.station_mgr.bay_lock(2) == 1 and game.station_mgr.next_bay_cost() == -1 and not game.station_mgr.build_bay())
 	game.hud.station_panel.visible = true
 	game.hud.bay_shop.station_sig = ""
 	game.hud.bay_shop.refresh_station()
 	var locked_btn: Array = game.hud.bay_shop.station_box.get_children().filter(func(n): return n is Button and n.has_meta("lock"))
-	check("the station shows bay 3 locked with its stars", locked_btn.size() == 1 and int(locked_btn[0].get_meta("lock")) == 5)
+	check("the station shows bay 3 locked with the one star still missing", locked_btn.size() == 1
+		and int(locked_btn[0].get_meta("lock")) == 1 and locked_btn[0].text == "Bay 3: 1 more star", str(locked_btn))
+	c.lifetime = 2
+	game.hud.bay_shop.refresh_station()
+	locked_btn = game.hud.bay_shop.station_box.get_children().filter(func(n): return n is Button and n.has_meta("lock") and not n.is_queued_for_deletion())
+	check("... and counts again when the stars change", locked_btn.size() == 1 and locked_btn[0].text == "Bay 3: 3 more stars", str(locked_btn))
 	game.hud.station_panel.visible = false
 	c.lifetime = 5
 	check("5 stars open bay 3 for money", game.station_mgr.bay_lock(2) == 0 and game.station_mgr.next_bay_cost() == int(D.BAY_COSTS[2]))
-	check("bay 4 still needs 22", game.station_mgr.bay_lock(3) == 22)
-	check("Maple Hill locked until 28 stars", game.station_mgr.district_lock("maple") == 28 and game.station_mgr.district_lock("elm") == 0)
+	check("bay 4 needs 17 more on the way to 22", game.station_mgr.bay_lock(3) == 17)
+	check("Maple Hill needs 23 more on the way to 28", game.station_mgr.district_lock("maple") == 23 and game.station_mgr.district_lock("elm") == 0)
+	game.hud.setup_card.fill()
+	var town_words: Array = game.hud.setup_card.district_buttons["maple"].find_children("*", "Label", true, false).map(func(l): return l.text)
+	check("the New game card shows the stars to go, not the mark", "23 to go" in town_words, str(town_words))
 	var other := ConfigFile.new()
+	other.set_value("career", "lifetime", 20)
+	other.save(sv.slot_path(2))
+	check("the slot closest to a town's mark counts", game.station_mgr.district_lock("maple") == 8)
 	other.set_value("career", "lifetime", 30)
 	other.save(sv.slot_path(2))
 	check("a town opens for every slot once one slot reached it", game.station_mgr.district_lock("maple") == 0
-		and game.station_mgr.district_lock("random") == 55)
+		and game.station_mgr.district_lock("random") == 25)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(sv.slot_path(2)))
 	var crossed: Array = CareerS.marks_between(4, 16)
 	check("marks passed between 4 and 16 stars: three", crossed.size() == 3 and crossed[0].id == "bay_3" and crossed[2].id == "ladder")
@@ -2299,9 +2310,14 @@ func _career_tests() -> void:
 	check("tree page: Next up shows the first mark not reached and the stars to go, the bar names every mark",
 		page.next_name.text == tr(str(D.BAR_MARKS[0].name)) and page.next_to_go.text == tr("trees.to_go") % (int(D.BAR_MARKS[0].stars) - 3)
 		and page.bar.labelled and page.collected_label.text == tr("trees.collected") % 3)
+	var prices := func() -> Array:
+		return page.trees_box.find_children("*", "PanelContainer", true, false).filter(func(p): return p.has_meta("price")).map(func(p): return p.get_meta("price"))
+	check("a node too dear says how many stars are missing", c.node_left("hose") == 1 and page.unlock_button.text == "1 to go"
+		and page.detail_desc.text.ends_with("Earn 1 more star on your shifts.") and "1 to go" in prices.call(), page.detail_desc.text)
 	c.lifetime = 10
-	page._sig = ""
 	page.refresh()
+	check("... and its price again once the stars are there", c.node_left("hose") == 0 and page.unlock_button.text == tr("trees.unlock") % 2
+		and not prices.call().any(func(t): return "to go" in t), str(prices.call()))
 	page.unlock_button.pressed.emit()
 	check("Unlock on the page buys the node", c.has("hose") and c.wallet() == 10 - 4)
 	check("after Unlock the next node is picked, its Unlock button ready", page.selected == "tank"

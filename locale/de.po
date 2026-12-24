@@ -5,6 +5,7 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Language: de\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
 # ---- agent
 #. en: CO2
@@ -1474,7 +1475,9 @@ msgstr "Nicht genug Geld für: %s."
 
 #. en: %s: %d more stars on the big bar.
 msgid "radio.shop.vehicle_locked"
-msgstr "%s: noch %d Sterne auf dem großen Balken."
+msgid_plural "radio.shop.vehicle_locked"
+msgstr[0] "%s: noch %d Stern auf dem großen Balken."
+msgstr[1] "%s: noch %d Sterne auf dem großen Balken."
 
 #. en: Construction of bay %d started: ready in %ds.
 msgid "radio.station.bay_construction"
@@ -1979,9 +1982,11 @@ msgstr "Jede Garage hat ein Fahrzeug."
 msgid "shop.bay_buy"
 msgstr "Garage %d: Fahrzeug kaufen\nab $%s"
 
-#. en: Bay %d\n%d stars needed
+#. en: Bay %d\n%d more stars
 msgid "shop.bay_locked"
-msgstr "Garage %d\n%d Sterne nötig"
+msgid_plural "shop.bay_locked"
+msgstr[0] "Garage %d\nnoch %d Stern"
+msgstr[1] "Garage %d\nnoch %d Sterne"
 
 #. en: Bay %d\n%s
 msgid "shop.bay_status"
@@ -2021,9 +2026,11 @@ msgstr "Konto: $%s"
 msgid "station.bay_empty"
 msgstr "leer"
 
-#. en: Bay %d: %d stars needed
+#. en: Bay %d: %d more stars
 msgid "station.bay_locked"
-msgstr "Garage %d: %d Sterne nötig"
+msgid_plural "station.bay_locked"
+msgstr[0] "Garage %d: noch %d Stern"
+msgstr[1] "Garage %d: noch %d Sterne"
 
 #. en: Bay %d: %s
 msgid "station.bay_row"
@@ -2575,9 +2582,11 @@ msgstr "Hast du schon freigeschalten!"
 msgid "trees.why.soon"
 msgstr "Kommt bald."
 
-#. en: Earn more stars on your shifts.
+#. en: Earn %d more stars on your shifts.
 msgid "trees.why.stars"
-msgstr "Verdiene mehr Sterne in deinen Schichten."
+msgid_plural "trees.why.stars"
+msgstr[0] "Verdiene noch %d Stern in deinen Schichten."
+msgstr[1] "Verdiene noch %d Sterne in deinen Schichten."
 
 # ---- uniform
 #. en: Beige

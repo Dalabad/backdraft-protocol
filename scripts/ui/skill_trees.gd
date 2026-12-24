@@ -6,8 +6,8 @@ extends Control
 ## Then the three trees (Incidents, Crew, Decoration) as cards side by side, ten picture
 ## nodes each in two rows of five joined by a snaking track that fills gold as far as
 ## they are owned. Node looks: owned = gold rim and a green tick; next to buy = green
-## glow; later = grey with a padlock; not in the game yet = "Soon!". Its price in stars
-## sits on a pill at the bottom of the node, its name under it.
+## glow; later = grey with a padlock; not in the game yet = "Soon!". Its price in stars (or
+## the stars still missing for it) sits on a pill at the bottom of the node, its name under it.
 ## Tapping a node shows its card at the bottom: picture, name, what it does, Unlock.
 ## A double tap (or double click) on a node that can be bought unlocks it like that button.
 ## Opened from the end card, from the main menu, from a locked tile on the Looks page (Back
@@ -178,6 +178,9 @@ func setup(h: Node, g: Node) -> void:
 	unlock_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	for st in ["disabled"]:
 		unlock_button.add_theme_stylebox_override(st, hud.menu_box(Color(0.6, 0.62, 0.68), 999, hud.HUD_INK, 3, hud.HUD_DEEP, 3))
+	# Disabled it still tells how many stars are missing, so its text and star stay readable.
+	unlock_button.add_theme_color_override("font_disabled_color", hud.MENU_INK)
+	unlock_button.add_theme_color_override("icon_disabled_color", Color.WHITE)
 
 
 ## The "Next up" card: label, the mark's picture in a gold ring, its name, "n to go" and
@@ -581,9 +584,17 @@ func _node(lane: Control, nd: Dictionary, k: int) -> void:
 			var sl: Label = hud.hud_label(pr, 16, hud.HUD_CREAM)
 			sl.text = tr("trees.soon")
 		else:
-			hud.icon_rect(pr, "star", 18)
+			# The price behind a gold star, or "n to go" before a grey one: stars still missing.
+			var left: int = c.node_left(id)
+			if left == 0:
+				hud.icon_rect(pr, "star", 18)
 			var cl: Label = hud.hud_label(pr, 18, hud.MENU_INK if ready else hud.HUD_CREAM)
-			cl.text = str(D.TREE_COSTS[k])
+			cl.text = str(D.TREE_COSTS[k]) if left == 0 else tr("trees.to_go") % left
+			pill.set_meta("price", cl.text)
+			if left > 0:
+				hud.icon_rect(pr, "star_empty", 18)
+				psb.content_margin_left = 8
+				psb.content_margin_right = 4
 		var pw := pill.get_combined_minimum_size()
 		pill.position = Vector2(ctr.x - pw.x * 0.5, y + NODE - pw.y * 0.5 + 2)
 	# Its name under it.
@@ -620,8 +631,9 @@ func _fill_detail() -> void:
 	detail_pic.texture = Icons.tex(str(nd.icon), DETAIL_PIC)
 	detail_name.text = tr(nd.name)
 	var block: String = game.career.unlock_block(selected)
+	var left: int = game.career.node_left(selected) if block == "stars" or block == "before" else 0
 	var why := {"owned": tr("trees.why.owned"), "soon": tr("trees.why.soon"), "before": tr("trees.why.before"),
-		"stars": tr("trees.why.stars")}
+		"stars": tr_n("trees.why.stars", "trees.why.stars", left) % left if left > 0 else ""}
 	detail_desc.text = tr(nd.desc) + ("" if block == "" else "\n" + str(why[block]))
 	var pick: bool = block == "owned" and selected in PICK_NODES
 	unlock_button.disabled = block != "" and not pick
@@ -630,8 +642,13 @@ func _fill_detail() -> void:
 	var hide: bool = block == "owned" and not pick
 	unlock_button.modulate.a = 0.0 if hide else 1.0
 	unlock_button.mouse_filter = Control.MOUSE_FILTER_IGNORE if hide else Control.MOUSE_FILTER_STOP
-	unlock_button.text = tr("trees.pick") if pick else tr("trees.unlock") % int(info.cost)
-	unlock_button.icon = Icons.tex("looks" if pick else "star", 52)
+	if pick:
+		unlock_button.text = tr("trees.pick")
+	elif left > 0:
+		unlock_button.text = tr("trees.to_go") % left
+	else:
+		unlock_button.text = tr("trees.unlock") % int(info.cost)
+	unlock_button.icon = Icons.tex("looks" if pick else ("star_empty" if left > 0 else "star"), 52)
 	# Longer words ("Freischalten  2") shrink to fit the pill: picture, gap and margins
 	# take the rest of its width.
 	var font: Font = hud.LOGO_FONT

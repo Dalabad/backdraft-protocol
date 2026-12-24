@@ -58,21 +58,20 @@ func next_bay_cost() -> int:
 	return int(D.BAY_COSTS[k])
 
 
-## Stars the big bar needs before bay k (0-based) can be built; 0 = open.
+## Stars still needed before bay k (0-based) can be built; 0 = open.
 func bay_lock(k: int) -> int:
-	if not D.BAY_MARKS.has(k) or game.career.has_mark(D.BAY_MARKS[k]):
-		return 0
-	return int(D.bar_mark(D.BAY_MARKS[k]).stars)
+	return game.career.mark_left(D.BAY_MARKS[k]) if D.BAY_MARKS.has(k) else 0
 
 
-## Stars the big bar needs before district id can be played; 0 = open. A town is picked
+## Stars still needed before district id can be played; 0 = open. A town is picked
 ## on New game (a new career), so it opens for every slot once any slot's bar passed its
-## mark (or a slot from before stars already played it).
+## mark (or a slot from before stars already played it). The slot closest to the mark counts.
 func district_lock(id: String) -> int:
 	if not D.DISTRICT_MARKS.has(id) or game.career.has_mark(D.DISTRICT_MARKS[id]):
 		return 0
 	var mid: String = D.DISTRICT_MARKS[id]
 	var need := int(D.bar_mark(mid).stars)
+	var most: int = game.career.lifetime
 	for k in range(1, game.saves.SLOTS + 1):
 		if k == game.saves.active or not game.saves.slot_used(k):
 			continue
@@ -81,9 +80,11 @@ func district_lock(id: String) -> int:
 		if lt < 0:  # from before stars: it keeps the town it plays
 			if str(game.saves.get_slot_value(k, "settings", "district", "elm")) == id or shifts >= need:
 				return 0
+			lt = shifts  # what the slot starts with once it is loaded
 		elif lt >= need or mid in Array(game.saves.get_slot_value(k, "career", "kept", [])):
 			return 0
-	return need
+		most = maxi(most, lt)
+	return need - most
 
 
 func _bay_slots() -> int:
@@ -122,9 +123,7 @@ func _on_bay_built(k: int) -> void:
 ## Stars still needed before vehicle type t is in the shop (0: it is).
 func vehicle_lock(t: String) -> int:
 	var lock := str(D.VEHICLE_INFO.get(t, {}).get("lock", ""))
-	if lock == "" or game.career.has_mark(lock):
-		return 0
-	return maxi(1, int(D.bar_mark(lock).get("stars", 0)) - game.career.lifetime)
+	return game.career.mark_left(lock) if lock != "" else 0
 
 
 ## Buy vehicle type `kind` (D.VEHICLE_INFO id) for empty bay k. During a mission it is
