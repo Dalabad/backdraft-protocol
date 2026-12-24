@@ -367,10 +367,11 @@ func _out_dir(c: Vector2i) -> Vector2i:
 	return Vector2i(0, 1)
 
 
-## A point just past the map edge beyond edge tile c (cars drive off to there).
-func off_map_point(c: Vector2i) -> Vector3:
+## A point past the map edge beyond edge tile c (cars drive off to there): far enough out that a
+## body of length `length` has its tail over the edge as well.
+func off_map_point(c: Vector2i, length := 0.0) -> Vector3:
 	var d := _out_dir(c)
-	return game.cell_to_world(c) + Vector3(d.x, 0, d.y) * D.TILE_M * 1.5
+	return game.cell_to_world(c) + Vector3(d.x, 0, d.y) * maxf(D.TILE_M * 1.5, D.TILE_M * 0.6 + length - D.VEHICLE_NOSE)
 
 
 ## Cars (other than `car`) on their way to park at a kerb.
