@@ -2465,8 +2465,10 @@ func _career_tests() -> void:
 			d3._process(0.1)
 			if d3._trip == 2:
 				break
-		check("the dog runs to the water and plays in it", d3._trip == 2
-			and Vector2(d3.dog.position.x, d3.dog.position.z).distance_to(Vector2(d3.fountain.position.x, d3.fountain.position.z)) < 1.2)
+		var from_hydrant: Vector3 = d3.dog.position - d3.fountain.position
+		var loop_end: float = d3.KID_LOOP_CENTRE.x + d3.KID_LOOP.x
+		check("the dog runs to the end of the spray and plays there, its nose clear of the kids' loop", d3._trip == 2
+			and from_hydrant.x < 2.7 and absf(from_hydrant.z) < 0.1 and from_hydrant.x - 0.54 > loop_end + 0.1, str(from_hydrant))
 		d3._play_left = 0.0
 		for i in 600:
 			d3._process(0.1)

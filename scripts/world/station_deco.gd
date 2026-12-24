@@ -2,8 +2,8 @@ extends Node3D
 ## Decoration tree things on the fire station:
 ## - Flower boxes (node "flowers"): a box of pink, yellow and purple flowers under every
 ##   office window facing the apron (the first office and, once built, the annex).
-## - Station dog (node "dog"): a black and white border collie at real scale (0.33 u at the
-##   shoulder) sitting on the apron just past the first bay, never in a truck's way. It is built
+## - Station dog (node "dog"): a black and white, slightly chubby border collie at 1.5 times
+##   real scale (0.53 u at the withers), so it reads at the game camera's distance, sitting on the apron just past the first bay, never in a truck's way. It is built
 ##   from the deco kit's rigid parts (tools/blender/make_deco_kit.py -> scripts/world/deco_kit.gd)
 ##   and posed here: when a truck leaves it stands up, walks a lap (four-beat walk, body level,
 ##   paws planted on the ground) and sits down again once it has stopped; when one comes back
@@ -16,7 +16,7 @@ extends Node3D
 ## - Hydrant fountain (node "hydrant"): an old hydrant on the apron's far corner, across from
 ##   the dog (on the edge strip outside the trucks' lanes), sprays an arc of water out towards
 ##   the street; two kids splash in it by day. Now and then, instead of a stroll, the dog trots
-##   over, plays in the water and runs back, only while the way is clear (every door shut, no
+##   over, plays at the end of the spray (clear of the kids' loop) and runs back, only while the way is clear (every door shut, no
 ##   vehicle on the yard). A door opening while it runs over sends it straight back; while it
 ##   plays it waits in the water until the way is clear again.
 ## Flower boxes, tubs and the kennel are made in code.
@@ -28,7 +28,8 @@ extends Node3D
 ##   boxes: flower boxes, offsets from each office's centre (x out of the front face)
 ##   tubs: big flower tubs on the apron, offsets from the first office's centre (z is
 ##         along the bays, towards the later ones; always on a wall line, between lanes)
-##   dog: offset from the end bay's centre on the apron (z away from the other bays)
+##   dog: offset from the end bay's centre on the apron (z away from the other bays; y the
+##        height of the step or mat it sits on)
 ##   step: the dog sits on a stone front step
 ##   baskets: hanging flower baskets, offsets from each office's centre (optional)
 ##   kennel: the dog sits in front of its kennel (optional)
@@ -41,7 +42,7 @@ const STYLE_SPOTS := {
 	"today": {
 		"boxes": [Vector3(3.94, 3.62, -1.4), Vector3(3.94, 3.62, -0.5), Vector3(3.94, 3.62, 0.5), Vector3(3.94, 3.62, 1.4)],
 		"tubs": [],
-		"dog": Vector3(4.55, 0, 0.9),
+		"dog": Vector3(4.7, 0, 0.93),
 		"step": false,
 		"bbq": {"at": Vector3(2.93, 4.94, 1.02), "kind": "deck"},
 	},
@@ -50,7 +51,7 @@ const STYLE_SPOTS := {
 	"old_brick": {
 		"boxes": [Vector3(3.94, 3.41, -1.4), Vector3(3.94, 3.41, -0.5), Vector3(3.94, 3.41, 0.5), Vector3(3.94, 3.41, 1.4)],
 		"tubs": [Vector3(4.8, 0, 0.0), Vector3(4.8, 0, 2.0)],
-		"dog": Vector3(5.0, 0.08, 0.95),
+		"dog": Vector3(5.5, 0.08, 1.0),
 		"step": true,
 		"bbq": {"kind": "park"},
 	},
@@ -60,7 +61,7 @@ const STYLE_SPOTS := {
 		"boxes": [Vector3(3.94, 3.18, -1.45), Vector3(3.94, 3.18, 1.45)],
 		"baskets": [Vector3(3.99, 2.7, -1.93), Vector3(3.99, 2.7, 0.0), Vector3(3.99, 2.7, 1.93)],
 		"tubs": [],
-		"dog": Vector3(5.4, 0, 0.88),
+		"dog": Vector3(5.82, 0, 1.0),
 		"step": false,
 		"kennel": true,
 		"bbq": {"kind": "park"},
@@ -71,7 +72,7 @@ const STYLE_SPOTS := {
 		"boxes": [],
 		"tubs": [],
 		"planters": [Vector3(4.6, 0, 0.0), Vector3(4.6, 0, 2.0), Vector3(4.6, 0, -2.0)],
-		"dog": Vector3(5.45, 0, 0.88),
+		"dog": Vector3(5.6, 0.015, 0.93),
 		"step": false,
 		"mat": true,
 		"bbq": {"at": Vector3(2.93, 4.94, 1.02), "kind": "deck"},
@@ -96,7 +97,7 @@ const BBQ_LAYOUT := {
 }
 const BBQ_COOKS := 2
 ## Hydrant fountain: offset from the far end bay's centre (x towards the street; z out past
-## its lane, as far as the dog sits from the near one); the spray's reach along +X.
+## its lane, about as far as the dog sits from the near one); the spray's reach along +X.
 const HYDRANT_AT := Vector3(4.5, 0, 0.9)
 const SPRAY_REACH := 1.5
 const KID_LOOP_CENTRE := Vector3(1.1, 0, 0)  # the kids' running loop round the spray
@@ -121,17 +122,18 @@ const BBQ_BEHIND := 5  # tiles from the bays to the park behind the station
 const STATUE_YAW := PI * 0.25  # the nozzle (+X) towards the apron, across the default camera's view
 const KID_SCALE := 0.62          # a kid next to a grown-up (1.8 m)
 const KIDS := [["civ_b", Color(1.0, 0.55, 0.1), 0.0], ["civ_c", Color(0.25, 0.7, 0.95), PI]]  # model, shirt, start angle on the loop
+const PLAY_AT := Vector3(2.5, 0, 0)  # where the dog plays, from the hydrant: nose to the spray, past the kids' loop
 const TRIP_SPEED := DOG_SPEED * 3.0  # the dog runs to the water
 const TRIP_SHARE := 0.5              # share of quiet strolls that go to the water instead
 const PLAY_TIME := 6.0
 const BBQ_CHECK := 0.5  # seconds between looks at which vehicles are home
 const WAG_TIME := 2.5
 
-# Station dog rig. The pivots match tools/blender/make_deco_kit.py (drawn in metres, 0.6 u per
-# metre); the dog faces -Z, x is across (its left legs at -x).
-const DOG_U := 0.6
-const DOG_SHOULDER := Vector3(0.06, 0.40, -0.20) * DOG_U
-const DOG_HIP := Vector3(0.065, 0.40, 0.21) * DOG_U
+# Station dog rig. The pivots match tools/blender/make_deco_kit.py (drawn in metres, DOG_U
+# units per metre: 1.5 times real scale); the dog faces -Z, x is across (its left legs at -x).
+const DOG_U := 0.9
+const DOG_SHOULDER := Vector3(0.075, 0.40, -0.20) * DOG_U
+const DOG_HIP := Vector3(0.085, 0.40, 0.21) * DOG_U
 const DOG_NECK := Vector3(0.0, 0.53, -0.27) * DOG_U
 const DOG_TAIL := Vector3(0.0, 0.49, 0.29) * DOG_U
 const DOG_FRONT_LEN := Vector2(0.205, 0.205) * DOG_U  # upper, lower (to the paw's sole)
@@ -140,20 +142,20 @@ const DOG_HIND_LEN := Vector2(0.21, 0.215) * DOG_U
 # stays planted for DOG_STANCE of a cycle while the body passes over it, so the walk cycle is
 # driven by the distance walked: one cycle per DOG_CYCLE units and the paws never slide.
 const DOG_LEG_PHASE := {"LH": 0.0, "LF": 0.25, "RH": 0.5, "RF": 0.75}
-const DOG_STEP := 0.28 * DOG_U       # paw travel along the ground per step (0.17 u)
+const DOG_STEP := 0.28 * DOG_U       # paw travel along the ground per step (0.25 u)
 const DOG_STANCE := 0.7              # part of a cycle each paw is on the ground
 const DOG_LIFT := 0.075 * DOG_U      # how high a paw lifts as it swings forward
-const DOG_CYCLE := DOG_STEP / DOG_STANCE  # distance walked per cycle (0.24 u)
-const DOG_SPEED := DOG_CYCLE         # one cycle a second: 0.24 u/s
+const DOG_CYCLE := DOG_STEP / DOG_STANCE  # distance walked per cycle (0.36 u)
+const DOG_SPEED := DOG_CYCLE         # one cycle a second: 0.36 u/s
 const DOG_SIT_TIME := 0.4            # sitting down once stopped
 const DOG_STAND_TIME := 0.3          # standing up before it sets off
 const DOG_STRIDE_EASE := 0.15        # legs settle from a step into the standing pose (s)
 # Sitting: the body pitches nose-up about the hips, front legs stay upright, hind legs fold
-# under it (thigh forward along the ground, hock back), head and tail come level again.
+# under it (thigh forward along the ground, hock back), the head comes level again.
 const DOG_SIT_PITCH := deg_to_rad(45.0)
 const DOG_SIT_HIND := Vector2(deg_to_rad(33.0), deg_to_rad(-164.0))
 const DOG_SIT_HEAD := deg_to_rad(-38.0)
-const DOG_SIT_TAIL := deg_to_rad(-48.0)
+const DOG_SIT_TAIL := deg_to_rad(-72.0)  # lies out behind it along the ground
 const DOG_WALK_TAIL := deg_to_rad(8.0)  # tail carried a little higher while walking
 const DOG_HEAD_BOB := 0.035             # radians, twice a cycle while walking
 # A lap: a stroll on the station's own apron, out from its spot towards the front street and back,
@@ -161,8 +163,9 @@ const DOG_HEAD_BOB := 0.035             # radians, twice a cycle while walking
 # and never leaves the lot. LAP_OUT_* bound how far out it goes (it stops short of the street).
 const LAP_OUT_MAX := 2.0
 const LAP_OUT_MIN := 0.6
-const LAP_TURN := 0.08           # radius of the turn at each end
-const LAP_KERB_GAP := 0.45       # distance kept from the front street
+const LAP_TURN := 0.12           # radius of the turn at each end
+const LAP_KERB_GAP := 0.65       # distance kept from the front street (the nose is 0.54 u ahead)
+const STEP_DOWN := 0.45          # a raised spot: distance over which it steps down onto the apron
 # A quiet station: no door moving for a while, then a stroll every QUIET_WAIT seconds.
 const QUIET_WAIT := Vector2(20.0, 30.0)
 # A truck leaving: the dog stays put until it is clear of the apron (at least LEAVE_WAIT seconds,
@@ -211,7 +214,7 @@ static var _spark: Texture2D = null
 var _rockets: Array = []  # fireworks waiting or climbing: {wait, from, to, color, node}
 var _lights_bays := 0                  # built bays the garland was strung for (it grows with the station)
 var _trip := 0                 # the dog's trip to the water: 0 none, 1 going, 2 playing, 3 coming back
-var _trip_path := PackedVector3Array()  # home, out onto the yard, along it, beside the spray
+var _trip_path := PackedVector3Array()  # home, out onto the yard, along it, to the end of the spray
 var _trip_s := 0.0             # distance along the path on the current leg
 var _play_left := 0.0
 
@@ -418,7 +421,8 @@ func _basket(at: Vector3) -> Node3D:
 	return hb
 
 
-## A little red kennel with its door facing the street (+X), behind the dog.
+## A red kennel with its door facing the street (+X), behind the dog, high enough for it and
+## clear of the first lane (the roof is 0.5 u wide).
 func _build_kennel(at: Vector3) -> void:
 	var kn := Node3D.new()
 	kn.position = at
@@ -426,32 +430,32 @@ func _build_kennel(at: Vector3) -> void:
 	var red: Material = game.make_mat(Color(0.82, 0.13, 0.09))
 	var body := MeshInstance3D.new()
 	var bm := BoxMesh.new()
-	bm.size = Vector3(0.42, 0.26, 0.32)
+	bm.size = Vector3(0.55, 0.42, 0.42)
 	body.mesh = bm
 	body.material_override = red
-	body.position.y = 0.13
+	body.position.y = 0.21
 	kn.add_child(body)
 	var roof := MeshInstance3D.new()
 	var pm := PrismMesh.new()
-	pm.size = Vector3(0.4, 0.18, 0.48)  # triangle across Z once turned, ridge along X
+	pm.size = Vector3(0.5, 0.24, 0.6)  # triangle across Z once turned, ridge along X
 	roof.mesh = pm
 	roof.material_override = game.make_mat(Color(0.25, 0.2, 0.18))
 	roof.rotation.y = PI * 0.5
-	roof.position.y = 0.35
+	roof.position.y = 0.54
 	kn.add_child(roof)
 	var door := MeshInstance3D.new()
 	var dm := BoxMesh.new()
-	dm.size = Vector3(0.01, 0.17, 0.14)
+	dm.size = Vector3(0.01, 0.32, 0.25)
 	door.mesh = dm
 	door.material_override = game.make_mat(Color(0.06, 0.05, 0.05))
-	door.position = Vector3(0.211, 0.1, 0)
+	door.position = Vector3(0.276, 0.16, 0)
 	kn.add_child(door)
 	var plate := MeshInstance3D.new()
 	var npm := BoxMesh.new()
-	npm.size = Vector3(0.01, 0.04, 0.12)
+	npm.size = Vector3(0.01, 0.05, 0.18)
 	plate.mesh = npm
 	plate.material_override = game.make_mat(Color(0.97, 0.95, 0.88))
-	plate.position = Vector3(0.211, 0.225, 0)
+	plate.position = Vector3(0.276, 0.375, 0)
 	kn.add_child(plate)
 
 
@@ -478,21 +482,21 @@ func _build_dog() -> void:
 	if _spots().step:
 		var slab := MeshInstance3D.new()
 		var bm := BoxMesh.new()
-		bm.size = Vector3(0.6, off.y, 0.5)
+		bm.size = Vector3(0.95, off.y, 0.5)
 		slab.mesh = bm
 		slab.material_override = game.make_mat(Color(0.78, 0.74, 0.66))
-		slab.position = dog_home - Vector3(0, off.y * 0.5, 0)
+		slab.position = dog_home + Vector3(-0.03, -off.y * 0.5, 0)
 		add_child(slab)
 	if _spots().get("mat", false):
 		var mat := MeshInstance3D.new()
 		var mm := BoxMesh.new()
-		mm.size = Vector3(0.5, 0.015, 0.36)
+		mm.size = Vector3(0.78, off.y, 0.42)
 		mat.mesh = mm
 		mat.material_override = game.make_mat(Color(0.2, 0.3, 0.55))
-		mat.position = dog_home + Vector3(-0.03, 0.008, 0)
+		mat.position = dog_home + Vector3(-0.05, -off.y * 0.5, 0)
 		add_child(mat)
 	if _spots().get("kennel", false):
-		_build_kennel(dog_home + Vector3(-0.45, 0, 0))
+		_build_kennel(dog_home + Vector3(-0.67, 0, 0))
 	_plan_lap()
 	dog = Node3D.new()
 	dog.position = dog_home
@@ -690,9 +694,7 @@ func _process(dt: float) -> void:
 			var at: Array = _lap_at((1.0 - _lap_left / _lap_time) * _lap_length())
 			var was := dog.position
 			var p: Vector3 = at[0]
-			# A raised spot (a step): it steps down onto the apron within its first body length.
-			var y := dog_home.y * clampf(1.0 - Vector2(p.x, p.z).length() / 0.3, 0.0, 1.0)
-			dog.position = Vector3(dog_home.x + p.x, y, dog_home.z + p.z)
+			dog.position = _on_ground(dog_home + p)
 			dog.rotation.y = -PI * 0.5 + float(at[1])  # nose along the path
 			_walk_phase += Vector2(was.x, was.z).distance_to(Vector2(dog.position.x, dog.position.z)) / DOG_CYCLE
 			_stride = minf(1.0, _stride + dt / DOG_STRIDE_EASE)
@@ -714,6 +716,13 @@ func _process(dt: float) -> void:
 		_wag_left = maxf(0.0, _wag_left - dt)
 		wag = 0.7
 	tail.rotation.y = sin(_t * (14.0 if wag > 0.5 else 3.0)) * wag
+
+
+## The point p of a walk at the height of the ground there: from a raised spot (a step, a mat)
+## the dog steps down onto the apron within its first STEP_DOWN units.
+func _on_ground(p: Vector3) -> Vector3:
+	var away := Vector2(p.x - dog_home.x, p.z - dog_home.z).length()
+	return Vector3(p.x, dog_home.y * clampf(1.0 - away / STEP_DOWN, 0.0, 1.0), p.z)
 
 
 ## While it sits the dog now and then turns its head to one side, holds it, and looks back ahead.
@@ -851,8 +860,8 @@ func _build_fountain() -> void:
 	wet.set_shader_parameter("noise_texture", NoiseTex.get_tex(43, 6.0))
 	wet.set_shader_parameter("radius", cm.top_radius)
 	puddle.material_override = wet
-	puddle.scale = Vector3(1.9, 1, 0.55)  # a long wet patch under the arc, kept off the lane
-	puddle.position = Vector3(SPRAY_REACH * 0.62, 0.03, 0)  # (just above the paving)
+	puddle.scale = Vector3(2.9, 1, 0.55)  # a long wet patch under the arc and out to the dog, kept off the lane
+	puddle.position = Vector3(PLAY_AT.x * 0.5, 0.03, 0)  # (just above the paving)
 	puddle.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	fountain.add_child(puddle)
 	var spray := _spray()
@@ -1172,13 +1181,13 @@ func _way_clear() -> bool:
 	return true
 
 
-## Off to the water: out onto the yard, along it to the far corner, beside the spray.
+## Off to the water: out onto the yard, along it to the far corner, to the end of the spray.
 func _start_trip() -> void:
 	if _lap_left > 0.0 or _trip > 0 or fountain == null:
 		return
-	var play := fountain.position + Vector3(0.75, 0, 0)
+	var play := fountain.position + PLAY_AT
 	var lane_x := play.x
-	_trip_path = PackedVector3Array([dog_home, Vector3(lane_x, dog_home.y, dog_home.z), Vector3(lane_x, 0, play.z - 0.01), play])
+	_trip_path = PackedVector3Array([dog_home, Vector3(lane_x, 0, dog_home.z), Vector3(lane_x, 0, play.z - 0.01), play])
 	_trip = 1
 	_trip_s = 0.0
 
@@ -1205,7 +1214,7 @@ func _trip_at(s: float, back: bool) -> Array:
 	return [pts[-1], 0.0]
 
 
-## One step of the trip: stand up, trot there, hop and spin in the water, trot home, sit.
+## One step of the trip: stand up, trot there, hop about at the water, trot home, sit.
 func _trip_step(dt: float) -> void:
 	if _sit > 0.0:
 		_sit = maxf(0.0, _sit - dt / DOG_STAND_TIME)
@@ -1214,7 +1223,7 @@ func _trip_step(dt: float) -> void:
 		_play_left -= dt
 		_stride = maxf(0.0, _stride - dt / DOG_STRIDE_EASE)
 		dog.position.y = absf(sin(_t * 7.0)) * 0.07
-		dog.rotation.y = -PI * 0.5 + sin(_t * 2.5) * 1.2
+		dog.rotation.y = PI * 0.5 + sin(_t * 2.5) * 0.7  # towards the hydrant (-X), swinging about
 		_wag_left = maxf(_wag_left, 0.3)
 		if _play_left <= 0.0 and _way_clear():
 			_trip = 3
@@ -1228,7 +1237,7 @@ func _trip_step(dt: float) -> void:
 	_trip_s = minf(length, _trip_s + dt * TRIP_SPEED)
 	var at: Array = _trip_at(_trip_s, _trip == 3)
 	var was := dog.position
-	var p: Vector3 = at[0]
+	var p := _on_ground(at[0])
 	dog.position = p
 	dog.rotation.y = -PI * 0.5 + float(at[1])
 	_walk_phase += Vector2(was.x, was.z).distance_to(Vector2(p.x, p.z)) / DOG_CYCLE
