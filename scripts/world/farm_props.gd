@@ -23,6 +23,7 @@ const FENCE := Color(0.62, 0.45, 0.28)
 var game: Node
 var grid
 var props: Array = []       # [{kind: "silo", "hay_stack", "hay_round" or "trough", tile: Vector2i, node: MeshInstance3D, burnt: bool}]
+var stack := Vector2i(-1, -1)  # the tile of the stack of hay beside the barn
 var paddock := Rect2i()
 var gate: Array[Vector2i] = []  # the paddock tile at the gap in the fence, and the tile outside it
 var fence_tiles: Array[Vector2i] = []  # per panel: the paddock tile it stands on
@@ -48,6 +49,10 @@ func setup(g: Node, avoid: Dictionary) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(int(g.city_seed)) ^ 0xFA23
 	var tiles: Array = grid.building_tiles[barn]
+	grid.barn = barn
+	grid.building_hazard[barn] = D.Fire.NORMAL  # hay, whatever the town drew for it
+	for c: Vector2i in tiles:
+		grid.hay_set[c] = true
 	for b: Array in grid.building_tiles:
 		if not b.is_empty() and _ring_has(tiles, b[0], WATER_RANGE):
 			_near.append(b)
@@ -61,10 +66,11 @@ func setup(g: Node, avoid: Dictionary) -> void:
 	for c in beside:
 		if _put("silo", c, 0.0):
 			break
-	var stack: Array = _ring(tiles, 1).filter(func(c: Vector2i) -> bool: return tiles.has(c + Vector2i.LEFT) or tiles.has(c + Vector2i.RIGHT))
-	stack.reverse()
-	for c: Vector2i in stack:
+	var sides: Array = _ring(tiles, 1).filter(func(c: Vector2i) -> bool: return tiles.has(c + Vector2i.LEFT) or tiles.has(c + Vector2i.RIGHT))
+	sides.reverse()
+	for c: Vector2i in sides:
 		if _put("hay_stack", c, PI * 0.5):
+			stack = c
 			break
 	_fence_paddock(grid.building_tiles[stable])
 	var open := _ring(tiles, BALE_REACH).filter(func(c: Vector2i) -> bool: return not _ring_has(tiles, c, 1))
@@ -181,6 +187,8 @@ func _put(kind: String, c: Vector2i, yaw: float) -> bool:
 	props.append({"kind": kind, "tile": c, "node": node, "burnt": false})
 	_taken[c] = true
 	_avoid[c] = true
+	if kind.begins_with("hay"):
+		grid.hay_set[c] = true
 	return true
 
 

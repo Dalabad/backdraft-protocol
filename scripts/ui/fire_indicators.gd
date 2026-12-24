@@ -133,9 +133,12 @@ func _process(_delta: float) -> void:
 			name = tr("tree.grass.name")
 		elif gr.b >= 0:
 			name = tr("job.building") % grid.building_names[gr.b]
+		var farm: Array = farm_site(game, gr)
+		if not farm.is_empty():
+			name = farm[0]
 		var metres := Vector2(pos.x, pos.z).distance_to(Vector2(game.cam_target.x, game.cam_target.z))
 		sites.append({"pos": pos, "type": gr.type, "name": name, "screen": at, "car": gr.get("car", false), "cat": gr.get("cat", false),
-			"bin": gr.get("bin", false), "fallen": gr.get("fallen", false), "gas": gr.get("gas", false), "calm": gr.get("calm", false), "flood": gr.get("flood", false), "person": gr.get("person", false), "grass": gr.get("lawn") != null,
+			"bin": gr.get("bin", false), "fallen": gr.get("fallen", false), "gas": gr.get("gas", false), "calm": gr.get("calm", false), "flood": gr.get("flood", false), "person": gr.get("person", false), "grass": gr.get("lawn") != null, "farm": farm[1] if not farm.is_empty() else "",
 			"angle": dir.angle(), "dist": int(round(metres)), "key": key, "born": _seen[key],
 			"victims": _trapped_at(gr, pos)})
 	for k in _seen.keys():
@@ -228,6 +231,19 @@ static func group_fires(game: Node) -> Array:
 		if grp.b < 0 and b >= 0:
 			grp.b = b
 	return groups
+
+
+## [name, picture] of a fire at the farm (barn, hay, field), [] for any other; the barn has no picture of its
+## own (""): its fire's type shows.
+static func farm_site(game: Node, gr: Dictionary) -> Array:
+	var grid = game.grid
+	if gr.get("lawn") != null:
+		return [String(TranslationServer.translate("job.field")), "t_field"] if gr.lawn.field else []
+	if int(gr.get("b", -1)) >= 0:
+		return [String(TranslationServer.translate("job.barn")), ""] if gr.b == grid.barn else []
+	if gr.get("tiles", []).any(func(c: Vector2i) -> bool: return grid.hay_set.has(c)):
+		return [String(TranslationServer.translate("job.hay")), "t_hay"]
+	return []
 
 
 ## Stable key of a fire site (as group_fires gives it), the same while it burns.
@@ -351,7 +367,7 @@ func _draw() -> void:
 		draw_circle(at, r, Color(0.05, 0.05, 0.07, 0.8))
 		draw_arc(at, r, 0.0, TAU, 32, Color(col.r, col.g, col.b, beat), 4.0)
 		draw_arc(at, r + 2.5, 0.0, TAU, 32, Color(1, 1, 1, 0.9), 2.0)
-		var icon_name: String = "t_cat" if cat else ("t_fallen" if fallen else "t_gas" if gas else "t_flood" if flood else ("crash" if crash else ("car_fire" if s.get("car", false) else ("t_bin" if s.get("bin", false) else ("t_grass" if s.get("grass", false) else Icons.fire(s.type))))))
+		var icon_name: String = s.farm if s.get("farm", "") != "" else "t_cat" if cat else ("t_fallen" if fallen else "t_gas" if gas else "t_flood" if flood else ("crash" if crash else ("car_fire" if s.get("car", false) else ("t_bin" if s.get("bin", false) else ("t_grass" if s.get("grass", false) else Icons.fire(s.type))))))
 		var icon: Texture2D = VictimScript.shared_parts().badge_tex if person else Icons.tex(icon_name, int(ARROW_SIZE))
 		if icon:
 			draw_texture_rect(icon, Rect2(at - Vector2.ONE * ARROW_SIZE * 0.45, Vector2.ONE * ARROW_SIZE * 0.9), false)

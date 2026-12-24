@@ -112,6 +112,9 @@ func _sites() -> Array:
 				continue
 			if gr.lawn != null:
 				icon = "t_grass"
+			var farm: Array = FireIndicators.farm_site(game, gr)
+			if not farm.is_empty() and farm[1] != "":
+				icon = farm[1]
 		var at: Vector3 = gr.sum / gr.n
 		at.y = 0.0
 		for c in gr.tiles:

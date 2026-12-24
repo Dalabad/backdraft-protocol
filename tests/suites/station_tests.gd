@@ -3723,7 +3723,7 @@ func _test_map_incidents() -> void:
 		game.step(1.0)  # the cars park in the lot
 	dm.open()
 	var ib: Dictionary = dm.incident_buttons
-	check("debug modal: a button with a picture for each incident kind", ib.size() == 11 and ib.values().all(
+	check("debug modal: a button with a picture for each incident kind", ib.size() == 13 and ib.values().all(
 		func(b: Button): return b.icon != null and not b.disabled and b.custom_minimum_size.y >= game.hud.TOUCH_MIN))
 	ib.fallen.pressed.emit()  # first: a tree only falls with no other incident near
 	check("Fallen tree: a tree falls across a road", game.fallen_trees.size() == 1)

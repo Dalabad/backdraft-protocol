@@ -44,12 +44,12 @@ The player runs a fire station. Its vehicles and crews answer alarms across a li
 
 ## 4. Incidents
 
-House fires and flare-ups happen from the start. The Incidents tree adds the rest, in this order:
+House fires and flare-ups happen from the start. So does a fire at the farm: the barn is full of hay, burns fast and throws embers to the stable, and there are ponds instead of hydrants. The Incidents tree adds the rest, in this order:
 
 1. **Cat in a tree:** a crew's ladder or the ladder truck gets it down.
 2. **Bin fire:** small and quick; left alone it lights the house behind it.
 3. **Fallen tree:** blocks the road until a crew saws it up and clears it.
-4. **Grass fire:** spreads fast; crews beat it out before it reaches the houses.
+4. **Grass fire:** spreads fast; crews beat it out before it reaches the houses. Fields of ripe crops burn too, even faster.
 5. **Gas leak:** evacuate, shut the valve and keep vehicles away, or it explodes.
 6. **Electric fire:** needs CO2.
 7. **Car fire:** a parked car burns in a lot.

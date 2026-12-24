@@ -28,26 +28,30 @@ var tod_buttons: Array[Button] = []  # time of day, in D.TIME_OF_DAY order (pres
 var weather_buttons: Array[Button] = []  # Fair, Cloudy, Storm: off when the town has no clouds (tests)
 var _was_paused := false
 
-## The incidents the Incidents row starts: button text, icon, tooltip, and the callout when
+## The incidents the Incidents row starts: button text (short: all fit in one row), icon, tooltip, and the callout when
 ## the town has no place for one right now.
 const INCIDENTS := {
-	"house_fire": {"name": "House fire", "icon": "house", "tip": "A building catches fire, one person trapped inside",
+	"house_fire": {"name": "House", "icon": "house", "tip": "A building catches fire, one person trapped inside",
 		"none": "no building left to set alight."},
 	"crash": {"name": "Crash", "icon": "crash", "tip": "A car crash near a junction: one trapped, a fuel leak that lights",
 		"none": "no road stretch near a junction is clear."},
-	"car_fire": {"name": "Car fire", "icon": "car_fire", "tip": "A car parked in a shop's lot catches fire",
+	"car_fire": {"name": "Car", "icon": "car_fire", "tip": "A car parked in a shop's lot catches fire",
 		"none": "no car is parked in a lot right now."},
 	"cat": {"name": "Cat", "icon": "t_cat", "tip": "A cat gets stuck up a tree near a road",
 		"none": "no tree near a road is clear of fire."},
-	"bin": {"name": "Bin fire", "icon": "t_bin", "tip": "A wheelie bin burns at the kerb in front of a house",
+	"bin": {"name": "Bin", "icon": "t_bin", "tip": "A wheelie bin burns at the kerb in front of a house",
 		"none": "no house front by a street is clear of fire."},
-	"fallen": {"name": "Fallen tree", "icon": "t_fallen", "tip": "A roadside tree falls across the street and closes it",
+	"fallen": {"name": "Tree", "icon": "t_fallen", "tip": "A roadside tree falls across the street and closes it",
 		"none": "no tree beside a street is clear of fire and traffic."},
-	"grass": {"name": "Grass fire", "icon": "t_grass", "tip": "An open lawn catches fire and the flames spread fast over the grass",
+	"grass": {"name": "Grass", "icon": "t_grass", "tip": "An open lawn catches fire and the flames spread fast over the grass",
 		"none": "no open lawn is clear of fire."},
-	"gas": {"name": "Gas leak", "icon": "t_gas", "tip": "A house smells of gas: people inside, the valve open, traffic on the road",
+	"barn": {"name": "Barn", "icon": "t_hay", "tip": "The farm's barn or the hay beside it burns, fast",
+		"none": "no farm here, or its barn has burnt."},
+	"field": {"name": "Field", "icon": "t_field", "tip": "A field of ripe crops burns and the flames spread fast",
+		"none": "no ripe field near a street is clear of fire."},
+	"gas": {"name": "Gas", "icon": "t_gas", "tip": "A house smells of gas: people inside, the valve open, traffic on the road",
 		"none": "no house by a straight road is clear of fire."},
-	"flood": {"name": "Flooding", "icon": "t_flood", "tip": "A burst pipe in a house or a broken hydrant floods the street",
+	"flood": {"name": "Flood", "icon": "t_flood", "tip": "A burst pipe in a house or a broken hydrant floods the street",
 		"none": "no house or hydrant has room for the water."},
 	"storm": {"name": "Storm", "icon": "t_storm", "tip": "A storm rolls in: rain slows the fires, lightning and wind start storm calls",
 		"none": "a storm is on already."},
@@ -260,6 +264,10 @@ func _spawn(kind: String) -> void:
 			ok = dir.fallen_tree()
 		"grass":
 			ok = dir.grass_fire()
+		"barn":
+			ok = dir.outbreak(1, 1, false, true)
+		"field":
+			ok = dir.field_fire()
 		"gas":
 			ok = dir.gas_leak()
 		"flood":

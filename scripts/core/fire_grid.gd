@@ -177,6 +177,9 @@ var lawn_set := {}
 var blocked_set := {}
 ## Fences between two tiles, [from, to] -> true both ways: nobody steps across (farm_props.gd).
 var fences := {}
+## The farm (farm_props.gd): tiles full of hay, tile -> true (D.HAY_GROWTH), and the barn's building id, -1 without.
+var hay_set := {}
+var barn := -1
 ## Closed tiles (also in blocked_set) that people on foot still cross: a fallen tree
 ## (fallen_tree.gd), a street coned off at a gas leak (gas_leak.gd). Vehicles keep out as of any closed tile.
 var foot_set := {}
@@ -1169,7 +1172,9 @@ func spread_factor(n: Vector2i, type: int) -> float:
 	if m == D.Mat.ROAD:
 		f = D.OIL_ROAD_SPREAD
 	elif lawn_set.has(n):
-		f = D.GRASS_SPREAD
+		f = D.FIELD_SPREAD if field_set.has(n) else D.GRASS_SPREAD
+	elif hay_set.has(n):
+		f = f * D.HAY_SPREAD if m == D.Mat.BUILDING else D.HAY_BALE_SPREAD
 	return f * D.TYPE_SPREAD[type]
 
 
@@ -1201,8 +1206,9 @@ func tick() -> Dictionary:
 		var c := cell_of(i)
 		var t := ftype[i]
 		var lawn := lawn_set.has(c)
+		var hay := hay_set.has(c)
 		if cooled[i] == 0:
-			intensity[i] = minf(1.0, intensity[i] + D.GROWTH * D.TYPE_GROWTH[t] * (D.GRASS_GROWTH if lawn else 1.0) * wet_growth)
+			intensity[i] = minf(1.0, intensity[i] + D.GROWTH * D.TYPE_GROWTH[t] * (D.GRASS_GROWTH if lawn else (D.HAY_GROWTH if hay else 1.0)) * wet_growth)
 		if pinned.has(c):
 			continue  # never burns down and never spreads
 		if contained:
@@ -1216,10 +1222,11 @@ func tick() -> Dictionary:
 			continue
 		if bin_fire_set.has(c):
 			continue  # a burning bin lights its house itself (bin_fire.gd), nothing else
+		var give := D.HAY_BALE_HEAT if hay and mat[i] == D.Mat.YARD else 1.0
 		# Spread is a steady heat build-up, not a dice roll, so its pace is predictable.
 		for d in DIRS:
 			var n: Vector2i = c + d
-			var heat_in := D.SPREAD_BASE * intensity[i] * spread_factor(n, t) * spread_mult * wet_spread
+			var heat_in: float = give * D.SPREAD_BASE * intensity[i] * spread_factor(n, t) * spread_mult * wet_spread
 			if heat_in <= 0.0:
 				continue
 			var j := idx(n)
@@ -1229,9 +1236,16 @@ func tick() -> Dictionary:
 				# (a lawn is small and burns out fast: its grass is not held to the cap)
 				if ignite(n, t, 0.2, known[i] == 1, false, lawn_set.has(n)):
 					ignited.append(n)
-		if mat[i] == D.Mat.BUILDING and intensity[i] > 0.85 and rng.randf() < D.EMBER_CHANCE * spread_mult * wet_ember:
+		if mat[i] == D.Mat.BUILDING and intensity[i] > 0.85 and rng.randf() < D.EMBER_CHANCE * (D.HAY_EMBER if hay else 1.0) * spread_mult * wet_ember:
 			var e := c + Vector2i(rng.randi_range(-2, 2), rng.randi_range(-2, 2))
-			if ignite(e, t, 0.15, false):
+			for k in D.HAY_EMBER_TRIES if hay else 0:  # burning hay flies: to the next building if one is near
+				if in_bounds(e) and bld[idx(e)] >= 0 and bld[idx(e)] != bld[i]:
+					break
+				e = c + Vector2i(rng.randi_range(-2, 2), rng.randi_range(-2, 2))
+			# (the barn alone fills the cap: its ember may still light a building that isn't burning yet)
+			var next_house: bool = hay and in_bounds(e) and bld[idx(e)] >= 0 and bld[idx(e)] != bld[i] \
+				and not (building_tiles[bld[idx(e)]] as Array).any(is_burning)
+			if ignite(e, t, 0.15, false, false, next_house):
 				ignited.append(e)
 	for j in exposure.size():
 		exposure[j] *= D.EXPOSURE_DECAY

@@ -148,7 +148,7 @@ func setup(g: Node, avoid: Dictionary) -> void:
 			var xf := Transform3D(basis.scaled(Vector3(s, s * rng.randf_range(0.8, 1.2), s)), pos)
 			if g.bare_tiles.has(c):
 				xf = Transform3D(Basis.IDENTITY.scaled(Vector3.ZERO), pos)  # paved in front of a door: no tufts
-			var green: bool = _field.get(c, 0) % 3 == 1  # one field in three is not ripe yet
+			var green: bool = _field.has(c) and not ripe(c)  # one field in three is not ripe yet
 			if _field.has(c):  # crops stand in rows, two pieces to a row
 				var row := base + Vector3(-0.75 + 0.5 * (n % CROP_ROWS), 0.0, -0.5 if n < CROP_ROWS else 0.5)
 				var h := rng.randf_range(0.88, 1.12) * (GREEN_HEIGHT if green else 1.0)
@@ -172,6 +172,11 @@ func setup(g: Node, avoid: Dictionary) -> void:
 		mmi.multimesh = tuft_patches[p]
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mmi)
+
+
+## Tile c is part of a field of ripe crops, dry enough to burn as one.
+func ripe(c: Vector2i) -> bool:
+	return _field.has(c) and int(_field[c]) % 3 != 1
 
 
 ## The patch tile c's grass belongs to; z is 1 for crops.

@@ -31,7 +31,7 @@ const MENU := ["badge", "play", "new", "station", "help", "sound", "muted", "qui
 	"pause", "slow", "fast", "coin", "radio", "log_hidden", "log_menu", "log_new", "log_problems", "pin", "info", "menu", "hospital", "wrench", "bay",
 	"retry", "lost", "saved", "house", "burnt", "fires_out", "star", "star_empty", "bug",
 	"heart", "clock", "hourglass", "next", "tree", "map", "ladder", "mode_rescue", "mode_attack", "pipe", "pipe_dry", "ladder_legs", "ladder_board", "check", "cross", "lock", "warning",
-	"t_cat", "t_bin", "t_fallen", "t_grass", "t_gas", "cone", "valve", "t_flood", "w_valve", "pump", "t_storm", "cloud", "t_hose", "t_pump", "t_flag", "t_paint", "t_flower", "t_dog", "t_uniform", "t_bbq", "t_hydrant", "t_statue", "t_lights", "t_fireworks", "back", "tree_incidents", "tree_crew", "tree_decoration",
+	"t_cat", "t_bin", "t_fallen", "t_grass", "t_field", "t_hay", "t_gas", "cone", "valve", "t_flood", "w_valve", "pump", "t_storm", "cloud", "t_hose", "t_pump", "t_flag", "t_paint", "t_flower", "t_dog", "t_uniform", "t_bbq", "t_hydrant", "t_statue", "t_lights", "t_fireworks", "back", "tree_incidents", "tree_crew", "tree_decoration",
 	"flag_de", "flag_en", "looks", "u_black", "u_beige", "u_red", "u_navy", "s_today", "s_old_brick", "s_village", "s_modern"]
 const MENU_ORANGE := Color(1.0, 0.54, 0.12)
 ## Save slot colours (badges, card borders): red, blue, green.
@@ -1426,6 +1426,23 @@ static func _shapes(name: String) -> Array:
 				["poly", _pts([0.62, 0.9, 0.74, 0.46, 0.86, 0.9]), blade],
 				["box", _v(0.5, 0.9), _v(0.44, 0.05), 0.02, Color(0.35, 0.65, 0.28)],
 			] + _flame(Vector2(0.48, 0.66), 0.17, Color(1.0, 0.45, 0.1), Color(1.0, 0.85, 0.3))
+		"t_field":  # ears of corn with flames
+			var corn := Color(0.98, 0.78, 0.25)
+			var ears: Array = []
+			for x: float in [0.17, 0.83]:
+				ears.append(["seg", _v(x, 0.94), _v(x, 0.4), 0.035, Color(0.75, 0.58, 0.2)])
+				ears.append(["circle", _v(x, 0.12), 0.06, corn])
+				for k in 3:
+					ears.append(["circle", _v(x - 0.07, 0.22 + k * 0.13), 0.065, corn])
+					ears.append(["circle", _v(x + 0.07, 0.22 + k * 0.13), 0.065, corn])
+			return ears + _flame(Vector2(0.5, 0.68), 0.18, Color(1.0, 0.45, 0.1), Color(1.0, 0.85, 0.3))
+		"t_hay":  # a round bale of hay with a flame
+			return _flame(Vector2(0.5, 0.26), 0.13, Color(1.0, 0.45, 0.1), Color(1.0, 0.85, 0.3)) + [
+				["circle", _v(0.5, 0.64), 0.31, Color(0.95, 0.76, 0.3)],
+				["circle", _v(0.5, 0.64), 0.23, Color(0.75, 0.55, 0.18)],
+				["circle", _v(0.5, 0.64), 0.17, Color(0.95, 0.76, 0.3)],
+				["circle", _v(0.5, 0.64), 0.09, Color(0.75, 0.55, 0.18)],
+			]
 		"t_gas":  # a yellow warning sign with a gas cloud
 			return [
 				["poly", _pts([0.5, 0.08, 0.94, 0.86, 0.06, 0.86]), Color(1.0, 0.81, 0.23)],

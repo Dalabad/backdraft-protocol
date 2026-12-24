@@ -51,6 +51,20 @@ const LAST_TILE_RADIUS := 2
 ## Per tick, unburnt tiles cool down a little (so brief exposure fades).
 const EXPOSURE_DECAY := 0.999
 const EMBER_CHANCE := 0.0015
+## Hay (grid.hay_set: the barn, and the bales outside; farm_props.gd): the barn's tiles flare up HAY_GROWTH
+## times as fast, light HAY_SPREAD times as fast and throw HAY_EMBER times the embers, so the fire soon
+## reaches the stable. A bale lights at HAY_BALE_SPREAD (plain grass: 0.3); a burning bale gives off
+## only HAY_BALE_HEAT of the usual heat, which leaves time to save the barn beside a burning stack.
+const HAY_GROWTH := 2.0
+const HAY_SPREAD := 1.6
+const HAY_EMBER := 4.0
+const HAY_EMBER_TRIES := 6
+const HAY_BALE_SPREAD := 0.8
+const HAY_BALE_HEAT := 0.4
+## From a shift's second alarm on, this share of building fires is the barn's, until it has burnt once; and
+## this share of barn fires starts in the stack of hay beside it.
+const BARN_SHARE := 0.2
+const HAY_FIRST := 0.5
 
 ## Passability thresholds (fire intensity a walker will enter).
 const VICTIM_MAX_HEAT := 0.25
@@ -696,11 +710,14 @@ const STAR_GOALS := ["heart", "house", "clock", "shift"]
 ## person trapped in a house or a crashed car.
 const PAR_TIMES := {
 	"outbreak": 45.0, "flareup": 40.0, "roof": 40.0, "car_fire": 70.0, "bin": 40.0, "grass": 45.0,
+	"barn": 65.0, "field": 65.0,
 	"accident": 85.0, "trapped": 10.0, "cat": 40.0, "fallen": 85.0, "gas": 45.0, "flood": 65.0,
 }
 ## A storm adds the time it lasts, unscaled. Its calls run while it lasts, so they add only this share
 ## of their own time (storm.gd).
 const PAR_STORM_SHARE := 0.25
+## A call further than PAR_DRIVE tiles from the station adds the time an engine drives the rest.
+const PAR_DRIVE := 40
 const ENDLESS_STAR_BLOCK := 300.0
 const ENDLESS_STAR_CAP := 8
 ## The big bar: lifetime stars unlock these. Bays and districts stay locked until their
@@ -959,6 +976,14 @@ const GRASS_BEATEN := 1.0         # the same for grass a crew has beaten out
 const GRASS_CREW_NEAR := 4.0      # tiles: an idle rescue crew this near a burning lawn joins in
 const GRASS_REGROW_TIME := 120.0
 const MONEY_GRASS := 80
+## Field fire: the grass fire alarm in a town with ripe crops, FIELD_SHARE of the time (vegetation.ripe). It
+## burns as a grass fire over up to FIELD_TILES tiles of one field within FIELD_RADIUS, lighting the next
+## tile faster (FIELD_SPREAD). It starts on the half of the field away from the barn. The field stays black.
+const FIELD_SHARE := 0.5
+const FIELD_TILES := 60
+const FIELD_RADIUS := 8
+const FIELD_SPREAD := 1.9
+const MONEY_FIELD := 120
 const GRASS_COLOR := Color(0.95, 0.75, 0.2)
 const ENDLESS_GRASS_EVERY := 17
 

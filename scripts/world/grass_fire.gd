@@ -6,6 +6,7 @@ extends Node3D
 ## to a burning lawn tile, best on grass that is already burnt), engines and the ladder truck fight it
 ## as any fire. Once no lawn tile burns the call is over (incident_director.on_grass_out pays) and the
 ## lawn is an ordinary yard again; GRASS_REGROW_TIME seconds later the burnt grass is green again.
+## A field fire is the same on a field of ripe crops (`field`, D.FIELD_SHARE): it spreads faster and stays black.
 ## on_sim_tick(dt) runs it every sim tick (main.gd).
 
 const D = preload("res://scripts/core/game_data.gd")
@@ -16,6 +17,7 @@ var game: Node
 var grid
 var tile := Vector2i.ZERO        # where it started
 var lawn: Array[Vector2i] = []   # its lawn tiles
+var field := false               # crops, not grass (set before setup)
 var st: int = St.BURNING
 var _out_for := 0.0
 
@@ -117,7 +119,7 @@ func _can_stand(c: Vector2i) -> bool:
 		and not grid.station_set.has(c) and not grid.lot_set.has(c)
 
 
-## Where a troop carrier parks: the street tile nearest the flames (not a junction).
+## Where a troop carrier parks: the street tile nearest the flames (not a junction), beside the lawn if one is.
 func van_spot() -> Vector2i:
 	var at: Vector2i = game.world_to_cell(centre())
 	var best := tile
@@ -131,6 +133,13 @@ func van_spot() -> Vector2i:
 			if dd < best_d:
 				best_d = dd
 				best = n
+	if best_d < INF:
+		return best
+	for i in grid.mat.size():
+		var n: Vector2i = grid.cell_of(i)
+		if grid.is_street(n) and not grid.is_junction(n) and not grid.blocked_set.has(n) and Vector2(n - at).length() < best_d:
+			best_d = Vector2(n - at).length()
+			best = n
 	return best
 
 
@@ -144,7 +153,7 @@ func on_sim_tick(dt: float) -> void:
 				game.incident_dir.on_grass_out(self)
 		St.OUT:
 			_out_for += dt
-			if _out_for >= D.GRASS_REGROW_TIME:
+			if _out_for >= D.GRASS_REGROW_TIME and not field:
 				regrow()
 
 
