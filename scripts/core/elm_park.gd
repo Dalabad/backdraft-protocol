@@ -5,7 +5,7 @@ extends RefCounted
 ## the middle of the town, so that the drives to its edges stay short.
 ## Every stretch of street has a building on it (CityPlan.bare_streets).
 ## One block (8 tiles) of open country lies round it all.
-## A field path (-) leads to the farm. The farm has no hydrants: its two ponds are its water.
+## A field path (-) leads to the farm, a footpath (') round the barn to its second door. The farm has no hydrants: its two ponds are its water.
 
 const MAP := [
 	",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,..,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
@@ -52,8 +52,8 @@ const MAP := [
 	",,,,,,,,,,,,,,,,,~~~;,..;;pWWpk####===..,;,,,,;,..;,;,,;..jj,;;,,,,,,,,aaa,@@@@,bbbb,,,,,,,,,,,",
 	",,,,,,,,,,,,,,,;;~~~~,..eeppppkSSSS===..;444;hhG..,DDD,,..,;,;,,,,,,,,,aaa,@**@,bbbb,,,,,,,,,,,",
 	",,,,,,,,,,,,,,,,,~~~~,H.eeppppkSSSS===..;444,hhG..,DDD,,..,,,,,,,,,,,,,aaa,@**@,bbbb,,,,,,,,,,,",
-	",,,,,,,,,,,,,,,,,~~~~,..ppppppkkkkkkkk..,,,,,,,,..;DDD;;..,;,;,,,,,,,,,,,,,@@@@,bbbb,,,,,,,,,,,",
-	",,,,,,,,,,,,,,,ttt~~;;..,,ppppppppppaa..,;gg,ccGH.,DDD,,..rr;,,,,,,,,,,,,WWW,,,,,,,,,,,,,,,,,,,",
+	",,,,,,,,,,,,,,,,,~~~~,..ppppppkkkkkkkk..,,,,,,,,..;DDD;;..,;,;,,,,,,,,,,,,,@@@@'bbbb,,,,,,,,,,,",
+	",,,,,,,,,,,,,,,ttt~~;;..,,ppppppppppaa..,;gg,ccGH.,DDD,,..rr;,,,,,,,,,,,,WWW,,,'''',,,,,,,,,,,,",
 	",,,,,,,,,,,@@@@ttt,,,@@@@,ppppppppppaa..,,gg,ccG..,;;,;,..rr;,,,,,,,,,,,,WWW,dddd,,,,,,,,,,,,,,",
 	",,,,,,,,,,,@**@......@**@pppppppppppp,..,,;,,,,,..;,,,;,H.,,,,;,,,,,,,,,,WWW,dddd,,,,,,,,,,,,,,",
 	",,,,,,,,,,,@**@......@**@ppppppppppp;;..,,;,,,,,..,,,;,,..,;,;,;;,,,,,,,,,,,,dddd,,,,,,,,,,,,,,",

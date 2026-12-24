@@ -9,6 +9,7 @@ const D = preload("res://scripts/core/game_data.gd")
 
 ## '.' road, ',' yard, ';' garden (yard with flower beds), 'H' hydrant (road), 'W' pond (yard; 2 x 2 tiles at least),
 ## ':' a field of crops (yard).
+## ''' a footpath of dirt over a yard (people walk on it, vehicles do not drive there).
 ## '-' a field path: a street of dirt, no sidewalk, paint, lamps or signs (a turning circle at its
 ## end is part of it).
 ## '~' lake in a park (a big water source; nobody walks or drives across it),
@@ -129,6 +130,7 @@ var green_set := {}                  # Vector2i -> true: station park tile (more
 var path_set := {}                   # Vector2i -> true: paved path round the station (nothing grows, never burns)
 var garden_set := {}                 # Vector2i -> true: garden yard tile (flower beds)
 var track_set := {}                  # Vector2i -> true: street tile of a field path (dirt)
+var dirt_set := {}                   # Vector2i -> true: footpath tile (dirt over a yard)
 var field_set := {}                  # Vector2i -> true: field tile (crops, no trees or bushes)
 
 var water_points: Array = []        # [{cell: Vector2i, kind: D.Src}]
@@ -270,7 +272,7 @@ static func widen_narrow_houses(rows: Array) -> Array:
 	for y0 in hh:
 		for x0 in ww:
 			var ch: String = at.call(x0, y0)
-			if seen.has(Vector2i(x0, y0)) or ch in ".-,;:HWS#G~+<>^_=@*%" or not (ch != ch.to_upper() or ch.is_valid_int()):
+			if seen.has(Vector2i(x0, y0)) or ch in ".-',;:HWS#G~+<>^_=@*%" or not (ch != ch.to_upper() or ch.is_valid_int()):
 				continue
 			# One house: the connected patch of its letter.
 			var tiles: Array[Vector2i] = []
@@ -355,7 +357,7 @@ func setup(seed_value: int, spread_multiplier: float) -> void:
 	for y0 in h:
 		for x0 in w:
 			var ch0: String = (map[y0] as String)[x0]
-			if ch0 in ".-,;:HWS#G~+<>^_=@*%pk" or comp_of.has(Vector2i(x0, y0)):
+			if ch0 in ".-',;:HWS#G~+<>^_=@*%pk" or comp_of.has(Vector2i(x0, y0)):
 				continue
 			var k0 := comps.size()
 			comps.append({"ch": ch0, "house": ch0 != ch0.to_upper() or ch0.is_valid_int(), "order": k0})
@@ -430,12 +432,14 @@ func setup(seed_value: int, spread_multiplier: float) -> void:
 			elif ch == "*":
 				mat[i] = D.Mat.YARD
 				island_set[Vector2i(x, y)] = true
-			elif ch == "," or ch == ":" or ch == "W" or ch == ";" or ch == "~" or ch == "p" or ch == "k":
+			elif ch == "," or ch == ":" or ch == "W" or ch == ";" or ch == "~" or ch == "p" or ch == "k" or ch == "'":
 				mat[i] = D.Mat.YARD
 				if ch == ";":
 					garden_set[Vector2i(x, y)] = true
 				elif ch == ":":
 					field_set[Vector2i(x, y)] = true
+				elif ch == "'":
+					dirt_set[Vector2i(x, y)] = true
 				elif ch == "p":
 					green_set[Vector2i(x, y)] = true
 				elif ch == "k":
@@ -448,7 +452,7 @@ func setup(seed_value: int, spread_multiplier: float) -> void:
 				var b: int = comp_to_id[comp_of[Vector2i(x, y)]]
 				bld[i] = b
 				(building_tiles[b] as Array).append(Vector2i(x, y))
-			fuel[i] = 0.0 if ch == "S" or ch == "#" or ch == "+" or ch == "=" or ch == "%" or ch == "k" else D.START_FUEL[mat[i]]
+			fuel[i] = 0.0 if ch == "S" or ch == "#" or ch == "+" or ch == "=" or ch == "%" or ch == "k" or ch == "'" else D.START_FUEL[mat[i]]
 			if ch == "H" or ch == "W" or ch == "~":
 				var k: int = D.Src.HYDRANT if ch == "H" else (D.Src.POND if ch == "W" else D.Src.LAKE)
 				water_points.append({"cell": Vector2i(x, y), "kind": k})

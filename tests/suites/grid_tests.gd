@@ -347,6 +347,11 @@ func _elm_park_tests() -> void:
 	var farm: Dictionary = g.farm_buildings()
 	check("Elm Park: the farm is a barn, a stable and a farmhouse", farm.size() == 3 and farm.values().has("barn")
 		and farm.values().has("stable") and farm.values().has("farmhouse"), "%s" % [farm])
+	var barn: Array = g.building_tiles[farm.find_key("barn")]
+	check("... a footpath leads from the farmyard to the south side of the barn, no vehicle drives on it",
+		g.dirt_set.keys().any(func(c: Vector2i) -> bool: return barn.has(c + Vector2i(0, -1)))
+		and g.dirt_set.keys().any(func(c: Vector2i) -> bool: return g.circle_set.has(c + Vector2i(-1, 0)))
+		and not g.dirt_set.keys().any(func(c: Vector2i) -> bool: return g.is_street(c)), "%d tiles" % g.dirt_set.size())
 	var kit = preload("res://scripts/world/building_kit.gd")
 	check("... with facades of their own in the building kit", ["wall_barn", "wall_barn_window", "wall_barn_door", "wall_barn_loft",
 		"wall_stable", "wall_stable_box", "wall_farm", "wall_farm_g", "wall_farm_door"].all(func(m: String) -> bool: return kit.has_module(m)))

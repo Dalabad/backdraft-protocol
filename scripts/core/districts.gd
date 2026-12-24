@@ -269,7 +269,7 @@ static func preview(rows: Array, scale := 3) -> ImageTexture:
 				c = Color(0.62, 0.82, 0.45)
 			elif ch == ":":
 				c = Color(0.87, 0.77, 0.4)  # a field of crops
-			elif ch == "-":
+			elif ch == "-" or ch == "'":
 				c = Color(0.6, 0.47, 0.32)  # a field path
 			elif ch == "W" or ch == "~":
 				c = Color(0.25, 0.55, 0.9)

@@ -65,7 +65,8 @@ func setup(g: Node, avoid: Dictionary) -> void:
 	var grid = g.grid
 	var yard: Array[Vector2i] = []
 	for i in grid.mat.size():
-		if grid.mat[i] == D.Mat.YARD and not grid.water_at.has(grid.cell_of(i)) and not grid.path_set.has(grid.cell_of(i)):
+		if grid.mat[i] == D.Mat.YARD and not grid.water_at.has(grid.cell_of(i)) and not grid.path_set.has(grid.cell_of(i)) \
+				and not grid.dirt_set.has(grid.cell_of(i)):
 			yard.append(grid.cell_of(i))
 
 	for c in yard:
@@ -81,7 +82,7 @@ func setup(g: Node, avoid: Dictionary) -> void:
 		if grid.field_set.has(c):
 			continue  # crops only (the tufts below)
 		var planted := false
-		if rng.randf() < (PARK_TREE_CHANCE if grid.green_set.has(c) else TREE_CHANCE):
+		if rng.randf() < (PARK_TREE_CHANCE if grid.green_set.has(c) else TREE_CHANCE) and not _by_footpath(grid, c):
 			var model: String = TREE_MODELS[rng.randi_range(0, TREE_MODELS.size() - 1)]
 			var p := base + Vector3(rng.randf_range(-0.35, 0.35), 0, rng.randf_range(-0.35, 0.35))
 			var s := rng.randf_range(0.85, 1.2)
@@ -157,6 +158,14 @@ func setup(g: Node, avoid: Dictionary) -> void:
 		mmi.multimesh = tuft_patches[p]
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mmi)
+
+
+## Within OPEN_BY_PATH tiles of a footpath: no trees there, so that it stays in view.
+const OPEN_BY_PATH := 4
+
+
+static func _by_footpath(grid, c: Vector2i) -> bool:
+	return grid.dirt_set.keys().any(func(t: Vector2i) -> bool: return maxi(absi(t.x - c.x), absi(t.y - c.y)) <= OPEN_BY_PATH)
 
 
 ## Open country: no street and no building within WILD_FROM tiles of c.

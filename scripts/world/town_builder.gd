@@ -871,20 +871,20 @@ func _round_circles() -> void:
 				game.ground.set_tile(i, "circle", Vector4(off.x, off.z, radii.x, radii.y))
 	for i in grid.mat.size():
 		var c := grid.cell_of(i)
-		if grid.is_street(c) and not grid.circle_set.has(c):
+		if grid.is_street(c) and not grid.circle_set.has(c) or grid.dirt_set.has(c):  # (a footpath joins the field path)
 			game.ground.set_tile(i, "street", 1.0)
 
 
-## Tile c shows a field path: a street tile of it, or grass beside one that has no sidewalk.
+## Tile c shows a field path or a footpath: a tile of it, or grass beside one that has no sidewalk.
 func _on_track(c: Vector2i) -> bool:
 	var grid: FireGrid = game.grid
-	if grid.track_set.has(c):
+	if grid.track_set.has(c) or grid.dirt_set.has(c):
 		return true
 	if grid.track_set.is_empty() or grid.is_street(c) or grid.bld[grid.idx(c)] >= 0 or not grid.walk_sides(c).is_empty():
 		return false
 	for y in range(-1, 2):
 		for x in range(-1, 2):
-			if grid.track_set.has(c + Vector2i(x, y)):
+			if grid.track_set.has(c + Vector2i(x, y)) or grid.dirt_set.has(c + Vector2i(x, y)):
 				return true
 	return false
 
