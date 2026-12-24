@@ -37,7 +37,7 @@ const STREET_FULL := 5.0               # this many cars in the middle of the vie
 const NEAR_HEIGHT := 12.0              # listen_height() zoomed all the way in
 const REACH := 15.0                    # u from the listener up to which a placed sound keeps its full loudness
 ## Sounds made to carry: heard from much further off.
-const REACH_FAR := {"rotor": 30.0, "alarm_bell": 40.0, "alarm_gong": 40.0, "thunder_near": 40.0, "gas_boom": 30.0}
+const REACH_FAR := {"siren": 35.0, "siren_horn": 35.0, "siren_bell": 35.0, "hand_bell": 35.0, "rotor": 30.0, "alarm_bell": 40.0, "alarm_gong": 40.0, "thunder_near": 40.0, "gas_boom": 30.0}
 const LOOP_OUT := 0.15                 # seconds a loop takes to fade when it stops
 const STREET_FADE := 1.5               # the street fades faster than a placed sound: a near car beats many far ones
 
@@ -309,7 +309,7 @@ func update(dt: float) -> void:
 		var siren: bool = moving and lb != null and lb.active and not game.demo
 		var siren_name := D.vehicle_siren(str(u.get("vtype")) if u.get("vtype") != null else "")
 		for sn in D.ERA_SIREN.values():  # the vehicle's own siren, by its age
-			set_loop(u, sn, siren and sn == siren_name, 1.0, -6.0)
+			set_loop(u, sn, siren and sn == siren_name)
 		var horses: bool = u.has_method("turns_heads")
 		set_loop(u, "diesel", moving and not horses, 0.85 + 0.25 * minf(1.0, u._move_speed() / 3.0), -10.0)
 		_spray_loops(u)

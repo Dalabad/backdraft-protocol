@@ -299,6 +299,7 @@ func _audio_tests() -> void:
 		and is_equal_approx(p3.volume_db, p3.max_db) and p3.max_distance > reach)
 	au._set_level(p3, "alarm_bell", 0.0)
 	check("... the station's alarm carries further", p3.unit_size > reach and au.REACH_FAR.keys().all(func(n): return Sounds.GAIN.has(n)))
+	check("... and so does every siren", D.ERA_SIREN.values().all(func(n): return au.REACH_FAR.get(n, 0.0) > reach))
 	p3.free()
 	var log_was = game.settings.get_value("radio_log")
 	game.settings.set_value("radio_log", Settings.RadioLog.MENU)

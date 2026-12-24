@@ -10,7 +10,7 @@ const LOOPS := ["siren", "siren_horn", "siren_bell", "hand_bell", "diesel", "rot
 const VARIANTS := {"bird": 3, "snort": 2, "nicker": 2, "whinny": 2, "hoof_paved": 6, "hoof_soft": 6, "meow_a": 3, "meow_b": 3,
 	"burst": 3, "cough": 3, "help_call": 3, "bark": 3, "kids": 3}
 const GAIN := {
-	"siren": 3.0, "siren_horn": 0.8, "siren_bell": 2.6, "hand_bell": 0.0,
+	"siren": 0.0, "siren_horn": 0.0, "siren_bell": 0.0, "hand_bell": 0.0,
 	"diesel": -7.4, "rotor": -9.0, "tow_beeper": 1.9, "door": -4.0, "street": -12.0, "car_pass": -3.0, "ladder": -11.0,
 	"fire": -6.5, "spray_water": -1.0, "spray_foam": -4.0, "spray_co2": -2.0, "steam": -6.0, "hookup": -6.0,
 	"cutter": 1.0, "chainsaw": 1.0, "crash": 1.0, "collapse": 0.0, "thunder": -3.0, "thunder_near": -5.0, "wind": -16.0,

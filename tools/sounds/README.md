@@ -26,4 +26,4 @@ Every file is built at -20 LUFS. How loud a sound is in the game is set by `GAIN
     godot --headless --audio-driver Dummy --path . -s res://tools/sound_levels.gd -- <folder> flood 12
     python levels.py <folder>
 
-Scenes: `start`, `near`, `far`, `drive`, `fight`, `flood`, `gas`, `storm`. Aim: the music 2 to 6 dB above the game sounds; only a storm may be a little louder than the music.
+Scenes: `start`, `near`, `far`, `drive`, `drive_far`, `fight`, `flood`, `gas`, `storm`. Aim: the music 2 to 6 dB above the game sounds; a storm may be a little louder than the music, and sirens (`drive`, `drive_far`) stand clearly above it.

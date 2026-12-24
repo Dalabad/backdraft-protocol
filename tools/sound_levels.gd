@@ -85,6 +85,9 @@ func _scene(scene: String) -> void:
 		"drive":  # the engines leave for the fires
 			think = true
 			_look(game.station.bay_center(3), 24.0)
+		"drive_far":  # ... seen from high up
+			think = true
+			_look(game.station.bay_center(3), 60.0)
 		"fight":  # the engines at work
 			think = true
 			_look(house, 20.0)
