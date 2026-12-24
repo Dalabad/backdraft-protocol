@@ -339,6 +339,11 @@ func _elm_park_tests() -> void:
 		"%d, %d" % [g.station_bays.size(), g.hospital_bays.size()])
 	check("Elm Park has fields, and nothing is built on them", g.field_set.size() > 100
 		and not g.field_set.keys().any(func(c: Vector2i) -> bool: return g.bld[g.idx(c)] >= 0 or g.is_street(c)), "%d" % g.field_set.size())
+	var first: Vector2i = g.track_set.keys()[0]
+	check("Elm Park: a field path with a turning circle leads to the farm, streets that vehicles drive on, without sidewalks",
+		g.track_set.size() > 14 and g.track_set.keys().all(func(c: Vector2i) -> bool: return g.is_street(c))
+		and g.track_set.keys().any(func(c: Vector2i) -> bool: return g.circle_set.has(c))
+		and g.lane_dir(first) != Vector2i.ZERO and g.walk_sides(first + Vector2i(-1, 1)).is_empty(), "%d tiles" % g.track_set.size())
 	# The check itself: one house off the west dead end leaves that street bare.
 	var rows: Array = Array(g.map).map(func(row: String) -> String: return row)
 	for y in range(45, 51):

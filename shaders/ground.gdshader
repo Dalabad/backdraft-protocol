@@ -13,6 +13,7 @@
 //   deco        w: 1 the fire station's practice yard (concrete slabs), 2 the same with a
 //               yellow-and-black keep-clear band on its +X edge (where it meets the road).
 //               3 a parking lot at the shops: plain asphalt, a little paler, spot lines.
+//               4 a field path, and the grass round it: dirt with a strip of grass down the middle.
 //               yz: a lane arrow's direction (0,0 none). The road looks come from
 //               style_map (road_style.gd), so they blend across tiles.
 // Rain (globals set by scripts/fx/cloud_fx.gd): ground_wet 0..1 darkens the ground and makes
@@ -294,6 +295,20 @@ void fragment() {
 	// alone would spread out (screen derivatives, taken here outside any branch).
 	float wd_rate = clamp(length(vec2(dFdx(wd), dFdy(wd))) / max(length(vec2(length(dFdx(p)), length(dFdy(p)))) * 0.7071, 1e-5), 0.2, 1.0);
 	int look = (wd < 0.0) ? 0 : kind;
+	float path_in = 0.0;  // metres into a field path from its ragged edge
+	if (deco.w > 3.5) {
+		float td = street_dist(p);
+		if (circ.z < 0.0) {
+			td = -ellipse_dist(p - tile_centre - circ.xy, -circ.zw);
+		} else if (circ.z > 0.0) {
+			td = smin(td, ellipse_dist(p - tile_centre - circ.xy, abs(circ.zw)), 1.2);
+		}
+		path_in = -td - 0.35 + (n(p * 0.5) - 0.5) * 0.7;
+		look = path_in > 0.0 ? 3 : 1;
+		wd = 1e3;  // no sidewalk
+		walks = false;
+		round_walk = false;
+	}
 	vec3 col;
 	float rough = 0.9;
 	if (look == 1) {
@@ -302,6 +317,16 @@ void fragment() {
 		float mid = n(p * 0.15 + 1.7);
 		col = mix(grass_a, grass_b, smoothstep(0.35, 0.65, patches));
 		col *= 0.93 + 0.1 * mid;
+	} else if (look == 3) {
+		// Field path: packed earth, two darker wheel ruts and a strip of grass between them.
+		float grain = n(p * 1.8);
+		col = srgb(mix(vec3(0.5, 0.38, 0.25), vec3(0.62, 0.49, 0.33), grain * 0.6 + 0.4 * n(p * 0.3)));
+		col *= 1.0 - 0.18 * smoothstep(0.35, 0.0, abs(path_in - 0.75));
+		col *= 1.0 - 0.2 * step(0.965, hash(floor(p * 6.0)));  // pebbles
+		vec3 green = mix(grass_a, grass_b, smoothstep(0.35, 0.65, n(p * 0.04)));
+		col = mix(col, green, smoothstep(1.2, 1.35, path_in + (grain - 0.5) * 0.3) * step(abs(circ.z), 0.01));
+		col = mix(green, col, smoothstep(0.0, 0.12, path_in));
+		rough = 0.95;
 	} else if (look == 0 && deco.w > 0.5 && deco.w < 2.5) {
 		// The station's practice yard: pale concrete slabs (1 m), hosed-down damp patches.
 		vec2 l = (p - tile_centre) / tile_size;

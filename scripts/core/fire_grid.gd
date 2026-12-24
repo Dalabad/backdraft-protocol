@@ -9,6 +9,8 @@ const D = preload("res://scripts/core/game_data.gd")
 
 ## '.' road, ',' yard, ';' garden (yard with flower beds), 'H' hydrant (road), 'W' pond (yard; 2 x 2 tiles at least),
 ## ':' a field of crops (yard).
+## '-' a field path: a street of dirt, no sidewalk, paint, lamps or signs (a turning circle at its
+## end is part of it).
 ## '~' lake in a park (a big water source; nobody walks or drives across it),
 ## 'S' fire station: one bay per row, 4 tiles deep along X (a 7.5 u bay holds the longest
 ##     vehicle), bays open east onto the road; never burns. Elm Park has two rows.
@@ -126,6 +128,7 @@ var garage_set := {}                 # Vector2i -> true: garage tile (one storey
 var green_set := {}                  # Vector2i -> true: station park tile (more trees)
 var path_set := {}                   # Vector2i -> true: paved path round the station (nothing grows, never burns)
 var garden_set := {}                 # Vector2i -> true: garden yard tile (flower beds)
+var track_set := {}                  # Vector2i -> true: street tile of a field path (dirt)
 var field_set := {}                  # Vector2i -> true: field tile (crops, no trees or bushes)
 
 var water_points: Array = []        # [{cell: Vector2i, kind: D.Src}]
@@ -267,7 +270,7 @@ static func widen_narrow_houses(rows: Array) -> Array:
 	for y0 in hh:
 		for x0 in ww:
 			var ch: String = at.call(x0, y0)
-			if seen.has(Vector2i(x0, y0)) or ch in ".,;:HWS#G~+<>^_=@*%" or not (ch != ch.to_upper() or ch.is_valid_int()):
+			if seen.has(Vector2i(x0, y0)) or ch in ".-,;:HWS#G~+<>^_=@*%" or not (ch != ch.to_upper() or ch.is_valid_int()):
 				continue
 			# One house: the connected patch of its letter.
 			var tiles: Array[Vector2i] = []
@@ -352,7 +355,7 @@ func setup(seed_value: int, spread_multiplier: float) -> void:
 	for y0 in h:
 		for x0 in w:
 			var ch0: String = (map[y0] as String)[x0]
-			if ch0 in ".,;:HWS#G~+<>^_=@*%pk" or comp_of.has(Vector2i(x0, y0)):
+			if ch0 in ".-,;:HWS#G~+<>^_=@*%pk" or comp_of.has(Vector2i(x0, y0)):
 				continue
 			var k0 := comps.size()
 			comps.append({"ch": ch0, "house": ch0 != ch0.to_upper() or ch0.is_valid_int(), "order": k0})
@@ -415,6 +418,9 @@ func setup(seed_value: int, spread_multiplier: float) -> void:
 				lot_set[Vector2i(x, y)] = true
 			elif ch == "." or ch == "H" or ONE_WAY_MARKS.has(ch):
 				mat[i] = D.Mat.ROAD
+			elif ch == "-":
+				mat[i] = D.Mat.ROAD
+				track_set[Vector2i(x, y)] = true
 			elif ch == "@":
 				mat[i] = D.Mat.ROAD
 				circle_set[Vector2i(x, y)] = true
@@ -456,6 +462,13 @@ func setup(seed_value: int, spread_multiplier: float) -> void:
 					and (x == 0 or y == 0 or x == w - 1 or y == h - 1):
 				exits.append(Vector2i(x, y))
 				exit_set[Vector2i(x, y)] = true
+	var track: Array = track_set.keys()
+	while not track.is_empty():  # the turning circle at the end of a field path
+		var t: Vector2i = track.pop_back()
+		for d in DIRS:
+			if circle_set.has(t + d) and not track_set.has(t + d):
+				track_set[t + d] = true
+				track.append(t + d)
 	# Garages belong to the house next to them; the back half of a two-tile garage
 	# belongs to the house of its front half.
 	var left: Array = garage_set.keys()
@@ -1002,7 +1015,7 @@ func walk_sides(c: Vector2i) -> Array[int]:
 			or island_set.has(c):
 		return out
 	for k in DIRS.size():
-		if is_street(c + DIRS[k]):
+		if is_street(c + DIRS[k]) and not track_set.has(c + DIRS[k]):
 			out.append(k)
 	return out
 

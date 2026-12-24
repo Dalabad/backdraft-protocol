@@ -288,6 +288,8 @@ func _build_street_lamps() -> void:
 			continue
 		if _by_junction(c):
 			continue  # the corners belong to the signs
+		if grid.track_set.has(c):
+			continue  # no lamps on a field path
 		# Kerb side: a yard or building next to it (prefer the side facing the camera's view).
 		var kerb := Vector2i.ZERO
 		for d in [Vector2i(0, 1), Vector2i(1, 0), Vector2i(0, -1), Vector2i(-1, 0)]:
@@ -856,11 +858,28 @@ func _round_circles() -> void:
 			game.ground.set_tile(i, "street", 1.0)
 
 
+## Tile c shows a field path: a street tile of it, or grass beside one that has no sidewalk.
+func _on_track(c: Vector2i) -> bool:
+	var grid: FireGrid = game.grid
+	if grid.track_set.has(c):
+		return true
+	if grid.track_set.is_empty() or grid.is_street(c) or grid.bld[grid.idx(c)] >= 0 or not grid.walk_sides(c).is_empty():
+		return false
+	for y in range(-1, 2):
+		for x in range(-1, 2):
+			if grid.track_set.has(c + Vector2i(x, y)):
+				return true
+	return false
+
+
 ## Road markings for tile c (drawn by ground.gdshader): a dashed centre line
 ## between the two lanes, solid edge lines along the kerb, and zebra crossings
 ## on the road tiles that lead into a junction. Junctions stay plain.
 func _paint_road(i: int, c: Vector2i) -> void:
 	var grid: FireGrid = game.grid
+	if _on_track(c):
+		game.ground.set_tile(i, "deco", Vector4(0, 0, 0, 4.0))
+		return
 	var sides := grid.walk_sides(c)
 	if not sides.is_empty():
 		var we := Vector4.ZERO
