@@ -130,6 +130,9 @@ var bay_shop := BayShopScript.new(self)  # bay_shop.gd: the shop in a shift, the
 var confirm_key := ""
 var confirm_ms := 0
 const CONFIRM_MS := 4000
+## Longest a panel puts off a rebuild for a button held down (press_waits), so a press that never ends
+## can't keep it out of date.
+const PRESS_WAIT_MS := 3000
 ## Touch targets: no button smaller than this (px at the 1600x900 base size).
 const TOUCH_MIN := 52.0
 var end_shift_button: Button  # on the menu sheet in every shift
@@ -834,6 +837,13 @@ func hud_label(parent: Control, size: int, col: Color) -> Label:
 	l.add_theme_color_override("font_color", col)
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return l
+
+
+## Whether `panel`, due for a rebuild since `due_ms`, waits with it: one of its buttons is held down, and
+## a button freed or moved before the release loses the click.
+func press_waits(panel: Control, due_ms: int) -> bool:
+	return Time.get_ticks_msec() - due_ms < PRESS_WAIT_MS \
+		and panel.find_children("*", "BaseButton", true, false).any(func(b): return b.is_pressed())
 
 
 func confirm_pending(key: String) -> bool:
