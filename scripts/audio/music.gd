@@ -25,8 +25,9 @@ const TRACKS := {
 ## Seconds where a track's loop starts again, when that is not its beginning (printed by the
 ## track's script in tools/music; the part before it plays once).
 const LOOP_FROM := {"shift_end_of_shift": 79.0478}
-## Loudness per mood: soft under a shift, so that sirens and radio stay on top.
-const LEVEL_DB := {Mood.MENU: -8.0, Mood.QUIET: -14.0, Mood.CALL: -17.0, Mood.DONE: -14.0, Mood.SHIFT: -8.0}
+## Loudness per mood: under a shift over the murmur of the town, below sirens and alarms (measure it with
+## tools/sound_levels.gd).
+const LEVEL_DB := {Mood.MENU: -8.0, Mood.QUIET: -8.0, Mood.CALL: -12.0, Mood.DONE: -9.0, Mood.SHIFT: -8.0}
 ## Seconds a mood's track takes to come in (x) and the one before it to fade out (y).
 const FADE := {Mood.MENU: Vector2(2, 3), Mood.QUIET: Vector2(5, 5), Mood.CALL: Vector2(0.5, 2),
 	Mood.DONE: Vector2(4, 4), Mood.SHIFT: Vector2(0, 1.5)}

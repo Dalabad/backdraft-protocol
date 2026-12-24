@@ -62,6 +62,7 @@ var cloud: CPUParticles3D
 var cloud_mat: StandardMaterial3D
 var jet: CPUParticles3D
 var badge: Sprite3D
+var leak: Node3D                    # where the pipe leaks: the hiss comes from here
 var helper: Sprite3D                # the vehicle to send for the evacuation, beside its picture (needs_rescue_crew)
 var _air_from := -1.0               # the gas level when the last task was done; -1 while there is work
 var _top := 1.0                     # roof height over the house
@@ -198,6 +199,9 @@ func setup(g: Node, bb: int, where: Dictionary, people: Array) -> void:
 	_make_valve()
 	_make_cones()
 	_make_cloud()
+	leak = Node3D.new()
+	add_child(leak)
+	leak.global_position = game.cell_to_world(pipe_tile())
 	badge = SiteTasks.call_badge("t_gas")
 	add_child(badge)
 	helper = SiteTasks.call_badge("t_gas")
@@ -409,7 +413,7 @@ func explode(why: String) -> void:
 			v.trap()
 			trapped += 1
 	tasks.cancel("evac")
-	game.audio.play_at("collapse", centre())
+	game.audio.play_at("gas_boom", game.cell_to_world(pipe))
 	_flash()
 	var msg := tr("radio.gas.fire") % [why, grid.building_names[b]]
 	if trapped > 0:
@@ -505,6 +509,7 @@ func _clear() -> void:
 
 func _finish() -> void:
 	st = St.DONE
+	game.audio.set_loop(leak, "gas_hiss", false)
 	_open_road()
 	tasks.show_icons(false)
 	for v in residents:
@@ -669,7 +674,7 @@ func _flash() -> void:
 
 
 ## The cloud thickens with the gas (the cones go out one by one in site_tasks.gd); the valve's wheel
-## turns while a crew shuts it; the gas jet burns after a bang until the valve is shut.
+## turns while a crew shuts it; the gas hisses, and burns as a jet after a bang, until the valve is shut.
 func _work_looks(dt: float) -> void:
 	cloud.emitting = st == St.LEAKING and level > 0.02
 	# A thin haze from the start, thick near a bang. With the valve shut the last of it fades with the gas.
@@ -678,6 +683,7 @@ func _work_looks(dt: float) -> void:
 	var vt: SiteTasks.Task = tasks.get_task("valve")
 	if vt.working():
 		wheel.rotation.y += dt * 2.5
+	game.audio.set_loop(leak, "gas_hiss", not valve_shut)
 	var burn := exploded and not valve_shut and st == St.BURNING
 	if burn and jet == null:
 		_make_jet()

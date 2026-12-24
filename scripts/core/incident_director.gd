@@ -117,7 +117,7 @@ func run_schedule() -> void:
 	var ev: Dictionary = game.schedule.pop_front()
 	normal_speed()
 	game.alarms_run += 1
-	game.audio.play_ui(D.STATION_STYLES[game.station_style()].alarm, -2.0)
+	game.audio.play_at(D.STATION_STYLES[game.station_style()].alarm, game.cell_to_world(grid.station_bays[0]), -2.0)
 	if game.alarms_run == 1 and not game.demo:
 		# Dispatch reports a fire here, so this comes with the first alarm and not with the shift's start.
 		game.callout(tr("radio.mission_start")
@@ -773,7 +773,7 @@ func gas_leak() -> bool:
 ## Gas leak f is safe: everyone out, valve shut, the gas gone (pays).
 func on_gas_cleared(f: Node3D) -> void:
 	game.money += D.MONEY_GAS
-	game.audio.play_ui("saved")
+	game.audio.play_at("saved", f.centre(), -4.0)
 	game.callout(tr("radio.gas.safe") % D.num(D.MONEY_GAS), "st_ready", null, f.centre())
 	game.visuals_dirty = true
 

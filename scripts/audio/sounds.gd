@@ -5,16 +5,20 @@ extends RefCounted
 
 const DIR := "res://assets/audio/sfx/"
 const LOOPS := ["siren", "siren_horn", "siren_bell", "hand_bell", "diesel", "rotor", "tow_beeper", "street", "fire",
-	"spray_water", "spray_foam", "spray_co2", "cutter", "chainsaw", "amb_day", "amb_night"]
-const VARIANTS := {"bird": 3, "snort": 2, "nicker": 2, "whinny": 2, "hoof_paved": 6, "hoof_soft": 6, "meow_a": 3, "meow_b": 3}
+	"spray_water", "spray_foam", "spray_co2", "cutter", "chainsaw", "amb_day", "amb_night", "gas_hiss", "gush", "flood_pump",
+	"ladder", "fountain", "grill", "wind"]
+const VARIANTS := {"bird": 3, "snort": 2, "nicker": 2, "whinny": 2, "hoof_paved": 6, "hoof_soft": 6, "meow_a": 3, "meow_b": 3,
+	"burst": 3, "cough": 3, "help_call": 3, "bark": 3, "kids": 3}
 const GAIN := {
-	"siren": 5.3, "siren_horn": 3.1, "siren_bell": 4.9, "hand_bell": 2.2,
-	"diesel": -7.4, "rotor": -9.0, "tow_beeper": 1.9, "door": -4.0, "street": -11.0, "car_pass": 2.0,
-	"fire": -2.6, "spray_water": 0.5, "spray_foam": -4.0, "spray_co2": -0.8, "steam": -4.0, "hookup": 3.0,
-	"cutter": 3.3, "chainsaw": 3.0, "crash": 3.8, "collapse": 2.0, "thunder": 0.0, "thunder_near": 3.0,
-	"alarm_bell": 1.2, "alarm_gong": 1.2, "radio": 4.8, "saved": 5.0, "lost": 5.0, "pump_good": 4.0, "pump_miss": 2.2, "ui": 7.4,
-	"amb_day": -8.0, "amb_night": -8.0, "bird": -2.0, "snort": -1.0, "nicker": -0.5, "whinny": 5.0, "meow_a": 2.0, "meow_b": 2.0,
-	"hoof_paved": 3.7, "hoof_soft": 4.1,
+	"siren": 3.0, "siren_horn": 0.8, "siren_bell": 2.6, "hand_bell": 0.0,
+	"diesel": -7.4, "rotor": -9.0, "tow_beeper": 1.9, "door": -4.0, "street": -12.0, "car_pass": -3.0, "ladder": -11.0,
+	"fire": -6.5, "spray_water": -1.0, "spray_foam": -4.0, "spray_co2": -2.0, "steam": -6.0, "hookup": -6.0,
+	"cutter": 1.0, "chainsaw": 1.0, "crash": 1.0, "collapse": 0.0, "thunder": -3.0, "thunder_near": -5.0, "wind": -16.0,
+	"gas_hiss": -11.0, "gas_boom": 3.0, "gush": -13.0, "flood_pump": -16.0, "rocket": -9.0, "burst": -3.0,
+	"alarm_bell": 0.0, "alarm_gong": 0.0, "radio": 2.0, "saved": 1.0, "lost": 1.0, "pump_good": 0.0, "pump_miss": -2.0,
+	"ui": 4.0, "star": 0.0, "unlock": 2.0,
+	"amb_day": -8.0, "amb_night": -8.0, "bird": -2.0, "snort": -1.0, "nicker": -0.5, "whinny": 1.0, "meow_a": -2.0, "meow_b": -2.0,
+	"hoof_paved": -4.0, "hoof_soft": 0.0, "bark": -7.0, "kids": -12.0, "cough": -10.0, "help_call": -5.0, "fountain": -15.0, "grill": -17.0,
 }
 
 static var _takes := {}  # name -> its loaded streams

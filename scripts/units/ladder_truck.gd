@@ -442,6 +442,11 @@ func busy() -> bool:
 	return not _cur.is_empty() or not _steps.is_empty()
 
 
+## A part is on the move (not only waiting for someone or something).
+func moving() -> bool:
+	return not _goal.is_empty()
+
+
 # ---------------------------------------------------------------- deck gun
 
 ## Rescue or attack. Refused while someone stands in the basket. Attack raises the gun once the legs

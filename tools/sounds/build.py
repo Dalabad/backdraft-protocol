@@ -12,7 +12,7 @@ import sounds as K
 from dsp import *
 
 OUT = os.path.join(HERE, "..", "..", "assets", "audio", "sfx")
-JINGLES = {"saved": 2.8, "lost": 3.6}  # seconds kept
+JINGLES = {"saved": 2.8, "lost": 3.6, "unlock": 2.4}  # seconds kept
 
 
 def jingle(name):

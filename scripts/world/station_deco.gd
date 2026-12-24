@@ -214,6 +214,10 @@ var _trip := 0                 # the dog's trip to the water: 0 none, 1 going, 2
 var _trip_path := PackedVector3Array()  # home, out onto the yard, along it, beside the spray
 var _trip_s := 0.0             # distance along the path on the current leg
 var _play_left := 0.0
+const BARK_GAP := Vector2(25.0, 70.0)  # seconds between barks
+const KIDS_GAP := Vector2(6.0, 14.0)   # ... between the kids' laughs
+var _bark_left := randf_range(BARK_GAP.x, BARK_GAP.y)
+var _kids_left := KIDS_GAP.x
 
 
 func setup(g: Node, st: Node3D) -> void:
@@ -642,6 +646,7 @@ func _door_moved(k: int) -> void:
 	var v: Node3D = game.station_mgr.bay_vehicle(k)
 	if v == null or v.get("returning"):
 		_wag_left = WAG_TIME
+		_bark_left = minf(_bark_left, 1.0)  # welcome back
 	elif _lap_left == 0.0:
 		_leave_wait = LEAVE_WAIT
 
@@ -654,6 +659,7 @@ func _process(dt: float) -> void:
 		_update_bbq(dt)
 	if fountain != null:
 		_update_fountain()
+		_fountain_sound(dt)
 	if not _rockets.is_empty():
 		_update_fireworks(dt)
 	if lights != null:
@@ -662,6 +668,7 @@ func _process(dt: float) -> void:
 		_update_lights()
 	if dog == null:
 		return
+	_bark(dt)
 	for k in station.bays.size():
 		var o: float = station.door_amount(k)
 		if _doors[k] == 0.0 and o > 0.0:
@@ -714,6 +721,24 @@ func _process(dt: float) -> void:
 		_wag_left = maxf(0.0, _wag_left - dt)
 		wag = 0.7
 	tail.rotation.y = sin(_t * (14.0 if wag > 0.5 else 3.0)) * wag
+
+
+func _bark(dt: float) -> void:
+	_bark_left -= dt
+	if _bark_left <= 0.0:
+		_bark_left = randf_range(BARK_GAP.x, BARK_GAP.y)
+		if game.is_playing():
+			game.audio.play_at("bark", dog.global_position, 0.0, randf_range(0.96, 1.04))
+
+
+## The water splashes; the kids laugh while they are out.
+func _fountain_sound(dt: float) -> void:
+	game.audio.set_loop(fountain, "fountain", game.is_playing())
+	_kids_left -= dt
+	if _kids_left <= 0.0:
+		_kids_left = randf_range(KIDS_GAP.x, KIDS_GAP.y)
+		if game.is_playing() and kids[0].visible:
+			game.audio.play_at("kids", kids.pick_random().global_position)
 
 
 ## While it sits the dog now and then turns its head to one side, holds it, and looks back ahead.
@@ -820,6 +845,7 @@ func _update_bbq(dt: float) -> void:
 		for i in bbq_cooks.size():
 			bbq_cooks[i].visible = i < home
 		_bbq_smoke.emitting = home > 0
+		game.audio.set_loop(bbq, "grill", home > 0 and game.is_playing())
 	for i in bbq_cooks.size():
 		var c := bbq_cooks[i]
 		c.rotation.y = float(c.get_meta("yaw")) + sin(_t * 0.7 + i * 2.1) * 0.25
@@ -997,12 +1023,14 @@ func _update_fireworks(dt: float) -> void:
 		if r.node == null:
 			r.node = _spark_mesh(r.color, 0.12)
 			add_child(r.node)
+			game.audio.play_at("rocket", to_global(r.from), 0.0, randf_range(0.92, 1.12))
 		r.t += dt / ROCKET_CLIMB
 		var e := 1.0 - pow(1.0 - minf(r.t, 1.0), 2.0)  # slows towards the top
 		r.node.position = r.from.lerp(r.to, e)
 		if r.t >= 1.0:
 			r.node.queue_free()
 			_burst(r.to, r.color)
+			game.audio.play_at("burst", to_global(r.to), 0.0, randf_range(0.92, 1.08))
 			_rockets.erase(r)
 
 

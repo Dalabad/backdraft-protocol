@@ -122,6 +122,11 @@ func add(text: String, about := {}) -> void:
 	_layout()
 
 
+## A chip with this text can be seen now.
+func shows(text: String) -> bool:
+	return is_visible_in_tree() and items.any(func(it): return it.text == text and it.button.visible)
+
+
 ## The unit's picture and bay number: a vehicle's own, for a crew on foot what it does with the number
 ## of the vehicle it came with. ["", -1] for anything else.
 static func who_is(u: Node3D) -> Array:

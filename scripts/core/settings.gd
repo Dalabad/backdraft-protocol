@@ -1,6 +1,6 @@
 extends RefCounted
 ## Player settings, shared by every save slot (kept in the global save.cfg [settings]):
-##   vol_all, vol_fx, vol_music   0..1 (Master, Game and Music buses)
+##   vol_all, vol_fx, vol_music   0..1 (Master, Game and Ui, Music buses)
 ##   fullscreen                   bool (PC; ignored in test runs)
 ##   quality                      0 ultra low, 1 low, 2 medium, 3 high (anti-aliasing,
 ##                                shadows, glow; ultra low also swaps the fire effects
@@ -108,6 +108,7 @@ func apply() -> void:
 		TranslationServer.set_locale(str(values.language))
 	_volume("Master", float(values.vol_all))
 	_volume("Game", float(values.vol_fx))
+	_volume("Ui", float(values.vol_fx))
 	_volume(MUSIC_BUS, float(values.vol_music))
 	var q: Dictionary = QUALITY[int(values.quality)]
 	var vp: Viewport = game.get_viewport()

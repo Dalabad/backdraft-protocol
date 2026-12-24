@@ -1032,8 +1032,8 @@ func clear_callouts() -> void:
 
 
 ## `text` with its clock time goes into the log. `about`: the bare text and what main.callout knows
-## about it, for its chip (radio_chips.add).
-func add_callout(text: String, about := {}) -> void:
+## about it, for its chip (radio_chips.add). True if the player can see it now: as a chip or in the open log.
+func add_callout(text: String, about := {}) -> bool:
 	callouts.append(text)
 	while callouts.size() > LOG_HISTORY:
 		callouts.pop_front()
@@ -1041,6 +1041,7 @@ func add_callout(text: String, about := {}) -> void:
 	if mode == Settings.RadioLog.NEW or (mode == Settings.RadioLog.PROBLEMS and radio_chips.is_problem(about)):
 		radio_chips.add(about.get("text", text), about)
 	_refresh_log()
+	return log_panel.is_visible_in_tree() or radio_chips.shows(about.get("text", text))
 
 
 func toggle_info() -> void:
@@ -1265,6 +1266,7 @@ func star_toast(n: int, clean: bool) -> void:
 		icon_rect(star_toast_row, "heart", 34)
 	star_toast_label.text = "+%d%s" % [n, tr("stars.clean_toast") if clean else ""]
 	star_toast_panel.visible = true
+	game.audio.play_ui("star")
 	_star_toast_ms = Time.get_ticks_msec()
 
 

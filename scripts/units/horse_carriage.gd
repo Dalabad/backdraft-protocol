@@ -205,6 +205,7 @@ func _on_hoof_down() -> void:
 	var hard: bool = game.grid.is_street(cell) or game.grid.station_set.has(cell)
 	var p := _paved if hard else _soft
 	p.volume_db = (-1.0 if hard else -7.0) + Sounds.gain("hoof_paved" if hard else "hoof_soft")
+	p.max_db = p.volume_db
 	p.play()
 
 

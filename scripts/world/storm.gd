@@ -39,7 +39,7 @@ var _rain_pm: ParticleProcessMaterial
 var _bolts: Array = []             # [MeshInstance3D, OmniLight3D, age]
 var _bolt_mat: StandardMaterial3D
 var _flash := 0.0
-var _thunder: Array = []           # [seconds left, near]
+var _thunder: Array = []           # [seconds left, where the lightning struck (Vector3, null: far off in the clouds)]
 
 
 func setup(g: Node) -> void:
@@ -56,7 +56,7 @@ func setup(g: Node) -> void:
 		_bolt_mat.albedo_color = Color(2.2, 2.4, 3.0)  # past 1: the glow blooms it
 		_bolt_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 		_bolt_mat.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
-	_thunder.append([1.0, false])
+	_thunder.append([1.0, null])
 
 
 ## Skip the build-up (Debug menu): full rain and clouds now, the first storm call and a flash at once.
@@ -200,7 +200,7 @@ func _start(kind: String) -> bool:
 
 ## A lightning bolt down to world point `at`: a jagged white line, a bright flash and a near thunder crack.
 func strike(at: Vector3) -> void:
-	_thunder.append([0.05, true])
+	_thunder.append([0.05, at])
 	if not _fx:
 		return
 	var right: Vector3 = game.camera.global_basis.x if game.camera else Vector3.RIGHT
@@ -253,7 +253,7 @@ func _strip(im: ImmediateMesh, pts: Array[Vector3], right: Vector3, width: float
 ## Lightning somewhere in the clouds: the sky lights up, thunder follows.
 func _far_flash() -> void:
 	_flash = maxf(_flash, randf_range(0.45, 0.8))
-	_thunder.append([randf_range(THUNDER_DELAY.x, THUNDER_DELAY.y), false])
+	_thunder.append([randf_range(THUNDER_DELAY.x, THUNDER_DELAY.y), null])
 
 
 func _make_rain() -> void:
@@ -329,7 +329,10 @@ func _process(delta: float) -> void:
 		th[0] -= delta
 		if th[0] <= 0.0:
 			_thunder.erase(th)
-			game.audio.play_ui("thunder_near" if th[1] else "thunder", -2.0 if th[1] else randf_range(-12.0, -6.0))
+			if th[1] != null:
+				game.audio.play_at("thunder_near", th[1], -2.0)
+			else:
+				game.audio.play_ui("thunder", randf_range(-12.0, -6.0))
 
 
 func _exit_tree() -> void:

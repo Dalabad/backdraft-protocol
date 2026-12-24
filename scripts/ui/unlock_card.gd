@@ -130,6 +130,7 @@ func next() -> void:
 	elif mark.get("where", "") == "district":
 		_chip("new", tr("unlock.on_new_game"))
 	visible = true
+	game.audio.play_ui("unlock")
 
 
 func _chip(icon: String, text: String) -> void:

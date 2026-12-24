@@ -19,6 +19,7 @@ const GOALS := {
 }  # goal -> [picture when met, picture when missed, words]
 const POP_START := 0.35  # s before the first star pops in
 const POP_GAP := 0.35    # s between stars
+const POP_PITCH := [1.0, 1.125, 1.25, 1.5]  # each star sounds higher: D, E, F sharp, A
 const TILE_W := 176.0
 const TILE_H := 200.0
 ## Endless: up to BIG_TILES blocks on full tiles; more on small ones, PAGE_COLS x PAGE_ROWS a
@@ -205,6 +206,8 @@ func show_for(score: int, best: int) -> void:
 		s.scale = Vector2.ZERO
 		_tween.tween_property(s, "scale", Vector2.ONE, 0.3).set_delay(POP_START if k == 0 else POP_GAP - 0.3) \
 			.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		_tween.parallel().tween_callback(game.audio.play_ui.bind("star", -4.0, POP_PITCH[mini(k, POP_PITCH.size() - 1)])) \
+			.set_delay(POP_START if k == 0 else POP_GAP - 0.3)
 	var wait := POP_START + stars.size() * POP_GAP + 0.2
 	var fill: Tween = bar.fill_to(c.lifetime, wait, 1.0)
 	# Then a "NEW!" card for every mark the bar passed.

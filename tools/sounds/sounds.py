@@ -2,7 +2,7 @@
 
 rec(number, from, to) cuts seconds out of a recording; the number is its Freesound number (recordings.csv).
 """
-import numpy as np
+import numpy as np, soundfile as sf, soxr
 from dsp import *
 
 R = np.random.default_rng
@@ -293,3 +293,115 @@ def meow(number):
 
 
 for name, number in MEOWS.items(): S[name] = ((lambda number=number: meow(number)), False)
+
+
+def trim(x, th=.02, pre=.004, post=.05):
+    """Without the silence before and after."""
+    on = np.flatnonzero(np.abs(x) > np.abs(x).max() * th)
+    return x[max(0, on[0] - int(pre * SR)):on[-1] + int(post * SR)]
+
+
+# ---------------------------------------------------------------- fireworks, gas, flood
+
+@snd("rocket")
+def _(): return env(hp(rec("140723", 0, .95), 500), .01, .25)  # whistles up for as long as a rocket climbs
+
+
+def burst(number, speed_=1.0):  # the bang, then crackling sparks
+    return mix((unit(env(speed(trim(rec(number)), speed_), .001, .6)), 0, 0), (unit(env(hp(rec("349828", .45, 2.6), 1500), .15, .8)), -9, .2))
+
+
+@snd("burst_1")
+def _(): return burst("212678")
+@snd("burst_2")
+def _(): return burst("422079")
+@snd("burst_3")
+def _(): return burst("394174", .9)
+
+
+@snd("gas_hiss", True)
+def _(): return eq(loop(even(hp(rec("411691", 4.0, 7.2), 400), .5), .5, .7), 7000, -4, 2)
+
+
+@snd("gas_boom")
+def _(): return mix((unit(env(rec("388329", 0, 3.6), .001, 1.4)), 0, 0), (unit(env(rec("367622", .3, 4.6), .05, 1.5)), -9, .35))
+
+
+@snd("gush", True)
+def _(): return loop(even(speed(rec("276279", .3, 8.8), .75), 1.5), .8, 1.2)
+
+
+@snd("flood_pump", True)
+def _():  # a small motor, water gurgling through
+    x = loop(even(lp(rec("426818", 2.6, 7.6), 2500, 1), .8), .4, .8); g = loop(even(rec("411761", 8, 12), .6), .3, .5)
+    return loop(mix((unit(x), 0, 0), (unit(tile(speed(g, .8), len(x) / SR)), -11, 0)), .3, .3)
+
+
+@snd("wind", True)
+def _(): return loop(even(speed(hp(rec("407013", .4, 12.4), 90), .85), 5, .6), 1.5, 2)
+
+
+@snd("ladder", True)
+def _(): return loop(even(hp(rec("340708", .4, 6.5), 70), 1), .5, 1.2)
+
+
+# ---------------------------------------------------------------- people, the dog, around the station
+
+def person(x, lo=120): return env(trim(hp(x, lo), .03), .01, .12)
+@snd("cough_1")
+def _(): return person(rec("240373", 0, 1.3))
+@snd("cough_2")
+def _(): return person(rec("426271", .6, 2.2))
+@snd("cough_3")
+def _(): return person(rec("142603", .6, 1.9))
+
+
+def hallo(k, speed_):
+    """"Hallo! Huhu!", friendly: a computer voice (voice/, made with Chatterbox), at three heights."""
+    x, sr = sf.read(f"{HERE}/voice/hallo_{k}.wav")
+    return street(env(trim(hp(speed(soxr.resample(x, sr, SR), speed_), 160), .03, .01, .1), .01, .08), .22, .6)
+
+
+@snd("help_call_1")
+def _(): return hallo(1, 1.0)
+@snd("help_call_2")
+def _(): return hallo(2, .9)
+@snd("help_call_3")
+def _(): return hallo(3, 1.1)
+
+
+def bark(number, a, b): return street(env(trim(hp(rec(number, a, b), 180), .05), .003, .1), .12, .4)
+@snd("bark_1")
+def _(): return bark("413544", 0, 1.2)
+@snd("bark_2")
+def _(): return bark("398724", 0, 1.2)
+@snd("bark_3")
+def _(): return bark("398724", 1.4, 2.6)
+
+
+def kids(number, a, b): return street(env(hp(rec(number, a, b), 220), .04, .2), .2, .5)
+@snd("kids_1")
+def _(): return kids("184616", 0, 1.6)
+@snd("kids_2")
+def _(): return kids("184618", 0, 1.0)
+@snd("kids_3")
+def _(): return kids("416703", .8, 2.8)
+
+
+@snd("fountain", True)
+def _(): return loop(even(hp(rec("156969", 1, 15), 200), 2), 1, 2)
+
+
+@snd("grill", True)
+def _(): return loop(even(hp(rec("188234", 1, 13), 250), 2), 1, 1.5)
+
+
+# ---------------------------------------------------------------- rewards, in D major like the music
+
+def mallet(hz, secs=.8):  # a warm marimba bar
+    t = T(secs)
+    return env(np.sin(2 * np.pi * hz * t) * np.exp(-t / .22) + .28 * np.sin(2 * np.pi * hz * 3.93 * t) * np.exp(-t / .05) + .1 * np.sin(2 * np.pi * hz * 9.2 * t) * np.exp(-t / .015), .001, .1)
+
+
+@snd("star")
+def _(): return street(mix((unit(mallet(587.3)), 0, 0), (unit(mallet(880)), 0, .07)), .2, .5)

@@ -48,6 +48,8 @@ var held := false           # stepping into or riding the ladder truck's basket:
 ## Waiting inside for a crew to tell them to leave (a gas leak's residents, gas_leak.gd): a mobile victim
 ## that stays put until this is cleared.
 var stay_in := false
+var voice_pitch := randf_range(0.93, 1.1)  # everyone sounds a little different
+var _voice_left := randf_range(1.0, 5.0)   # seconds until they are next heard (_speak)
 ## Leaving by this tile first (the door a crew is at), then on to an exit; (-1, -1): straight to an exit.
 var exit_via := Vector2i(-1, -1)
 ## Everyday clothes, the same for everyone: who needs saving shows by the beacon, not by a shirt colour.
@@ -473,6 +475,25 @@ func _process(delta: float) -> void:
 		_pulse()
 
 
+const CALL_GAP := Vector2(9.0, 18.0)   # seconds between two calls of someone waiting for help
+const COUGH_GAP := Vector2(3.0, 6.0)   # ... between two coughs of someone walking out through the smoke
+
+
+## What a person in danger lets hear: a friendly call while they wait to be fetched (a cough when they are
+## hurt), coughing on the way out of a burning house.
+func _speak(dt: float) -> void:
+	_voice_left -= dt
+	if _voice_left > 0.0 or st != St.ALIVE:
+		return
+	var waits := needs_rescue()
+	var i: int = game.grid.idx(cell)
+	if not waits and (path.is_empty() or not (game.grid.intensity[i] > 0.0 or (game.grid.bld[i] >= 0 and _building_burning()))):
+		return
+	if game.audio.voice("help_call" if waits and not hurt else "cough", global_position, voice_pitch):
+		var gap := CALL_GAP if waits else COUGH_GAP
+		_voice_left = randf_range(gap.x, gap.y)
+
+
 ## One simulation step. Called per frame, or directly by the test runner.
 func advance(delta: float) -> void:
 	if held:
@@ -483,6 +504,7 @@ func advance(delta: float) -> void:
 		return
 	if (st != St.ALIVE and st != St.WAITING) or not game.is_playing():
 		return
+	_speak(delta)
 	if game.grid.heat(cell) > D.VICTIM_HARM_HEAT:
 		danger += delta
 		if not scorched:

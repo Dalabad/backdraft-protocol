@@ -649,11 +649,12 @@ func _outflow() -> CPUParticles3D:
 	return p
 
 
-## The spout runs while water pours in; the pumps shake and their hoses run while they pump.
+## The spout runs while water pours in; the pumps shake and their hoses run while they pump. Both are heard.
 func _looks(dt: float) -> void:
 	var pouring := st == St.FLOODING and inflow() > 0.0
 	if spout:
 		spout.emitting = pouring
+		game.audio.set_loop(spout, "gush", pouring)
 	_flow = move_toward(_flow, 1.0 if pouring and not storm_fed() else 0.0, dt)
 	if _mat:
 		_mat.set_shader_parameter("flow", _flow)
@@ -667,6 +668,8 @@ func _looks(dt: float) -> void:
 		else:
 			hose.clear_line()
 		(p.out as CPUParticles3D).emitting = on and vol > 0.0
+		if is_instance_valid(p.model):
+			game.audio.set_loop(p.model, "flood_pump", on)
 		var model: Node3D = p.model
 		if on and is_instance_valid(model) and model.visible:
 			model.rotation.z = sin(Time.get_ticks_msec() * 0.06) * 0.015

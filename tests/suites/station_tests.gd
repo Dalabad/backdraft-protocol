@@ -286,9 +286,56 @@ func _audio_tests() -> void:
 		"%.2f %.2f" % [close_up, au.closeness()])
 	game.cam_zoom = zoom0
 	au.played.clear()  # (the log is capped: once full it does not grow)
-	au._radio_ms = -100000  # the blip is due
-	game.on_victim_saved(game.spawn_victim(0, game.grid.station_bays[0] + Vector2i(3, 0)), false)
-	check("a saved victim plays the chime", "saved" in au.played, str(au.played))  # (the radio blip may follow it)
+	var out_there: Vector2i = game.grid.station_bays[0] + Vector2i(3, 0)
+	game.on_victim_saved(game.spawn_victim(0, out_there), false)
+	check("someone who walks out alone plays no fanfare", not "saved" in au.played, str(au.played))
+	game.on_victim_saved(game.spawn_victim(0, out_there), true)
+	check("someone a crew has saved plays it", "saved" in au.played, str(au.played))
+	# Placed sounds: never louder than their level up close, and some carry further.
+	var p3: AudioStreamPlayer3D = au._player3d()
+	au._set_level(p3, "crash", -3.0)
+	var reach: float = p3.unit_size
+	check("a placed sound is loudest within its reach and silent far off", is_equal_approx(p3.max_db, Sounds.gain("crash") - 3.0)
+		and is_equal_approx(p3.volume_db, p3.max_db) and p3.max_distance > reach)
+	au._set_level(p3, "alarm_bell", 0.0)
+	check("... the station's alarm carries further", p3.unit_size > reach and au.REACH_FAR.keys().all(func(n): return Sounds.GAIN.has(n)))
+	p3.free()
+	var log_was = game.settings.get_value("radio_log")
+	game.settings.set_value("radio_log", Settings.RadioLog.MENU)
+	game.hud.close_log()
+	for open in [false, true]:
+		if open:
+			game.hud.toggle_log()
+		au.played.clear()
+		au._radio_ms = -100000  # the blip is due
+		game.callout("sound check")
+		check("the radio %s with the log %s" % ["blips" if open else "is silent", "open" if open else "closed"],
+			("radio" in au.played) == open, str(au.played))
+	game.hud.close_log()
+	game.settings.set_value("radio_log", log_was)
+	var b := Button.new()
+	game.hud.root.add_child(b)
+	au.played.clear()
+	b.pressed.emit()
+	check("every button clicks", au.played == ["ui"], str(au.played))
+	b.free()
+	# People in danger: a call while they wait, coughs once they are hurt, one voice at a time.
+	var v: Node3D = game.spawn_victim(VictimScript.Kind.TRAPPED, out_there)
+	for hurt in [false, true]:
+		v.hurt = hurt
+		au.played.clear()
+		var heard := 0
+		for i in 600:  # a minute
+			au._voice_left = 0.0
+			v._speak(0.1)
+		heard = au.played.size()
+		check("someone %s %s now and then" % ["hurt" if hurt else "waiting for help", "coughs" if hurt else "calls"],
+			heard >= 3 and heard <= 8 and au.played.all(func(n): return n == ("cough" if hurt else "help_call")), str(au.played))
+	au.played.clear()
+	au._voice_left = 0.0
+	check("two people are not heard at the same moment", au.voice("cough", v.position) and not au.voice("cough", v.position))
+	game.victims.erase(v)
+	v.free()
 	var m0: bool = au.muted
 	game.toggle_mute()
 	game.hud.refresh()
@@ -2517,8 +2564,14 @@ func _career_tests() -> void:
 		# Fireworks: all rockets burst within the show.
 		d5.fireworks_show()
 		var started: int = d5.rockets_left()
+		var bangs := {"rocket": 0, "burst": 0}
 		for i in int(DecoScript.FIREWORKS_TIME / 0.1):
+			game.audio.played.clear()
 			d5._process(0.1)
+			for n in game.audio.played:
+				if bangs.has(n):
+					bangs[n] += 1
+		check("... each rocket whistles and bangs", bangs.rocket == started and bangs.burst == started, str(bangs))
 		check("fireworks: every rocket goes up and bursts within the show", started == DecoScript.ROCKETS
 			and d5.rockets_left() == 0)
 		d5.queue_free()
@@ -4296,7 +4349,12 @@ func _ladder_manual_tests() -> void:
 		and job.job == LJ.Job.IDLE, "job %d st %d" % [job.job, van.st])
 	check("ladder manual: Board before the legs is refused", not job.board_crew() and rig.crew_in_basket == 0)
 	sm.ladder_legs()
-	ok = run_until(func(): return rig.is_deployed() and not rig.busy(), 60.0)
+	var humming := [false]
+	ok = run_until(func():
+		humming[0] = humming[0] or "ladder" in game.audio.active_loops()
+		return rig.is_deployed() and not rig.busy(), 60.0)
+	game.audio.update(0.0)
+	check("ladder manual: its hydraulics hum while it moves and stop after", humming[0] and not "ladder" in game.audio.active_loops())
 	check("ladder manual: Legs (G) puts the legs down", ok and job.legs_down() and sm.selection_actions().get("legs", false))
 	# Reach: REACH tiles from the turntable, shown as a ring on the ground while selected.
 	var beyond := false

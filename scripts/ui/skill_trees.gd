@@ -648,6 +648,7 @@ func _unlock() -> void:
 		hud.looks.open()
 		return
 	if game.career.unlock(selected):
+		game.audio.play_ui("unlock")
 		if game.in_mission() and game.station != null and game.station.deco != null:
 			game.station.deco.build_bought(selected)
 		selected = _next_after(selected)

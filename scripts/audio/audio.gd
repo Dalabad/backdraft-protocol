@@ -1,8 +1,10 @@
 extends Node
 ## Sound manager; the sounds themselves are in sounds.gd. A listener over the middle of
-## the view, a pool of 3D players for one-shots (play_at), 2D players for UI chimes
+## the view, a pool of 3D players for one-shots (play_at), 2D players for the interface
 ## (play_ui), loops attached to units (set_loop: siren by vehicle age, diesel, spray, cutter, chainsaw,
 ## tow beeper), the traffic in view and the city ambience, day and night crossfaded by the clock.
+## Whatever happens in the town sounds from the place where it happens: the distance to the view decides how
+## loud it is. Without a place are only the interface, the radio, the weather and the town's own murmur.
 ## update() decides each unit's loops from its state; main.gd calls it every frame
 ## and from step(), so tests see the same decisions.
 ## Music (music.gd) on the Music bus follows the game: menu, quiet city, open calls, call
@@ -17,10 +19,13 @@ const RAIN = preload("res://assets/audio/rain.ogg")  # recorded light rain, a se
 const D = preload("res://scripts/core/game_data.gd")
 
 const BUS := "Game"
+const UI_BUS := "Ui"  # buttons and rewards: heard in the menus too, where the Game bus is silent
+const UI_SOUNDS := ["ui", "star", "unlock"]
 const POOL := 16
 const UI_POOL := 6
 const RING_OUT := ["alarm_bell", "alarm_gong", "saved", "lost"]  # never started again over their own first notes
 const RING_TIME := 1.5       # seconds of it
+const VOICE_GAP := 1.5       # seconds between two people heard calling or coughing
 const RADIO_GAP_MS := 1500   # radio blips at most this often
 const SPRAY := ["spray_water", "spray_foam", "spray_co2"]
 const BIRD_GAP := Vector2(25.0, 70.0)  # seconds between birdsong phrases by day
@@ -30,6 +35,10 @@ const PASS_NEAR := 9.0                 # u from the middle of the view
 const STREET_FULL := 5.0               # this many cars in the middle of the view: the street at its loudest
 
 const NEAR_HEIGHT := 12.0              # listen_height() zoomed all the way in
+const REACH := 15.0                    # u from the listener up to which a placed sound keeps its full loudness
+## Sounds made to carry: heard from much further off.
+const REACH_FAR := {"rotor": 30.0, "alarm_bell": 40.0, "alarm_gong": 40.0, "thunder_near": 40.0, "gas_boom": 30.0}
+const LOOP_OUT := 0.15                 # seconds a loop takes to fade when it stops
 const STREET_FADE := 1.5               # the street fades faster than a placed sound: a near car beats many far ones
 
 var game: Node
@@ -51,6 +60,9 @@ var _pass_left := 5.0                   # seconds until a single car may be hear
 var shift_over := false        # the end card is up: game sounds silent, menu music only
 var rain_level := 0.0           # 0..1: how hard it rains (storm.gd); the rain loop follows it
 var _rain: AudioStreamPlayer = null
+var _wind: AudioStreamPlayer = null
+var _voice_left := 0.0
+var _passing := {}              # the car heard driving past: {player, car}
 var music := Music.new()
 var _music_ms := -1             # when the music last moved on, in real time
 
@@ -58,6 +70,7 @@ var _music_ms := -1             # when the music last moved on, in real time
 func setup(g: Node) -> void:
 	game = g
 	muted = _load_mute()
+	get_tree().node_added.connect(_on_node_added)
 	add_child(music)
 	music.setup(game.fx_enabled)
 	if not game.fx_enabled:
@@ -69,6 +82,10 @@ func setup(g: Node) -> void:
 		AudioServer.set_bus_name(i, BUS)
 		AudioServer.set_bus_send(i, "Master")
 		AudioServer.add_bus_effect(i, AudioEffectHardLimiter.new())  # many sounds at once never crackle
+	if AudioServer.get_bus_index(UI_BUS) < 0:
+		AudioServer.add_bus()
+		AudioServer.set_bus_name(AudioServer.bus_count - 1, UI_BUS)
+		AudioServer.set_bus_send(AudioServer.bus_count - 1, "Master")
 	_apply_mute()
 	Sounds.load_all()
 	listener = AudioListener3D.new()
@@ -110,36 +127,55 @@ func _set_bed(p: AudioStreamPlayer, name: String, level: float) -> void:
 	p.volume_db = Sounds.gain(name) + linear_to_db(maxf(0.0005, level))
 
 
-## `far`: heard from much further off (the helicopter).
-func _player3d(far := false) -> AudioStreamPlayer3D:
+func _player3d() -> AudioStreamPlayer3D:
 	var p := AudioStreamPlayer3D.new()
 	p.bus = BUS
-	p.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
-	p.unit_size = 30.0 if far else 10.0
-	p.max_distance = 200.0 if far else 80.0
+	p.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_SQUARE_DISTANCE
+	p.unit_size = REACH
+	p.max_distance = REACH * 6.0
 	return p
+
+
+## Loudness and reach of `name` on player p. Closer than its reach a sound gets no louder.
+func _set_level(p: AudioStreamPlayer3D, name: String, vol_db: float) -> void:
+	p.volume_db = vol_db + Sounds.gain(name)
+	p.max_db = p.volume_db
+	p.unit_size = REACH_FAR.get(name, REACH)
+	p.max_distance = p.unit_size * 6.0
 
 
 # ---------------------------------------------------------------- one-shots
 
-## One-shot `name` at world point pos.
-func play_at(name: String, pos: Vector3, vol_db := 0.0, pitch := 1.0) -> void:
+## One-shot `name` at world point pos. Returns its player (null while sound is off).
+func play_at(name: String, pos: Vector3, vol_db := 0.0, pitch := 1.0) -> AudioStreamPlayer3D:
 	_log(name)
 	if not enabled:
-		return
+		return null
 	var p: AudioStreamPlayer3D = null
 	for q in pool:
 		if not q.playing:
-			p = q
-			break
+			if p == null:
+				p = q
+		elif name in RING_OUT and q.stream in Sounds.takes(name) and q.get_playback_position() < RING_TIME:
+			return q
 	if p == null:
 		p = pool[0]
 		pool.push_back(pool.pop_front())  # steal the oldest
 	p.stream = Sounds.stream(name)
 	p.global_position = pos
-	p.volume_db = vol_db + Sounds.gain(name)
+	_set_level(p, name, vol_db)
 	p.pitch_scale = pitch
 	p.play()
+	return p
+
+
+## Someone calls or coughs at world point pos, unless somebody else just did. True if they were heard.
+func voice(name: String, pos: Vector3, pitch := 1.0) -> bool:
+	if _voice_left > 0.0:
+		return false
+	_voice_left = VOICE_GAP
+	play_at(name, pos, 0.0, pitch)
+	return true
 
 
 ## A player on `owner` for many short overlapping sounds (hoofbeats): each play() picks a take of `name`,
@@ -160,8 +196,8 @@ func make_strikes(owner: Node3D, name: String) -> AudioStreamPlayer3D:
 	return p
 
 
-## Interface / radio sound, not placed in the world.
-func play_ui(name: String, vol_db := -4.0) -> void:
+## Interface or radio sound, or far thunder: not placed in the world.
+func play_ui(name: String, vol_db := -4.0, pitch := 1.0) -> void:
 	_log(name)
 	if not enabled:
 		return
@@ -169,17 +205,29 @@ func play_ui(name: String, vol_db := -4.0) -> void:
 	for q in ui_pool:
 		if not q.playing:
 			p = q
-		elif name in RING_OUT and q.stream in Sounds.takes(name) and q.get_playback_position() < RING_TIME:
+		elif q.stream in Sounds.takes(name) and q.get_playback_position() < (RING_TIME if name in RING_OUT else 0.05):
 			return
 	if p == null:
 		p = ui_pool[0]
 		ui_pool.push_back(ui_pool.pop_front())  # steal the oldest
 	p.stream = Sounds.stream(name)
+	p.bus = UI_BUS if name in UI_SOUNDS else BUS
 	p.volume_db = vol_db + Sounds.gain(name)
+	p.pitch_scale = pitch
 	p.play()
 
 
-## A radio blip for a callout, at most every RADIO_GAP_MS.
+## Every button clicks, whichever part of the interface makes it.
+func _on_node_added(n: Node) -> void:
+	if n is BaseButton and not n.pressed.is_connected(_click):
+		n.pressed.connect(_click)
+
+
+func _click() -> void:
+	play_ui("ui")
+
+
+## A radio blip for a message that shows on the screen, at most every RADIO_GAP_MS.
 func radio() -> void:
 	var now := Time.get_ticks_msec()
 	if now - _radio_ms < RADIO_GAP_MS:
@@ -203,13 +251,15 @@ func set_loop(owner: Node3D, name: String, on: bool, pitch := 1.0, vol_db := 0.0
 		if _loops.has(key):
 			var p = _loops[key].player
 			if p != null and is_instance_valid(p):
-				p.queue_free()
+				var out: Tween = p.create_tween()
+				out.tween_property(p, "volume_db", -60.0, LOOP_OUT)
+				out.tween_callback(p.queue_free)
 			_loops.erase(key)
 		return
 	if not _loops.has(key):
 		var e := {"owner": owner, "name": name, "player": null}
 		if enabled:
-			var p := _player3d(name == "rotor")
+			var p := _player3d()
 			p.stream = Sounds.stream(name)
 			owner.add_child(p)
 			p.play(randf() * p.stream.get_length())  # two of a kind never run in step
@@ -218,7 +268,7 @@ func set_loop(owner: Node3D, name: String, on: bool, pitch := 1.0, vol_db := 0.0
 	var pl = _loops[key].player
 	if pl != null and is_instance_valid(pl):
 		pl.pitch_scale = pitch
-		pl.volume_db = vol_db + Sounds.gain(name)
+		_set_level(pl, name, vol_db)
 
 
 ## Names of the loops playing now (one entry per unit and loop).
@@ -245,7 +295,8 @@ func stop_all() -> void:
 
 
 ## Decide each unit's loops from what it is doing.
-func update(_dt: float) -> void:
+func update(dt: float) -> void:
+	_voice_left = maxf(0.0, _voice_left - dt)
 	if game.grid == null or not game.is_playing():
 		return
 	var M = preload("res://scripts/units/mobile_unit.gd")
@@ -262,6 +313,9 @@ func update(_dt: float) -> void:
 		var horses: bool = u.has_method("turns_heads")
 		set_loop(u, "diesel", moving and not horses, 0.85 + 0.25 * minf(1.0, u._move_speed() / 3.0), -10.0)
 		_spray_loops(u)
+		var rig = u.get("ladder")
+		if rig != null and is_instance_valid(rig):  # the ladder truck's legs, turntable and ladder
+			set_loop(u, "ladder", rig.moving())
 	for c in game.crews:
 		if not is_instance_valid(c) or c.is_queued_for_deletion():
 			continue
@@ -312,14 +366,21 @@ func _process(_delta: float) -> void:
 		_set_bed(amb[0], "amb_day", (1.0 - night) * level)
 		_set_bed(amb[1], "amb_night", night * level)
 	_traffic_sound(_delta)
+	if not _passing.is_empty():
+		if _passing.player.playing and is_instance_valid(_passing.car):
+			_passing.player.global_position = _passing.car.global_position
+		else:
+			_passing = {}
 	if rain_level > 0.0 and _rain == null:
 		_rain = AudioStreamPlayer.new()
 		_rain.bus = BUS
 		_rain.stream = RAIN
 		add_child(_rain)
 		_rain.play()
+		_wind = _bed("wind")
 	if _rain != null:
-		_rain.volume_db = linear_to_db(maxf(0.0005, rain_level * 0.45))
+		_rain.volume_db = linear_to_db(maxf(0.0005, rain_level))
+		_set_bed(_wind, "wind", rain_level)
 	# Now and then a bird sings somewhere near the middle of the view (by day only).
 	_bird_left -= _delta
 	if _bird_left <= 0.0:
@@ -342,7 +403,7 @@ func _traffic_sound(dt: float) -> void:
 			_street_want = near.level
 			if _pass_left <= 0.0 and near.car != null:
 				_pass_left = randf_range(PASS_GAP.x, PASS_GAP.y)
-				play_at("car_pass", near.car.global_position, -4.0, randf_range(0.92, 1.08))
+				_passing = {"player": play_at("car_pass", near.car.global_position, -4.0, randf_range(0.92, 1.08)), "car": near.car}
 	_street_level = move_toward(_street_level, _street_want, dt * 0.5)
 	_set_bed(_street, "street", _street_level * pow(closeness(), STREET_FADE))
 
@@ -373,18 +434,19 @@ func toggle_mute() -> void:
 	_apply_mute()
 
 
-## Game sounds: silent behind the main menu and under the shift's end card (only the tune
-## plays there), else the player's mute. The tune follows the player's mute alone.
+## Game sounds: silent behind the main menu and under the shift's end card (only the tune and the
+## interface play there), else the player's mute. Those two follow the player's mute alone.
 func _apply_mute() -> void:
 	var i := AudioServer.get_bus_index(BUS)
 	if i >= 0:
 		AudioServer.set_bus_mute(i, game_bus_muted())
-	var m := AudioServer.get_bus_index(Music.BUS)
-	if m >= 0:
-		AudioServer.set_bus_mute(m, muted)
+	for bus in [Music.BUS, UI_BUS]:
+		var m := AudioServer.get_bus_index(bus)
+		if m >= 0:
+			AudioServer.set_bus_mute(m, muted)
 
 
-## Whether the Game bus (every sound but the music) is silent now.
+## Whether the Game bus (every sound but the music and the interface) is silent now.
 func game_bus_muted() -> bool:
 	return muted or game.demo or shift_over
 

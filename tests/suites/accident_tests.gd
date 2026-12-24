@@ -1780,7 +1780,10 @@ func _hidden_valve_tests() -> void:
 	f.tasks.step(0.0, f.near)  # the pictures turn with the camera
 	check("... the crew tapped onto the valve's picture goes to the valve", there
 		and game.view.send_to_gas(crew, game.camera.unproject_position(vt.sprite.global_position)) and vt.by == crew)
+	check("... the gas hisses", "gas_hiss" in game.audio.active_loops())
 	check("... and shuts it", _run_gas(f, func(): return vt.done, 60.0))
+	game.step(0.1)
+	check("... no more hiss", not "gas_hiss" in game.audio.active_loops())
 
 
 ## Run until cond, keeping gas leak f's level under the spark mark while its valve is open (no random
@@ -2229,12 +2232,15 @@ func _flood_tests() -> void:
 		tk.done = true
 	var v2: float = f.vol
 	game.step(15.0)
+	var loops: Array = game.audio.active_loops()
+	check("the gushing water and both pumps are heard", loops.count("gush") == 1 and loops.count("flood_pump") == 2, str(loops))
 	check("pumps running, water still pouring in: it holds", f.vol >= v2 - 0.001 and f.vol > 0.0, "%.2f -> %.2f" % [v2, f.vol])
 	f.tasks.get_task("shut").done = true
 	f._task_done(f.tasks.get_task("shut"))
 	check("shut off: the hydrant works again", not f.hydrant.broken and f.hydrant.max_outlets() > 0)
 	var v3: float = f.vol
 	game.step(5.0)
+	check("... the water no longer gushes", not "gush" in game.audio.active_loops())
 	check("... and now the water goes down", f.vol < v3 - 0.3, "%.2f -> %.2f" % [v3, f.vol])
 
 	print("  --- storm floods")

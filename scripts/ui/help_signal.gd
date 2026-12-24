@@ -51,7 +51,7 @@ func answer_at(a: Dictionary, p: Vector3) -> void:
 	at = p
 	_sent = UnitHelp.describe(game, game.selected)
 	_since = Time.get_ticks_msec()
-	game.audio.play_ui("pump_miss")
+	game.audio.play_at("pump_miss", p, -4.0)
 
 
 func clear() -> void:

@@ -745,7 +745,8 @@ func on_victim_saved(v: Node3D, rescued: bool) -> void:
 		return
 	v.st = VictimScript.St.SAVED
 	victims_saved += 1
-	audio.play_ui("saved")
+	if rescued:  # not for everyone who walks out alone: at a house fire that is a fanfare every few seconds
+		audio.play_at("saved", v.global_position, -4.0)
 	var reward := D.MONEY_RESCUE if rescued else D.MONEY_ESCAPE
 	money += reward
 	callout(tr("radio.victim_safe") % [tr("radio.victim_safe.crew") if rescued else tr("radio.victim_safe.civilian"), D.num(int(reward))], "saved", null, v.position)
@@ -1288,7 +1289,7 @@ func on_victim_lost(v: Node3D, why: String) -> void:
 		return
 	v.st = VictimScript.St.LOST
 	victims_lost += 1
-	audio.play_ui("lost")
+	audio.play_at("lost", v.global_position, -4.0)
 	callout(tr("radio.victim_lost") % why, "lost", null, v.position, true)
 	victims.erase(v)
 	v.queue_free()
@@ -1555,10 +1556,11 @@ func apply_label_layer() -> void:
 ## gone) instead of going after a while. Whatever is left out, the chip goes without.
 func callout(text: String, pic := "", who: Node3D = null, at: Variant = null, urgent := false, solved := Callable()) -> void:
 	var stamp := clock_text()  # the in-game time, as on the clock at the top
+	var shown := false
 	if hud:
-		hud.add_callout("[%s] %s" % [stamp, text], {"text": text, "pic": pic, "who": who, "at": at, "urgent": urgent,
+		shown = hud.add_callout("[%s] %s" % [stamp, text], {"text": text, "pic": pic, "who": who, "at": at, "urgent": urgent,
 			"solved": solved})
-	if audio and in_mission():
+	if audio and in_mission() and shown:
 		audio.radio()
 	if manual_step and verbose_callouts:
 		print("  callout [%s] %s" % [stamp, text])

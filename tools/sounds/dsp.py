@@ -30,7 +30,7 @@ def even(x, win=1.0, strength=1.0):
     """Level out slow changes of loudness."""
     e = np.sqrt(uniform_filter1d(x ** 2, int(win * SR), mode="nearest") + 1e-9); return x * (np.sqrt((x ** 2).mean()) / e) ** strength
 def env(x, a=.005, r=.05):
-    x = x.copy(); a, r = max(1, int(a * SR)), max(1, int(r * SR))
+    x = x.copy(); a, r = (min(len(x), max(1, int(s * SR))) for s in (a, r))
     x[:a] *= np.sin(np.linspace(0, np.pi / 2, a)) ** 2; x[-r:] *= np.cos(np.linspace(0, np.pi / 2, r)) ** 2; return x
 def loop(x, fade=.4, search=1.0):
     """Seamless loop: ends where the sound best matches its own start, then crossfades."""
