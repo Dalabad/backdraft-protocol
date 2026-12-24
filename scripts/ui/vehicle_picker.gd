@@ -427,8 +427,8 @@ func _price_pill(parent: Control, t: String, lock: int, cost: int, in_bay: bool,
 	pill.add_child(h)
 	var txt := ""
 	if lock > 0:
-		hud.icon_rect(h, "star", 26)
-		txt = str(lock)
+		hud.icon_rect(h, "lock", 24)
+		txt = tr("trees.to_go") % lock
 	elif in_bay:
 		hud.icon_rect(h, "check", 24)
 		txt = tr("picker.in_bay")
@@ -445,7 +445,7 @@ func _price_pill(parent: Control, t: String, lock: int, cost: int, in_bay: bool,
 	l.text = txt
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	if lock > 0:
-		hud.icon_rect(h, "lock", 24)
+		hud.icon_rect(h, "star", 26)
 
 
 ## First tap picks a card, the second buys (or swaps) it. A locked or too dear one
@@ -453,7 +453,8 @@ func _price_pill(parent: Control, t: String, lock: int, cost: int, in_bay: bool,
 func _tap(t: String) -> void:
 	var st := str(cards[t].get_meta("state")) if cards.has(t) else ""
 	if st == "locked":
-		game.callout(tr("radio.shop.vehicle_locked") % [tr(D.VEHICLE_INFO[t].name), game.station_mgr.vehicle_lock(t)], "lock")
+		var left: int = game.station_mgr.vehicle_lock(t)
+		game.callout(tr_n("radio.shop.vehicle_locked", "radio.shop.vehicle_locked", left) % [tr(D.VEHICLE_INFO[t].name), left], "lock")
 		return
 	if st == "money":
 		game.callout(tr("radio.shop.no_money_for") % tr(D.VEHICLE_INFO[t].name), "coin")

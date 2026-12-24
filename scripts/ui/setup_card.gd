@@ -114,7 +114,7 @@ func fill() -> void:
 		sub.text = tr(DISTRICT_NOTES.get(id, ""))
 		sub.add_theme_color_override("font_color", hud.MENU_MUTED)
 		if lock > 0:
-			# Locked: a padlock and the stars the big bar needs, the picture greyed out.
+			# Locked: a padlock and the stars still to go on the big bar, the picture greyed out.
 			pic.modulate = Color(1, 1, 1, 0.35)
 			sub.text = ""
 			var lr := HBoxContainer.new()
@@ -122,9 +122,9 @@ func fill() -> void:
 			lr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			tv.add_child(lr)
 			hud.icon_rect(lr, "lock", 26)
-			hud.icon_rect(lr, "star", 24)
 			var ln: Label = hud.label(lr, 18)
-			ln.text = str(lock)
+			ln.text = tr("trees.to_go") % lock
+			hud.icon_rect(lr, "star", 24)
 			b.pressed.connect(func(): pass)
 			district_buttons[id] = b
 			continue

@@ -193,6 +193,13 @@ func has_mark(id: String) -> bool:
 	return not m.is_empty() and lifetime >= int(m.stars)
 
 
+## Lifetime stars still missing until big bar unlock id opens; 0 = open.
+func mark_left(id: String) -> int:
+	if has_mark(id):
+		return 0
+	return maxi(1, int(D.bar_mark(id).get("stars", 0)) - lifetime)
+
+
 ## The bar marks passed going from `from` to `to` lifetime stars, in order.
 static func marks_between(from: int, to: int) -> Array:
 	var out := []
@@ -213,6 +220,11 @@ func next_mark() -> Dictionary:
 ## Stars that can still be spent in the skill trees.
 func wallet() -> int:
 	return lifetime - spent
+
+
+## Stars missing in the wallet for the price of node id; 0 = the price can be paid.
+func node_left(id: String) -> int:
+	return maxi(0, int(D.tree_node(id).get("cost", 0)) - wallet())
 
 
 func add(n: int) -> void:

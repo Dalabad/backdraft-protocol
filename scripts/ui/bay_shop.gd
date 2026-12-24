@@ -105,10 +105,11 @@ func refresh_shop() -> void:
 		elif k == built:
 			var cost: int = game.station_mgr.next_bay_cost()
 			if cost < 0 and game.station_mgr.bay_lock(k) > 0:
-				var lkb := _bay_button(tr("shop.bay_locked") % [k + 1, game.station_mgr.bay_lock(k)], 300)
+				var left: int = game.station_mgr.bay_lock(k)
+				var lkb := _bay_button(tr_n("shop.bay_locked", "shop.bay_locked", left) % [k + 1, left], 300)
 				hud.set_icon(lkb, Icons.tex("lock", hud.BAY_ICON))
 				lkb.disabled = true
-				lkb.set_meta("lock", game.station_mgr.bay_lock(k))
+				lkb.set_meta("lock", left)
 			if cost >= 0:
 				var nb := _bay_button(tr("shop.build_bay") % [k + 1, D.num(cost), int(D.BAY_BUILD_TIME)], 300)
 				hud.set_icon(nb, Icons.tex("bay", hud.BAY_ICON))
@@ -187,10 +188,11 @@ func refresh_station() -> void:
 		nb.disabled = game.bank < cost
 		_confirm_button(nb, "sbay", func(): game.station_mgr.build_bay())
 	elif game.station_mgr.bay_lock(built) > 0:
-		var lkb := _station_button(station_box, tr("station.bay_locked") % [built + 1, game.station_mgr.bay_lock(built)])
+		var left: int = game.station_mgr.bay_lock(built)
+		var lkb := _station_button(station_box, tr_n("station.bay_locked", "station.bay_locked", left) % [built + 1, left])
 		hud.set_icon(lkb, Icons.tex("lock", 32))
 		lkb.disabled = true
-		lkb.set_meta("lock", game.station_mgr.bay_lock(built))
+		lkb.set_meta("lock", left)
 	else:
 		hud.label(station_box, 14).text = tr("station.all_bays_built") % D.MAX_BAYS
 	var hint: Label = hud.label(station_box, 13)
