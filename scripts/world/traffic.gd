@@ -670,8 +670,9 @@ func _spawn_parked() -> void:
 	if kerbs.is_empty():
 		return
 	var k: Dictionary = kerbs[rng.randi() % kerbs.size()]
-	# Its tail stands on the tile behind: no parked car may be there either.
-	if _parked_at(k.road) or _parked_at(k.road - lane_dir(k.road)) or fire_near(k.road):
+	# Its tail stands on the tile behind: no parked car may be there either, and neither tile closed.
+	var back: Vector2i = k.road - lane_dir(k.road)
+	if _parked_at(k.road) or _parked_at(back) or fire_near(k.road) or grid.blocked_set.has(k.road) or grid.blocked_set.has(back):
 		return
 	var car := _new_car(k.road)
 	car.park_now(k.road, lane_dir(k.road))

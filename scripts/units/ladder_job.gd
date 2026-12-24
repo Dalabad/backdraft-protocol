@@ -77,6 +77,10 @@ const LOOK_TIME := 1.0          # seconds between looks for people in reach nobo
 const AIM_HOLD := 6.0           # seconds the ladder stays where the player pointed it while nothing burns there
 const DONE_WAIT := 2.0          # seconds with nothing left to do before it packs up after a rescue
 const ONE_WAY_COST := 1000.0    # rescue_park: a place the ladder reaches the window from only when facing one way
+const TREE_PARK_MAX := 6.0      # tiles from a fallen tree it looks for a place to park (tree_park)
+const CARRIER_TILES := 3        # tiles a troop carrier parked at a fallen tree stands on
+const JUNCTION_COST := 2000.0   # tree_park: a place where it stands on or close to a junction
+const CARRIER_COST := 4000.0    # tree_park: a place on the troop carrier's
 const BRUSH_COST := 4000.0      # rescue_park: the same where the ladder would brush the wall on its way up
 const BESIDE := 4.0             # tiles: someone this close to a truck sent to the road is who it was sent for
 const HYDRANT_DETOUR := 4.0     # tiles further from a fire it parks to have a hydrant in reach
@@ -303,11 +307,12 @@ func order(c: Vector2i, v: Node3D, drive: Callable) -> bool:
 	var b: int = game.grid.bld[game.grid.idx(v.cell if v != null else c)]
 	var fire := c if v == null and not manual() and rig.mode == LT.Mode.ATTACK and game.grid.is_burning(c) \
 		else Vector2i(-1, -1)
+	var tree := _fallen_at(c) if v == null else null
 	if ready_to_drive():
-		_set_work(b, v, fire)
+		_set_work(b, v, fire, tree)
 		return drive.call(c, v)
 	leave(func() -> void:
-		_set_work(b, v, fire)
+		_set_work(b, v, fire, tree if is_instance_valid(tree) else null)
 		drive.call(c, v))
 	game.callout(tr("radio.ladder.packing_then_drive"), "hourglass", van)
 	return true
@@ -330,8 +335,9 @@ func _reach_from_here(c: Vector2i, v: Node3D = null) -> bool:
 	return true
 
 
-func _set_work(b: int, v: Node3D, fire := Vector2i(-1, -1)) -> void:
+func _set_work(b: int, v: Node3D, fire := Vector2i(-1, -1), tree: Node3D = null) -> void:
 	work_fire = fire
+	work_fallen = tree
 	_packed = false
 	_watch = false
 	_worked = false
@@ -1454,10 +1460,15 @@ func _try_lift(only: Node3D) -> bool:
 ## The lowest basket floor height (world) from which the sling reaches piece pc where it lies and its spot
 ## on the sidewalk, or -1 when either is out of reach.
 func _lift_height(pc) -> float:
+	return _lift_height_at(rig.global_transform, pc.at, pc.drop)
+
+
+## _lift_height with the rig at `at`, for a piece lying at `from` that goes to `to`.
+func _lift_height_at(at: Transform3D, from: Vector3, to: Vector3) -> float:
+	var inv := at.affine_inverse()
 	var y := maxf(LT.HINGE_H * LT.U * 0.6, SLING_CLEAR + 0.4)
 	for k in 30:
-		if LT.pose_for(rig.to_local(Vector3(pc.at.x, y, pc.at.z))).ok \
-				and LT.pose_for(rig.to_local(Vector3(pc.drop.x, y, pc.drop.z))).ok:
+		if LT.pose_for(inv * Vector3(from.x, y, from.z)).ok and LT.pose_for(inv * Vector3(to.x, y, to.z)).ok:
 			return y
 		y += 0.1
 	return -1.0
@@ -2133,6 +2144,62 @@ func water_park(goals: Dictionary, dest: Vector2i, near: Vector2i) -> Vector2i:
 			best = c
 			best_d = d
 	return best
+
+
+## On its way to a fallen tree that still closes the road.
+func to_tree() -> bool:
+	return work_fallen != null and is_instance_valid(work_fallen) and work_fallen.open()
+
+
+## Sent to a fallen tree: the tree's ladder_spot if it is one of the kerb tiles `goals` and the sling reaches
+## every piece on the road from there, else the nearest tile from which it does, by preference one of `free`
+## (off the junctions). (-1, -1) when there is none.
+func tree_park(free: Dictionary, goals: Dictionary) -> Vector2i:
+	var first: Vector2i = work_fallen.ladder_spot()
+	if goals.has(first) and _tree_cost(first) < CARRIER_COST:
+		return first
+	var best := Vector2i(-1, -1)
+	var best_score := INF
+	for c: Vector2i in goals:
+		var score := Vector2(c - work_fallen.road).length()
+		if score > TREE_PARK_MAX:
+			continue
+		if not free.has(c):
+			score += JUNCTION_COST
+		if score >= best_score:
+			continue
+		score += _tree_cost(c)
+		if score < best_score:
+			best = c
+			best_score = score
+	return best
+
+
+## What speaks against parking on kerb tile c for the fallen tree, facing the way its lane runs: INF when the
+## truck would stand on the closed road or the sling would not reach every piece on the road, CARRIER_COST when
+## it would take the carrier's place, ONE_WAY_COST when it reaches the pieces only that way round.
+func _tree_cost(c: Vector2i) -> float:
+	var lane: Vector2i = game.grid.lane_dir(c)
+	if lane == Vector2i.ZERO:
+		return INF
+	var cost := 0.0
+	var spot: Vector2i = work_fallen.van_spot()
+	var spot_lane: Vector2i = game.grid.lane_dir(spot)
+	for k in D.trail_tiles(van.body_length()) + 1:
+		var t := c - lane * k
+		if work_fallen.blocked.has(t):
+			return INF
+		for n in CARRIER_TILES:
+			if t == spot - spot_lane * n:
+				cost = CARRIER_COST
+	var moves: Array = work_fallen.road_pieces()
+	for fwd: Vector3 in van.park_ways(c):
+		var at := _rig_at(c, fwd)
+		if moves.any(func(m: Array) -> bool: return _lift_height_at(at, m[0], m[1]) < 0.0):
+			if fwd.dot(Vector3(lane.x, 0, lane.y)) > 0.5:
+				return INF
+			cost += ONE_WAY_COST
+	return cost
 
 
 ## With the rig at `at`, the gun reaches a fire on tile c and an intake one of the hydrants `taps`.

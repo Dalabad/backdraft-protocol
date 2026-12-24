@@ -7,6 +7,8 @@ const D = preload("res://scripts/core/game_data.gd")
 const FireGrid = preload("res://scripts/core/fire_grid.gd")
 const VictimScript = preload("res://scripts/units/victim.gd")
 const MobileUnitScript = preload("res://scripts/units/mobile_unit.gd")
+## _engine_spot looks for water at this many of the best parking spots (hydrant_plan.gd counts on it).
+const WATER_TRIES := 12
 
 
 ## A simple sensible player with the station's own vehicles: each idle engine goes to
@@ -140,7 +142,7 @@ static func _engine_spot(game: Node, tiles: Array, avoid: Array = []) -> Vector2
 			road = 0.5  # a car stands there right now: a lot spot (or yard) beats squeezing in
 		cands.append([cov * 10.0 - near + road, c])
 	cands.sort_custom(func(a, b): return a[0] > b[0])
-	for cand in cands.slice(0, 12):
+	for cand in cands.slice(0, WATER_TRIES):
 		if not (cand[1] in avoid) and not game.find_supply(cand[1], null, true).is_empty():
 			return cand[1]
 	for cand in cands:
