@@ -71,7 +71,11 @@ float shore_dist() {
 float bank_shape() {
 	vec2 l = local_pos.xz;
 	vec2 off = abs(l) - half_size;
-	if (off.x > 0.01 || off.y > 0.01) {  // (a hair of overlap: no seam between lake tiles)
+	// No seam to the next lake tile: with anti-aliasing a pixel on the tile's edge is shaded for its middle,
+	// which may lie up to half a pixel past the edge. Dropping it would let the ground show through.
+	vec2 joins = vec2(1.0 - (l.x > 0.0 ? shore.x : shore.y), 1.0 - (l.y > 0.0 ? shore.z : shore.w));
+	vec2 slack = max(joins * 0.5 * fwidth(l), vec2(0.01));
+	if (off.x > slack.x || off.y > slack.y) {
 		for (int k = 0; k < 4; k++) {
 			if (inner[k] > 0.5) {
 				vec2 dir = vec2(k % 2 == 0 ? 1.0 : -1.0, k < 2 ? 1.0 : -1.0);
@@ -100,6 +104,9 @@ float bank_shape() {
 void fragment() {
 	vec2 p = world_pos.xz;
 	float sd = shore_dist();
+	// Taken before a fillet sets sd below: pixels are shaded in 2 x 2 blocks, and one just across the tile's
+	// edge (only there for the derivatives) would make the step huge and mix sand into the water at the seam.
+	float edge = max(fwidth(sd), 1e-4);
 	if (disc < 0.5) {
 		float shape = bank_shape();
 		if (shape < 0.0) {
@@ -109,7 +116,7 @@ void fragment() {
 			sd = -1.0;  // dry bank round an inner corner's land
 		}
 	}
-	float wet = smoothstep(-fwidth(sd), fwidth(sd), sd);  // 0 on the bank
+	float wet = smoothstep(-edge, edge, sd);  // 0 on the bank
 
 	float wander = (texture(noise_texture, p * 0.6 + 1.3).r - 0.5) * 0.12;
 	float deep = smoothstep(0.0, shore_width, sd + wander);
