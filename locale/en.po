@@ -57,7 +57,7 @@ msgid "controls.fast"
 msgstr "Fast [F]"
 
 msgid "controls.ladder_water"
-msgstr "Water at the gun: park within 3 tiles of a hydrant, or tap an engine"
+msgstr "Water at the gun: park within 6 tiles of a hydrant, or tap an engine"
 
 msgid "controls.legs"
 msgstr "Legs down / pack up [G]"

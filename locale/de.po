@@ -71,9 +71,9 @@ msgstr "Trupp in den Korb [B]"
 msgid "controls.fast"
 msgstr "Schnell [F]"
 
-#. en: Water at the gun: park within 3 tiles of a hydrant, or tap an engine
+#. en: Water at the gun: park within 6 tiles of a hydrant, or tap an engine
 msgid "controls.ladder_water"
-msgstr "Wasser am Werfer: höchstens 3 Felder vom Hydranten parken, oder ein Löschfahrzeug antippen"
+msgstr "Wasser am Werfer: höchstens 6 Felder vom Hydranten parken, oder ein Löschfahrzeug antippen"
 
 #. en: Legs down / pack up [G]
 msgid "controls.legs"

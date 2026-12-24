@@ -55,8 +55,8 @@ const UnitHelp = preload("res://scripts/core/unit_help.gd")
 const Icons = preload("res://scripts/ui/icons.gd")
 const VictimScript = preload("res://scripts/units/victim.gd")
 
-const HYDRANT_REACH := 3.0      # tiles from an intake (board Ladder 5, rule 2)
-const ENGINE_REACH := 5.0       # tiles from an intake to the engine (board Ladder 6, rule 2)
+const HYDRANT_REACH := 6.0      # tiles from an intake
+const ENGINE_REACH := 8.0       # tiles from an intake to the engine
 const HOOK_TIME := 0.8
 const ROLL_TIME := 1.0
 const JET_REACH := 3.5          # tiles around the basket the jet carries
