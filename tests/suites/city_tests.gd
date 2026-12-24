@@ -845,6 +845,16 @@ func _traffic_flow_tests() -> void:
 ## facing into it, backs out and drives off, never through another car; a fire engine
 ## can park in a free spot.
 func _parking_tests() -> void:
+	# A shift that starts with roads closed (a crash, a fallen tree): no car is parked there.
+	_quiet_start()
+	var closed := {}
+	for k in range(0, game.traffic.kerbs.size(), 2):
+		closed[game.traffic.kerbs[k].road] = true
+	game.grid.blocked_set.merge(closed)
+	game.step(DT)
+	var on_closed: int = game.traffic.cars.filter(func(car): return car.st == car.St.PARKED and closed.keys().any(func(c): return car.covers(c))).size()
+	check("no car starts parked on a closed road tile", game.traffic.parked_count() > 0 and on_closed == 0,
+		"%d parked, %d on closed tiles" % [game.traffic.parked_count(), on_closed])
 	for r in [["elm", 1], ["maple", 0], ["random", 11]]:
 		game.district = r[0]
 		game.city_seed = r[1]

@@ -5,10 +5,12 @@ extends RefCounted
 ## shuffled and mirrored, the fire station and the hospital in central blocks, and a
 ## hydrant on the kerb beside most blocks (never inside a junction).
 ## Every district then gets its station park (station_park): the station's block merges with
-## the blocks above, below and behind it into one big block with a park inside.
+## the blocks above, below and behind it into one big block with a park inside. Last come the
+## hydrants still missing for every building to have water (hydrant_plan.gd).
 ##   Districts.layout("random", 48213) -> Array[String] in the fire_grid MAP format
 
 const FireGrid = preload("res://scripts/core/fire_grid.gd")
+const HydrantPlan = preload("res://scripts/core/hydrant_plan.gd")
 
 const LIST := [
 	{"id": "elm", "name": "district.elm", "icon": "map"},
@@ -35,15 +37,24 @@ static func block_h(by: int) -> int:
 	return 4 if by == BLOCK_Y.size() - 1 else 5
 
 
+static var _fixed := {}  # id -> map rows of the towns that never change, once built
+
+
 ## The map rows for district `id`; `seed_value` picks the random city's streets.
 static func layout(id: String, seed_value := 0) -> Array:
+	if _fixed.has(id):
+		return _fixed[id]
 	var rows: Array = FireGrid.MAP
 	match id:
 		"maple":
 			rows = generate(int(info("maple").seed))
 		"random":
 			rows = generate(seed_value)
-	return station_park(FireGrid.deepen_garages(FireGrid.widen_narrow_houses(rows)))
+	rows = HydrantPlan.complete(station_park(FireGrid.deepen_garages(FireGrid.widen_narrow_houses(rows))))
+	if id != "random":
+		rows.make_read_only()
+		_fixed[id] = rows
+	return rows
 
 
 static func _block(rows: Array, bx: int, by: int) -> Array[String]:

@@ -523,7 +523,7 @@ func _cut_up() -> void:
 		var pc := Piece.new()
 		pc.k = k
 		pc.model = PIECES[k][1]
-		pc.at = trunk + fall * (PIECES[k][0] * length) + along * (0.12 if k % 2 == 0 else -0.12)
+		pc.at = _piece_at(k)
 		pc.road = grid.is_street(game.world_to_cell(pc.at))
 		pc.node = veg.piece(pc.model, tree) if veg else MeshInstance3D.new()
 		if pc.model == "brush":
@@ -547,6 +547,28 @@ func _cut_up() -> void:
 	st = St.CUT
 	t = 0.0
 	_check_open()
+
+
+## Where piece k of PIECES lies once the tree is cut (world, on the ground).
+func _piece_at(k: int) -> Vector3:
+	return trunk + fall * (PIECES[k][0] * length) + along * (0.12 if k % 2 == 0 else -0.12)
+
+
+## Every piece on the road as [where it lies, its spot on the sidewalk] (world, on the ground); while the
+## tree is still whole, as it will be cut.
+func road_pieces() -> Array:
+	var out: Array = []
+	if not pieces.is_empty():
+		for pc: Piece in pieces:
+			if pc.road and pc.st == P.LYING:
+				out.append([pc.at, pc.drop])
+		return out
+	var spots := _aside_spots()
+	for k in PIECES.size():
+		var at := _piece_at(k)
+		if grid.is_street(game.world_to_cell(at)):
+			out.append([at, spots[mini(out.size(), spots.size() - 1)]])
+	return out
 
 
 ## How piece pc lies where it was cut (unscaled): a log along the fallen trunk, brush turned a little.

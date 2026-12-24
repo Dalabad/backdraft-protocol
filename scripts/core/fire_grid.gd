@@ -1422,7 +1422,9 @@ func bfs_path(from: Vector2i, goals: Dictionary, passable: Callable, edge := Cal
 ## a junction, or round the block), and turning back at a junction costs
 ## D.U_TURN_COST, so it drives round the block unless that is much longer. For this the
 ## search state is the tile plus the last two step directions.
-func road_path(from: Vector2i, goals: Dictionary, passable: Callable, obey_one_way := false, keep_lanes := false) -> Array[Vector2i]:
+## With `passing` (e.g. a way past a vehicle standing in the road) the length counts and the lane hardly
+## does (D.PASS_TILE_COST), and the oncoming lane of a dead-end street is open for it too.
+func road_path(from: Vector2i, goals: Dictionary, passable: Callable, obey_one_way := false, keep_lanes := false, passing := false) -> Array[Vector2i]:
 	var path: Array[Vector2i] = []
 	if goals.has(from):
 		path.append(from)
@@ -1431,6 +1433,8 @@ func road_path(from: Vector2i, goals: Dictionary, passable: Callable, obey_one_w
 	# when there is none yet). Without keep_lanes the directions are not tracked.
 	const NO_DIR := 4
 	const HEADS := 25
+	var tile_cost: int = D.PASS_TILE_COST if passing else 1
+	var lane_cost: int = 1 if passing else D.WRONG_LANE_COST
 	var start: int = idx(from) * HEADS + NO_DIR * 5 + NO_DIR
 	var dist := {start: 0}
 	var prev := {start: start}
@@ -1459,7 +1463,7 @@ func road_path(from: Vector2i, goals: Dictionary, passable: Callable, obey_one_w
 				var n: Vector2i = c + dir
 				if not in_bounds(n) or not step_ok(c, n) or not park_step_ok(c, n):
 					continue
-				if obey_one_way and (against_one_way(c, n) or (dead_end_set.has(c) and (crosses_centre(c, n) or wrong_lane(n, dir)))):
+				if obey_one_way and (against_one_way(c, n) or (dead_end_set.has(c) and not passing and (crosses_centre(c, n) or wrong_lane(n, dir)))):
 					continue
 				if obey_one_way and (circle_set.has(c) or circle_set.has(n)) and wrong_lane(n, dir):
 					continue  # into and out of a circle by the right lane only
@@ -1469,11 +1473,11 @@ func road_path(from: Vector2i, goals: Dictionary, passable: Callable, obey_one_w
 					continue  # nobody drives over a circle's island
 				if not goals.has(n) and (lake_set.has(n) or blocked_set.has(n) or not passable.call(n)):
 					continue
-				var nd := d + (1 if mat[idx(n)] == D.Mat.ROAD else D.YARD_DRIVE_COST)
+				var nd := d + tile_cost * (1 if mat[idx(n)] == D.Mat.ROAD else D.YARD_DRIVE_COST)
 				if mat[idx(n)] == D.Mat.ROAD and against_one_way(c, n):
-					nd += D.ONE_WAY_RUSH_COST  # beacons on: the short way, against the arrows
+					nd += 1 if passing else D.ONE_WAY_RUSH_COST  # beacons on: the short way, against the arrows
 				elif mat[idx(n)] == D.Mat.ROAD and (wrong_lane(n, dir) or crosses_centre(c, n)):
-					nd += D.WRONG_LANE_COST
+					nd += lane_cost
 				var ns: int = idx(n) * HEADS
 				if keep_lanes:
 					# Back the way it came after one step across (a U-turn at a junction).

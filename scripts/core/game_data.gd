@@ -70,9 +70,19 @@ const U_TURN_COST := 80
 ## Extra cost per tile driven the wrong way down a one-way street (beacons on only; the
 ## whole street is clear of oncoming traffic, so it is the way in when it saves a detour).
 const ONE_WAY_RUSH_COST := 1
+## A route of the fire service gives up keeping to the lanes where that saves this many tiles.
+const LANE_DETOUR := 4
+## Planning a way past a vehicle that stands in the road (fire_grid.road_path with `passing`): a tile
+## costs this much against 1 more for one in the oncoming lane, so a short stretch in that lane beats
+## any way round the block.
+const PASS_TILE_COST := 3
 ## Hitboxes: a unit waiting on another unit in its way re-routes around it after
 ## BLOCK_REPLAN_TIME seconds; after BLOCK_SQUEEZE_TIME it squeezes past (no gridlock).
 const BLOCK_REPLAN_TIME := 0.5
+## Going round one that is only held up for a moment is worth BLOCK_DETOUR_MAX more tiles; if it has not
+## moved for BLOCK_DETOUR_TIME seconds, ROUND_DETOUR_MAX.
+const BLOCK_DETOUR_MAX := 4
+const BLOCK_DETOUR_TIME := 4.0
 const BLOCK_SQUEEZE_TIME := 3.0
 ## A vehicle behind a fire service vehicle that is itself driving on waits longer than that, or a
 ## queue at a stop sign would drive into itself; still not for ever (see main._patience).
@@ -83,6 +93,11 @@ const LIT_QUEUE_TIME := 8.0  # the same with beacons on
 ## within LIT_CLAIM_STEPS steps.
 const LIT_PASS_TIME := 0.8
 const LIT_CLAIM_STEPS := 3
+## A vehicle without beacons pulls out into the oncoming lane (past one that stands there, or up to its
+## bay) only once nobody comes towards it within ONCOMING_LOOK steps of that stretch. After
+## ONCOMING_WAIT seconds it takes another way if there is one, else it goes.
+const ONCOMING_LOOK := 4
+const ONCOMING_WAIT := 8.0
 ## An ambulance takes the engines' careful way home (near lane, back in) only if it costs at most this many extra tiles.
 const HOME_DETOUR_MAX := 6
 const VICTIM_HARM_HEAT := 0.5
@@ -828,6 +843,7 @@ const PARK_SEARCH := 6   # a taken parking spot: look for a free one this many t
 const PARK_JUNCTION_SEARCH := 3  # a spot with the body over a junction: one clear of it at most this many tiles away is better
 const ROUND_LOOK := 5         # a vehicle sees one standing on its route this many tiles ahead and goes round it
 const ROUND_DETOUR_MAX := 30  # ... unless the way round is this many tiles longer
+const ROUND_SPARE_MAX := 2    # extra tiles for a way round it that leaves a tile to spare at both ends
 const STOP_REPICKS := 3  # an arriving vehicle whose spot got taken looks for another this often
 ## Vehicles park, and hose and attack crews set up, at least this many tiles (also
 ## diagonally) from any burning tile, a burning car included (user, 2026-12-09).

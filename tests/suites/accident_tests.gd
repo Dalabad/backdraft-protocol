@@ -1524,6 +1524,36 @@ func _run_fallen(f: Node3D, cond: Callable, max_seconds: float) -> bool:
 		return cond.call(), max_seconds)
 
 
+## Wherever a tree falls, the ladder truck is sent to a place from which its sling reaches every piece on the
+## road: at the map edge, beside a hydrant, with one lane or both closed.
+func _tree_park_tests() -> void:
+	print("  --- where the ladder truck parks at a tree")
+	var bad: Array[String] = []
+	var seen := 0
+	for at: Vector2i in [Vector2i(3, 13), Vector2i(12, 34), Vector2i(28, 23), Vector2i(29, 37), Vector2i(10, 39), Vector2i(43, 23)]:
+		_quiet_start()
+		var f := _new_fallen(at)
+		var lad: Node3D = game.station_mgr.spawn_vehicle("ladder")
+		if f == null or lad == null:
+			continue
+		seen += 1
+		lad.job.work_fallen = f
+		var spot: Vector2i = lad._drop_tile(f.tile)
+		var lane: Vector2i = game.grid.lane_dir(spot)
+		var rig_at: Transform3D = lad.job._rig_at(spot, Vector3(lane.x, 0, lane.y))
+		var planned: Array = f.road_pieces()
+		f.saw_through()
+		if planned.is_empty() or f.road_pieces() != planned:
+			bad.append("%s: pieces %s, planned %s" % [f.tile, f.road_pieces(), planned])
+		if planned.any(func(m: Array) -> bool: return lad.job._lift_height_at(rig_at, m[0], m[1]) < 0.0):
+			bad.append("%s: out of reach from %s" % [f.tile, spot])
+		for k in D.trail_tiles(lad.body_length()) + 1:
+			if f.blocked.has(spot - lane * k):
+				bad.append("%s: stands on the tree at %s" % [f.tile, spot])
+	check("wherever a tree falls, the ladder truck parks where it reaches every piece on the road", seen >= 5 and bad.is_empty(),
+		"%d trees; %s" % [seen, bad])
+
+
 ## A carrier's crew climbs over the tree to get from one side to the other, however the houses stand: here
 ## they line the road, and the way round the tree leads round the block.
 func _fallen_walk_tests() -> void:
@@ -1744,6 +1774,8 @@ func _fallen_tests() -> void:
 		ok = run_until(func(): return lad.ladder.is_stowed() and lad.job.job == lad.job.Job.IDLE, 120.0)
 		check("... then the truck packs up and stays where it is", ok and lad.is_parked() and lad.position.distance_to(at3) < 0.05,
 			"job %d" % lad.job.job)
+
+	_tree_park_tests()
 
 	print("  --- the ladder truck and a carrier together (Normal: the player sets the truck up)")
 	_quiet_start()

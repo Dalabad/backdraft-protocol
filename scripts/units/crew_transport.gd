@@ -267,6 +267,11 @@ func _drop_tile(dest: Vector2i) -> Vector2i:
 				front = any
 		if front.x >= 0:
 			return front
+		if job.to_tree():  # ... and one sent to a fallen tree where its sling reaches the pieces
+			var by_tree: Vector2i = job.tree_park(free, goals)
+			if by_tree.x >= 0:
+				return by_tree
+			dest = job.work_fallen.ladder_spot()
 	var near := _nearest_kerb(dest, goals, free)
 	if near.x >= 0 and game.vehicle_claims(near, self, claimed, true):
 		# Room there only if it comes down the lane: one with room either way, if it is close by.
