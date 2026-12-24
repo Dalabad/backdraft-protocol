@@ -876,7 +876,7 @@ func _parking_tests() -> void:
 			if not game.town._leads_on(at):
 				on_grass.append(g.building_names[b])
 		check("%s: a path leads from every front door to a street, a lot or a path" % r[0], on_grass.is_empty(), "%s" % [on_grass])
-		check("%s: parking lots at the shops (%d)" % [r[0], g.park_lots.size()], g.park_lots.size() >= 2)
+		check("%s: parking lots at the shops (%d)" % [r[0], g.park_lots.size()], g.park_lots.size() >= (1 if r[0] == "random" else 2))
 		var no_shop: Array = []
 		var bad_mouth: Array = []
 		var unreachable: Array = []
@@ -1663,7 +1663,7 @@ func _vehicle_length_tests() -> void:
 ## burst from the top storey's windows.
 func _building_height_tests() -> void:
 	check("a storey (1.8 u = 3 m) is taller than a person (1.08 u)", game.FLOOR_HEIGHT == 1.8 and game.FLOOR_HEIGHT > 1.08 + 0.5)
-	for r in [["elm", 1], ["maple", 0], ["random", 11], ["random", 4]]:
+	for r in [["elm", 1], ["maple", 0], ["random", 11], ["random", 3], ["random", 8]]:
 		game.district = r[0]
 		game.city_seed = r[1]
 		_quiet_start()
@@ -1687,6 +1687,10 @@ func _building_height_tests() -> void:
 				for c in tiles:
 					mid += Vector2(c)
 				tall.append(mid / tiles.size())
+		if Districts.is_villages(r[0], r[1]):
+			var high: Array = range(g.mat.size()).filter(func(i: int) -> bool: return g.bld[i] >= 0 and game.tile_storeys[i] > 2)
+			check("%s %d: no building in a village has more than two floors" % r, high.is_empty() and blocks > 0, "%d tiles" % high.size())
+			continue
 		var cap := maxi(1, int(round(blocks * D.TALL_SHARE)))
 		check("%s %d: only a few ladder-height blocks (%d of %d, at most %d)" % [r[0], r[1], tall.size(), blocks, cap],
 			tall.size() >= 1 and tall.size() <= cap)

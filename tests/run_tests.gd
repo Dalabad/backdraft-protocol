@@ -160,6 +160,8 @@ func _run_all() -> void:
 		await _suite("loading screen", LoadingTests.new(self)._loading_tests)
 	if "balance" in suites:
 		await _suite("balance bot", BalanceTests.new(self)._balance_tests)
+	elif "balance_towns" in suites:  # only its shifts in the other towns
+		await _suite("balance bot, other towns", BalanceTests.new(self)._town_balance_tests)
 	print("RESULT: %d passed, %d failed in %.1fs" % [passed, failed, (Time.get_ticks_msec() - t0) / 1000.0])
 	quit(1 if failed > 0 else 0)
 

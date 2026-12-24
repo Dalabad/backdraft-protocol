@@ -5,6 +5,7 @@ extends "res://tests/test_base.gd"
 # ------------------------------------------------------------------ balance
 
 func _balance_tests() -> void:
+	game.endless = false  # (an endless shift is never won)
 	for diff in [0, 1, 2]:
 		var wins := 0
 		var runs := 5
@@ -30,10 +31,15 @@ func _balance_tests() -> void:
 			check("bot wins most Normal runs", wins >= runs - 1, txt)
 		else:
 			print("INFO Hard: " + txt)
-	# Other districts: the bot wins Easy in Maple Hill and in random cities too.
+	_town_balance_tests()
+
+
+## The bot wins Easy in Maple Hill and in every kind of random map too (alone: --suite=balance_towns).
+func _town_balance_tests() -> void:
+	game.endless = false  # (an endless shift is never won)
 	var dnotes: Array[String] = []
 	var dwins := 0
-	var runs_d := [["maple", 0], ["random", 11], ["random", 22], ["random", 33]]
+	var runs_d := [["maple", 0], ["random", 11], ["random", 3], ["random", 8]]  # villages, villages, city, mixed
 	for r in runs_d:
 		game.district = r[0]
 		game.city_seed = r[1]
@@ -48,7 +54,7 @@ func _balance_tests() -> void:
 			t += DT
 		if game.won:
 			dwins += 1
-		dnotes.append("%s/%d %s v-%d b-%d" % [r[0], r[1], "W" if game.won else "L", game.victims_lost, game.buildings_lost])
+		dnotes.append("%s/%d %s %.0fs v-%d b-%d" % [r[0], r[1], "W" if game.won else "L", game.mission_time, game.victims_lost, game.buildings_lost])
 	game.district = "square"
 	check("bot wins Easy in other districts", dwins == runs_d.size(), ", ".join(dnotes))
 

@@ -20,6 +20,8 @@ const CROP_HEIGHT := 2.4   # crops on a field: tufts this much taller
 ## Trees are at real height (6-9 m) with crowns wider than a tile: fewer of them than of the small
 ## ones they replaced, so streets, houses and incidents stay in view.
 const TREE_CHANCE := 0.14
+const WOOD_TREE_CHANCE := 0.5
+const OPEN_TREE_CHANCE := 0.06  # open country of a map with woods
 const PARK_TREE_CHANCE := 0.3  # the station park is wooded
 const BUSH_CHANCE := 0.3
 const ROCK_CHANCE := 0.1
@@ -82,7 +84,12 @@ func setup(g: Node, avoid: Dictionary) -> void:
 		if grid.field_set.has(c):
 			continue  # crops only (the tufts below)
 		var planted := false
-		if rng.randf() < (PARK_TREE_CHANCE if grid.green_set.has(c) else TREE_CHANCE) and not _by_footpath(grid, c):
+		var chance := PARK_TREE_CHANCE if grid.green_set.has(c) else TREE_CHANCE
+		if grid.wood_set.has(c):
+			chance = WOOD_TREE_CHANCE
+		elif not grid.wood_set.is_empty() and _wild(grid, c):
+			chance = OPEN_TREE_CHANCE
+		if rng.randf() < chance and not _by_footpath(grid, c):
 			var model: String = TREE_MODELS[rng.randi_range(0, TREE_MODELS.size() - 1)]
 			var p := base + Vector3(rng.randf_range(-0.35, 0.35), 0, rng.randf_range(-0.35, 0.35))
 			var s := rng.randf_range(0.85, 1.2)

@@ -100,7 +100,10 @@ func fill() -> void:
 		b.disabled = lock > 0
 		b.set_meta("lock", lock)
 		var pic := TextureRect.new()
-		pic.texture = Districts.preview(Districts.layout(id, game.city_seed), 2)
+		if id == "random":
+			_random_picture(pic, game.city_seed)
+		else:
+			pic.texture = Districts.preview(Districts.layout(id), 2)
 		pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -265,6 +268,16 @@ func _chip(head: Control, col: Color, text: String) -> void:
 	var l: Label = hud.label(h, 16)
 	l.text = text
 	l.add_theme_color_override("font_color", col.darkened(0.35))
+
+
+## The picture of the random map: it takes a second to draw, so it comes in when it is ready.
+func _random_picture(pic: TextureRect, seed_value: int) -> void:
+	Districts.prepare(seed_value)
+	while not Districts.ready(seed_value):
+		await game.get_tree().process_frame
+		if not is_instance_valid(pic):
+			return  # (the dice were thrown again)
+	pic.texture = Districts.preview(Districts.layout("random", seed_value), 2)
 
 
 ## New card, for a new career in slot `slot` (default: the first free one, else the active).

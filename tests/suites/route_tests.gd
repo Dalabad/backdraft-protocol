@@ -63,7 +63,7 @@ func _short_ways(town: String) -> void:
 		eng.bay = bay
 		for k in range(bay, streets.size(), 23):
 			var least := _fewest(streets[k], eng.home_turn(), true)
-			if least <= 0:
+			if least <= 2:  # (no way, or just past the turn: it has to come round)
 				continue
 			eng.cell = streets[k]
 			tried += 1

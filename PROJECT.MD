@@ -78,7 +78,7 @@ Engines start on their tank, except the oldtimer and the carriage, which have no
 
 ## 6. Town and Fire Simulation
 
-- **Towns:** Elm Park (made by hand), Maple Hill (generated, always the same) and a random city with new streets every shift.
+- **Towns:** Elm Park (made by hand), Maple Hill (two large and five small villages, always the same) and a random map with new streets every shift: a city, villages or a small city with villages.
 - **Life in town:** cars with working junctions and parking lots, pedestrians, a 24-hour clock, clouds and rain.
 - **Time of day:** day, sunset, night, or a shift that runs from day into night.
 - **Fire:** simulated on a coarse grid with one fire state per tile. Spread depends on material and fire type; rain slows it. There is no wind.
