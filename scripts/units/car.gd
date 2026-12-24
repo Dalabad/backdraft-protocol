@@ -16,6 +16,9 @@ const BeaconsScript = preload("res://scripts/fx/beacons.gd")
 ## WORKING: a tow truck at a crash, hooking up a wreck.
 enum St { DRIVING, YIELDING, PARKED, GLIDE, WORKING }
 
+const TOW_BAR_WIDTH := 0.07   # u
+const TOW_BUMPER := Vector3(0.0, 0.25, -0.9)  # where the bar holds a car, in that car's model space
+
 var mgr: Node
 var st: int = St.DRIVING
 var model_name := "car_sedan"
@@ -39,6 +42,12 @@ var lot_k := -1                    # parking lot (grid.park_lots index) it is in
 var lot_spot := Vector2i(-1, -1)   # its spot there
 var park_left := 0.0               # parked in a lot: seconds until it leaves
 var burning := false               # on fire in its spot (car_fire.gd): never drives again
+var towed: Node3D = null      # tow truck: the wrecked car's model on its boom, and that car's size id
+var towed_id := ""
+var _tow_bar: MeshInstance3D = null  # from the hook to its front bumper
+var towed_length := 0.0       # what it adds to the truck's length (u)
+var _towed_yaw := 0.0         # its heading (world)
+var _hook_at := Vector2.ZERO  # where the boom's hook was when it was last pulled along
 var _work_left := 0.0
 var _side := 0.0             # sideways shift toward the kerb (m), on the model
 var _back := 0.0             # shift backwards (m), on the model
@@ -56,6 +65,75 @@ func _make_model() -> Node3D:
 
 func size_id() -> String:
 	return model_name
+
+
+func body_length() -> float:
+	return super() + towed_length
+
+
+## The truck alone: the car on its boom swings round the hook, not with the body.
+func _middle() -> float:
+	return maxf(D.vehicle_size(size_id())[0] * 0.5 - D.VEHICLE_NOSE, 0.0)
+
+
+## Tow truck: takes the wrecked car model `m` (D.VEHICLE_SIZE key `id`) on its boom, in line
+## behind the truck.
+func hook_up(m: Node3D, id: String) -> void:
+	m.top_level = false
+	if m.get_parent():
+		m.get_parent().remove_child(m)
+	model.add_child(m)
+	_tow_bar = MeshInstance3D.new()
+	var bar := BoxMesh.new()
+	bar.size = Vector3(TOW_BAR_WIDTH, TOW_BAR_WIDTH, 1.0)
+	_tow_bar.mesh = bar
+	_tow_bar.material_override = game.make_mat(Color(0.1, 0.1, 0.11))
+	model.add_child(_tow_bar)
+	towed = m
+	towed_id = id
+	towed_length = D.TOW_GAP + D.vehicle_size(id)[0]
+	_towed_yaw = rotation.y + model.rotation.y
+	_hook_at = _hook_point()
+	_place_towed()
+
+
+## The boom's hook on the ground plane. It moves with the body, not with the node.
+func _hook_point() -> Vector2:
+	var at := model.global_position
+	return Vector2(at.x, at.z) + _behind(rotation.y + model.rotation.y) * D.tow_hook().z
+
+
+## Pull the towed car along to where the hook is now: its rear wheels roll after the hook, so it
+## lags into a turn and straightens out after it.
+func _pull_towed() -> void:
+	var truck_yaw := rotation.y + model.rotation.y
+	var hook := _hook_point()
+	var yaw := trailing_yaw(_towed_yaw, hook - _hook_at, D.tow_axle(towed_id))
+	_hook_at = hook
+	_towed_yaw = truck_yaw + clampf(wrapf(yaw - truck_yaw, -PI, PI), -D.TOW_MAX_TURN, D.TOW_MAX_TURN)
+	_place_towed()
+
+
+## Heading of something towed at `yaw` once its hitch has moved by `moved` in a straight line, its axle
+## `length` behind the hitch. The exact solution, so the size of the steps makes no difference.
+static func trailing_yaw(yaw: float, moved: Vector2, length: float) -> float:
+	if moved.length() < 0.00001:
+		return yaw
+	var way := atan2(-moved.x, -moved.y)
+	var off := wrapf(yaw - way, -PI, PI)
+	return way + 2.0 * atan(tan(off * 0.5) * exp(-moved.length() / length))
+
+
+## The towed car stands on the road: it does not dip and lean with the truck's body.
+func _place_towed() -> void:
+	var yaw := rotation.y + model.rotation.y
+	var at := model.global_position
+	at.y = global_position.y
+	towed.global_transform = Transform3D(Basis(Vector3.UP, yaw), at) * D.tow_place(towed_id, wrapf(_towed_yaw - yaw, -PI, PI))
+	var hook: Vector3 = model.global_transform * D.tow_hook()
+	var bumper: Vector3 = towed.global_transform * TOW_BUMPER
+	_tow_bar.global_transform = Transform3D(Basis.looking_at(bumper - hook).scaled_local(
+		Vector3(1.0, 1.0, hook.distance_to(bumper))), (hook + bumper) * 0.5)
 
 
 func _setup_extra() -> void:
@@ -97,7 +175,8 @@ func in_traffic() -> bool:
 		St.DRIVING, St.WORKING:
 			return true
 		St.GLIDE:
-			return glide_then == "drive" or game.world_to_cell(position) == cell
+			# (a tow truck leaving the map: until the car behind it is off the road too)
+			return glide_then == "drive" or towed_length > 0.0 or game.world_to_cell(position) == cell
 		St.PARKED:
 			return lot_k < 0 and _side < D.CAR_PARK_SHIFT - 0.05  # (in a lot: its own spot)
 	return false
@@ -212,6 +291,8 @@ func advance(dt: float) -> void:
 	_steer_model(dt)
 	_place_body(_side, _back)  # body +X: the kerb side of the lane (keep right)
 	motion.follow(model, dt, st == St.DRIVING or st == St.YIELDING)
+	if towed != null:
+		_pull_towed()
 
 
 func _drive(dt: float) -> void:
@@ -333,7 +414,7 @@ func _arrive() -> void:
 			_work_left = D.TOW_HOOK_TIME
 			stepping_to = Vector2i(-1, -1)
 		_:
-			start_glide([mgr.off_map_point(cell)], false, "gone")
+			start_glide([mgr.off_map_point(cell, body_length())], false, "gone")
 			stepping_to = Vector2i(-1, -1)
 
 

@@ -90,10 +90,7 @@ func hook(_k: int, tow: Node3D) -> void:
 		hook_free(0)
 		return
 	var m: Node3D = car.model
-	car.remove_child(m)
-	tow.add_child(m)
-	m.position = Vector3(0, 0.12, 1.95)
-	m.rotation = Vector3(0.22, 0.0, 0.0)
+	tow.hook_up(m, car.size_id())
 	_drop_car()
 	hook_free(0)
 

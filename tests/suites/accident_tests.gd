@@ -72,16 +72,23 @@ func _crash_parking_tests() -> void:
 
 ## The body of vehicle v on the ground as drawn: [middle, unit vector along it, half length, half width].
 func _body_box(v: Node3D) -> Array:
-	var size := D.vehicle_size(v.size_id())
-	var at: Transform3D = v.model.global_transform
+	return _box_at(v.size_id(), v.model.global_transform)
+
+
+## The same for a vehicle of size `id` whose model is at `at`.
+func _box_at(id: String, at: Transform3D) -> Array:
+	var size := D.vehicle_size(id)
 	var mid := at * Vector3(0.0, 0.0, size[0] * 0.5 - D.VEHICLE_NOSE)
 	return [Vector2(mid.x, mid.z), Vector2(at.basis.z.x, at.basis.z.z).normalized(), size[0] * 0.5, size[1] * 0.5]
 
 
 ## How far (u) the bodies of two vehicles reach into each other; negative: the gap between them.
 func _overlap(a: Node3D, b: Node3D) -> float:
-	var p := _body_box(a)
-	var q := _body_box(b)
+	return _box_overlap(_body_box(a), _body_box(b))
+
+
+## The same for two boxes of _body_box.
+func _box_overlap(p: Array, q: Array) -> float:
 	var off: Vector2 = q[0] - p[0]
 	var least := INF
 	for ax: Vector2 in [p[1], p[1].orthogonal(), q[1], q[1].orthogonal()]:
@@ -433,7 +440,112 @@ func _busy_shift(town: String, stalls: Array) -> void:
 				since[id][1] = INF  # (reported once)
 
 
+## FIREGAME-257: the car on a tow truck's boom hangs behind the truck, not inside it, with its nose up and
+## its rear wheels on the road; the pair holds the road under it and leaves the map as a whole.
+func _tow_tests() -> void:
+	print("  --- a wrecked car on the tow truck's boom")
+	_quiet_start()
+	var tr = game.traffic
+	var g: FireGrid = game.grid
+	for id in ["car_sedan", "car_hatch"]:
+		game.incident_dir.accident(0, false)
+		var w: Node3D = game.accidents.back()
+		w.models[0].free()
+		w.models[0] = UnitKitScript.make(id, game.make_mat(Color.GRAY))
+		w.model_ids[0] = id
+		w.add_child(w.models[0])
+		var car: MeshInstance3D = w.models[0]
+		var tow: Node3D = tr._new_car(tr.entries[0], "tow_truck")
+		tow.service = true
+		var alone: int = D.trail_tiles(tow.body_length())
+		w.hook(0, tow)
+		check("the tow truck takes the %s, its tile is free" % id, tow.is_ancestor_of(car) and not g.blocked_set.has(w.tiles[0]))
+		var truck_tail: float = (tow.model as MeshInstance3D).mesh.get_aabb().end.z
+		var place: Transform3D = tow.model.global_transform.affine_inverse() * car.global_transform
+		var box: AABB = place * car.mesh.get_aabb()
+		check("... it hangs behind the truck, not inside it", box.position.z >= truck_tail and box.position.z < truck_tail + 0.2,
+			"truck ends at %.2f, car starts at %.2f" % [truck_tail, box.position.z])
+		var rear: Vector3 = place * Vector3(0.0, 0.0, D.rear_axle(id))
+		var nose: Vector3 = place * Vector3(0.0, 0.0, -D.VEHICLE_NOSE)
+		check("... nose up, rear wheels on the road", nose.z < rear.z and nose.y > 0.3 and absf(rear.y) < 0.02,
+			"nose %s, rear axle %s" % [nose, rear])
+		check("... and the truck holds the road under it", D.trail_tiles(tow.body_length()) > alone
+			and absf(tow.body_length() - D.VEHICLE_NOSE - box.end.z) < 0.25, "%.2f u long, car ends at %.2f" % [tow.body_length(), box.end.z])
+		tr.plan_exit(tow)
+		var last := [Vector3.ZERO, true]
+		var gone := run_until(func():
+			if not is_instance_valid(tow) or not tr.cars.has(tow):
+				return true
+			last[0] = tow.model.global_transform * Vector3(0.0, 0.0, tow.body_length() - D.VEHICLE_NOSE)
+			last[1] = tow.in_traffic()
+			return false, 120.0)
+		var at: Vector3 = last[0]
+		check("... it is off the map, tail and all, before it goes", gone and last[1] and not g.in_bounds(game.world_to_cell(at)),
+			"gone %s, tail last at %s, in traffic %s" % [gone, at, last[1]])
+		_tow_turn_test(id)
+	var script := preload("res://scripts/units/car.gd")
+	var once: float = script.trailing_yaw(0.8, Vector2(0.0, -2.0), 2.4)
+	var many := 0.8
+	for k in 40:
+		many = script.trailing_yaw(many, Vector2(0.0, -0.05), 2.4)
+	check("the towed car turns as far in one long step as in many short ones", absf(once - many) < 0.001 and once > 0.0 and once < 0.8,
+		"%.4f, %.4f" % [once, many])
+
+
+## Path p turns at index k and then runs straight for five tiles.
+func _corner_then_straight(p: Array, k: int) -> bool:
+	return p[k] - p[k - 1] != p[k + 1] - p[k] and range(k + 1, k + 5).all(func(j): return p[j + 1] - p[j] == p[k + 1] - p[k])
+
+
+## Round a corner the car `id` on the boom swings out of line with the truck, then falls back into line,
+## and never touches the truck.
+func _tow_turn_test(id: String) -> void:
+	var tr = game.traffic
+	for c in tr.cars.duplicate():  # an empty town: only the tow truck moves
+		tr.cars.erase(c)
+		c.free()
+	var g: FireGrid = game.grid
+	var tow: Node3D = null
+	for i in g.mat.size():
+		var c: Vector2i = g.cell_of(i)
+		if not g.is_street(c) or g.is_junction(c) or g.blocked_set.has(c):
+			continue
+		tow = tr._new_car(c, "tow_truck")
+		tow.service = true
+		tr.plan_exit(tow)
+		var p: Array = tow.path
+		if range(3, p.size() - 6).any(func(k): return _corner_then_straight(p, k)):
+			break
+		tr.cars.erase(tow)
+		tow.free()
+		tow = null
+	check("the town has a way out round a corner", tow != null)
+	if tow == null:
+		return
+	tow.snap_model()
+	var car: MeshInstance3D = UnitKitScript.make(id, game.make_mat(Color.GRAY))
+	tow.hook_up(car, id)
+	var most := [0.0]    # the furthest out of line (radians)
+	var after := [INF]   # the closest to in line after that
+	var worst := [-INF]  # the deepest the bodies reach into each other (u)
+	run_until(func():
+		if not is_instance_valid(tow) or not tr.cars.has(tow):
+			return true
+		var turn := absf(angle_difference(tow.model.global_rotation.y, car.global_rotation.y))
+		if turn > most[0]:
+			most[0] = turn
+			after[0] = INF
+		after[0] = minf(after[0], turn)
+		worst[0] = maxf(worst[0], _box_overlap(_body_box(tow), _box_at(id, car.global_transform)))
+		return false, 120.0)
+	check("in a turn the towed %s does not keep the truck's angle" % id, most[0] > 0.25 and most[0] <= D.TOW_MAX_TURN + 0.001,
+		"%.0f degrees at most" % rad_to_deg(most[0]))
+	check("... it is back in line on the straight after it", after[0] < 0.05, "%.1f degrees" % rad_to_deg(after[0]))
+	check("... and never reaches into the truck", worst[0] <= 0.01, "%.2f u at most" % worst[0])
+
+
 func _accident_tests() -> void:
+	_tow_tests()
 	game.station_mgr.reset_station()
 	print("  --- a crash blocks the road")
 	_quiet_start()

@@ -19,6 +19,7 @@ var grid
 var st: int = St.ACTIVE
 var tiles: Array[Vector2i] = []
 var models: Array = []        # one smashed car per tile (null once a tow truck has it)
+var model_ids: Array[String] = []  # their models (D.VEHICLE_SIZE keys)
 var victims: Array = []
 var spills: Array[Vector2i] = []
 var leak_left := -1.0         # seconds until the leaking wreck lights itself (-1: no)
@@ -45,9 +46,11 @@ func setup(g: Node, at: Array[Vector2i], trapped: int, leaking: bool, look := {}
 			tr.clear_tile(t)
 		var m: MeshInstance3D
 		if k == 0 and look.has("model"):
+			model_ids.append(look.model)
 			m = UnitKit.make(look.model, look.mat)
 		else:
-			m = UnitKit.make("car_hatch" if _rng.randf() < 0.4 else "car_sedan",
+			model_ids.append("car_hatch" if _rng.randf() < 0.4 else "car_sedan")
+			m = UnitKit.make(model_ids[k],
 				game.make_mat((tr.COLORS[_rng.randi() % tr.COLORS.size()] as Color).darkened(0.15) if tr else Color.GRAY))
 		add_child(m)
 		m.top_level = true
@@ -254,10 +257,7 @@ func hook(k: int, tow: Node3D) -> void:
 	if m == null:
 		return
 	_take_down_tape()
-	m.top_level = false
-	m.get_parent().remove_child(m)
-	tow.add_child(m)
-	m.transform = Transform3D(Basis.from_euler(Vector3(0.22, 0.0, 0.0)), Vector3(0, 0.12, 1.95))
+	tow.hook_up(m, model_ids[k])
 	hook_free(k)
 
 
