@@ -725,7 +725,7 @@ func send_to_fallen(sel: Node3D, screen: Vector2) -> bool:
 	if f == null:
 		return false
 	if sel.get("ladder") != null:
-		if sel.order_move(f.ladder_spot()):
+		if sel.order_move(f.tile):  # parks where its sling reaches the pieces (ladder_job.tree_park)
 			sel.job.work_fallen = f
 			game.callout(tr("radio.ladder.to_lift_tree") if f.st == f.St.CUT
 				else tr("radio.ladder.to_fallen_tree"), "t_fallen", sel, f.centre())
