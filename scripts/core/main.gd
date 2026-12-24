@@ -2634,13 +2634,17 @@ func restore_picks() -> void:
 ## New card; it is only now that anything is written.
 func new_game(k: int) -> void:
 	var picks := [time_of_day, difficulty, endless, district]
+	# The tutorial's star and what it bought, if there was no save to put them in (career.gd unsaved).
+	var first: Array = [career.lifetime, career.spent, career.nodes.duplicate()] if career.unsaved else [0, 0, []]
 	if saves.slot_used(k):
 		saves.delete_slot(k)
 	use_slot(k)
-	# A new career: nothing kept, no tree nodes (an empty slot looks like a save from
+	# A new career: nothing kept, no tree nodes but the tutorial's (an empty slot looks like a save from
 	# before stars to load_slot, which hands those their old things for free).
 	career.kept.clear()
-	career.nodes.clear()
+	career.lifetime = first[0]
+	career.spent = first[1]
+	career.nodes = first[2]
 	career.save()
 	apply_looks()
 	set_time_of_day(picks[0])

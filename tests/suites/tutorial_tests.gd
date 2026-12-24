@@ -226,6 +226,58 @@ func _tutorial_tests() -> void:
 	v.full_skip.pressed.emit()
 	check("the end: back in the menu, the player's own station returns", not tut.active and not game.practice
 		and not v.visible)
+	_first_star_tests()
+
+
+## The skill trees chapter gives a career without a star one to spend, in a scratch save folder.
+func _first_star_tests() -> void:
+	var tut = game.tutorial
+	var c = game.career
+	var sv = game.saves
+	var was := [sv.dir, sv.active]
+	sv.dir = "user://_test_first_star"
+	sv.active = 1
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(sv.dir))
+	for k in range(1, sv.SLOTS + 1):
+		sv.delete_slot(k)
+	c.load_slot()
+	var before := []
+	var reach_trees := func() -> void:
+		tut.start()
+		before.append(c.lifetime)
+		tut.index = tut.Steps.STEPS.find_custom(func(st): return st.get("scene", "") == "8.1") - 1
+		tut._next()
+	reach_trees.call()
+	var node: String = D.TREES[0].nodes[0].id
+	check("tutorial, no star yet: one to spend once it comes to the skill trees", tut.task == "trees_open"
+		and before == [0] and c.lifetime == 1 and c.wallet() == 1 and c.can_unlock_any())
+	check("... it buys a node, and an empty slot stays empty", c.unlock(node) and c.wallet() == 0 and not sv.slot_used(1))
+	tut.finish()
+	reach_trees.call()
+	check("... only once, also when it is spent", c.lifetime == 1 and c.wallet() == 0)
+	tut.finish()
+	game.new_game(2)
+	check("the first new game takes the star and the node over, saved", c.lifetime == 1 and c.spent == 1 and c.nodes == [node]
+		and sv.get_value("career", "lifetime", 0) == 1 and sv.get_value("career", "nodes", []) == [node])
+	game.set_menu_state()
+	game.new_game(3)
+	check("... the next one starts without", c.lifetime == 0 and c.nodes.is_empty() and sv.get_value("career", "lifetime", -1) == 0)
+	game.set_menu_state()
+	reach_trees.call()
+	check("a save without a star gets one, saved at once", c.lifetime == 1 and sv.get_value("career", "lifetime", 0) == 1)
+	tut.finish()
+	c.add(2)
+	reach_trees.call()
+	check("a career with stars gets none", c.lifetime == 3 and sv.get_value("career", "lifetime", 0) == 3)
+	tut.finish()
+	for f in DirAccess.get_files_at(sv.dir):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(sv.dir.path_join(f)))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(sv.dir))
+	sv.dir = was[0]
+	sv.active = was[1]
+	c.unsaved = false
+	game.station_mgr.reset_station()
+	_open_all_marks()
 
 
 ## During a task the video is a thumbnail; its replay button plays the last scene again
