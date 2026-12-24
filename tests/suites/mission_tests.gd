@@ -1060,30 +1060,52 @@ func _wet_crew_at(c: Vector2i) -> Node3D:
 	return a
 
 
-func _water_reach() -> void:
-	var g := _scenario("every building can be fought")
-	# Every building can be fought: a placeable tile within crew range and hose reach.
+## Every building burns in turn: for each of its tiles, and for the building as a whole, the engine's parking
+## spot has a water source in reach of the basic hose, and so has a place a hose crew can spray from.
+func _check_all_wet() -> void:
+	var g: FireGrid = game.grid
+	var had: Array = game.career.nodes
+	game.career.nodes = had.filter(func(id: String) -> bool: return id != "hose")
+	var engine := {}  # tile -> a source in reach (find_supply is slow: once per tile)
+	var crew := {}
+	var wet := func(c: Vector2i, known: Dictionary, for_engine: bool) -> bool:
+		if not known.has(c):
+			known[c] = not game.find_supply(c, null, for_engine).is_empty()
+		return known[c]
 	var bad: Array[String] = []
-	var supplied := {}  # tile -> a crew there can be placed and supplied (find_supply is slow: once per tile)
 	for b in g.building_names.size():
-		var ok := false
-		for i in g.mat.size():
-			var c := g.cell_of(i)
-			var near := false
-			for bt in g.building_tiles[b]:
-				if Vector2(c - (bt as Vector2i)).length() <= D.HANDLINE_RANGE - 0.5:
-					near = true
-					break
-			if not near:
-				continue
-			if not supplied.has(c):
-				supplied[c] = game.can_deploy_crew(c) and not game.find_supply(c).is_empty()
-			if supplied[c]:
-				ok = true
-				break
-		if not ok:
-			bad.append(g.building_names[b])
-	check("every building reachable by a supplied crew", bad.is_empty(), "unreachable: %s" % ", ".join(bad))
+		var tiles: Array = g.building_tiles[b]
+		for t: Vector2i in tiles:
+			g.intensity[g.idx(t)] = 1.0
+		if not wet.call(Autopilot._engine_spot(game, tiles), engine, true):
+			bad.append("%s: engine" % g.building_names[b])
+		for t: Vector2i in tiles:
+			if not wet.call(Autopilot._engine_spot(game, [t]), engine, true):
+				bad.append("%s %s: engine" % [g.building_names[b], t])
+			var ok := false
+			for y in range(-3, 4):
+				for x in range(-3, 4):
+					var c := t + Vector2i(x, y)
+					ok = ok or (Vector2(x, y).length() <= D.HANDLINE_RANGE - 0.5 and g.in_bounds(c) \
+						and not g.lake_set.has(c) and game.can_deploy_crew(c) and not game.fire_close(c) and wet.call(c, crew, false))
+			if not ok:
+				bad.append("%s %s: crew" % [g.building_names[b], t])
+		for t: Vector2i in tiles:
+			g.intensity[g.idx(t)] = 0.0
+	check("water in hose reach at every building", game.hose_reach() == D.HOSE_REACH and bad.is_empty(),
+		"%d without: %s" % [bad.size(), ", ".join(bad.slice(0, 8))])
+	game.career.nodes = had
+
+
+func _water_reach() -> void:
+	game.district = "random"
+	game.city_seed = 26995  # 22 building tiles had no water here before hydrant_plan.gd
+	_scenario("every building can be fought: a random city")
+	_check_all_wet()
+	game.district = "elm"
+	game.city_seed = 1
+	var g := _scenario("every building can be fought: Elm Park")
+	_check_all_wet()
 
 	# Supply lines keep to the sidewalks: no more road tiles than the shortest line, fewer
 	# where a sidewalk way is in reach, and the hose lies on the paved strip.

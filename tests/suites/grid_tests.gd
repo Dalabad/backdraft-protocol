@@ -1,6 +1,8 @@
 extends "res://tests/test_base.gd"
 ## Grid rules: fire spread, hazards, districts, one-way streets, dead ends, roundabouts.
 
+const HydrantPlan = preload("res://scripts/core/hydrant_plan.gd")
+
 
 func _fresh(hazard: int) -> Array:
 	var g := FireGrid.new()
@@ -13,6 +15,7 @@ func _fresh(hazard: int) -> Array:
 
 func _grid_tests() -> void:
 	_district_tests()
+	_hydrant_tests()
 	# Hydrants stand on the kerb: every one is on a road tile beside a yard or building
 	# (never on a junction, where it would end up in the middle of the crossing).
 	var gq := FireGrid.new()
@@ -315,6 +318,39 @@ func _district_tests() -> void:
 			if not open:
 				bad.append("%d building %s walled in" % [sd, g.building_names[b]])
 	check("random cities are playable (12 seeds)", bad.is_empty(), ", ".join(bad.slice(0, 5)))
+
+
+## Every town has water in hose reach of all its buildings, and no hydrant more than that took
+## (hydrant_plan.gd).
+func _hydrant_tests() -> void:
+	var dry := func(rows: Array) -> int:
+		var g := FireGrid.new()
+		g.map = rows
+		g.setup(1, 1.0)
+		return HydrantPlan.dry_fires(g).size()
+	var bad: Array[String] = []
+	var needless: Array[String] = []
+	var short := 0  # towns that lack water without the added hydrants
+	for r in [["elm", 0], ["maple", 0], ["random", 1], ["random", 8], ["random", 25998], ["random", 26995], ["random", 99999]]:
+		var streets: Array = FireGrid.MAP
+		if r[0] != "elm":
+			streets = Districts.generate(int(Districts.info("maple").seed) if r[0] == "maple" else r[1])
+		var before := Districts.station_park(FireGrid.deepen_garages(FireGrid.widen_narrow_houses(streets)))
+		var rows := Districts.layout(r[0], r[1])
+		short += int(dry.call(before) > 0)
+		if dry.call(rows) > 0:
+			bad.append("%s %d" % r)
+		for y in rows.size():
+			for x in (rows[y] as String).length():
+				if rows[y][x] == before[y][x]:
+					continue
+				var without := rows.duplicate()
+				without[y] = (rows[y] as String).substr(0, x) + "." + (rows[y] as String).substr(x + 1)
+				if rows[y][x] != "H" or before[y][x] != "." or dry.call(without) == 0:
+					needless.append("%s %d %s" % [r[0], r[1], Vector2i(x, y)])
+	check("every building in every town has water in hose reach", bad.is_empty() and short > 0,
+		"%d towns were short; still dry: %s" % [short, ", ".join(bad)])
+	check("... with no hydrant added that is not needed", needless.is_empty(), ", ".join(needless))
 
 
 ## Road looks (road_style.gd): Elm Park mixes downtown, suburb and an old-town quarter;
