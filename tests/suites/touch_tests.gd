@@ -214,9 +214,9 @@ func _touch_tests() -> void:
 		hud.refresh()
 		var again: Button = null
 		for b in hud.bay_shop.bar_buttons():
-			if b is Button and (b as Button).text.begins_with("Tap again"):
+			if b is Button and (b as Button).text.begins_with("Confirm"):
 				again = b
-		check("button now says tap again to confirm", again != null)
+		check("button now asks to confirm", again != null)
 		if again:
 			again.pressed.emit()
 		check("second tap builds the bay", game.station_mgr.bay_building(2))
