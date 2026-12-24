@@ -455,6 +455,30 @@ func _click(p: Vector2, drag := Vector2.ZERO) -> void:
 		game.get_viewport().push_input(ev, true)
 
 
+## Press at screen point p, HELD_FRAMES frames with the game running, then release: a player's click or tap.
+## `finger`: as a touch, sent like _finger_tap does.
+func _held_tap(p: Vector2, finger: bool) -> void:
+	const HELD_FRAMES := 5
+	for down in [true, false]:
+		if finger:
+			var touch := InputEventScreenTouch.new()
+			touch.index = 0
+			touch.pressed = down
+			touch.position = root.get_final_transform() * p
+			Input.parse_input_event(touch)
+			Input.flush_buffered_events()
+		else:
+			var click := InputEventMouseButton.new()
+			click.button_index = MOUSE_BUTTON_LEFT
+			click.pressed = down
+			click.position = p
+			click.global_position = p
+			game.get_viewport().push_input(click, true)
+		for i in HELD_FRAMES:
+			game.hud.refresh()  # main.gd does this every frame
+			await runner.process_frame
+
+
 ## Mission failed card: limits as picture tiles, big Again / Menu.
 func _fail_card_tests() -> void:
 	var hud = game.hud
@@ -981,6 +1005,61 @@ func _radio_chip_tests() -> void:
 	plain.button.pressed.emit()
 	check("... a chip without a vehicle leaves the camera alone", chips.text_panel.visible and game.cam_target == away)
 	plain.button.pressed.emit()
+
+	# Real clicks and taps, with frames between press and release: the chips are laid out in each of them.
+	var ground := func(v: Vector3) -> Vector2: return Vector2(v.x, v.z)
+	var crew: Node3D = car.dropped
+	for finger in [false, true]:
+		var how := "tap" if finger else "click"
+		for mode in [st.RadioLog.NEW, st.RadioLog.PROBLEMS]:
+			for halted in [false, true]:
+				hud.clear_callouts()
+				st.set_value("radio_log", mode)
+				eng._hold_agent = -1
+				eng._hold_said = -100.0
+				eng._say_holding(eng.cell)
+				game.paused = halted
+				await runner.process_frame
+				var what := "%s on the wrong-agent chip%s%s" % [how, ", problems only" if mode == st.RadioLog.PROBLEMS else "",
+					", paused" if halted else ""]
+				var made: bool = chips.items.size() == 1 and chips.items[0].unit.get_ref() == eng and chips.items[0].problem
+				check("chips: the engine's wrong agent makes a chip (%s)" % how, made, str(chips.items.size()))
+				if not made:
+					continue
+				var mid: Vector2 = chips.items[0].button.get_global_rect().get_center()
+				var off: Vector3 = eng.global_position + Vector3(20, 0, 20)
+				game.focus_camera(off)
+				await _held_tap(mid, finger)
+				check("... a %s opens the text and moves the camera to the engine" % what, chips.text_panel.visible
+					and ground.call(game.cam_target).distance_to(ground.call(eng.global_position)) < 1.0, str(game.cam_target))
+				game.focus_camera(off)
+				var kept: Vector3 = game.cam_target
+				if chips.text_panel.visible:
+					await _held_tap(chips.pin_button.get_global_rect().get_center(), finger)
+				check("... the pin takes a %s too" % how,
+					ground.call(game.cam_target).distance_to(ground.call(eng.global_position)) < 1.0, str(game.cam_target))
+				game.focus_camera(off)
+				await _held_tap(mid, finger)
+				check("... a second %s closes the text, the camera stays" % what, not chips.text_panel.visible and chips.opened == null
+					and game.cam_target == kept)
+				game.paused = false
+		st.set_value("radio_log", st.RadioLog.NEW)
+		hud.clear_callouts()
+		game.callout("crew message", "let_go", crew)
+		await runner.process_frame
+		var chip_at: Vector2 = chips.items[0].button.get_global_rect().get_center()
+		var were := [crew.riding, crew.position]
+		crew.position = car.position + Vector3(12, 0, 0)
+		for aboard in [false, true]:
+			crew.riding = car if aboard else null
+			var there: Vector3 = car.global_position if aboard else crew.global_position
+			chips.close_text()
+			game.focus_camera(there + Vector3(20, 0, 20))
+			await _held_tap(chip_at, finger)
+			check("... a %s on a crew's chip moves the camera to %s" % [how, "the vehicle they ride in" if aboard else "the crew on foot"],
+				chips.text_panel.visible and ground.call(game.cam_target).distance_to(ground.call(there)) < 1.0, str(game.cam_target))
+		crew.riding = were[0]
+		crew.position = were[1]
 
 	# A problem stays until it is solved, then goes; one solved at once can still be read.
 	hud.clear_callouts()
