@@ -24,6 +24,7 @@ Material NAMES are part ids read by scripts/world/deco_kit.gd, which assigns the
                                                 edges (helmets, coat bands, nozzle), the name plate
   cat_fur, cat_dk, cat_white, cat_eye, cat_nose    the ginger tabby: fur, its darker stripes, white
                                                    chest and paws, green eyes, pink nose and inner ears
+  silo, silo_band, silo_dome, hay, hay_dk, water    the farm: silo, bales and their twine, trough
   bin, bin_dk, bin_in, tyre    the wheelie bin: green plastic, its darker rim, lid and handle, the
                                rubbish inside, the black wheels
 
@@ -54,6 +55,12 @@ The BBQ props stand on their own origin on the floor they stand on (y = 0):
   wheelie_bin       a 240 l wheelie bin, 1.07 m tall, front facing -Z, wheels and handle at the back
                     (+Z), the lid flung open backwards (the bin fire burns out of its top); origin on
                     the ground under its middle
+  silo              grain silo, 9 m tall, 2.9 m across: banded steel, red dome, ladder on -Z
+  hay_stack         square bales in three stepped layers, 2.8 x 2.6 m, 1.5 m tall, long side along X
+  hay_round         a round bale lying on its side, 1.4 m across, its axis along X
+  trough            wooden water trough along X, 2 m long
+  fence             one panel of post and rail fence along X, one tile (3.33 m) long, 1.2 m tall, with a
+                    post at its left end and one in the middle
 """
 import math
 import os
@@ -102,6 +109,12 @@ PARTS = {
     "bin_dk": (0.12, 0.3, 0.14, 1),
     "bin_in": (0.08, 0.07, 0.06, 1),
     "tyre": (0.06, 0.06, 0.07, 1),
+    "silo": (0.8, 0.82, 0.83, 1),
+    "silo_band": (0.58, 0.61, 0.63, 1),
+    "silo_dome": (0.62, 0.17, 0.12, 1),
+    "hay": (0.9, 0.73, 0.33, 1),
+    "hay_dk": (0.72, 0.55, 0.22, 1),
+    "water": (0.25, 0.5, 0.66, 1),
 }
 
 argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
@@ -586,6 +599,87 @@ def wheelie_bin(coll):
     return b.finish(coll)
 
 
+# ---------------------------------------------------------------- the farm
+
+def silo(coll):
+    b = Builder("silo")
+    b.cyl("stone_dk", (0, 0, 0), 1.5, 0.25, segs=16)
+    b.cyl("silo", (0, 0.25, 0), 1.4, 7.4, segs=16)
+    for k in range(6):
+        b.cyl("silo_band", (0, 1.2 + k * 1.2, 0), 1.44, 0.12, segs=16)
+    b.cone("silo_dome", (0, 7.65, 0), (0, 0.75, 0), 1.5, 0.85, segs=16)
+    b.cone("silo_dome", (0, 8.4, 0), (0, 0.4, 0), 0.85, 0.2, segs=16)
+    b.cyl("silo_band", (0, 8.75, 0), 0.2, 0.25, segs=8)
+    for x in (-0.22, 0.22):
+        b.box("silo_band", (x - 0.03, 0.3, -1.6), (x + 0.03, 7.9, -1.53))
+    for k in range(12):
+        b.box("silo_band", (-0.22, 0.7 + k * 0.6, -1.59), (0.22, 0.75 + k * 0.6, -1.54))
+    return b.finish(coll)
+
+
+def hay_stack(coll):
+    b = Builder("hay_stack")
+    for layer, (cols, rows) in enumerate(((3, 3), (3, 2), (2, 1))):
+        for i in range(cols):
+            for j in range(rows):
+                x = (i - (cols - 1) / 2) * 0.94
+                z = (j - (rows - 1) / 2) * 0.86
+                y = layer * 0.5
+                b.box("hay", (x - 0.45, y + 0.01, z - 0.41), (x + 0.45, y + 0.49, z + 0.41))
+                for s in (-0.2, 0.2):  # twine
+                    b.box("hay_dk", (x + s - 0.02, y + 0.02, z - 0.42), (x + s + 0.02, y + 0.5, z + 0.42))
+    return b.finish(coll)
+
+
+def hay_round(coll):
+    b = Builder("hay_round")
+    r = 0.7
+    b.cone("hay", (-0.6, r - 0.02, 0), (1.2, 0, 0), r, r, segs=14)
+    for x in (-0.3, 0.3):
+        b.cone("hay_dk", (x - 0.025, r - 0.02, 0), (0.05, 0, 0), r + 0.012, r + 0.012, segs=14)
+    for x in (-1, 1):  # the rolled layers on its ends
+        b.cone("hay_dk", (x * 0.6, r - 0.02, 0), (x * 0.012, 0, 0), 0.48, 0.48, segs=14)
+        b.cone("hay", (x * 0.612, r - 0.02, 0), (x * 0.012, 0, 0), 0.36, 0.36, segs=14)
+        b.cone("hay_dk", (x * 0.624, r - 0.02, 0), (x * 0.012, 0, 0), 0.16, 0.16, segs=10)
+    return b.finish(coll)
+
+
+def trough(coll):
+    b = Builder("trough")
+    for z in (-0.35, 0.35):
+        b.box("wood", (-1.0, 0.18, z - 0.04), (1.0, 0.62, z + 0.04))
+    for x in (-1.0, 1.0):
+        b.box("wood", (x - 0.04, 0.18, -0.39), (x + 0.04, 0.62, 0.39))
+        b.box("deck_dk", (x * 0.8 - 0.06, 0.0, -0.45), (x * 0.8 + 0.06, 0.5, 0.45))
+    b.box("water", (-0.96, 0.18, -0.31), (0.96, 0.52, 0.31))
+    return b.finish(coll)
+
+
+def fence(coll):
+    b = Builder("fence")
+    half = 1.0 / U
+    for x in (-half, 0.0):
+        b.box("wood", (x - 0.07, 0.0, -0.07), (x + 0.07, 1.2, 0.07))
+    for y in (0.4, 0.75, 1.05):
+        b.box("wood", (-half, y - 0.055, 0.03), (half, y + 0.055, 0.09))
+    return b.finish(coll)
+
+
+def render_farm(objs, path):
+    """The farm's models side by side."""
+    for ob in bpy.context.scene.objects:
+        ob.hide_render = ob.type == "MESH" and ob not in objs
+    for k, ob in enumerate(objs):
+        ob.location = (k * 2.3 - 4.6, 0, 0)
+    render_preview(objs, path)
+    cam = bpy.context.scene.camera
+    cam.data.ortho_scale = 13.0
+    target = Vector((0, 0, 2.0))
+    cam.location = target + Vector((4, -14, 9))
+    cam.rotation_euler = (target - cam.location).to_track_quat("-Z", "Y").to_euler()
+    bpy.ops.render.render(write_still=True)
+
+
 def render_preview(objs, path):
     """Assembled dog in its rest pose, side and three-quarter, for a quick look."""
     scene = bpy.context.scene
@@ -620,6 +714,8 @@ def main():
             dog_leg(coll, "dog_hleg_up", False), dog_leg(coll, "dog_hleg_lo", False),
             bbq_grill(coll), bbq_table(coll), bbq_parasol(coll), bbq_deck(coll),
             hydrant_old(coll), statue(coll), cat(coll), wheelie_bin(coll)]
+    farm = [silo(coll), hay_stack(coll), hay_round(coll), trough(coll), fence(coll)]
+    objs += farm
     if OUT_GLB:
         bpy.ops.object.select_all(action="DESELECT")
         for ob in objs:
@@ -629,6 +725,7 @@ def main():
         print("KIT_EXPORTED", OUT_GLB, [o.name for o in objs])
     if OUT_PNG:
         render_preview(objs, OUT_PNG)
+        render_farm(farm, OUT_PNG.replace(".png", "_farm.png"))
         print("PREVIEW_RENDERED", OUT_PNG)
 
 

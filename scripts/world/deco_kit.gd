@@ -3,7 +3,8 @@ extends RefCounted
 ## the station dog's rigid parts (dog_body, dog_head, dog_tail, dog_fleg_up/lo, dog_hleg_up/lo), each
 ## drawn around its pivot, the BBQ props (bbq_grill, bbq_table, bbq_parasol, bbq_deck) and the old
 ## hydrant of the fountain (hydrant_old), the firefighter statue (statue), the cat of the cat-in-a-tree
-## call (cat) and the wheelie bin of the bin fire call (wheelie_bin). Colours are set here per part (the Blender material name).
+## call (cat), the wheelie bin of the bin fire call (wheelie_bin) and the farm's silo, hay_stack,
+## hay_round, trough and fence. Colours are set here per part (the Blender material name).
 
 const KIT_PATH := "res://assets/deco/deco_kit.glb"
 const PART_COLORS := {
@@ -21,6 +22,8 @@ const PART_COLORS := {
 	"cat_eye": Color(0.45, 0.78, 0.2), "cat_nose": Color(0.95, 0.55, 0.6),
 	"bin": Color(0.2, 0.45, 0.22), "bin_dk": Color(0.12, 0.3, 0.14), "bin_in": Color(0.08, 0.07, 0.06),
 	"tyre": Color(0.06, 0.06, 0.07),
+	"silo": Color(0.8, 0.82, 0.83), "silo_band": Color(0.58, 0.61, 0.63), "silo_dome": Color(0.62, 0.17, 0.12),
+	"hay": Color(0.9, 0.73, 0.33), "hay_dk": Color(0.72, 0.55, 0.22), "water": Color(0.25, 0.5, 0.66),
 }
 ## Glossy parts (wet nose, eyes, the metal tag, the grill's enamel) and the parts that glow a
 ## little: the eyes' catch lights, so they still read at the game camera's distance, and the
@@ -58,6 +61,18 @@ static func _part_mat(part: String) -> Material:
 		m.emission_energy_multiplier = 0.6
 	_mats[part] = m
 	return m
+
+
+## A kit model in one plain colour, given by the MultiMesh instance.
+static func tinted_mesh(model: String) -> Mesh:
+	_load()
+	var mesh: Mesh = _meshes[model].duplicate()
+	var m := StandardMaterial3D.new()
+	m.vertex_color_use_as_albedo = true
+	m.roughness = 0.9
+	for s in mesh.get_surface_count():
+		mesh.surface_set_material(s, m)
+	return mesh
 
 
 ## New MeshInstance3D of a kit model, coloured per part. Its origin is the part's pivot.

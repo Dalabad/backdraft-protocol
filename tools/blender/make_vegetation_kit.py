@@ -12,7 +12,7 @@ buildings); bushes, rocks and grass keep their drawn size.
 
 Material NAMES are part ids read by scripts/world/vegetation.gd:
   leaf / leaf_hi   foliage (recoloured per plant; leaf_hi is the sunlit top, a lighter shade)
-  trunk, bark_white, bark_mark, flower, rock, char, ember, wood (fresh cut wood)
+  trunk, bark_white, bark_mark, flower, rock, char, ember, wood (fresh cut wood), stalks, ears (crops)
 Models:
   tree_round_a, tree_round_b, tree_pine, tree_birch   healthy trees: 6, 8, 9 and 8 m (3.6-5.4 units), each with a
                                                       clear trunk below the crown (about 2 m), so they stand close
@@ -23,6 +23,8 @@ Models:
   rock_a, rock_b                                      decoration, does not burn
   tree_dead, pine_dead, column_dead, bush_dead        after the tile burns out (dead trees as tall as live ones)
   tuft                                                grass tuft (one MultiMesh instance)
+  crop                                                one unit of a row of ripe corn along Z, 0.6 units tall
+                                                      (parts stalks and ears; one MultiMesh instance)
   stump                                               what a storm leaves of a snapped tree: a short trunk with a
                                                       splintered top and roots spreading over the ground
   log                                                 a sawn trunk piece lying along X, 1 unit long, cut ends in
@@ -44,6 +46,8 @@ from mathutils import Matrix, Vector
 PARTS = {
     "leaf": (0.24, 0.5, 0.2, 1),
     "leaf_hi": (0.36, 0.6, 0.24, 1),
+    "stalks": (0.66, 0.5, 0.2, 1),
+    "ears": (0.92, 0.75, 0.32, 1),
     "trunk": (0.36, 0.24, 0.15, 1),
     "bark_white": (0.88, 0.86, 0.8, 1),
     "bark_mark": (0.12, 0.11, 0.1, 1),
@@ -274,6 +278,30 @@ def rock(coll, name, seed):
     return b.finish(coll)
 
 
+def crop(coll):
+    """A row of corn: the stalks as one ragged hedge, the ears as spikes leaning out of its top."""
+    b = Builder("crop", 31)
+    n = 4
+    cuts = []
+    for k in range(n + 1):
+        z = -0.5 + k / n
+        h = 0.4 if k in (0, n) else 0.4 + b.rng.uniform(-0.05, 0.05)
+        cuts.append([b.bm.verts.new(bl(v)) for v in ((-0.12, 0, z), (-0.16, h, z), (0.16, h, z), (0.12, 0, z))])
+    faces = []
+    for a, c in zip(cuts, cuts[1:]):
+        for i in range(3):
+            faces.append(b.bm.faces.new((a[i], a[i + 1], c[i + 1], c[i])))
+    for end in (cuts[0], cuts[-1][::-1]):
+        faces.append(b.bm.faces.new(end))
+    bmesh.ops.recalc_face_normals(b.bm, faces=faces)
+    b._tag([v for c in cuts for v in c], "stalks")
+    for k in range(8):
+        x = -0.08 if k % 2 else 0.08
+        b.blade("ears", (x + b.rng.uniform(-0.03, 0.03), 0.34, -0.44 + k * 0.125), b.rng.uniform(0.22, 0.32), 0.06,
+                b.rng.uniform(4, 20), b.rng.uniform(0, 360))
+    return b.finish(coll)
+
+
 def tuft(coll):
     b = Builder("tuft", 11)
     for k in range(6):
@@ -365,7 +393,7 @@ def main():
             tree_pine(coll), tree_birch(coll), bush(coll, "bush_a", False), bush(coll, "bush_flower", True),
             rock(coll, "rock_a", 12), tree_dead(coll, "tree_dead", False), tree_dead(coll, "pine_dead", True),
             bush_dead(coll), rock(coll, "rock_b", 13), tuft(coll), tree_column(coll), column_dead(coll),
-            stump(coll), log(coll), brush(coll)]
+            stump(coll), log(coll), brush(coll), crop(coll)]
     if OUT_GLB:
         bpy.ops.object.select_all(action="DESELECT")
         for ob in objs:

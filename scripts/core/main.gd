@@ -206,6 +206,7 @@ var site_markers: Node3D  # badges over the incidents without one of their own (
 var pedestrians: Node3D  # people out walking (pedestrians.gd)
 var traffic: Node3D      # ambient cars (traffic.gd)
 var traffic_lights: Node3D  # signals.gd: every junction's kind, lights and signs
+var farm_props: Node3D  # farm_props.gd: silo, hay, paddock
 var street_props: Node3D  # street_props.gd: shops, bus stops, benches, letterboxes
 var practice_yard: Node3D  # practice_yard.gd: crews drilling in front of the bays; the drill meter
 var road_style := {}  # road_style.gd: look per road tile (city, suburb, old town) and lane arrows

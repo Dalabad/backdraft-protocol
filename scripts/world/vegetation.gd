@@ -16,7 +16,8 @@ const TUFTS_PER_TILE := 8  # was 14: fewer, slightly bigger tufts (43% fewer gra
 const WILD_TUFTS := 4  # on open country, WILD_FROM tiles or more from any street or building
 const WILD_FROM := 5
 const PATCH := 12      # side of a grass patch, tiles
-const CROP_HEIGHT := 2.4   # crops on a field: tufts this much taller
+const CROP_ROWS := 4       # rows of crops on a field tile, two pieces of 1 unit each
+const GREEN_HEIGHT := 0.55 # young green crops, of the ripe ones'
 ## Trees are at real height (6-9 m) with crowns wider than a tile: fewer of them than of the small
 ## ones they replaced, so streets, houses and incidents stay in view.
 const TREE_CHANCE := 0.14
@@ -50,7 +51,8 @@ var tree_state := {}     # Vector2i -> 0 healthy, 1 burnt
 var bushes := {}         # Vector2i -> Array[MeshInstance3D]
 var bush_state := {}     # Vector2i -> 0 healthy, 1 burnt
 var rocks: Array = []
-var tuft_patches := {}   # Vector2i (tile / PATCH) -> MultiMesh
+var tuft_patches := {}   # _patch_of(tile) -> MultiMesh; crops have patches of their own
+var _field := {}         # field tile -> its field's number
 var tuft_index := {}     # Vector2i -> [first in tuft_xforms, first in its patch, how many]
 var tuft_xforms: Array[Transform3D] = []
 var tuft_colors: Array[Color] = []
@@ -117,25 +119,27 @@ func setup(g: Node, avoid: Dictionary) -> void:
 			add_child(r)
 			rocks.append(r)
 
+	_number_fields(grid)
 	# Grass tufts: one MultiMesh per patch; the instance colour tints each tuft.
 	var in_patch := {}  # patch -> tufts in it
 	var k := 0
 	for c in yard:
-		var n: int = WILD_TUFTS if not grid.field_set.has(c) and _wild(grid, c) else TUFTS_PER_TILE
-		var first: int = in_patch.get(c / PATCH, 0)
+		var n: int = CROP_ROWS * 2 if _field.has(c) else (WILD_TUFTS if _wild(grid, c) else TUFTS_PER_TILE)
+		var first: int = in_patch.get(_patch_of(c), 0)
 		tuft_index[c] = [k, first, n]
-		in_patch[c / PATCH] = first + n
+		in_patch[_patch_of(c)] = first + n
 		k += n
-	var tuft_mesh := _tuft_mesh()
-	for p: Vector2i in in_patch:
+	var tuft_mesh := _tint_mesh("tuft")
+	var crop_mesh := _tint_mesh("crop")
+	for p: Vector3i in in_patch:
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.use_colors = true
-		mm.mesh = tuft_mesh
+		mm.mesh = crop_mesh if p.z == 1 else tuft_mesh
 		mm.instance_count = in_patch[p]
 		tuft_patches[p] = mm
 	for c in yard:
-		var mm: MultiMesh = tuft_patches[c / PATCH]
+		var mm: MultiMesh = tuft_patches[_patch_of(c)]
 		var base: Vector3 = g.cell_to_world(c)
 		for n: int in tuft_index[c][2]:
 			var pos := off_walk(grid, c, base, base + Vector3(rng.randf_range(-0.95, 0.95), 0.0, rng.randf_range(-0.95, 0.95)), 0.05)
@@ -144,14 +148,17 @@ func setup(g: Node, avoid: Dictionary) -> void:
 			var xf := Transform3D(basis.scaled(Vector3(s, s * rng.randf_range(0.8, 1.2), s)), pos)
 			if g.bare_tiles.has(c):
 				xf = Transform3D(Basis.IDENTITY.scaled(Vector3.ZERO), pos)  # paved in front of a door: no tufts
-			if grid.field_set.has(c):  # crops stand taller, in rows
-				var row := base + Vector3(-0.75 + 0.5 * (n % 4), 0.0, rng.randf_range(-0.98, 0.98))
-				xf = Transform3D(basis.scaled(Vector3(s, s * CROP_HEIGHT, s)), row)
+			var green: bool = _field.get(c, 0) % 3 == 1  # one field in three is not ripe yet
+			if _field.has(c):  # crops stand in rows, two pieces to a row
+				var row := base + Vector3(-0.75 + 0.5 * (n % CROP_ROWS), 0.0, -0.5 if n < CROP_ROWS else 0.5)
+				var h := rng.randf_range(0.88, 1.12) * (GREEN_HEIGHT if green else 1.0)
+				xf = Transform3D(Basis(Vector3.UP, PI if rng.randf() < 0.5 else 0.0).scaled(Vector3(1, h, 1)), row)
 			tuft_xforms.append(xf)
 			mm.set_instance_transform(tuft_index[c][1] + n, xf)
 			var col := Color(0.25, 0.48, 0.17).lerp(Color(0.45, 0.6, 0.2), rng.randf())
-			if grid.field_set.has(c):
-				col = Color(0.72, 0.55, 0.16).lerp(Color(0.92, 0.76, 0.32), rng.randf())
+			if _field.has(c):
+				col = Color(0.38, 0.62, 0.2).lerp(Color(0.48, 0.7, 0.25), rng.randf()) if green \
+					else Color(0.84, 0.64, 0.22).lerp(Color(0.95, 0.77, 0.33), rng.randf())
 			tuft_colors.append(col)
 			mm.set_instance_color(tuft_index[c][1] + n, col)
 	# Trees, bushes and rocks stay off the sidewalk strips (fitted trees already are).
@@ -160,11 +167,33 @@ func setup(g: Node, avoid: Dictionary) -> void:
 			var cc: Vector2i = g.world_to_cell(ch.position)
 			if grid.in_bounds(cc):
 				ch.position = off_walk(grid, cc, g.cell_to_world(cc), ch.position, 0.3)
-	for p: Vector2i in tuft_patches:
+	for p: Vector3i in tuft_patches:
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = tuft_patches[p]
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mmi)
+
+
+## The patch tile c's grass belongs to; z is 1 for crops.
+func _patch_of(c: Vector2i) -> Vector3i:
+	return Vector3i(c.x / PATCH, c.y / PATCH, 1 if _field.has(c) else 0)
+
+
+## Numbers the fields: tiles side by side are one field.
+func _number_fields(grid) -> void:
+	var count := 0
+	for c: Vector2i in grid.field_set:
+		if _field.has(c):
+			continue
+		var queue: Array[Vector2i] = [c]
+		_field[c] = count
+		while not queue.is_empty():
+			var t: Vector2i = queue.pop_back()
+			for d: Vector2i in grid.DIRS:
+				if grid.field_set.has(t + d) and not _field.has(t + d):
+					_field[t + d] = count
+					queue.append(t + d)
+		count += 1
 
 
 ## Within OPEN_BY_PATH tiles of a footpath: no trees there, so that it stays in view.
@@ -228,7 +257,7 @@ func refresh() -> void:
 			continue
 		tuft_burnt[c] = burnt
 		var start: int = tuft_index[c][0]
-		var mm: MultiMesh = tuft_patches[c / PATCH]
+		var mm: MultiMesh = tuft_patches[_patch_of(c)]
 		var first: int = tuft_index[c][1]
 		for n: int in tuft_index[c][2]:
 			var xf: Transform3D = tuft_xforms[start + n]
@@ -512,9 +541,10 @@ static func _bark_of(like: Node3D) -> String:
 	return "trunk"
 
 
-## The tuft model merged into one surface, tinted by the MultiMesh instance colour.
-static func _tuft_mesh() -> ArrayMesh:
-	var src: Mesh = _meshes["tuft"]
+## A grass or crop model without its own colours, tinted by the MultiMesh instance colour; the stalks of
+## crops are a shade darker than the ears.
+static func _tint_mesh(model: String) -> ArrayMesh:
+	var src: Mesh = _meshes[model]
 	var mesh := ArrayMesh.new()
 	for s in src.get_surface_count():
 		var arr := src.surface_get_arrays(s)
@@ -528,6 +558,9 @@ static func _tuft_mesh() -> ArrayMesh:
 	mat.vertex_color_use_as_albedo = true
 	mat.roughness = 0.9
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED  # blades are open spikes
+	var stalks: StandardMaterial3D = mat.duplicate()
+	stalks.albedo_color = Color(0.74, 0.74, 0.66)
 	for s in mesh.get_surface_count():
-		mesh.surface_set_material(s, mat)
+		var part := src.surface_get_material(s)
+		mesh.surface_set_material(s, stalks if part and part.resource_name == "stalks" else mat)
 	return mesh
