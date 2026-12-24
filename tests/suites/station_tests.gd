@@ -1817,6 +1817,16 @@ func _save_tests() -> void:
 	(game.hud.settings_card.sliders["vol_fx"] as HSlider).value = 0.5
 	check("a volume slider sets its bus", absf(AudioServer.get_bus_volume_db(AudioServer.get_bus_index("Master")) - linear_to_db(float(st.get_value("vol_all")))) < 0.01
 		and absf(float(st.get_value("vol_fx")) - 0.5) < 0.01 and absf(float(sv.get_global("settings", "vol_fx", 1.0)) - 0.5) < 0.01)
+	check("... the one for the surroundings leaves the sirens alone, also after a restart",
+		is_equal_approx(float(sv.get_global("settings", "vol_siren", -1.0)), float(st.get_value("vol_siren"))))
+	var own_dir: String = sv.dir
+	sv.dir = "user://_no_settings_yet"
+	var fresh = Settings.new()
+	fresh.setup(game)
+	sv.dir = own_dir
+	st.apply()
+	check("a fresh install starts with the default volumes", ["vol_all", "vol_siren", "vol_fx", "vol_music"].all(func(k):
+		return is_equal_approx(float(fresh.get_value(k)), float(Settings.DEFAULTS[k]))))
 	(game.hud.settings_card.sliders["vol_siren"] as HSlider).value = 0.25
 	check("the sirens have a slider of their own", absf(float(sv.get_global("settings", "vol_siren", 1.0)) - 0.25) < 0.01
 		and absf(float(st.get_value("vol_fx")) - 0.5) < 0.01)
